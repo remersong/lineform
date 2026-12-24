@@ -76,4 +76,19 @@ describe("apps", () => {
     expect((await call("POST", "/v1/apps", { token, body: { name: "x", color: "red" } })).status).toBe(400);
     expect((await call("PATCH", "/v1/apps/whatever", { token, body: { bogus: 1 } })).status).toBe(404);
   });
+
+  it("shows admins a pending (never-live) version and the live number; hides drafts from members", async () => {
+    const { token } = await signIn();
+    const app = (await call("POST", "/v1/apps", { token, body: { name: "Versions" } })).json;
+    expect((await call("GET", `/v1/apps/${app.id}`, { token })).json).toMatchObject({ pendingDeployment: null, liveDeploymentNumber: null });
+    const files = { "euclid.json": JSON.stringify({ name: "V", collections: {} }), "src/main.tsx": "" };
+    await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files, message: "try this" } });
+    const got = (await call("GET", `/v1/apps/${app.id}`, { token })).json;
+    expect(got.pendingDeployment).toMatchObject({ number: 1, status: "source_only", message: "try this" });
+
+    const member = await signIn("member");
+    await env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, 'member')").bind(app.id, member.accountId).run();
+    expect((await call("GET", `/v1/apps/${app.id}`, { token: member.token })).json.pendingDeployment).toBeNull();
+  });
 });
+

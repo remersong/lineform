@@ -28,7 +28,7 @@ export const AppMessage = z.discriminatedUnion("type", [
   Envelope.extend({ type: z.literal("token.refresh") }),
   Envelope.extend({ type: z.literal("shell.home") }),
   Envelope.extend({ type: z.literal("shell.setTitle"), payload: z.object({ title: z.string().max(80) }) }),
-  Envelope.extend({ type: z.literal("error.report"), payload: z.object({ message: z.string().max(2000), stack: z.string().max(10_000).optional() }) }),
+  Envelope.extend({ type: z.literal("error.report"), payload: z.object({ message: z.string().max(2000), stack: z.string().max(10_000).optional(), recorded: z.boolean().optional() }) }),
   Envelope.extend({ type: z.literal("reminders.set"), payload: ReminderRule }),
   Envelope.extend({ type: z.literal("reminders.markDone"), payload: z.object({ id: z.string().max(40), date: z.string().max(10).optional() }) }),
   Envelope.extend({ type: z.literal("reminders.remove"), payload: z.object({ id: z.string().max(40) }) }),

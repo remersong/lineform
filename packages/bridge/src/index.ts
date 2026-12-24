@@ -38,7 +38,8 @@ export type AppToShell = {
   "token.refresh": undefined;
   "shell.home": undefined;
   "shell.setTitle": { title: string };
-  "error.report": { message: string; stack?: string };
+  /** Sent for every uncaught error so the shell can show it; `recorded` = the SDK already saved it via the API. */
+  "error.report": { message: string; stack?: string; recorded?: boolean };
   "reminders.set": ReminderRule;
   "reminders.markDone": { id: string; date?: string };
   "reminders.remove": { id: string };

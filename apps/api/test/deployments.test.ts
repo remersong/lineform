@@ -210,5 +210,18 @@ describe("bundles, promote and launch", () => {
     await addMember(app.id, member.accountId);
     expect((await call("POST", `/v1/apps/${app.id}/token`, { token: member.token, body: { deploymentId: dep.id } })).status).toBe(403);
   });
+
+  it("doesn't offer a rolled-back version as new again", async () => {
+    const { token, app, dep } = await readyDeployment();
+    await call("POST", `/v1/apps/${app.id}/promote`, { token, body: { deploymentId: dep.id } });
+    const v2 = (await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files: { "src/b.ts": "b" } } })).json;
+    await uploadBundle(token, v2.id, await fakeBundle("v2"));
+    expect((await call("GET", `/v1/apps/${app.id}`, { token })).json.pendingDeployment.number).toBe(2);
+    await call("POST", `/v1/apps/${app.id}/promote`, { token, body: { deploymentId: v2.id } });
+    await call("POST", `/v1/apps/${app.id}/promote`, { token, body: { deploymentId: dep.id } }); // roll back to v1
+    expect((await call("GET", `/v1/apps/${app.id}`, { token })).json.pendingDeployment).toBeNull();
+    const list = (await call("GET", `/v1/apps/${app.id}/deployments`, { token })).json;
+    expect(list.map((d: { number: number; wasLive: boolean }) => [d.number, d.wasLive])).toEqual([[2, true], [1, true]]);
+  });
 });
 

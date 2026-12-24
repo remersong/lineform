@@ -217,3 +217,23 @@ describe("runtime errors", () => {
     expect((await call("POST", "/v1/errors", { token: w.alice.token, body: { message: "x" } })).status).toBe(403);
   });
 });
+
+describe("export", () => {
+  it("returns the live source and every prod document (never preview), admins only", async () => {
+    const fresh = await world();
+    await add(fresh.alice.app, "notes", { text: "alice private" });
+    await add(fresh.bob.app, "quotes", { total: 5 });
+    const preview = await fresh.tokenFor(fresh.owner, { deploymentId: fresh.dep.id });
+    await add(preview, "board", { text: "preview only" });
+
+    const res = await call("GET", `/v1/apps/${fresh.app.id}/export`, { token: fresh.owner.token });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toMatch(/attachment; filename=".+-export\.json"/);
+    expect(res.json.liveVersion.source["euclid.json"]).toContain("Data test");
+    expect(res.json.data.notes.map((d: { text: string }) => d.text)).toEqual(["alice private"]);
+    expect(res.json.data.quotes[0].total).toBe(5);
+    expect(res.json.data.board).toBeUndefined();
+    expect((await call("GET", `/v1/apps/${fresh.app.id}/export`, { token: fresh.alice.token })).status).toBe(403);
+  });
+});
+

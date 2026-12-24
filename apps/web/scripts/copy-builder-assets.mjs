@@ -1,5 +1,5 @@
 // Copies what the in-browser builder needs into public/builder/: esbuild's wasm and the dependency snapshot.
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -10,7 +10,8 @@ mkdirSync(out, { recursive: true });
 
 const builderDir = path.dirname(require.resolve("@euclid/builder/package.json"));
 const snapshot = path.join(builderDir, "dist/snapshot.json");
-if (!existsSync(snapshot)) execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { stdio: "inherit" });
+// Always regenerate: the snapshot embeds the SDK's source, so a stale one would ship an old SDK in browser builds.
+execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { stdio: "inherit" });
 
 copyFileSync(snapshot, path.join(out, "snapshot.json"));
 copyFileSync(require.resolve("esbuild-wasm/esbuild.wasm"), path.join(out, "esbuild.wasm"));

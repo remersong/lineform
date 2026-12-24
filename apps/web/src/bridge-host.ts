@@ -12,6 +12,8 @@ type Options = {
   previewDeploymentId?: string;
   onHome: () => void;
   onTitle: (title: string) => void;
+  onStarted: () => void;
+  onAppError: (message: string) => void;
 };
 
 export const currentTheme = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -46,6 +48,7 @@ export function hostBridge(opts: Options) {
           locale: navigator.language,
         };
         post({ type: "init", payload: init });
+        opts.onStarted();
         break;
       }
       case "token.refresh":
@@ -65,12 +68,15 @@ export function hostBridge(opts: Options) {
         opts.onTitle(msg.payload.title);
         break;
       case "error.report":
-        // Fallback path when the app couldn't reach /v1/errors itself.
-        fetch("/v1/errors", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ message: msg.payload.message, stack: msg.payload.stack, context: { surface: "web", via: "bridge" } }),
-        }).catch(() => {});
+        opts.onAppError(msg.payload.message);
+        // Record it ourselves only if the app couldn't reach /v1/errors.
+        if (!msg.payload.recorded) {
+          fetch("/v1/errors", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg.payload.message, stack: msg.payload.stack, context: { surface: "web", via: "bridge" } }),
+          }).catch(() => {});
+        }
         break;
       case "reminders.list":
         reply(msg.id, { supported: false, permission: "denied", reminders: [] });

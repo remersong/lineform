@@ -14,6 +14,7 @@ import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment } from "./bundles";
+import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { conflict, invalid, notFound, parseJson } from "./errors";
 import { APP_TOKEN_TTL_SECONDS, signAppToken } from "./tokens";
@@ -31,6 +32,7 @@ type DeploymentRow = {
   created_via: string;
   created_at: string;
   ready_at: string | null;
+  first_live_at: string | null;
   live: number;
 };
 
@@ -48,6 +50,7 @@ const toDeployment = (r: DeploymentRow) => ({
   createdAt: r.created_at,
   readyAt: r.ready_at,
   live: !!r.live,
+  wasLive: r.first_live_at !== null,
 });
 
 const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
@@ -130,7 +133,10 @@ deploymentRoutes.post("/apps/:appId/promote", async (c) => {
     .first<{ status: string }>();
   if (!dep) throw invalid("Not a deployment of this app");
   if (dep.status !== "ready") throw conflict(`Only ready deployments can go live (this one is ${dep.status})`);
-  await c.env.DB.prepare("update apps set live_deployment_id = ? where id = ?").bind(deploymentId, app.id).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare("update apps set live_deployment_id = ? where id = ?").bind(deploymentId, app.id),
+    c.env.DB.prepare("update deployments set first_live_at = coalesce(first_live_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) where id = ?").bind(deploymentId),
+  ]);
   return c.json({ appId: app.id, liveDeploymentId: deploymentId });
 });
 
@@ -196,6 +202,22 @@ deploymentRoutes.post("/deployments/:id/bundle/fail", async (c) => {
     .bind(buildLog, row.id)
     .run();
   return c.body(null, 204);
+});
+
+// "Download my data": the live version's source plus every production document, as one JSON file.
+deploymentRoutes.get("/apps/:appId/export", async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  requireAdmin(app);
+  const live = app.live_deployment_id
+    ? await c.env.DB.prepare("select id, number from deployments where id = ?").bind(app.live_deployment_id).first<{ id: string; number: number }>()
+    : null;
+  const body = {
+    exportedAt: new Date().toISOString(),
+    app: { id: app.id, name: app.name, slug: app.slug },
+    liveVersion: live ? { number: live.number, source: await readSource(c.env.FILES, live.id) } : null,
+    data: await exportDocuments(c.env.DB, app.id),
+  };
+  return c.json(body, 200, { "Content-Disposition": `attachment; filename="${app.slug}-export.json"` });
 });
 
 /**

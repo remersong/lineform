@@ -155,6 +155,18 @@ describe("data", () => {
 });
 
 describe("reminders and errors", () => {
+  it("catches errors thrown before the shell answers and reports them once connected", async () => {
+    const shell = fakeShell();
+    const f = fakeFetch();
+    const target = new EventTarget();
+    const euclid = createEuclid({ transport: shell.transport, fetch: f.fn, errorTarget: target as unknown as Window });
+    const event = Object.assign(new Event("error"), { message: "crashed on first render", error: new Error("x") });
+    target.dispatchEvent(event); // before init has arrived
+    await euclid.ready();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(f.calls.find((c) => c.url.endsWith("/v1/errors"))?.body).toMatchObject({ message: "crashed on first render" });
+  });
+
   it("are no-ops on web and go through the bridge on iOS", async () => {
     const web = createEuclid({ transport: fakeShell({ surface: "web" }).transport, fetch: fakeFetch().fn, errorTarget: null });
     await web.ready();
@@ -179,5 +191,6 @@ describe("reminders and errors", () => {
     target.dispatchEvent(event);
     await new Promise((r) => setTimeout(r, 0));
     expect(f.calls.at(-1)).toMatchObject({ url: "https://api.test/v1/errors", method: "POST", body: { message: "boom" } });
+    expect(shell.sent.at(-1)).toMatchObject({ type: "error.report", payload: { message: "boom", recorded: true } });
   });
 });

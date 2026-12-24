@@ -79,6 +79,7 @@ create table deployments (
   created_via   text not null check (created_via in ('cli','mcp','web')),
   created_at    timestamptz not null default now(),
   ready_at      timestamptz,
+  first_live_at timestamptz,                              -- first promotion; ever-live versions are never "new" again
   unique (app_id, number)
 );
 alter table apps add constraint apps_live_fk

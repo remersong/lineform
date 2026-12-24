@@ -105,7 +105,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `reminders.markDone` | app → shell | `{ id, date? }` | `date` defaults to today |
 | `reminders.remove` | app → shell | `{ id }` | |
 | `reminders.list` | app → shell | none | Reply: `{ supported, permission, reminders }` |
-| `error.report` | app → shell | `{ message, stack }` | Shell forwards to `/v1/errors` as a fallback when the app's own POST fails |
+| `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 
 Transport:
 - **Web:** `window.parent.postMessage(msg, "*")`. The shell accepts messages only when

@@ -299,6 +299,19 @@ dataRoutes.delete("/:collection/:id", async (c) => {
   return c.body(null, 204);
 });
 
+// --- Export (account route, admin-checked by the caller) ---
+
+/** Every production document of an app, grouped by collection. For "download my data" (users own their data). */
+export async function exportDocuments(db: D1Database, appId: string) {
+  const { results } = await db
+    .prepare("select collection, id, owner_id, data, created_at, updated_at from documents where app_id = ? and env = 'prod' order by collection, created_at")
+    .bind(appId)
+    .all<DocRow & { collection: string }>();
+  const out: Record<string, ReturnType<typeof toDoc>[]> = {};
+  for (const r of results) (out[r.collection] ??= []).push(toDoc(r));
+  return out;
+}
+
 // --- Runtime errors from apps (read by Develop and the MCP get_runtime_errors tool) ---
 
 export const errorRoutes = new Hono<DataEnv>();

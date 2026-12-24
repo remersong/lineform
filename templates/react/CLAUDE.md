@@ -3,6 +3,9 @@
 This is a Euclid app: a small React + TypeScript + Tailwind web app that runs inside the Euclid hub (iPhone) and
 web shell. Euclid provides data storage, sign-in and hosting, so there is no server code here.
 
+## Keep `import "@euclid/sdk"` in src/main.tsx
+It connects the app to the Euclid shell. Without it, the shell assumes the app failed to start.
+
 ## Files that matter
 Only these are deployed: `euclid.json`, `index.html`, and `src/**/*.{tsx,ts,jsx,js,css,json}`. The entry point is
 `src/main.tsx`. Other files (package.json, tsconfig.json, this file) stay local.

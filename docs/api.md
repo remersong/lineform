@@ -35,7 +35,7 @@ allows only the shell origins in config.
 ## Apps
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps` | → `{ owned: App[], shared: App[] }` |
+| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color? }` → `App` (admin+) |
@@ -43,7 +43,7 @@ allows only the shell origins in config.
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
-| `GET /v1/apps/:appId/export` | → archive of the source snapshot and all prod documents (M4) |
+| `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, data: { collection: Doc[] } }`, prod documents only |
 
 `launch` without `deploymentId` uses the live deployment and `env=prod`. With `deploymentId`, it needs admin+
 and gives `env=preview`.
@@ -55,7 +55,7 @@ and gives `env=preview`.
 | `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
 | `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[] }` (files.json) → `Deployment` (`ready`). Every entry must match an uploaded file's sha256 and size; the server sets content types |
 | `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
-| `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first) |
+| `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first), each with `live` and `wasLive` |
 | `GET /v1/deployments/:id` | → `Deployment & { buildLog, files }` (admin+) |
 | `GET /v1/deployments/:id/source` | → `{ files: Record<path, string> }` |
 | `POST /v1/apps/:appId/promote` | `{ deploymentId }` → `App` (admin+, deployment must be `ready`) |

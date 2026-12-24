@@ -1,3 +1,6 @@
+// Connects this app to the Euclid shell (sign-in, data, error reporting). Keep it, even if you don't use the SDK:
+// without it the shell can't tell the app started.
+import "@euclid/sdk";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

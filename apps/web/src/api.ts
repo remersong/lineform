@@ -35,6 +35,9 @@ export type App = {
   color: string | null;
   role: Role;
   liveDeploymentId: string | null;
+  liveDeploymentNumber: number | null;
+  /** A never-live version newer than every version that was ever live (the API decides); null for members. */
+  pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string } | null;
 };
 export type Deployment = {
   id: string;
@@ -44,6 +47,7 @@ export type Deployment = {
   createdVia: string;
   createdAt: string;
   live: boolean;
+  wasLive: boolean;
   manifest: { name: string } | null;
 };
 export type Launch = {
@@ -64,6 +68,9 @@ export const api = {
   me: () => req<Account>("GET", "/v1/me"),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
   app: (id: string) => req<App>("GET", `/v1/apps/${id}`),
+  updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
+  deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
+  exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, deploymentId ? { deploymentId } : {}),
   token: (appId: string, deploymentId?: string) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, deploymentId ? { deploymentId } : {}),

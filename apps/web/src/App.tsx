@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
-import { Develop } from "./pages/Develop";
 import { Library } from "./pages/Library";
 import { Login } from "./pages/Login";
+import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
 import { match, navigate, usePath } from "./router";
 
@@ -33,7 +33,8 @@ export function App() {
   if (account === null) return <Login onSignedIn={loadAccount} />;
 
   let m: Record<string, string> | null;
-  if ((m = match("/apps/:id/develop", path))) return <Develop appId={m.id!} />;
+  // /develop is the page's old address.
+  if ((m = match("/apps/:id/manage", path) ?? match("/apps/:id/develop", path))) return <Manage appId={m.id!} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;
   if ((m = match("/apps/:id", path))) return <Runner key={path} appId={m.id!} account={account} />;
   if (path === "/account")

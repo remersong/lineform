@@ -96,14 +96,17 @@ export function createEuclid(opts: CreateOptions = {}) {
       init = msg.payload as InitPayload;
       token = init.token;
       tokenExpiresAt = Date.parse(init.tokenExpiresAt);
-      installErrorHandlers();
       resolveReady();
+      for (const [message, stack] of earlyErrors.splice(0)) report(message, stack);
     } else if (msg.type === "theme.changed" && init) {
       const theme = (msg.payload as { theme: Theme }).theme;
       init = { ...init, theme };
       themeListeners.forEach((l) => l(theme));
     }
   });
+
+  // Errors from before the shell's init arrives (apps often crash on first render), reported once connected.
+  const earlyErrors: [string, string | undefined][] = [];
 
   if (transport) {
     send("hello", { sdkVersion: SDK_VERSION });
@@ -212,9 +215,16 @@ export function createEuclid(opts: CreateOptions = {}) {
   }
 
   function report(message: string, stack?: string) {
+    if (!init) {
+      if (transport && earlyErrors.length < 20) earlyErrors.push([message, stack]);
+      return;
+    }
     const context = typeof location !== "undefined" ? { url: location.href, surface: init?.surface } : { surface: init?.surface };
-    api("POST", "/v1/errors", { message: message.slice(0, 2000), stack: stack?.slice(0, 10_000), context }).catch(() =>
-      send("error.report", { message: message.slice(0, 2000), stack: stack?.slice(0, 10_000) }),
+    const payload = { message: message.slice(0, 2000), stack: stack?.slice(0, 10_000) };
+    // Always tell the shell (it shows a notice); it records the error itself only if the API call failed.
+    api("POST", "/v1/errors", { ...payload, context }).then(
+      () => send("error.report", { ...payload, recorded: true }),
+      () => send("error.report", { ...payload, recorded: false }),
     );
   }
 
@@ -240,6 +250,9 @@ export function createEuclid(opts: CreateOptions = {}) {
       return request<RemindersListReply>("reminders.list");
     },
   };
+
+  // Installed right away rather than after init, so first-render crashes are caught too.
+  installErrorHandlers();
 
   return {
     /** Resolves once the shell has sent `init`. Rejects outside Euclid. */

@@ -1,8 +1,9 @@
-import { CircleUser, Wrench } from "lucide-react";
+import { CircleUser, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, isAdmin, type App } from "../api";
 import { AppIcon, Notice, Page, Spinner } from "../components";
 import { Link } from "../router";
+import { lastOpened, pendingVersion } from "../versions";
 
 export function Library() {
   const [apps, setApps] = useState<{ owned: App[]; shared: App[] } | null>(null);
@@ -34,6 +35,9 @@ export function Library() {
 }
 
 function Section({ title, apps, empty }: { title: string; apps: App[]; empty?: React.ReactNode }) {
+  // Most recently opened first (per browser), then newest.
+  const opened = lastOpened();
+  const sorted = [...apps].sort((a, b) => (opened[b.id] ?? 0) - (opened[a.id] ?? 0));
   return (
     <section className="space-y-4">
       <h2 className="text-sm font-medium text-slate-500">{title}</h2>
@@ -41,20 +45,24 @@ function Section({ title, apps, empty }: { title: string; apps: App[]; empty?: R
         empty
       ) : (
         <ul className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-5">
-          {apps.map((app) => (
+          {sorted.map((app) => (
             <li key={app.id} className="group relative">
               <Link to={`/apps/${app.id}`} className="flex flex-col items-center gap-2 rounded-2xl p-2 hover:bg-slate-100 dark:hover:bg-slate-900">
                 <AppIcon app={app} />
                 <span className="w-full truncate text-center text-sm">{app.name}</span>
-                {!app.liveDeploymentId && <span className="-mt-1.5 text-xs text-slate-400">Not live yet</span>}
+                {isAdmin(app.role) && pendingVersion(app) ? (
+                  <span className="-mt-1.5 text-xs font-medium text-sky-600 dark:text-sky-400">New version</span>
+                ) : (
+                  !app.liveDeploymentId && <span className="-mt-1.5 text-xs text-slate-400">Not live yet</span>
+                )}
               </Link>
               {isAdmin(app.role) && (
                 <Link
-                  to={`/apps/${app.id}/develop`}
-                  aria-label={`Develop ${app.name}`}
+                  to={`/apps/${app.id}/manage`}
+                  aria-label={`${app.name} settings`}
                   className="absolute top-1 right-1 rounded-full bg-white p-1.5 text-slate-500 opacity-0 shadow transition group-hover:opacity-100 focus:opacity-100 dark:bg-slate-800"
                 >
-                  <Wrench className="size-3.5" />
+                  <Settings className="size-3.5" />
                 </Link>
               )}
             </li>

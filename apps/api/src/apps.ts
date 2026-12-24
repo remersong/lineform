@@ -4,6 +4,8 @@ import type { AppEnv, Role } from "./env";
 import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { requireAccount } from "./auth";
 
+export const ADMIN_ROLES: Role[] = ["owner", "admin"];
+
 type AppRow = {
   id: string;
   slug: string;
@@ -15,7 +17,11 @@ type AppRow = {
   live_deployment_id: string | null;
   created_at: string;
   role: Role;
+  live_number: number | null;
+  pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
 };
+
+type PendingDeployment = { id: string; number: number; status: string; message: string | null; createdVia: string; createdAt: string };
 
 const toApp = (r: AppRow) => ({
   id: r.id,
@@ -26,12 +32,22 @@ const toApp = (r: AppRow) => ({
   ownerType: r.owner_type,
   ownerId: r.owner_id,
   liveDeploymentId: r.live_deployment_id,
+  liveDeploymentNumber: r.live_number,
+  // Only people who can change the app see unreleased versions (drives "new version ready").
+  pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
   createdAt: r.created_at,
   role: r.role,
 });
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.owner_type, a.owner_id, a.live_deployment_id,
-  a.created_at, m.role from apps a join app_members m on m.app_id = a.id and m.account_id = ?`;
+  a.created_at, m.role,
+  (select number from deployments where id = a.live_deployment_id) as live_number,
+  (select json_object('id', d.id, 'number', d.number, 'status', d.status, 'message', d.message, 'createdVia', d.created_via,
+     'createdAt', d.created_at) from deployments d
+   where d.app_id = a.id and d.status != 'failed'
+     and d.number > (select coalesce(max(number), 0) from deployments where app_id = a.id and first_live_at is not null)
+   order by d.number desc limit 1) as pending
+  from apps a join app_members m on m.app_id = a.id and m.account_id = ?`;
 
 /** The caller's role in an app, or 404 if they aren't a member (don't reveal that the app exists). */
 export async function appForMember(db: D1Database, appId: string, accountId: string) {
@@ -40,7 +56,7 @@ export async function appForMember(db: D1Database, appId: string, accountId: str
   return row;
 }
 
-export const ADMIN_ROLES: Role[] = ["owner", "admin"];
+
 
 export function requireAdmin(app: { role: Role }) {
   if (!ADMIN_ROLES.includes(app.role)) throw forbidden("Only owners and admins can do this");

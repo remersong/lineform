@@ -1,6 +1,7 @@
-// Browser smoke test of the whole web path, against a running API with DEV_AUTH=1 (cd apps/api && pnpm dev):
-// sign in → create an app with a source-only deployment (like Claude via MCP) → Develop builds it in the browser →
-// make live → open it → the app's SDK handshake works → data saves. Screenshots go to SHOTS (default ./e2e-shots).
+// Browser smoke test of the web experience, against a running API with DEV_AUTH=1 (cd apps/api && pnpm dev).
+// Walks the core flows: first version built in the browser and made live → data saved → a new version shows up as
+// "ready to try" → tried as a draft (test data) → used → a broken version crashes → one-click back to the previous
+// version → data export. Screenshots go to SHOTS (default ./e2e-shots).
 // Usage: node scripts/e2e.mjs [baseUrl]
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -30,49 +31,98 @@ const page = await browser.newPage({ viewport: { width: 430, height: 860 }, colo
 const errors = [];
 page.on("pageerror", (e) => errors.push(`shell: ${e.message}`));
 page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` });
+const frame = page.frameLocator("iframe");
+// API calls from inside the page, so they use the browser's own session cookie, exactly like the shell.
+const apiCall = (method, url, body) =>
+  page.evaluate(
+    async ([method, url, body]) => {
+      const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+      return { ok: res.ok, status: res.status, json: await res.json().catch(() => null) };
+    },
+    [method, url, body],
+  );
 
 try {
   await page.goto(base);
   await page.getByLabel("Email").fill(`e2e-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByText("Your apps").waitFor();
+  // Exact match: the login page's tagline also contains "Your apps".
+  await page.getByRole("heading", { name: "Your apps", exact: true }).waitFor();
   errors.length = 0; // the signed-out /v1/me check before sign-in is an expected 401
-  await page.screenshot({ path: `${shots}/1-library-empty.png` });
-  step("signed in; library shows");
+  step("signed in");
 
-  // Like an agent deploying through MCP: source only, no bundle.
-  const app = await (await page.request.post(`${base}/v1/apps`, { data: { name: "Groceries", icon: "🛒", color: "#16a34a" } })).json();
-  const dep = await page.request.post(`${base}/v1/apps/${app.id}/deployments`, { data: { files: source(templateDir), message: "first version" } });
-  if (!dep.ok()) throw new Error(`deploy failed: ${await dep.text()}`);
-  step("created app with a source-only deployment");
+  // Version 1, like an agent deploying through MCP: source only.
+  const v1 = source(templateDir);
+  const app = (await apiCall("POST", "/v1/apps", { name: "Groceries", icon: "🛒", color: "#16a34a" })).json;
+  const deploy = async (files, message) => {
+    const res = await apiCall("POST", `/v1/apps/${app.id}/deployments`, { files, message });
+    if (!res.ok) throw new Error(`deploy failed: ${JSON.stringify(res.json)}`);
+  };
+  await deploy(v1, "first version");
 
-  await page.goto(`${base}/apps/${app.id}/develop`);
-  await page.getByText("Ready", { exact: true }).waitFor({ timeout: 60_000 });
-  await page.screenshot({ path: `${shots}/2-develop-built.png` });
-  step("Develop built it in the browser");
-
-  await page.getByRole("button", { name: "Make live" }).click();
+  await page.goto(`${base}/apps/${app.id}/manage`);
+  await page.getByRole("button", { name: "Use this version" }).waitFor({ timeout: 60_000 });
+  await shot("1-app-page-draft");
+  await page.getByRole("button", { name: "Use this version" }).click();
   await page.getByText("Live", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Open" }).click();
+  step("version 1 built in the browser and made live from the app page");
 
-  const frame = page.frameLocator("iframe");
-  await frame.getByPlaceholder("Add something").waitFor({ timeout: 20_000 });
-  step("app opened; SDK handshake completed");
+  await page.getByRole("button", { name: "Open" }).click();
   await frame.getByPlaceholder("Add something").fill("Oat milk");
   await frame.getByRole("button", { name: "Add" }).click();
   await frame.getByText("Oat milk").waitFor();
-  await page.screenshot({ path: `${shots}/3-app-running.png` });
-  step("data saved and listed through the SDK");
+  step("data saved through the SDK");
 
-  await page.getByRole("link", { name: "Library" }).click();
-  await page.getByText("Groceries").waitFor();
-  await page.screenshot({ path: `${shots}/4-library.png` });
-  step("back in the library");
+  // Version 2 arrives (e.g. Claude changed the heading). The owner sees it without visiting the app page.
+  await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">My App<", ">Version Two<") }, "Rename the heading");
+  await page.goto(base);
+  await page.getByText("New version").waitFor();
+  await shot("2-library-new-version");
+  await page.getByRole("link", { name: /Groceries/ }).first().click();
+  await page.getByText(/is ready to try/).waitFor();
+  await shot("3-ready-to-try");
+  await page.getByRole("button", { name: "Build and try" }).click();
+  await page.getByText(/Trying/).waitFor({ timeout: 60_000 });
+  await frame.getByRole("heading", { name: "Version Two" }).waitFor();
+  if (await frame.getByText("Oat milk").count()) throw new Error("draft should use test data, not real data");
+  await shot("4-trying-draft");
+  step("version 2: 'ready to try' → draft with test data");
+  await page.getByRole("button", { name: "Use this version" }).click();
+  await frame.getByRole("heading", { name: "Version Two" }).waitFor();
+  await frame.getByText("Oat milk").waitFor();
+  step("version 2 used; real data is still there");
+
+  // Version 3 is broken: it crashes on render.
+  await deploy({ "src/App.tsx": `export function App(): never {\n  throw new Error("Kaboom in version 3");\n}\n` }, "Broken on purpose");
+  await page.goto(`${base}/apps/${app.id}/manage`);
+  await page.getByRole("button", { name: "Use this version" }).waitFor({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Use this version" }).click();
+  await page.getByText("Live", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByText("Something went wrong in this app").waitFor({ timeout: 20_000 });
+  await shot("5-crash-notice");
+  step("broken version 3 shows a notice instead of a blank screen");
+  await page.getByRole("button", { name: "Go back to the previous version" }).click();
+  await frame.getByRole("heading", { name: "Version Two" }).waitFor({ timeout: 20_000 });
+  await frame.getByText("Oat milk").waitFor();
+  await shot("6-back-to-previous");
+  step("one click back to version 2");
+  errors.length = 0; // version 3's crash logs to the console by design
+
+  const exported = (await apiCall("GET", `/v1/apps/${app.id}/export`)).json;
+  if (exported.data.items?.[0]?.text !== "Oat milk") throw new Error(`export missing data: ${JSON.stringify(exported.data)}`);
+  if (exported.liveVersion?.number !== 2) throw new Error(`export should describe live version 2, got ${exported.liveVersion?.number}`);
+  await page.goto(`${base}/apps/${app.id}/manage`);
+  await page.getByText("Previous versions").waitFor();
+  if (await page.getByText("Drafts").count()) throw new Error("the rolled-back version 3 shouldn't be offered as a draft");
+  await shot("7-app-page");
+  step("export has the data and the live version's source");
 
   if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);
 } catch (e) {
-  await page.screenshot({ path: `${shots}/failure.png` }).catch(() => {});
+  await shot("failure").catch(() => {});
   console.error(`FAIL: ${e.message}`);
   if (errors.length) console.error(errors.join("\n"));
   process.exitCode = 1;

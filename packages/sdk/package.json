@@ -2,7 +2,9 @@
   "name": "@euclid/sdk",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/index.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.ts"

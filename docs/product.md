@@ -55,6 +55,24 @@ proprietary language · a database or hosting product of our own.
 - **Env:** `prod` (opened via live) or `preview` (opened via a specific deployment). Each env has its own data,
   so experiments can't damage real records.
 
+## The experience (web first, same on iOS)
+Three people: the **builder** (technical, CLI or Claude Code), the **asker** (describes changes to Claude, never sees
+code) and the **user** (someone an app is shared with). The asker and the user are who the product is for.
+
+1. **Daily use:** the library is a launcher. One click and the app fills the window. Recent apps come first, and each
+   app has its own bookmarkable address.
+2. **The change loop** (the core of the product): Claude sends a new version → the app shows "new version ready to
+   try" with Claude's one-line description → try it as a draft (real app, test data) → **Use this version**, or go
+   back to Claude. If a live version misbehaves, **Go back to the previous version** is one click. Words are human:
+   live, draft, previous version. Never "deployment #4, source_only".
+3. **When something breaks:** a calm message instead of a blank frame. Owners get "Go back to the previous version";
+   people it's shared with get "Reload". The error is already recorded for Claude.
+4. **The app page:** versions in plain words, name/icon/color, data export (you own it), delete.
+5. **Sharing** (after the iPhone hub): invite by email or link, roles described as "can use it" / "can use and
+   change it".
+6. Later: first-visit starter apps and a "Connect Claude" walkthrough, a read-only data view, ⌘K app switching, an
+   installable desktop app.
+
 ## Foundation apps
 The first apps built on Euclid are chosen to exercise the platform, not just to demo it (ADR-014):
 1. **Feedback.** Bug reports and ideas about Euclid, filed from inside the hub. It uses `collect` mode

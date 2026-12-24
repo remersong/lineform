@@ -28,6 +28,18 @@ the relevant ADR if needed.
 
 ---
 
+## Current order (2026-12-24)
+1. **Web core experience** (W1–W4 below), 2. **iPhone hub** (D4–D6), 3. **Sharing** (G2/G3, pulled ahead of M2),
+4. Meds and Feedback, 5. going online (deploy + Google sign-in), 6. M2 (MCP).
+
+| # | Ticket | Acceptance |
+|---|---|---|
+| W1 | Change loop: library and app show "new version ready"; draft banner with **Use this version** / **Back to live**; source-only versions build on demand | From a fresh CLI or agent deploy, the owner gets to "live" without visiting a separate page |
+| W2 | Crash handling: no handshake within 10 s → "This app didn't start"; uncaught errors → notice with **Go back to the previous version** (owners) or **Reload** | A broken deployment shows the notice; rolling back from it restores the app |
+| W3 | App page: versions in plain words (live, drafts, previous, didn't build), rename/icon/color, delete with confirmation | Every version action reachable from one page |
+| ↳ W1–W4 | **Done** (2026-12-24). Browser test `apps/web/scripts/e2e.mjs` walks all four | |
+| W4 | Data export: `GET /v1/apps/:id/export` (live source + prod documents as JSON), download from the app page | Export of an app with data round-trips as valid JSON with every document |
+
 ## M1: "Two apps run in the hub" (about 4 weeks)
 
 The foundation apps are **Feedback** (multi-user, `collect` mode) and one **personal daily app** (private
