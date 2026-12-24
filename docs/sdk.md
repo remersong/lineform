@@ -1,0 +1,114 @@
+# App contract: manifest, SDK, bridge
+
+Agents will learn the platform from this doc and from the template, so keep it accurate and keep the surface
+small.
+
+## App source layout (from `templates/react`)
+```
+euclid.json
+index.html
+src/main.tsx
+src/App.tsx
+src/**/*.ts(x), src/**/*.css
+CLAUDE.md          agent instructions for building on Euclid (shipped with the template)
+```
+
+## Manifest: `euclid.json`
+```jsonc
+{
+  "name": "Gym Tracker",
+  "icon": "dumbbell",            // lucide icon name, or a single emoji
+  "color": "#2563eb",
+  "collections": {
+    "machines": { "access": "private" },
+    "workouts": { "access": "private" }
+  }
+}
+```
+Validated with Zod by the builder. `name` is at most 40 chars. Collection names match `^[a-z][a-z0-9_]{0,39}$`.
+Access is one of `private | shared | collect | readonly` (see `data-model.md`).
+
+## SDK: `@euclid/sdk`
+```ts
+import { euclid } from "@euclid/sdk";
+
+await euclid.ready();                         // resolves after the shell's `init`
+
+// Context
+euclid.user;        // { id, displayName, email }
+euclid.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'preview', deploymentNumber }
+euclid.surface;     // 'ios' | 'web'
+
+// Data
+const w = await euclid.data.insert("workouts", { machine: "Leg Press", weight: 180, reps: 12 });
+await euclid.data.update("workouts", w.id, { reps: 10 });     // shallow merge
+await euclid.data.remove("workouts", w.id);
+const one  = await euclid.data.get("workouts", w.id);
+const page = await euclid.data.query("workouts", {
+  where:   { machine: "Leg Press", weight: { gte: 150 } },    // ops: eq (bare value), ne, gt, gte, lt, lte, in
+  orderBy: "-createdAt",                                      // field or -field; createdAt/updatedAt or a data field
+  limit:   50,                                                // max 100
+  cursor:  undefined,
+});
+// page = { items: Doc[], nextCursor?: string }
+
+await euclid.data.set("doses", "2026-12-23", { takenAt: "…" });  // create-or-replace with your own id
+
+// Reminders (iOS only; on web, euclid.reminders.supported === false and calls are no-ops)
+await euclid.reminders.set({
+  id: "daily-dose",                           // unique within the app
+  title: "Venlafaxine",
+  body: "Time to take 75 mg",
+  firstAt: "09:00",                           // local time, daily
+  repeatEveryMinutes: 30,                     // re-notify until done
+  maxPerDay: 8,
+  doneWhen: { collection: "doses", id: "{date}" },              // done if this doc exists
+  action: {                                                     // lock-screen button
+    label: "Taken",
+    set: { collection: "doses", id: "{date}", data: { takenAt: "{now}", via: "notification" } },
+  },
+});
+await euclid.reminders.markDone("daily-dose");    // cancels the rest of today; call after writing the doc
+await euclid.reminders.remove("daily-dose");
+const list = await euclid.reminders.list();
+// Templates: {date} = local YYYY-MM-DD for the occurrence, {now} = ISO timestamp when the action runs.
+
+// Shell
+euclid.shell.home();                          // return to the library
+euclid.shell.setTitle("Leg day");             // used by app switcher
+
+// React helpers (sub-path import)
+import { useQuery, useMutation } from "@euclid/sdk/react";
+```
+- Errors are thrown as `EuclidError { code, message, status }`. Codes match the API error codes.
+- The SDK keeps an in-memory cache keyed by query, used by `useQuery` for instant re-renders. Persistent
+  caching is the shell's job, not the app's.
+- **Dev mode:** if no shell responds to `hello` within 500 ms and the page is on `localhost`, the SDK connects to
+  the CLI's dev harness (see `cli-mcp.md`).
+
+## Bridge protocol (v1)
+Envelope (both directions):
+```ts
+type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string };
+```
+| Type | Direction | Payload | Notes |
+|---|---|---|---|
+| `hello` | app → shell | `{ sdkVersion }` | SDK sends this on load |
+| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale }` | Sent in reply to `hello` |
+| `token.refresh` | app → shell | none | Reply: `{ token, tokenExpiresAt }` |
+| `theme.changed` | shell → app | `{ theme }` | |
+| `shell.home` | app → shell | none | |
+| `shell.setTitle` | app → shell | `{ title }` | |
+| `reminders.set` | app → shell | reminder rule (above) | Reply: `{ ok }`, or an error if the user denied notification permission |
+| `reminders.markDone` | app → shell | `{ id, date? }` | `date` defaults to today |
+| `reminders.remove` | app → shell | `{ id }` | |
+| `reminders.list` | app → shell | none | Reply: `{ supported, permission, reminders }` |
+| `error.report` | app → shell | `{ message, stack }` | Shell forwards to `/v1/errors` as a fallback when the app's own POST fails |
+
+Transport:
+- **Web:** `window.parent.postMessage(msg, "*")`. The shell accepts messages only when
+  `event.source === iframe.contentWindow`, and posts back to that iframe window. A wildcard target is
+  unavoidable with opaque origins and is safe because the shell checks `event.source`.
+- **iOS:** see `ios.md`.
+
+Unknown message types are ignored. Breaking changes bump `v`, and shells support `v` and `v-1`.

@@ -1,0 +1,128 @@
+# Roadmap
+
+Milestones are sequential. Each one ends with a demo against its acceptance criteria. Estimates assume about
+1–2 people using Claude Code.
+
+Gates outside engineering:
+- **Apple Developer account** ($99/yr): needed for TestFlight. Blocks M1-A6, getting the gym tracker to its
+  real user, and all of M4.
+- **Domain**: needed for ADR-008's final state and for nice URLs. Doesn't block M0–M3.
+
+---
+
+## M0: Spikes (about 1–2 weeks)
+Throwaway code in `spikes/`. Each spike ends with a short written result appended to this file, and updates to
+the relevant ADR if needed.
+
+| Spike | Question | Pass criteria |
+|---|---|---|
+| **S1: WKWebView custom scheme** (highest risk) | Can a SwiftUI app serve a cached React bundle through `euclid://<appId>/`? | Bundle loads in the Simulator; IndexedDB written by `euclid://a` isn't visible to `euclid://b`; `fetch` to an https API with CORS works (or the scheme-handler proxy fallback works); CSP header is enforced; cold start under 300 ms from cache |
+| ↳ S1 result | **Pass on simulator** (2026-12-23). Needs a pre-warmed web view to meet the start-time target. Device run pending. See `spikes/s1-webview/README.md` | |
+| **S2: Server build** | Can we build template source in a Worker (esbuild-wasm plus Tailwind), or do we need a container? | Template app with 10 files builds in under 5 s p50; disallowed import fails with a readable error; output passes S1 |
+| ↳ S2 result | **Pass in local workerd** (2026-12-24): ~1.8 s per build, deterministic, readable failures, output runs in the S1 harness. Needs Workers Paid and a zero-delay timer shim. See `spikes/s2-build/README.md` | |
+| **S3: Claude.ai MCP** | Can the Claude iOS app use a remote MCP connector with OAuth to deploy? | From the Claude app on a phone: connect, call `deploy` with files, get a build result back |
+| **S4: Cost model** | What does a typical personal app cost? | Estimate of $/month for 1 app with 1k docs and 50 opens/day, and for 1,000 such apps, on Workers + R2 + Supabase |
+
+---
+
+## M1: "Two apps run in the hub" (about 4 weeks)
+
+The foundation apps are **Feedback** (multi-user, `collect` mode) and one **personal daily app** (private
+mode). See ADR-014.
+
+### Epic A: Foundation
+| # | Ticket | Acceptance |
+|---|---|---|
+| A1 | Monorepo scaffold: pnpm workspaces, TS strict, lint, Vitest, CI | `pnpm test` and `pnpm build` pass in CI |
+| A2 | Supabase project + migrations for `data-model.md` (all tables) | Migrations apply from scratch; seed script creates a test account |
+| A3 | `apps/api` skeleton: Hono on Workers, Zod validation, error shape, auth middleware for all 4 credential types | Unit tests cover each credential type, including rejection on the wrong route |
+| A4 | Apps CRUD + `GET /v1/me` + PAT creation | Contract tests per `api.md` |
+| A5 | App tokens + `launch` + signed bundle URLs | Token claims match `api.md`; expired or forged tokens are rejected |
+| A6 | iOS: TestFlight distribution | **Blocked on Apple account.** Until then, demo on Simulator or a free-provisioned device |
+
+### Epic B: Deploy pipeline
+| # | Ticket | Acceptance |
+|---|---|---|
+| B1 | `templates/react` + template `CLAUDE.md` + `@euclid/template-deps` | `pnpm create` from the template runs locally |
+| B2 | Builder (per S2 outcome): manifest validation, import allowlist, esbuild, Tailwind, `files.json` | Golden tests: good app builds; bad manifest, bad import and path traversal each fail clearly |
+| B3 | Deployments API: merge over base, store source, enqueue, status, `promote` | Deploying the same files twice gives identical bundle hashes |
+| B4 | Bundle serving `/b/*` with CSP | CSP header present; bad or expired sig → 403 |
+
+### Epic C: Data
+| # | Ticket | Acceptance |
+|---|---|---|
+| C1 | Data access module (the only code that touches `documents`) | Unit tests prove every query is scoped by `app_id` and `env` |
+| C2 | Data endpoints with the `private` and `collect` modes | Cross-app and cross-user access tests fail with 403 or 404; in `collect`, members see only their own docs and admins see all |
+| C4 | Members API (add by email, list, change role, remove) | Adding an email with no account → 404; owner can't be removed |
+| C3 | Query: where ops, orderBy, cursor pagination, limits, doc size cap | Property tests on pagination (no duplicates or gaps) |
+
+### Epic D: SDK + shells
+| # | Ticket | Acceptance |
+|---|---|---|
+| D1 | `packages/bridge` types + Zod schemas | Shared by SDK and web shell |
+| D2 | `@euclid/sdk` core + `react` helpers + error reporting | Works against the dev harness and both shells |
+| D3 | Web shell: login, Library, app runner (sandboxed iframe), Develop list | Both foundation apps usable in desktop Chrome and Safari, and in iOS Safari |
+| D4 | iOS hub: login, Library, AppRunner, bundle cache, scheme handler, bridge | Both foundation apps launch from cache in airplane mode (read-only) |
+| D5 | Return-to-hub prototype (bottom handle) + 3-webview LRU | Switching between two apps keeps each one's state |
+| D6 | Reminders capability (ADR-015): SDK `euclid.reminders`, bridge messages, native scheduler with rolling 7-day window, `doneWhen` check, notification action executing the declared `set` | Reminder fires on a device; tapping **Taken** on the lock screen writes the doc and cancels the rest of that day's reminders without opening the app; marking done in the app also cancels them; reminders keep firing after 6 days without opening the hub |
+| D7 | `PUT /v1/data/:collection/:id` + `euclid.data.set` (create-or-replace with a caller-chosen id) | Setting the same id twice leaves one document |
+
+### Epic E: CLI + the app itself
+| # | Ticket | Acceptance |
+|---|---|---|
+| E1 | CLI: `login`, `create`, `link`, `deploy`, `promote`, `deployments`, `pull`, `members` | End-to-end script creates and deploys an app and adds a member |
+| E2 | CLI `dev` harness | Template app runs locally with preview-env data |
+| E3 | `examples/feedback`: submit a bug or idea (optionally naming which app), "My reports" list, admin view of all reports with status (`new`/`planned`/`fixed`/`wontfix`) | A second account submits a report and sees only its own; the owner sees it and sets the status; the submitter sees the new status |
+| E4 | `examples/meds`: daily medication tracker (venlafaxine). Big "Mark taken" button with undo; today's status; calendar history with missed days; settings for medication name, dose, first reminder time, repeat interval and max reminders per day. A dose is `doses/<YYYY-MM-DD>` in local time, so it's idempotent | Used daily by the builder for 1 week before M1 sign-off; nags every interval until marked taken; no duplicate doses when marked from both the notification and the app |
+| E5 | `examples/gym-tracker`: machines (name, settings), log a set, history per machine | Builds and runs; goes to its real user once A6 is unblocked |
+
+**M1 acceptance:** sign up and `euclid create` both foundation apps, built in an external editor and deployed
+with `euclid deploy` and `promote`. A second account is added to Feedback via `euclid members add`. Both apps open
+from the Library on iOS (Simulator or own device until A6) and on desktop with the same data. Switching between
+them keeps each one's state, neither can read the other's data, and both launch from cache offline. Meds
+reminders work on iOS as in D6.
+
+---
+
+## M2: "Agents can build" (about 3 weeks)
+| # | Ticket | Acceptance |
+|---|---|---|
+| F1 | OAuth 2.1 provider for MCP (DCR, authorize via shell login) | Claude.ai custom connector connects |
+| F2 | MCP tools from `cli-mcp.md` | Each tool has contract tests |
+| F3 | MCP docs resource + `build_app` prompt | A fresh agent builds a working app from a one-sentence ask, without reading the repo |
+| F4 | Runtime errors: ingest, list in Develop, `get_runtime_errors` | An injected bug appears to the agent with a stack trace |
+| F5 | Preview launches from the hub (Develop → deployment → Open preview) | Preview uses preview-env data |
+| F6 | Manifest change warnings | Removing a collection produces a warning shown in the MCP result |
+
+**M2 acceptance:**
+1. From the Claude app on a phone, the builder asks for a feature in the personal app. Claude deploys a preview,
+   the builder tries it in the hub, Claude promotes, and existing data is intact.
+2. Claude reads an open bug from Feedback (`query_data`), fixes it in the app named in the report, deploys a
+   preview, and after approval promotes it. The builder marks the report `fixed`.
+
+---
+
+## M3: "Multi-user" (about 3–4 weeks)
+| # | Ticket | Acceptance |
+|---|---|---|
+| G1 | `shared` and `readonly` modes (`collect` shipped in M1) | Permission matrix tests for each mode × role |
+| G2 | Invites + accept flow (web and iOS deep link) | Invite link adds a member with the right role |
+| G3 | Shared tab (iOS + web), members UI in Develop | Employee sees only the apps shared with them |
+| G4 | Orgs: create, members, org-owned apps, transfer app to org | A company owns the quote tool independently of who built it |
+| G5 | Port the quote tool (same `collect` shape as Feedback) | Employees submit quotes; owner sees all; employees see only their own |
+| G6 | Feedback is installed by default for every new account | New signup sees Feedback in Shared |
+
+**M3 acceptance:** the quote tool runs for the company with several employee accounts, using `collect`
+semantics, on iOS and web.
+
+---
+
+## M4: "Ready for strangers"
+Apple account required. Quotas and rate limits enforced and shown · export · account deletion · Sign in with
+Apple · report/block on shared apps + contact info (Guideline 1.2) · in-hub app index/metadata (4.7) ·
+privacy nutrition labels · onboarding · App Store submission.
+
+## Later
+Purchased domain → per-app subdomains (ADR-008) · file uploads · push notifications · haptics and camera bridge
+capabilities · offline writes (ADR-010) · external API allowlist (ADR-009) · built-in conversational builder ·
+code viewer · Git sync · Android shell.

@@ -1,0 +1,101 @@
+# iOS hub
+
+The iPhone app is the main way people use Euclid. This doc covers what Apple allows and how the hub works
+within it.
+
+## App Store constraints
+| Rule | Implication |
+|---|---|
+| **2.5.2:** apps can't download code that changes their features | Normally fatal for this product. 4.7 is the exception |
+| **4.7:** HTML5/JS mini apps and mini games are allowed if they run in WebKit, provide no native code, and the host app indexes them and takes responsibility for their content | Mini apps are web bundles in `WKWebView`. The hub lists every app with its metadata. Mini apps never get arbitrary native API access, only bridge capabilities we choose |
+| **1.2:** user-generated content needs filtering, reporting, blocking and contact info | Required before sharing goes beyond invites between people who know each other (M4) |
+| **3.1.1:** digital goods and subscriptions must use in-app purchase | Mini apps can't be monetized. Platform pricing is a later problem |
+| **4.8:** offering third-party social login means also offering Sign in with Apple | Email magic link at first. Add Sign in with Apple alongside any social login |
+| **5.1.1(v):** account creation means in-app account deletion | Build it in M4, and design for it now (cascading deletes) |
+| **4.2:** minimum functionality | The hub has real native navigation and app management, so it isn't just a web wrapper |
+
+Precedent to keep in mind: Expo Go on iOS was restricted to loading your own projects. Personal use is the
+safest position. Sharing between users is where review will push back, so have moderation ready before
+submitting.
+
+## Developing without an Apple Developer account (current state)
+- Build and run in the **iOS Simulator**. That's enough for the shell, bridge and caching work.
+- A **free Apple ID** in Xcode can install on your own device. The provisioning expires after 7 days and
+  allows 3 apps. Fine for spikes, not for other people.
+- Until there's an account (and TestFlight), other people use the **web shell** on their phones. It's an
+  interim path, not the product.
+- The paid account is a hard gate for M1's "on Dad's phone" criterion. See `roadmap.md`.
+
+## WebKit realities
+- **Service workers** need App-Bound Domains (max 10). **We don't use them.** Offline launch comes from the hub
+  caching bundles and serving them through `WKURLSchemeHandler`.
+- **Storage can be evicted.** The server is the source of truth and local storage is a cache.
+- **Each app gets its own origin** (`euclid://<appId>`). Spike S1 confirmed (simulator) that localStorage and
+  IndexedDB are isolated per origin and persist, that `fetch` to an https API with a CORS preflight works with
+  `Origin: euclid://<appId>`, that the page is a secure context, and that a CSP header from the scheme handler
+  is enforced.
+- **Safe areas:** the hub passes insets in `init`, and the template also uses `env(safe-area-inset-*)`.
+
+## Hub structure (SwiftUI)
+```
+TabView
+├── Library        grid of the user's apps (icon + name), recents first; long-press: info, preview builds
+├── Shared         apps shared with the user, grouped by owner, with role badge
+├── Develop        per-app: deployments (preview/live), promote, build + runtime errors, members (M3)
+└── Account        profile, connect an agent (CLI token, MCP URL), sign out, delete account (M4)
+
+AppRunnerView      full-screen WKWebView; hub chrome hidden
+```
+
+### Running an app
+- Apps run full screen with no hub chrome.
+- **Return to the hub:** a small floating handle at the bottom edge (tap = home, drag up = app switcher).
+  Prototype in M1 and test on real users before committing. Avoid the top-edge and left-edge gestures, which
+  conflict with iOS system gestures and with in-app back navigation.
+- **App switching:** keep the last 3 `WKWebView`s alive for instant switching. Evict least-recently-used.
+- **Keep one spare warmed `WKWebView`.** Create it at hub launch (load an empty document) and replace it each
+  time an app takes it. Spike S1 measured 730–1360 ms to first JS with a fresh web view and 26–38 ms with a
+  warmed one.
+- **Recover from crashes:** on `webViewWebContentProcessDidTerminate`, reload the app from cache.
+- **Launch:** show the cached deployment immediately and check for a new live deployment in the background. If
+  one exists, download it and offer "Updated — reload" instead of swapping mid-session.
+
+### Bundle cache
+- `Application Support/bundles/<deploymentId>/<path>`, verified against `files.json` hashes.
+- Files are content-addressed, so unchanged files are shared between deployments (hard-link or dedupe by hash).
+- The `WKURLSchemeHandler` maps `euclid://<appId>/<path>` to the active deployment for that app and env.
+  Unknown paths fall back to `index.html` for client-side routing.
+
+### Native bridge
+- App → hub: `window.webkit.messageHandlers.euclid.postMessage(msg)`.
+- Hub → app: `evaluateJavaScript("window.__euclidReceive(<json>)")`.
+- Message types are defined in `docs/sdk.md`. Swift `Codable` types mirror `packages/bridge` by hand.
+  Keep them in sync.
+
+## Reminders (local notifications, M1; ADR-015)
+Apps declare reminder **rules** through the bridge (see `sdk.md`). The hub schedules them natively with
+`UNUserNotificationCenter`. No server or APNs is needed, so it works without a paid Apple account and with no
+connection.
+
+- **Rolling window.** For each rule, schedule one-off notifications for today plus the next 6 days
+  (`firstAt + k × repeatEveryMinutes`, `k < maxPerDay`), skipping days already done. Cap the total across all
+  apps at 60 (the iOS limit is 64). If over the cap, shorten the window for every app equally. Top it up every
+  time the hub becomes active and from a `BGAppRefreshTask`.
+- **Don't fail silently.** The last notification in the window says "Open Euclid to keep reminders going".
+  That message only fires if the hub hasn't been opened or refreshed for a week.
+- **Done.** `markDone` removes that date's pending notifications. When the window is topped up, the hub checks
+  `doneWhen` against the API with an app token for that app, which also catches doses marked on desktop. Doses
+  marked on another device stop the phone's nagging at the next refresh, not instantly. Silent push fixes that
+  later.
+- **Lock-screen action.** The notification category has the rule's action button. Tapping it runs the declared
+  `set` through the API with an app token, without loading the app's web view. It then cancels the rest of that
+  day. If it's offline, queue the write in the hub and retry. Mark the day done locally right away so the
+  nagging stops.
+- **Permission.** Ask on the first `reminders.set`, not at hub launch. If denied, `reminders.list` reports it
+  and the app can explain.
+- Identifiers: `<appId>:<ruleId>:<date>:<k>`, so one app's rules can never cancel another's.
+
+## Later (not before M4)
+Push notifications through APNs as a bridge capability (silent push for cross-device "done"), Time Sensitive
+notifications, haptics, camera and photo picker, Sign in with Apple,
+home-screen widgets for individual apps, Android.

@@ -1,0 +1,6 @@
+{
+  "name": "euclid-spike-s2-builder",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "limits": { "cpu_ms": 30000 }
+}

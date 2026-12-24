@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - templates/*
+  - examples/*
+  - spikes/*
+  - spikes/*/web
+
+allowBuilds:
+  esbuild: true
+  workerd: true

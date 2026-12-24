@@ -1,0 +1,9 @@
+{
+  "name": "Meds",
+  "icon": "pill",
+  "color": "#0f766e",
+  "collections": {
+    "doses": { "access": "private" },
+    "settings": { "access": "private" }
+  }
+}

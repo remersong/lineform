@@ -1,0 +1,57 @@
+# CLI and MCP
+
+Both are thin clients over the HTTP API (`api.md`). Neither has privileges the API doesn't already grant.
+
+## CLI: `euclid`
+Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each project's link is stored in
+`.euclid/project.json` (`{ appId, apiUrl }`), which is git-ignored.
+
+| Command | Does |
+|---|---|
+| `euclid login` | Opens browser → shell login → creates a PAT → stores it |
+| `euclid create <name>` | Copies `templates/react`, creates the app, writes `.euclid/project.json` |
+| `euclid link <app>` | Links the current directory to an existing app |
+| `euclid dev` | Runs Vite plus a **dev harness**: a page at `localhost:5173/__euclid` that frames the app like the web shell, does the bridge handshake and issues preview-env app tokens |
+| `euclid deploy [-m msg]` | Uploads the changed source relative to the last deployment, waits for the build, prints the log and a preview link |
+| `euclid promote [n]` | Promotes deployment `n` (default: latest ready) to live |
+| `euclid deployments` | Lists deployments |
+| `euclid logs [--errors]` | Shows recent build logs or runtime errors |
+| `euclid members [add <email> --role member\|admin \| rm <email> \| ls]` | Manages app members (invite links arrive in M3) |
+| `euclid pull [n]` | Writes deployment `n`'s source to the current directory (how you recover or move machines) |
+
+Builds always happen on the server (ADR-006), so `euclid dev` and the server builder must use the same
+template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
+template depends on.
+
+## MCP server
+A remote MCP server at `${EUCLID_API_URL}/mcp` (Streamable HTTP), served by `apps/api`. Auth is OAuth 2.1 with
+dynamic client registration, which Claude.ai custom connectors require. Implement it with
+`@cloudflare/workers-oauth-provider`, using the shell login as the authorize step. Claude Code connects to the
+same URL.
+
+### Tools
+| Tool | Input | Output |
+|---|---|---|
+| `list_apps` | none | apps with role and live deployment number |
+| `create_app` | `{ name, icon?, color? }` | app plus a deployment of the unmodified template |
+| `get_app_source` | `{ appId, deploymentNumber? }` | all source files (default: latest deployment) |
+| `deploy` | `{ appId, baseDeploymentNumber, files: {path: content \| null}, message }` | waits for the build: `{ deploymentNumber, status, buildLog, previewUrl }` |
+| `promote` | `{ appId, deploymentNumber }` | confirmation |
+| `list_deployments` | `{ appId }` | number, status, message, created_via, live flag |
+| `get_runtime_errors` | `{ appId, deploymentNumber?, limit? }` | recent errors with stacks |
+| `query_data` | `{ appId, env, collection, limit? }` | **read-only** sample of documents, so the agent can see real data shapes |
+
+### Resources and prompts
+- Resource `euclid://docs/sdk`: the contents of `sdk.md`'s app-facing sections, the template's `CLAUDE.md`
+  and the dependency allowlist.
+- Prompt `build_app`: a structured starting prompt (gather requirements → manifest → UI → deploy preview →
+  ask the user to try it → promote).
+
+### Agent safety rules (enforced by the server, not just by the prompt)
+- `deploy` always creates a **preview**. Only `promote` affects users. Tool descriptions tell agents to get the
+  user's confirmation before promoting.
+- `query_data` is read-only, and there are no data write or delete tools. Agents change data shape through
+  code, not by editing records.
+- A manifest change that removes a collection, or changes its access mode, produces a build **warning**, which
+  the agent has to show the user.
+- Write tools are rate limited (30 deploys per hour per app).
