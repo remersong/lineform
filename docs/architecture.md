@@ -93,8 +93,9 @@ The server stores and serves files but never builds or runs app code.
 
 ## Build pipeline constraints
 - One template. Entry point `src/main.tsx` and `index.html`.
-- Dependency allowlist, initially: `react`, `react-dom`, `@euclid/sdk`, `lucide-react`, `date-fns`,
-  `recharts`, `zod`, `clsx`. Weight matters: zod's `z` namespace adds 444 KB and recharts 243 KB, so the template
+- Dependency allowlist (`packages/builder/src/config.ts`): `react`, `react/jsx-runtime`, `react-dom`,
+  `react-dom/client`, `@euclid/sdk`, `@euclid/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
+  `zod/mini`. Weight matters: zod's `z` namespace adds 444 KB and recharts 243 KB, so the template
   should use `zod/mini` and treat recharts as opt-in. Call `z.config({ jitless: true })`, otherwise zod's eval
   probe logs CSP violations. Any other import fails the build with a clear message.
 - Output: hashed assets, `index.html`, `files.json` (`[{ path, sha256, size, contentType }]`).

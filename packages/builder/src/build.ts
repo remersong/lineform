@@ -1,0 +1,178 @@
+// App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
+// the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
+import { contentTypeFor, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
+import type { Plugin, PluginBuild } from "esbuild-wasm";
+import { compile } from "tailwindcss";
+import { ALLOWED_IMPORTS, DEFINE, TARGET } from "./config";
+
+type Esbuild = { build: PluginBuild["esbuild"]["build"] };
+
+export type Snapshot = {
+  version: 1;
+  bare: Record<string, string>; // allowed specifier → snapshot path
+  resolve: Record<string, string>; // `${importer}\0${kind}\0${specifier}` → snapshot path
+  files: Record<string, string>;
+  sideEffectFree: string[]; // files whose package declares "sideEffects": false
+  tailwind: Record<string, string>; // stylesheet id → css
+};
+
+export type BuildResult =
+  | { ok: true; files: Record<string, Uint8Array>; filesJson: FileEntry[]; manifest: Manifest; warnings: string[] }
+  | { ok: false; errors: string[]; warnings: string[] };
+
+const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
+const allowed = new Set<string>(ALLOWED_IMPORTS);
+const encoder = new TextEncoder();
+
+export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<string, string>): Promise<BuildResult> {
+  const checked = validateSource(input);
+  if (!checked.ok) return { ok: false, errors: checked.errors, warnings: [] };
+
+  // Internally every app path is absolute ("/src/App.tsx").
+  const sources = new Map(Object.entries(input).map(([p, c]) => [`/${p}`, c]));
+  const candidates = tailwindCandidates(sources);
+
+  let result;
+  try {
+    result = await esbuild.build({
+      entryPoints: ["/src/main.tsx"],
+      bundle: true,
+      write: false,
+      outdir: "/out",
+      entryNames: "assets/[name]-[hash]",
+      assetNames: "assets/[name]-[hash]",
+      format: "esm",
+      platform: "browser",
+      target: TARGET,
+      jsx: "automatic",
+      minify: true,
+      define: DEFINE,
+      logLevel: "silent",
+      plugins: [virtualFs(snapshot, sources, candidates)],
+    });
+  } catch (e) {
+    const failure = e as { errors?: Message[] };
+    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map(formatMessage), warnings: [] };
+  }
+
+  const files: Record<string, Uint8Array> = {};
+  for (const out of result.outputFiles) files[out.path.replace(/^\/out\//, "")] = out.contents;
+  const js = Object.keys(files).find((p) => p.endsWith(".js"));
+  const css = Object.keys(files).find((p) => p.endsWith(".css"));
+  files["index.html"] = encoder.encode(renderIndexHtml(sources.get("/index.html"), js, css));
+
+  const filesJson = await Promise.all(
+    Object.entries(files)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
+  );
+  return { ok: true, files, filesJson, manifest: checked.manifest, warnings: result.warnings.map(formatMessage) };
+}
+
+const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
+
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[]): Plugin {
+  const pure = new Set(snapshot.sideEffectFree);
+  const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
+  return {
+    name: "euclid-virtual-fs",
+    setup(b) {
+      b.onResolve({ filter: /.*/ }, (args) => {
+        if (args.namespace === "snap") {
+          const hit = snapshot.resolve[`${args.importer}\0${args.kind}\0${args.path}`];
+          return hit ? snap(hit) : { errors: [{ text: `Internal: unresolved "${args.path}" in ${args.importer}` }] };
+        }
+        if (args.path.startsWith(".") || args.path.startsWith("/")) {
+          const base = args.path.startsWith("/") ? args.path : joinPath(dirname(args.importer), args.path);
+          const found = RESOLVE_SUFFIXES.map((s) => base + s).find((p) => sources.has(p));
+          return found
+            ? { path: found, namespace: "app" }
+            : { errors: [{ text: `Can't find "${args.path}" imported from ${args.importer.slice(1) || "entry"}` }] };
+        }
+        if (!allowed.has(args.path)) {
+          return {
+            errors: [
+              {
+                text:
+                  `"${args.path}" isn't available to Euclid apps (imported from ${args.importer.slice(1)}). ` +
+                  `Allowed imports: ${ALLOWED_IMPORTS.join(", ")}`,
+              },
+            ],
+          };
+        }
+        return snap(snapshot.bare[args.path]!);
+      });
+
+      b.onLoad({ filter: /.*/, namespace: "snap" }, (args) => ({
+        contents: snapshot.files[args.path],
+        loader: SNAP_LOADERS[args.path.slice(args.path.lastIndexOf(".") + 1)] ?? "js",
+      }));
+
+      b.onLoad({ filter: /.*/, namespace: "app" }, async (args) => {
+        const contents = sources.get(args.path)!;
+        const ext = args.path.slice(args.path.lastIndexOf(".") + 1) as "ts" | "tsx" | "js" | "jsx" | "css" | "json";
+        if (ext === "css" && /@import\s+["']tailwindcss["']/.test(contents)) {
+          return { contents: await compileTailwind(snapshot, contents, candidates), loader: "css" };
+        }
+        return { contents, loader: ext };
+      });
+    },
+  };
+}
+
+async function compileTailwind(snapshot: Snapshot, css: string, candidates: string[]) {
+  const compiler = await compile(css, {
+    base: "/",
+    loadStylesheet: async (id, base) => {
+      const content = snapshot.tailwind[id];
+      if (content === undefined) throw new Error(`Can't load stylesheet "${id}"`);
+      return { path: id, base, content };
+    },
+  });
+  return compiler.build(candidates);
+}
+
+// Tailwind's native scanner isn't available in a browser. Over-collecting is fine: invalid candidates are ignored.
+function tailwindCandidates(sources: Map<string, string>) {
+  const out = new Set<string>();
+  for (const [path, content] of sources) {
+    if (!/\.(tsx|ts|jsx|js|html)$/.test(path)) continue;
+    for (const token of content.split(/[\s"'`]+/)) {
+      if (!token) continue;
+      out.add(token);
+      for (const part of token.split(/[{}()<>=,;]+/)) if (part) out.add(part);
+    }
+  }
+  return [...out].sort();
+}
+
+function renderIndexHtml(source: string | undefined, js: string | undefined, css: string | undefined) {
+  const html =
+    source ??
+    `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /></head><body><div id="root"></div></body></html>`;
+  // Relative URLs: bundles are served under a per-launch path prefix.
+  const tags = [css && `<link rel="stylesheet" href="${css}">`, js && `<script type="module" src="${js}"></script>`]
+    .filter(Boolean)
+    .join("\n    ");
+  return html.replace(/<script\b[^>]*\bsrc=["']\/?src\/[^"']*["'][^>]*>\s*<\/script>\s*/g, "").replace("</head>", `  ${tags}\n  </head>`);
+}
+
+type Message = { text: string; location?: { file: string; line: number; column: number } | null };
+
+function formatMessage(m: Message) {
+  const loc = m.location && !m.location.file.startsWith("snap:") ? `${m.location.file.replace(/^app:\//, "")}:${m.location.line}:${m.location.column}: ` : "";
+  return loc + m.text;
+}
+
+function dirname(p: string) {
+  return p.slice(0, p.lastIndexOf("/")) || "/";
+}
+
+function joinPath(dir: string, rel: string) {
+  const parts = dir.split("/").filter(Boolean);
+  for (const seg of rel.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg && seg !== ".") parts.push(seg);
+  }
+  return "/" + parts.join("/");
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@euclid/builder",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./snapshot.json": "./dist/snapshot.json"
+  },
+  "scripts": {
+    "snapshot": "tsx scripts/make-snapshot.ts",
+    "pretest": "tsx scripts/make-snapshot.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@euclid/contracts": "workspace:*",
+    "esbuild-wasm": "0.28.2",
+    "tailwindcss": "4.3.5"
+  },
+  "devDependencies": {
+    "@euclid/sdk": "workspace:*",
+    "@types/node": "^26.6.12",
+    "clsx": "2.1.1",
+    "date-fns": "4.4.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "zod": "4.6.7"
+  }
+}

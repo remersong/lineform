@@ -1,0 +1,84 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateFilesJson } from "@euclid/contracts";
+import * as native from "esbuild";
+import * as wasm from "esbuild-wasm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { build, type Snapshot } from "../src";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const snapshot = JSON.parse(readFileSync(path.join(here, "../dist/snapshot.json"), "utf8")) as Snapshot;
+
+function readDir(dir: string, prefix = ""): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) Object.assign(out, readDir(full, `${prefix}${name}/`));
+    else out[`${prefix}${name}`] = readFileSync(full, "utf8");
+  }
+  return out;
+}
+const meds = readDir(path.join(here, "fixtures/meds"));
+const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+describe("build (native esbuild)", () => {
+  it("builds an app that uses the SDK, Tailwind and allowlisted packages", async () => {
+    const r = await build(native, snapshot, meds);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(validateFilesJson(r.filesJson)).toEqual([]);
+    expect(r.manifest.name).toBe("Meds");
+    const html = text(r.files["index.html"]!);
+    expect(html).toMatch(/<script type="module" src="assets\/main-[A-Z0-9]+\.js"><\/script>/);
+    expect(html).not.toMatch(/src\/main\.tsx/);
+    const css = text(r.files[r.filesJson.find((f) => f.path.endsWith(".css"))!.path]!);
+    expect(css).toContain("--color-brand");
+    expect(css).toMatch(/\.bg-brand/);
+    const js = text(r.files[r.filesJson.find((f) => f.path.endsWith(".js"))!.path]!);
+    expect(js).toContain("token.refresh"); // the SDK is bundled
+  });
+
+  it("tree-shakes: one React copy, two lucide icons, small bundle", async () => {
+    const r = await build(native, snapshot, meds);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    const js = text(r.files[r.filesJson.find((f) => f.path.endsWith(".js"))!.path]!);
+    expect(js.length).toBeLessThan(350 * 1024);
+    expect(js).not.toContain("air-vent");
+    // React's core exists once (a second copy, e.g. from the SDK resolving its own React, would break hooks).
+    expect(js.match(/takes an object of state variables to update/g)?.length).toBe(1);
+  });
+
+  it("is deterministic", async () => {
+    const a = await build(native, snapshot, meds);
+    const b = await build(native, snapshot, meds);
+    expect(a.ok && b.ok && a.filesJson).toEqual(b.ok && b.filesJson);
+  });
+
+  it("fails with actionable messages", async () => {
+    const cases: [Record<string, string>, RegExp][] = [
+      [{ ...meds, "src/App.tsx": `import _ from "lodash";\nconsole.log(_);\n` + meds["src/App.tsx"] }, /"lodash" isn't available/],
+      [{ ...meds, "src/App.tsx": `import { x } from "./nope";\nconsole.log(x);\n` + meds["src/App.tsx"] }, /Can't find "\.\/nope"/],
+      [{ ...meds, "src/App.tsx": meds["src/App.tsx"] + "\nexport const = ;\n" }, /src\/App\.tsx:\d+:\d+: /],
+      [{ ...meds, "euclid.json": '{"name":"Meds"}' }, /euclid\.json/],
+      [{ ...meds, "../escape.ts": "" }, /Invalid path/],
+    ];
+    for (const [files, pattern] of cases) {
+      const r = await build(native, snapshot, files);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.join("\n")).toMatch(pattern);
+    }
+  });
+});
+
+describe("build (esbuild-wasm)", () => {
+  beforeAll(async () => {
+    await wasm.initialize({});
+  });
+  afterAll(() => wasm.stop());
+
+  it("produces byte-identical output to native esbuild", async () => {
+    const [n, w] = await Promise.all([build(native, snapshot, meds), build(wasm, snapshot, meds)]);
+    if (!n.ok || !w.ok) throw new Error("build failed");
+    expect(w.filesJson).toEqual(n.filesJson);
+  });
+});
