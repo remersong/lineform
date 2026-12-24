@@ -1,0 +1,8 @@
+{
+  "name": "My App",
+  "icon": "sparkles",
+  "color": "#2563eb",
+  "collections": {
+    "items": { "access": "private" }
+  }
+}

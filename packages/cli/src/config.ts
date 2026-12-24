@@ -1,0 +1,40 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
+export class CliError extends Error {}
+
+// Global: ~/.config/euclid/config.json. Env vars win, for scripts and CI.
+const CONFIG_PATH = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "euclid", "config.json");
+
+export type GlobalConfig = { apiUrl?: string; token?: string; email?: string };
+
+export function loadConfig(): GlobalConfig {
+  const file = existsSync(CONFIG_PATH) ? (JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as GlobalConfig) : {};
+  return {
+    ...file,
+    ...(process.env.EUCLID_API_URL && { apiUrl: process.env.EUCLID_API_URL }),
+    ...(process.env.EUCLID_TOKEN && { token: process.env.EUCLID_TOKEN }),
+  };
+}
+
+export function saveConfig(config: GlobalConfig) {
+  mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
+  writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
+}
+
+// Per project: .euclid/project.json, found by walking up from the current directory.
+export type ProjectConfig = { appId: string; apiUrl: string };
+
+export function findProject(from = process.cwd()): { dir: string; config: ProjectConfig } {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    const file = path.join(dir, ".euclid", "project.json");
+    if (existsSync(file)) return { dir, config: JSON.parse(readFileSync(file, "utf8")) as ProjectConfig };
+    if (dir === path.dirname(dir)) throw new CliError("Not in a Euclid project. Run `euclid create <name>` or `euclid link <app>`.");
+  }
+}
+
+export function saveProject(dir: string, config: ProjectConfig) {
+  mkdirSync(path.join(dir, ".euclid"), { recursive: true });
+  writeFileSync(path.join(dir, ".euclid", "project.json"), JSON.stringify(config, null, 2) + "\n");
+}

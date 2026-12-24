@@ -6,6 +6,10 @@ Both are thin clients over the HTTP API (`api.md`). Neither has privileges the A
 Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each project's link is stored in
 `.euclid/project.json` (`{ appId, apiUrl }`), which is git-ignored.
 
+Built so far: `login` (dev login against a local API until Google sign-in ships), `whoami`, `create`, `link`,
+`deploy` (builds locally first; a failing build never becomes a deployment), `promote`, `deployments`, `pull`.
+Not yet: `dev`, `logs`, `members`.
+
 | Command | Does |
 |---|---|
 | `euclid login` | Opens browser → shell login → creates a PAT → stores it |
