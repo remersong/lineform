@@ -12,11 +12,13 @@ Instructions for agents working on the Euclid platform itself (not on apps built
 ```
 apps/api          Hono API on Cloudflare Workers: REST, MCP endpoint, bundle serving
 apps/web          desktop/web shell (React + Vite + TS + Tailwind)
+apps/desktop      Electron app for coders: linked folders, push/pull with merge (on @euclid/local)
 apps/ios          SwiftUI hub (Xcode project)
 packages/builder  source → bundle (from spike S2); runs in the CLI and the web shell, never on the server
 packages/sdk      @euclid/sdk — the API that mini apps import
 packages/bridge   bridge message types shared by sdk, web shell and (mirrored by hand) iOS
-packages/cli      `euclid` CLI
+packages/local    local folder operations (status, push, pull, merge, create) shared by the CLI and desktop app
+packages/cli      `euclid` CLI (argument parsing and printing over @euclid/local)
 templates/react   the only supported app template
 examples/feedback, examples/meds, examples/gym-tracker
 spikes/           M0 throwaway experiments; each has a README with its question and results

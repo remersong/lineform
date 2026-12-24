@@ -8,5 +8,6 @@ packages:
 
 allowBuilds:
   core-js-pure: false
+  electron: true
   esbuild: true
   workerd: true

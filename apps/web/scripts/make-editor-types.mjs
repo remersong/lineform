@@ -38,7 +38,8 @@ const reactTypesDir = path.dirname(require.resolve("@types/react/package.json"))
 copy(createRequire(path.join(reactTypesDir, "index.d.ts")).resolve("csstype/package.json"), ["index.d.ts"], "csstype");
 
 rmSync(tmp, { recursive: true, force: true });
-const out = path.resolve(import.meta.dirname, "../public/editor");
+// Output folder: the web shell's public/editor by default; the desktop app passes its own.
+const out = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(import.meta.dirname, "../public/editor");
 mkdirSync(out, { recursive: true });
 writeFileSync(path.join(out, "types.json"), JSON.stringify(types));
 console.log(`editor types: ${Object.keys(types).length} files`);

@@ -193,6 +193,26 @@ export async function pull(project: Project, remote: Remote, opts: { number?: nu
   return { target, updated: merged.updated, keptLocal: merged.keptLocal, conflicts: merged.conflicts, replaced: !!opts.force };
 }
 
+/**
+ * Builds a version that arrived as source only (from Claude, or the API) and uploads it, so it can be tried and made
+ * live. A failing build is recorded on the version, like the web shell does.
+ */
+export async function buildVersion(remote: Remote, number: number) {
+  const dep = (await remote.deployments()).find((d) => d.number === number);
+  if (!dep) throw new LocalError(`There's no version ${number}`);
+  if (dep.status !== "source_only") throw new LocalError(`Version ${number} is already ${dep.status === "ready" ? "built" : "marked as failed"}`);
+  const result = await build(esbuild, loadSnapshot(), await remote.source(dep.id));
+  if (!result.ok) {
+    await remote.api.post(`/v1/deployments/${dep.id}/bundle/fail`, { buildLog: result.errors.join("\n") });
+    throw new BuildFailedError(result.errors);
+  }
+  for (const f of result.filesJson) {
+    await remote.api.request("PUT", `/v1/deployments/${dep.id}/bundle/files/${f.path}`, undefined, result.files[f.path] as Uint8Array<ArrayBuffer>);
+  }
+  await remote.api.post(`/v1/deployments/${dep.id}/bundle/complete`, { files: result.filesJson });
+  return dep;
+}
+
 export async function promote(remote: Remote, number?: number) {
   const list = await remote.deployments();
   const dep = number ? list.find((d) => d.number === number) : list.find((d) => d.status === "ready");
@@ -230,8 +250,15 @@ export function writeTypeDefinitions(dir: string, types: Record<string, string>)
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, content);
   }
+  // Keep a working tsconfig; replace one that's missing or extends a file that isn't there (the template's extends
+  // this repo's base config, which a folder elsewhere on disk can't see).
   const tsconfig = path.join(dir, "tsconfig.json");
-  if (!existsSync(tsconfig)) {
+  let usable = false;
+  try {
+    const { extends: parent } = JSON.parse(readFileSync(tsconfig, "utf8")) as { extends?: string };
+    usable = !parent || existsSync(path.resolve(dir, parent));
+  } catch {}
+  if (!usable) {
     writeFileSync(
       tsconfig,
       JSON.stringify(

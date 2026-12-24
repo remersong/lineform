@@ -40,6 +40,7 @@ the relevant ADR if needed.
 | CT3 | Web code editor (Monaco, VS Code's editor): explorer, tabs, create/rename/delete, ⌘P quick open, TypeScript with SDK and React types, build errors on the right lines (⌘S), work kept in the browser, merge on conflict, Save as draft | Edit a file in the browser and reach "ready to try" without leaving the page |
 | ↳ CT3 | **Done** (2026-12-24). Monaco instead of CodeMirror, for the VS Code feel; loads lazily (about 1 MB gzipped) only on the editor page | |
 | CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.euclid/types` for autocomplete | Manage an app from a folder on disk without the CLI |
+| ↳ CT4 | **Done** (2026-12-24). Electron app on `@euclid/local` (shared with the CLI); also builds source-only versions. Run from source; packaging needs a Developer ID | |
 | CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
 | CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |
 
