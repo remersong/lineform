@@ -81,6 +81,9 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
       "Content-Security-Policy": bundleCsp(new URL(c.req.url).origin),
       "X-Content-Type-Options": "nosniff",
+      // Sandboxed app iframes have an opaque origin, so their module scripts and stylesheets load as CORS
+      // requests. The signed, expiring URL is the access check; "*" never sends cookies.
+      "Access-Control-Allow-Origin": "*",
       "Cache-Control": path.startsWith("assets/") ? "private, max-age=3600, immutable" : "no-cache",
     },
   });

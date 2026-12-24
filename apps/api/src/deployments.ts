@@ -198,13 +198,13 @@ deploymentRoutes.post("/deployments/:id/bundle/fail", async (c) => {
   return c.body(null, 204);
 });
 
-// Opening an app: an app token for this user + app + env, and a signed URL for the bundle.
-deploymentRoutes.post("/apps/:appId/launch", async (c) => {
-  const { DB } = c.env;
-  const account = c.get("account");
-  const app = await appForMember(DB, c.req.param("appId"), account.id);
-  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
-
+/**
+ * Which deployment an app token binds to. Production tokens always bind to the *current* live deployment, because
+ * the token's deployment decides which manifest (and so which access rules) apply. Letting a caller pick an older
+ * deployment could revive looser rules, e.g. a collection that used to be `shared` and is now `collect`.
+ * Previews bind to the requested deployment and need admin.
+ */
+async function tokenTarget(db: D1Database, app: Awaited<ReturnType<typeof appForMember>>, deploymentId: string | undefined) {
   let env: "prod" | "preview" = "prod";
   let depId = app.live_deployment_id;
   if (deploymentId) {
@@ -213,22 +213,45 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
     depId = deploymentId;
   }
   if (!depId) throw notFound("This app has no live version yet");
-
-  const dep = await DB.prepare("select id, number, status, files_json from deployments where id = ? and app_id = ?")
+  const dep = await db
+    .prepare("select id, number, status, files_json from deployments where id = ? and app_id = ?")
     .bind(depId, app.id)
     .first<{ id: string; number: number; status: string; files_json: string | null }>();
   if (!dep) throw notFound("No such deployment");
   if (dep.status !== "ready") throw conflict(`This version isn't built yet (${dep.status})`);
+  return { env, dep };
+}
 
+async function issueAppToken(secret: string, accountId: string, app: { id: string; role: Role }, env: "prod" | "preview", depId: string) {
   const now = Math.floor(Date.now() / 1000);
-  const appToken = await signAppToken({ sub: account.id, app: app.id, env, role: app.role, dep: dep.id }, c.env.APP_TOKEN_SECRET, now);
+  return {
+    appToken: await signAppToken({ sub: accountId, app: app.id, env, role: app.role, dep: depId }, secret, now),
+    appTokenExpiresAt: new Date((now + APP_TOKEN_TTL_SECONDS) * 1000).toISOString(),
+  };
+}
+
+// Opening an app: an app token for this user + app + env, and a signed URL for the bundle.
+deploymentRoutes.post("/apps/:appId/launch", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
+  const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
   const segment = await signBundleSegment(c.env.APP_TOKEN_SECRET, dep.id, account.id);
   return c.json({
     deployment: { id: dep.id, number: dep.number },
     env,
     role: app.role,
     bundle: { baseUrl: `${new URL(c.req.url).origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
-    appToken,
-    appTokenExpiresAt: new Date((now + APP_TOKEN_TTL_SECONDS) * 1000).toISOString(),
+    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)),
   });
+});
+
+// Refreshing a running app's token (the shell answers the SDK's token.refresh with this). Same binding rules as
+// launch; role changes take effect here.
+deploymentRoutes.post("/apps/:appId/token", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
+  const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
+  return c.json({ env, deployment: { id: dep.id, number: dep.number }, ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)) });
 });

@@ -11,7 +11,8 @@ every change against them.
 3. **Every `documents` query includes `app_id = $token.app and env = $token.env`.** This is enforced in one data
    access module. Route handlers never write raw SQL against `documents`.
 4. **Access modes are evaluated on the server** from the manifest of the deployment named in the token
-   (`dep` claim).
+   (`dep` claim). Prod tokens are only ever issued for the current live deployment, so nobody can pick an older
+   manifest with looser rules. Pinning a deployment means a preview token, which needs admin.
 5. **Apps are isolated from each other and from the shell by origin** (see the architecture isolation table).
    The web shell never adds `allow-same-origin` to an app iframe while apps and the shell share a host.
 6. **Deployments are immutable**, so a promoted bundle can't be changed underneath its users.

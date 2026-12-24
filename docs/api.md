@@ -27,6 +27,7 @@ allows only the shell origins in config.
 | `GET /v1/auth/google` | Starts Google sign-in (`?surface=web\|ios\|cli`) |
 | `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `euclid-auth://callback#token=…`; CLI: shows a one-time code |
 | `POST /v1/auth/logout` | → `204`, revokes the session |
+| `GET /v1/auth/methods` | → `{ dev, google }`: which sign-in options this server offers |
 | `GET /v1/me` | → `{ id, email, displayName }` |
 | `POST /v1/tokens` | `{ label }` → `{ token }` (CLI PAT; shown once) |
 | `DELETE /v1/me` | → `204` (M4; cascades everything the account owns) |
@@ -40,6 +41,7 @@ allows only the shell origins in config.
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color? }` → `App` (admin+) |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
+| `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
 | `GET /v1/apps/:appId/export` | → archive of the source snapshot and all prod documents (M4) |
 

@@ -147,6 +147,7 @@ describe("bundles, promote and launch", () => {
     expect(await index.text()).toMatch(/main-v1\.js/);
     const asset = await raw("GET", launch.json.bundle.baseUrl + "assets/main-v1.js");
     expect(asset.headers.get("Content-Type")).toMatch(/javascript/);
+    expect(asset.headers.get("Access-Control-Allow-Origin")).toBe("*"); // opaque-origin iframes load modules via CORS
     // Client-side route falls back to index.html; a missing asset is a 404.
     expect(await (await raw("GET", launch.json.bundle.baseUrl + "history/week")).text()).toMatch(/main-v1\.js/);
     expect((await raw("GET", launch.json.bundle.baseUrl + "assets/nope.js")).status).toBe(404);
@@ -192,4 +193,22 @@ describe("bundles, promote and launch", () => {
       [1, true],
     ]);
   });
+
+  it("refreshes prod tokens against the current live deployment, never an older one", async () => {
+    const { token, app, dep } = await readyDeployment();
+    await call("POST", `/v1/apps/${app.id}/promote`, { token, body: { deploymentId: dep.id } });
+    const second = (await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files: { "src/b.ts": "b" } } })).json;
+    await uploadBundle(token, second.id, await fakeBundle("v2"));
+    await call("POST", `/v1/apps/${app.id}/promote`, { token, body: { deploymentId: second.id } });
+
+    const refreshed = await call("POST", `/v1/apps/${app.id}/token`, { token, body: {} });
+    expect(refreshed.json).toMatchObject({ env: "prod", deployment: { id: second.id } });
+    expect((await verifyAppToken(refreshed.json.appToken, env.APP_TOKEN_SECRET))!.dep).toBe(second.id);
+
+    // A member can't pin a token to the old deployment (that's preview, admin-only).
+    const member = await signIn("member");
+    await addMember(app.id, member.accountId);
+    expect((await call("POST", `/v1/apps/${app.id}/token`, { token: member.token, body: { deploymentId: dep.id } })).status).toBe(403);
+  });
 });
+

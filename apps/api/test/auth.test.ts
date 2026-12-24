@@ -63,6 +63,10 @@ describe("auth", () => {
     expect(res.json.error.code).toBe("forbidden");
   });
 
+  it("reports the available sign-in methods", async () => {
+    expect((await call("GET", "/v1/auth/methods")).json).toEqual({ dev: true, google: false });
+  });
+
   it("validates dev-login input", async () => {
     const res = await call("POST", "/v1/auth/dev-login", { body: { email: "not-an-email" } });
     expect(res.status).toBe(400);

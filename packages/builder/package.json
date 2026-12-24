@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./snapshot.json": "./dist/snapshot.json"
+    "./snapshot.json": "./dist/snapshot.json",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "snapshot": "tsx scripts/make-snapshot.ts",

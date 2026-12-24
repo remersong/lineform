@@ -8,6 +8,13 @@
     { "binding": "DB", "database_name": "euclid", "database_id": "local", "migrations_dir": "migrations" }
   ],
   "kv_namespaces": [{ "binding": "FILES", "id": "local-files" }],
+  // The web shell (apps/web/dist), same origin as the API so its session cookie just works.
+  // API and bundle routes always reach the Worker; everything else is a static file or the shell's index.html.
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/b/*"]
+  },
   "vars": {
     // "1" enables POST /v1/auth/dev-login. Never set it on a deployed Worker.
     "DEV_AUTH": "0"

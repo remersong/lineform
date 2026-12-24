@@ -1,0 +1,78 @@
+// The shell's client for the Euclid API. Same origin, so the session cookie authenticates every call.
+import type { FileEntry } from "@euclid/contracts";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: string[],
+  ) {
+    super(message);
+  }
+}
+
+async function req<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  if (res.status === 204 || res.status === 202) return undefined as T;
+  const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: string[] } } | null;
+  if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? "http_error", json?.error?.message ?? `HTTP ${res.status}`, json?.error?.details);
+  return json as T;
+}
+
+export type Role = "owner" | "admin" | "member";
+export type Account = { id: string; email: string; displayName: string | null };
+export type App = {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  role: Role;
+  liveDeploymentId: string | null;
+};
+export type Deployment = {
+  id: string;
+  number: number;
+  status: "source_only" | "ready" | "failed";
+  message: string | null;
+  createdVia: string;
+  createdAt: string;
+  live: boolean;
+  manifest: { name: string } | null;
+};
+export type Launch = {
+  deployment: { id: string; number: number };
+  env: "prod" | "preview";
+  role: Role;
+  bundle: { baseUrl: string; files: FileEntry[] };
+  appToken: string;
+  appTokenExpiresAt: string;
+};
+
+export const isAdmin = (role: Role) => role === "owner" || role === "admin";
+
+export const api = {
+  methods: () => req<{ dev: boolean; google: boolean }>("GET", "/v1/auth/methods"),
+  devLogin: (email: string) => req<unknown>("POST", "/v1/auth/dev-login", { email, surface: "web" }),
+  logout: () => req<void>("POST", "/v1/auth/logout"),
+  me: () => req<Account>("GET", "/v1/me"),
+  apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
+  app: (id: string) => req<App>("GET", `/v1/apps/${id}`),
+  launch: (appId: string, deploymentId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, deploymentId ? { deploymentId } : {}),
+  token: (appId: string, deploymentId?: string) =>
+    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, deploymentId ? { deploymentId } : {}),
+  deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),
+  deployment: (id: string) => req<Deployment & { buildLog: string | null }>("GET", `/v1/deployments/${id}`),
+  source: (id: string) => req<{ files: Record<string, string> }>("GET", `/v1/deployments/${id}/source`),
+  promote: (appId: string, deploymentId: string) => req<unknown>("POST", `/v1/apps/${appId}/promote`, { deploymentId }),
+  uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
+    req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),
+  complete: (deploymentId: string, files: FileEntry[]) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files }),
+  fail: (deploymentId: string, buildLog: string) => req<void>("POST", `/v1/deployments/${deploymentId}/bundle/fail`, { buildLog }),
+};

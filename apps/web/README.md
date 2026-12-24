@@ -1,0 +1,23 @@
+# @euclid/web
+
+The web shell: sign in, the app library, running apps in sandboxed iframes (the shell side of the bridge), and
+Develop (deployments, previews, make live, in-browser builds of source-only deployments). The API Worker serves
+`dist/` as static assets on the same origin (`apps/api/wrangler.jsonc`).
+
+## Run locally
+```sh
+pnpm --filter @euclid/web build        # or `dev` to rebuild on change
+cd apps/api && pnpm dev                # http://localhost:8787 serves the shell and the API
+```
+Sign in with any email (dev login).
+
+## Browser smoke test
+With the API running: `node scripts/e2e.mjs`. It signs in, creates an app with a source-only deployment, lets
+Develop build it in the browser, makes it live, opens it and saves data through the SDK. Screenshots go to
+`e2e-shots/`.
+
+## Notes
+- App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or
+  other apps. Their module scripts load via CORS, which is why bundle responses send `Access-Control-Allow-Origin: *`.
+- In-browser builds run in a Web Worker (`src/build/worker.ts`), which installs the zero-delay timer shim
+  esbuild-wasm needs without touching the UI thread.

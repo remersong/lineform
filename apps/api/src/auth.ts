@@ -79,6 +79,9 @@ export async function findOrCreateAccount(db: D1Database, email: string, display
 
 export const authRoutes = new Hono<AppEnv>();
 
+// Which sign-in methods this deployment offers (the shell shows the matching buttons).
+authRoutes.get("/methods", (c) => c.json({ dev: c.env.DEV_AUTH === "1", google: false }));
+
 // Local development and tests only (DEV_AUTH=1). Google sign-in replaces this (ADR-018).
 authRoutes.post("/dev-login", async (c) => {
   if (c.env.DEV_AUTH !== "1") throw notFound();
