@@ -1,12 +1,13 @@
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build, type Snapshot } from "@euclid/builder";
+import { findConflictMarkers, mergeSnapshots } from "@euclid/contracts";
 import * as esbuild from "esbuild";
-import { Api, type App, type Deployment } from "./api";
+import { Api, ApiCallError, type App, type Deployment } from "./api";
 import { CliError, findProject, loadConfig, saveConfig, saveProject } from "./config";
 import { collectSource, diffSource, writeSource } from "./source";
 
@@ -20,10 +21,11 @@ const HELP = `euclid: build and deploy Euclid apps
   euclid whoami
   euclid create <name> [--dir <path>]                     new app from the template
   euclid link <app id or slug>                            link this folder to an existing app
-  euclid deploy [-m <message>] [--promote] [--force]      build locally, upload a preview
+  euclid status                                           local changes, and whether the app has newer versions
+  euclid deploy [-m <message>] [--promote] [--force]      build locally, upload a draft (--force: replace newer versions)
   euclid promote [<number>]                               make a deployment live (default: latest ready)
   euclid deployments                                      list deployments
-  euclid pull [<number>]                                  write a deployment's source into this folder
+  euclid pull [<number>] [--force]                        merge a version into this folder (--force: replace your files)
 `;
 
 function signedInApi() {
@@ -49,6 +51,16 @@ function loadSnapshot(): Snapshot {
 }
 
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
+
+const VIA: Record<string, string> = { mcp: "from Claude", cli: "from the CLI", web: "from the web" };
+
+const sourceCache = new Map<string, Record<string, string>>();
+async function sourceOf(api: Api, deploymentId: string) {
+  if (!sourceCache.has(deploymentId)) {
+    sourceCache.set(deploymentId, (await api.get<{ files: Record<string, string> }>(`/v1/deployments/${deploymentId}/source`)).files);
+  }
+  return sourceCache.get(deploymentId)!;
+}
 
 async function deployments(api: Api, appId: string) {
   return api.get<Deployment[]>(`/v1/apps/${appId}/deployments`);
@@ -120,13 +132,20 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const appId = project.config.appId;
     const local = collectSource(project.dir);
 
+    // Changes are relative to the version this folder started from (ADR-019); a fresh folder starts from the newest.
     const list = await deployments(api, appId);
-    const latest = list[0];
-    const remote = latest ? (await api.get<{ files: Record<string, string> }>(`/v1/deployments/${latest.id}/source`)).files : {};
+    const base = list.find((d) => d.id === project.config.baseDeploymentId) ?? (project.config.baseDeploymentId ? undefined : list[0]);
+    if (project.config.baseDeploymentId && !base) throw new CliError("This folder's start version no longer exists. Run `euclid pull --force`.");
+    const remote = base ? await sourceOf(api, base.id) : {};
     const changes = diffSource(local, remote);
-    if (latest && !Object.keys(changes).length && latest.status === "ready" && !values.force) {
-      console.log(`No changes since deployment #${latest.number}. Use --force to deploy anyway.`);
+    if (base && !Object.keys(changes).length && !values.force) {
+      console.log(`No changes since version ${base.number}. Use --force to deploy anyway.`);
       return;
+    }
+
+    const markers = findConflictMarkers(local);
+    if (markers.length) {
+      throw new CliError(`Unresolved merge conflicts (fix the <<<<<<< sections first):\n${markers.map((m) => `  ${m}`).join("\n")}`);
     }
 
     // Build first: a broken build never becomes a deployment.
@@ -137,24 +156,57 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const kb = result.filesJson.reduce((n, f) => n + f.size, 0) / 1024;
     console.log(`Built in ${Date.now() - started} ms (${result.filesJson.length} files, ${kb.toFixed(0)} KB)`);
 
-    const dep = await api.post<Deployment>(`/v1/apps/${appId}/deployments`, {
-      ...(latest && { baseDeploymentId: latest.id }),
-      files: changes,
-      ...(values.message && { message: values.message }),
-    });
+    let dep: Deployment;
+    try {
+      dep = await api.post<Deployment>(`/v1/apps/${appId}/deployments`, {
+        ...(base && { baseDeploymentId: base.id }),
+        files: changes,
+        ...(values.message && { message: values.message }),
+        ...(values.force && { force: true }),
+      });
+    } catch (e) {
+      if (e instanceof ApiCallError && e.status === 409) {
+        const latest = e.body.latest as { number: number; createdVia: string; message: string | null };
+        throw new CliError(
+          `The app changed since you started from version ${base!.number}: version ${latest.number} ` +
+            `(${VIA[latest.createdVia] ?? latest.createdVia}${latest.message ? `: "${latest.message}"` : ""}) is newer.\n` +
+            "  • `euclid pull` merges it into your folder, then deploy again\n" +
+            "  • `euclid deploy --force` replaces it with your version (its changes are dropped)",
+        );
+      }
+      throw e;
+    }
     for (const f of result.filesJson) {
       await api.request("PUT", `/v1/deployments/${dep.id}/bundle/files/${f.path}`, undefined, result.files[f.path] as Uint8Array<ArrayBuffer>);
     }
     await api.post(`/v1/deployments/${dep.id}/bundle/complete`, { files: result.filesJson });
+    saveProject(project.dir, { ...project.config, baseDeploymentId: dep.id, baseNumber: dep.number });
     const changed = Object.keys(changes).length;
-    console.log(`Deployed #${dep.number} as a preview (${changed} changed file${changed === 1 ? "" : "s"})`);
+    console.log(`Deployed version ${dep.number} as a draft (${changed} changed file${changed === 1 ? "" : "s"})`);
 
     if (values.promote) {
       await api.post(`/v1/apps/${appId}/promote`, { deploymentId: dep.id });
-      console.log(`#${dep.number} is live`);
+      console.log(`Version ${dep.number} is live`);
     } else {
-      console.log(`Make it live with: euclid promote ${dep.number}`);
+      console.log(`Try it in Euclid, or make it live with: euclid promote ${dep.number}`);
     }
+  },
+
+  async status() {
+    const { project, api } = projectApi();
+    const list = await deployments(api, project.config.appId);
+    const base = list.find((d) => d.id === project.config.baseDeploymentId);
+    const latest = list[0];
+    const live = list.find((d) => d.live);
+    console.log(`Started from: ${base ? `version ${base.number}` : "nothing yet (first deploy starts from the newest version)"}`);
+    console.log(`Newest: ${latest ? `version ${latest.number} (${VIA[latest.createdVia] ?? latest.createdVia})` : "none"} · Live: ${live ? `version ${live.number}` : "none"}`);
+    if (base && latest && latest.id !== base.id) console.log(`The app has newer versions than your folder. Run \`euclid pull\` to merge them.`);
+    const baseFiles = base ? await sourceOf(api, base.id) : {};
+    const changes = diffSource(collectSource(project.dir), baseFiles);
+    const paths = Object.keys(changes);
+    if (!paths.length) return console.log("No local changes.");
+    console.log("Local changes:");
+    for (const p of paths) console.log(`  ${changes[p] === null ? "deleted " : p in baseFiles ? "modified" : "added   "} ${p}`);
   },
 
   async promote(args) {
@@ -175,11 +227,34 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   },
 
   async pull(args) {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { force: { type: "boolean" } } });
     const { project, api } = projectApi();
-    const dep = pick(await deployments(api, project.config.appId), args[0]);
-    const { files } = await api.get<{ files: Record<string, string> }>(`/v1/deployments/${dep.id}/source`);
+    const list = await deployments(api, project.config.appId);
+    const target = pick(list, positionals[0]);
+    const remote = await sourceOf(api, target.id);
+    const local = collectSource(project.dir);
+    const baseDep = list.find((d) => d.id === project.config.baseDeploymentId);
+
+    let files = remote;
+    if (!values.force) {
+      if (!baseDep && Object.keys(diffSource(local, remote)).length && Object.keys(local).length) {
+        throw new CliError(
+          `This folder has no recorded start version, so changes can't be merged safely.\n` +
+            `Run \`euclid pull --force\` to replace its files with version ${target.number}.`,
+        );
+      }
+      const merged = mergeSnapshots(baseDep ? await sourceOf(api, baseDep.id) : remote, local, remote, `version ${target.number}`);
+      files = merged.files;
+      if (merged.updated.length) console.log(`Updated from version ${target.number}: ${merged.updated.join(", ")}`);
+      if (merged.keptLocal.length) console.log(`Kept your changes: ${merged.keptLocal.join(", ")}`);
+      for (const c of merged.conflicts) console.log(`Conflict in ${c.path}: ${c.reason}`);
+    }
+
+    // Remove deployable files that the merged result no longer has, then write the result.
+    for (const p of Object.keys(local)) if (!(p in files)) rmSync(path.join(project.dir, p));
     writeSource(project.dir, files);
-    console.log(`Wrote ${Object.keys(files).length} files from deployment #${dep.number}`);
+    saveProject(project.dir, { ...project.config, baseDeploymentId: target.id, baseNumber: target.number });
+    console.log(`Your folder now starts from version ${target.number}.`);
   },
 };
 

@@ -34,6 +34,27 @@ describe("deployments", () => {
     expect(Object.keys(source.json.files).sort()).toEqual(["euclid.json", "src/main.tsx", "src/new.ts"]);
   });
 
+  it("refuses to save onto a stale base unless forced (ADR-019)", async () => {
+    const { token } = await signIn();
+    const app = await newApp(token);
+    const v1 = (await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files: { ...SOURCE, "src/a.ts": "1" } } })).json;
+    // Someone else saves version 2 on top of version 1.
+    await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { baseDeploymentId: v1.id, files: { "src/b.ts": "web edit" } } });
+    // Our laptop still started from version 1.
+    const stale = await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { baseDeploymentId: v1.id, files: { "src/a.ts": "2" } } });
+    expect(stale.status).toBe(409);
+    expect(stale.json.error).toMatchObject({ code: "conflict", latest: { number: 2, createdVia: "web" } });
+    // Replacing anyway applies our changes to version 1, dropping version 2's.
+    const forced = await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { baseDeploymentId: v1.id, files: { "src/a.ts": "2" }, force: true } });
+    expect(forced.json.number).toBe(3);
+    const src = (await call("GET", `/v1/deployments/${forced.json.id}/source`, { token })).json.files;
+    expect(src["src/a.ts"]).toBe("2");
+    expect(src["src/b.ts"]).toBeUndefined();
+    // No base means "on top of the newest".
+    const onTop = await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files: { "src/c.ts": "c" } } });
+    expect(onTop.status).toBe(201);
+  });
+
   it("rejects invalid source with details", async () => {
     const { token } = await signIn();
     const app = await newApp(token);

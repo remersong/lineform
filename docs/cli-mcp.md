@@ -7,7 +7,9 @@ Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each
 `.euclid/project.json` (`{ appId, apiUrl }`), which is git-ignored.
 
 Built so far: `login` (dev login against a local API until Google sign-in ships), `whoami`, `create`, `link`,
-`deploy` (builds locally first; a failing build never becomes a deployment), `promote`, `deployments`, `pull`.
+`status`, `deploy` (builds locally first; a failing build or leftover conflict markers never become a deployment;
+refuses if the app moved on since the folder's start version, ADR-019), `promote`, `deployments`, `pull` (three-way
+merge into the folder).
 Not yet: `dev`, `logs`, `members`.
 
 | Command | Does |

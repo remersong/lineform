@@ -16,7 +16,7 @@ import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
-import { conflict, invalid, notFound, parseJson } from "./errors";
+import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
 import { APP_TOKEN_TTL_SECONDS, signAppToken } from "./tokens";
 
 type DeploymentRow = {
@@ -89,13 +89,28 @@ deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
       baseDeploymentId: z.string().optional(),
       files: z.record(z.string(), z.string().nullable()),
       message: z.string().trim().max(200).optional(),
+      /** Replace newer versions' changes instead of refusing (ADR-019). */
+      force: z.boolean().optional(),
     }),
   );
 
-  const base = body.baseDeploymentId
-    ? await DB.prepare("select id from deployments where id = ? and app_id = ?").bind(body.baseDeploymentId, app.id).first<{ id: string }>()
-    : await DB.prepare("select id from deployments where app_id = ? order by number desc limit 1").bind(app.id).first<{ id: string }>();
-  if (body.baseDeploymentId && !base) throw invalid("baseDeploymentId isn't a deployment of this app");
+  // ADR-019: changes apply on top of the version the editor started from. If the app has moved on since, refuse
+  // rather than silently dropping the newer version's changes. Omitting the base means "on top of the newest".
+  const latest = await DB.prepare("select id, number, created_via, message, created_at from deployments where app_id = ? order by number desc limit 1")
+    .bind(app.id)
+    .first<{ id: string; number: number; created_via: string; message: string | null; created_at: string }>();
+  let base = latest;
+  if (body.baseDeploymentId) {
+    base = await DB.prepare("select id, number, created_via, message, created_at from deployments where id = ? and app_id = ?")
+      .bind(body.baseDeploymentId, app.id)
+      .first();
+    if (!base) throw invalid("baseDeploymentId isn't a deployment of this app");
+    if (latest && latest.id !== base.id && !body.force) {
+      throw new ApiError(409, "conflict", `This app changed since version ${base.number}: version ${latest.number} is newer`, undefined, {
+        latest: { id: latest.id, number: latest.number, createdVia: latest.created_via, message: latest.message, createdAt: latest.created_at },
+      });
+    }
+  }
 
   const files = mergeSource(base ? await readSource(FILES, base.id) : {}, body.files);
   const checked = validateSource(files);

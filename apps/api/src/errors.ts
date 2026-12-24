@@ -21,6 +21,8 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly details?: string[],
+    /** Extra machine-readable fields merged into the error object (e.g. the newer version on a conflict). */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -50,7 +52,7 @@ export async function parseJson<S extends z.ZodType>(request: Request, schema: S
 
 export const onError: ErrorHandler = (err, c) => {
   if (err instanceof ApiError) {
-    return c.json({ error: { code: err.code, message: err.message, ...(err.details && { details: err.details }) } }, err.status);
+    return c.json({ error: { code: err.code, message: err.message, ...(err.details && { details: err.details }), ...err.extra } }, err.status);
   }
   console.error(err);
   return c.json({ error: { code: "internal", message: "Something went wrong" } }, 500);

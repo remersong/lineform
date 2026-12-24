@@ -11,6 +11,18 @@ export type Deployment = {
   live: boolean;
 };
 
+/** An API error with its status, code and extra fields (e.g. `latest` on a 409 conflict). */
+export class ApiCallError extends CliError {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly body: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
 export class Api {
   constructor(
     readonly baseUrl: string,
@@ -32,11 +44,12 @@ export class Api {
       throw new CliError(`Can't reach ${this.baseUrl} (${(e as Error).message}). Is the API running?`);
     }
     if (res.status === 204) return undefined as T;
-    const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: string[] } } | null;
+    const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: string[] } & Record<string, unknown> } | null;
     if (!res.ok) {
       if (res.status === 401) throw new CliError("Not signed in, or your token was revoked. Run `euclid login`.");
       const details = json?.error?.details?.map((d) => `  • ${d}`).join("\n");
-      throw new CliError((json?.error?.message ?? `HTTP ${res.status}`) + (details ? `\n${details}` : ""));
+      const message = (json?.error?.message ?? `HTTP ${res.status}`) + (details ? `\n${details}` : "");
+      throw new ApiCallError(res.status, json?.error?.code ?? "http_error", message, json?.error ?? {});
     }
     return json as T;
   }

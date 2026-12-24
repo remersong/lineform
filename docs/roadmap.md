@@ -29,8 +29,17 @@ the relevant ADR if needed.
 ---
 
 ## Current order (2026-12-24)
-1. **Web core experience** (W1–W4 below), 2. **iPhone hub** (D4–D6), 3. **Sharing** (G2/G3, pulled ahead of M2),
-4. Meds and Feedback, 5. going online (deploy + Google sign-in), 6. M2 (MCP).
+1. ~~Web core experience (W1–W4)~~, 2. **Coder tools** (C-series below), 3. **iPhone hub** (D4–D6),
+4. **Sharing** (G2/G3), 5. Meds and Feedback, 6. going online (deploy + Google sign-in), 7. M2 (MCP).
+
+| # | Ticket | Acceptance |
+|---|---|---|
+| CT1 | Start-version tracking and conflicts (ADR-019): API 409 on a stale base with `force` to override; CLI remembers its base; `euclid pull` does a three-way merge | Pushing from a stale base is refused with a clear message; pull merges non-overlapping changes and marks overlapping ones |
+| CT2 | Zip download (any version, files-only or full project) and upload (zip or folder, with a change summary and base check) in the web app page | Download → edit → upload round-trips as a new draft |
+| CT3 | Web code editor (CodeMirror 6): file tree, edit, create/rename/delete, build errors on the right lines, Save as draft | Edit a file in the browser and reach "ready to try" without leaving the page |
+| CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.euclid/types` for autocomplete | Manage an app from a folder on disk without the CLI |
+| CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
+| CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |
 
 | # | Ticket | Acceptance |
 |---|---|---|

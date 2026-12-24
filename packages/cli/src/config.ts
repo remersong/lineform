@@ -24,7 +24,8 @@ export function saveConfig(config: GlobalConfig) {
 }
 
 // Per project: .euclid/project.json, found by walking up from the current directory.
-export type ProjectConfig = { appId: string; apiUrl: string };
+/** baseDeploymentId: the version this folder started from (ADR-019), set by deploy and pull. */
+export type ProjectConfig = { appId: string; apiUrl: string; baseDeploymentId?: string; baseNumber?: number };
 
 export function findProject(from = process.cwd()): { dir: string; config: ProjectConfig } {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {

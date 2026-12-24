@@ -21,6 +21,10 @@
 | 016 | $0 phase: Cloudflare free plan only (Workers, D1, KV, workers.dev). No R2, Supabase, Queues or Hyperdrive | Accepted |
 | 017 | $0 phase: builds run on the developer's device (CLI native esbuild, web shell esbuild-wasm). The server stores files and never builds | Accepted |
 | 018 | Auth: our own sessions in the API Worker; Google sign-in for now, Sign in with Apple when the Apple account exists | Accepted |
+| 019 | Versions are a straight line; every editing surface records the version it started from, and saving onto a newer version is a conflict the person resolves (merge / replace) | Accepted |
+| 020 | Desktop app (Electron) for coders: link folders, see changes, push/pull with merge, history, local live preview | Accepted |
+| 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
+| — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
@@ -122,3 +126,32 @@ free Google Cloud OAuth client, is the first method. Web shell sessions are Http
 from the API origin). iOS and the CLI use bearer tokens. Apps only ever get app tokens.
 **Consequences.** No email provider needed yet. Test users need a Google account. Before an App Store build ships
 with Google sign-in, Sign in with Apple must be added (guideline 4.8).
+
+### ADR-019: A straight line of versions, with conflict detection
+**Context.** Several surfaces will edit the same app: the web editor, the CLI, the desktop app and Claude via MCP.
+The API applies a deploy's changes on top of its base version, so pushing from a stale base would silently drop
+newer versions' changes.
+**Decision.** Versions stay linear: no branches. Every surface records the version it started from and sends it as
+`baseDeploymentId`. If that isn't the newest version, the API refuses with `409` and describes the newer version.
+The client then offers **pull and merge** (a three-way merge: files changed on only one side merge cleanly, and
+files changed on both sides get conflict markers) or **replace anyway** (`force`). Omitting the base means "on top of
+the newest", which suits one-shot tools.
+**Consequences.** No lost work, and no git concepts to learn. People who want git can put the folder in a repo
+themselves.
+
+### ADR-020: An Electron desktop app for coders
+**Context.** A GitHub-Desktop-like way to manage apps from disk was requested, as a real app rather than a local web
+page.
+**Decision.** Electron, because it reuses all existing TypeScript: the builder (native esbuild), CLI logic, file
+watching and a local preview server. It links folders to apps and offers changes vs. the start version, push as a new
+version, pull with merge, history, open in an editor, and a live preview with test data.
+**Consequences.** About 100 MB to download. Distribution to others needs an Apple Developer ID to avoid Gatekeeper
+warnings; personal use doesn't.
+
+### ADR-021: No npm publishing yet
+**Context.** Publishing `@euclid/*` would publish a working name that will change.
+**Decision.** Don't publish. Building never needs npm, because the builder's snapshot bundles the SDK. For editor
+support outside this repo, linking a folder writes the SDK's type definitions into it (`.euclid/types`) with a
+`tsconfig.json` that points at them.
+**Consequences.** Local editing works from any folder once the CLI or desktop app is installed from this repo. Revisit
+when the name is final.

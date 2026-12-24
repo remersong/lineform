@@ -51,7 +51,7 @@ and gives `env=preview`.
 ## Deployments
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid |
+| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force` |
 | `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
 | `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[] }` (files.json) → `Deployment` (`ready`). Every entry must match an uploaded file's sha256 and size; the server sets content types |
 | `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
