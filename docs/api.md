@@ -8,7 +8,8 @@ Base URL comes from config (`EUCLID_API_URL`). JSON everywhere. Errors use one s
 ## Authentication
 | Caller | Credential | Header |
 |---|---|---|
-| Shells (iOS, web) | Supabase session JWT | `Authorization: Bearer <supabase jwt>` |
+| Web shell | Session cookie (HttpOnly, from Google sign-in) | `Cookie` |
+| iOS hub | Session token | `Authorization: Bearer <session token>` |
 | CLI | Personal access token (`eu_pat_…`) | `Authorization: Bearer eu_pat_…` |
 | MCP clients | OAuth 2.1 access token (see `cli-mcp.md`) | `Authorization: Bearer …` |
 | Mini apps (SDK) | App token from `/launch` | `Authorization: Bearer <app jwt>` |
@@ -23,6 +24,9 @@ allows only the shell origins in config.
 ## Account
 | Method & path | Body → Response |
 |---|---|
+| `GET /v1/auth/google` | Starts Google sign-in (`?surface=web\|ios\|cli`) |
+| `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `euclid-auth://callback#token=…`; CLI: shows a one-time code |
+| `POST /v1/auth/logout` | → `204`, revokes the session |
 | `GET /v1/me` | → `{ id, email, displayName }` |
 | `POST /v1/tokens` | `{ label }` → `{ token }` (CLI PAT; shown once) |
 | `DELETE /v1/me` | → `204` (M4; cascades everything the account owns) |
@@ -45,7 +49,8 @@ and gives `env=preview`.
 ## Deployments
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message? }` → `Deployment` (status `building`) |
+| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, bundle? }` → `Deployment` (`ready` with a valid bundle, otherwise `source_only`) |
+| `PUT /v1/deployments/:id/bundle` | `{ files: Record<path, base64>, filesJson }` → `Deployment` (`ready`), or `{ failed: true, buildLog }` → `failed`. Admin+, only while `source_only` |
 | `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first) |
 | `GET /v1/deployments/:id` | → `Deployment & { buildLog }` |
 | `GET /v1/deployments/:id/source` | → `{ files: Record<path, string> }` |
@@ -77,7 +82,7 @@ Limits: 2 MB of source per deployment. Only text files. Paths must be relative w
 | `POST /v1/invites/:token/accept` | → `App` |
 
 ## Bundles
-`GET /b/:sig/:deploymentId/*path` serves built files from R2. `sig` is an HMAC over
+`GET /b/:sig/:deploymentId/*path` serves built files from KV. `sig` is an HMAC over
 `deploymentId + accountId + expiry` and is valid for 1 hour. Responses carry the CSP from `security.md`.
 
 ## Error codes

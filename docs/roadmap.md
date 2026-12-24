@@ -3,6 +3,8 @@
 Milestones are sequential. Each one ends with a demo against its acceptance criteria. Estimates assume about
 1–2 people using Claude Code.
 
+Budget: **$0 infrastructure** (ADR-016 to 018); a few dollars is fine for testing with a handful of users.
+
 Gates outside engineering:
 - **Apple Developer account** ($99/yr): needed for TestFlight. Blocks M1-A6, getting the gym tracker to its
   real user, and all of M4.
@@ -22,7 +24,7 @@ the relevant ADR if needed.
 | ↳ S2 result | **Pass in local workerd** (2026-12-24): ~1.8 s per build, deterministic, readable failures, output runs in the S1 harness. Needs Workers Paid and a zero-delay timer shim. See `spikes/s2-build/README.md` | |
 | **S3: Claude.ai MCP** | Can the Claude iOS app use a remote MCP connector with OAuth to deploy? | From the Claude app on a phone: connect, call `deploy` with files, get a build result back |
 | ↳ S3 result | **Pass on claude.ai web** (2026-12-24): OAuth via Client ID Metadata Document, deploy, then iterate with `get_app_source` → partial `deploy`. Claude guessed the manifest and used `localStorage`, so M2 must ship docs, template and real build errors through MCP. iOS app untested. See `spikes/s3-mcp/README.md` | |
-| **S4: Cost model** | What does a typical personal app cost? | Estimate of $/month for 1 app with 1k docs and 50 opens/day, and for 1,000 such apps, on Workers + R2 + Supabase |
+| **S4: Cost model** | What does a typical personal app cost? | **Deferred** (ADR-016: stay on free tiers). Revisit before opening beyond a handful of test users |
 
 ---
 
@@ -35,7 +37,8 @@ mode). See ADR-014.
 | # | Ticket | Acceptance |
 |---|---|---|
 | A1 | Monorepo scaffold: pnpm workspaces, TS strict, lint, Vitest, CI | `pnpm test` and `pnpm build` pass in CI |
-| A2 | Supabase project + migrations for `data-model.md` (all tables) | Migrations apply from scratch; seed script creates a test account |
+| A2 | D1 database + migrations for `data-model.md` (all tables, SQLite mapping) | Migrations apply from scratch locally and remotely; seed script creates a test account |
+| A2b | Google sign-in + sessions (ADR-018): web cookie, iOS bearer via `euclid-auth://`, CLI one-time code | Sign in on web and iOS Simulator; logout revokes; expired session → 401 |
 | A3 | `apps/api` skeleton: Hono on Workers, Zod validation, error shape, auth middleware for all 4 credential types | Unit tests cover each credential type, including rejection on the wrong route |
 | A4 | Apps CRUD + `GET /v1/me` + PAT creation | Contract tests per `api.md` |
 | A5 | App tokens + `launch` + signed bundle URLs | Token claims match `api.md`; expired or forged tokens are rejected |
@@ -45,9 +48,9 @@ mode). See ADR-014.
 | # | Ticket | Acceptance |
 |---|---|---|
 | B1 | `templates/react` + template `CLAUDE.md` + `@euclid/template-deps` | `pnpm create` from the template runs locally |
-| B2 | Builder (per S2 outcome): manifest validation, import allowlist, esbuild, Tailwind, `files.json` | Golden tests: good app builds; bad manifest, bad import and path traversal each fail clearly |
-| B3 | Deployments API: merge over base, store source, enqueue, status, `promote` | Deploying the same files twice gives identical bundle hashes |
-| B4 | Bundle serving `/b/*` with CSP | CSP header present; bad or expired sig → 403 |
+| B2 | `packages/builder` from the S2 code, running on native esbuild (CLI) and esbuild-wasm (web shell) | Golden tests on both engines give byte-identical output; bad manifest, bad import and path traversal each fail clearly |
+| B3 | Deployments API: merge over base, store source in KV, accept and validate a bundle (`ready`) or leave `source_only`, `PUT .../bundle`, `promote` | A tampered `files.json` hash, oversized file or disallowed path is rejected; promote refuses non-`ready` |
+| B4 | Bundle serving `/b/*` from KV with CSP | CSP header present; bad or expired sig → 403 |
 
 ### Epic C: Data
 | # | Ticket | Acceptance |
@@ -93,6 +96,7 @@ reminders work on iOS as in D6.
 | F3 | MCP docs resource + `build_app` prompt | A fresh agent builds a working app from a one-sentence ask, without reading the repo |
 | F4 | Runtime errors: ingest, list in Develop, `get_runtime_errors` | An injected bug appears to the agent with a stack trace |
 | F5 | Preview launches from the hub (Develop → deployment → Open preview) | Preview uses preview-env data |
+| F7 | Web shell builds `source_only` deployments in the browser (ADR-017) and uploads them, or records the build log | A Claude.ai deploy becomes `ready` after opening Develop in the web shell; a build error shows up in `list_deployments` for the agent |
 | F6 | Manifest change warnings | Removing a collection produces a warning shown in the MCP result |
 
 **M2 acceptance:**

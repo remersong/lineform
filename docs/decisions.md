@@ -6,9 +6,9 @@
 | 001 | Web runtime: mini apps are React + TS + Tailwind web bundles | Accepted |
 | 002 | iOS hub is native SwiftUI; apps run in `WKWebView` under Guideline 4.7 | Accepted |
 | 003 | External agents (Claude Code, Claude.ai via MCP) are the IDE; no browser IDE | Accepted |
-| 004 | Hosting: Cloudflare Workers + R2 + Queues; Supabase Postgres + Auth | Accepted (revisit if a spike fails) |
-| 005 | App data: document API over one shared Postgres JSONB table, isolated by `app_id` + `env` | Accepted |
-| 006 | Builds happen on the server from source; one template, dependency allowlist | Accepted. S2: a Worker (Workers Paid) running esbuild-wasm in-thread, no container |
+| 004 | Hosting: Cloudflare Workers + R2 + Queues; Supabase Postgres + Auth | Superseded by 016 for the $0 phase |
+| 005 | App data: document API over one shared table of JSON documents, isolated by `app_id` + `env` | Accepted (D1/SQLite JSON in the $0 phase, per 016; Postgres JSONB later) |
+| 006 | Builds happen on the server from source; one template, dependency allowlist | One template and allowlist still apply. Where builds run is superseded by 017 for the $0 phase |
 | 007 | No service workers; the iOS hub caches bundles and serves them through `WKURLSchemeHandler` | Accepted (S1 passed on simulator; device check pending) |
 | 008 | Web app isolation: opaque-origin sandboxed iframes now, per-app subdomains on our own domain later | Accepted |
 | 009 | Apps can't call external APIs (CSP `connect-src` = API only) | Accepted (revisit after M3) |
@@ -18,6 +18,10 @@
 | 013 | Immutable deployments; separate prod and preview data | Accepted |
 | 014 | Foundation apps are Feedback (`collect`) + one personal daily app (Meds); `collect` mode and CLI member management move into M1 | Accepted |
 | 015 | Reminders are declarative rules scheduled as iOS local notifications by the hub, with lock-screen actions; in M1 | Accepted |
+| 016 | $0 phase: Cloudflare free plan only (Workers, D1, KV, workers.dev). No R2, Supabase, Queues or Hyperdrive | Accepted |
+| 017 | $0 phase: builds run on the developer's device (CLI native esbuild, web shell esbuild-wasm). The server stores files and never builds | Accepted |
+| 018 | Auth: our own sessions in the API Worker; Google sign-in for now, Sign in with Apple when the Apple account exists | Accepted |
+| — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
 | — | Pricing and free-tier limits | Later (after S4) |
@@ -86,3 +90,35 @@ done, and runs the action straight from the lock screen without loading the app.
 chores, plants, bills and so on. iOS only; web reports `supported: false`. Marking done on another device only
 stops the phone's reminders at the next hub refresh, until silent push exists. This is the first native bridge
 capability, so it sets the pattern for later ones.
+
+### ADR-016: $0 infrastructure phase
+**Context.** Hosting other people's apps for free means fronting costs. We want to defer pricing and build as much
+as possible without paying, then get a few test users for at most a few dollars.
+**Decision.** Use only Cloudflare's free plan: Workers (API, MCP, bundle serving, web shell), D1 for all
+relational data and documents, Workers KV for source and bundle files, and `workers.dev` URLs. Supabase is out
+because free projects pause when idle. R2 is out because it needs billing enabled.
+**Consequences.** One vendor and nothing to keep running. Documents are JSON in SQLite (`json_extract`) rather than
+Postgres JSONB. The SDK and HTTP API don't change, so moving to Postgres later is a data migration. Server
+invariants (scoping every query by `app_id` + `env` from the token) never depended on Postgres. A home desktop
+was considered for builds and set aside for now.
+
+### ADR-017: Builds on the developer's device
+**Context.** Server builds need about 2 s of CPU (S2), and the free Workers plan allows 10 ms per request.
+**Decision.** The builder package (from S2) runs where the developer is: the CLI builds with native esbuild before
+uploading, and the web shell builds source-only deployments (from MCP) in the browser with esbuild-wasm, then
+uploads the result. The server validates bundles (size, paths, content types, `files.json` hashes) and serves
+them, but never builds or executes app code.
+**Consequences.** $0 builds and a smaller server attack surface. A Claude.ai deploy is `source_only` until an
+admin opens it in the web shell, which is one extra step for the agent workflow (M2). Build errors from that path
+reach the agent through `list_deployments` / `get_runtime_errors`. An uploaded bundle is only as trusted as its
+uploader, an admin of that app, so it's no worse than that admin writing any code. CSP and origin isolation
+still contain it. A build server can be added later without changing clients.
+
+### ADR-018: Auth in our own Worker, Google sign-in first
+**Context.** Supabase Auth is out (ADR-016). Magic-link email needs an email provider. Sign in with Apple needs the
+Apple Developer account.
+**Decision.** The API Worker owns accounts and sessions (random tokens stored hashed in D1). Google sign-in, via a
+free Google Cloud OAuth client, is the first method. Web shell sessions are HttpOnly cookies (the shell is served
+from the API origin). iOS and the CLI use bearer tokens. Apps only ever get app tokens.
+**Consequences.** No email provider needed yet. Test users need a Google account. Before an App Store build ships
+with Google sign-in, Sign in with Apple must be added (guideline 4.8).

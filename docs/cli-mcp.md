@@ -19,8 +19,8 @@ Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each
 | `euclid members [add <email> --role member\|admin \| rm <email> \| ls]` | Manages app members (invite links arrive in M3) |
 | `euclid pull [n]` | Writes deployment `n`'s source to the current directory (how you recover or move machines) |
 
-Builds always happen on the server (ADR-006), so `euclid dev` and the server builder must use the same
-template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
+The CLI builds locally with native esbuild before uploading (ADR-017), using the same builder package as the web
+shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
 template depends on.
 
 ## MCP server
@@ -36,7 +36,7 @@ same URL.
 | `list_apps` | none | apps with role and live deployment number |
 | `create_app` | `{ name, icon?, color? }` | app plus a deployment of the unmodified template |
 | `get_app_source` | `{ appId, deploymentNumber? }` | all source files (default: latest deployment) |
-| `deploy` | `{ appId, baseDeploymentNumber, files: {path: content \| null}, message }` | waits for the build: `{ deploymentNumber, status, buildLog, previewUrl }` |
+| `deploy` | `{ appId, baseDeploymentNumber, files: {path: content \| null}, message }` | `{ deploymentNumber, status: "source_only", validationErrors, previewUrl }`. It is built when an admin opens it in the web shell (ADR-017) |
 | `promote` | `{ appId, deploymentNumber }` | confirmation |
 | `list_deployments` | `{ appId }` | number, status, message, created_via, live flag |
 | `get_runtime_errors` | `{ appId, deploymentNumber?, limit? }` | recent errors with stacks |

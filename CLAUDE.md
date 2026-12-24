@@ -11,9 +11,9 @@ Instructions for agents working on the Euclid platform itself (not on apps built
 ## Repo layout (pnpm monorepo, planned)
 ```
 apps/api          Hono API on Cloudflare Workers: REST, MCP endpoint, bundle serving
-apps/builder      build service (esbuild + Tailwind) — Worker or container, decided by spike S2
 apps/web          desktop/web shell (React + Vite + TS + Tailwind)
 apps/ios          SwiftUI hub (Xcode project)
+packages/builder  source → bundle (from spike S2); runs in the CLI and the web shell, never on the server
 packages/sdk      @euclid/sdk — the API that mini apps import
 packages/bridge   bridge message types shared by sdk, web shell and (mirrored by hand) iOS
 packages/cli      `euclid` CLI
@@ -26,12 +26,14 @@ Spike iOS projects are generated: run `xcodegen generate` in the spike's `ios/` 
 git-ignored).
 
 ## Conventions
+- **$0 infrastructure** (ADR-016): Cloudflare free plan only. Don't add a paid service or one that needs billing
+  enabled without asking.
 - TypeScript strict everywhere. Zod for every external input (HTTP bodies, bridge messages, manifests).
 - The bridge protocol and the HTTP API are contracts. Changing them means updating `docs/sdk.md` /
   `docs/api.md` in the same change.
 - Every data query in `apps/api` must be scoped by `app_id` and `env` from the verified token, never from the
   request body. See `docs/security.md`.
-- Deployments are immutable. Never mutate a deployment row or its R2 objects after it reaches `ready`.
+- Deployments are immutable. Never mutate a deployment row or its stored files after it reaches `ready`.
 - Keep the SDK surface small. Adding an SDK method needs a reason tied to a real app.
 
 ## Renaming

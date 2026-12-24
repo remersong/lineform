@@ -1,16 +1,33 @@
 # Data model
 
+> **$0 phase (ADR-016):** this schema is implemented on Cloudflare D1 (SQLite). Mapping: `uuid` → `text`,
+> `jsonb` → `text` holding JSON (queried with `json_extract`), `timestamptz` → `text` (ISO 8601),
+> `gen_random_uuid()` → generated in the API. The `sessions` table below is added for ADR-018. Check constraints and
+> foreign keys carry over (enable `PRAGMA foreign_keys`).
+
 Platform metadata is relational. App data is documents (JSONB) in a single shared table, isolated by
 `app_id` + `env` and enforced on the server (ADR-005).
 
 ## Schema (initial; Postgres 15+)
 ```sql
--- Identity. id matches Supabase auth.users.id.
+-- Identity. google_sub links the Google account (ADR-018).
 create table accounts (
   id            uuid primary key,
   email         text not null unique,
   display_name  text,
+  google_sub    text unique,
   created_at    timestamptz not null default now()
+);
+
+-- Shell sessions (web cookie or iOS bearer). Only a hash of the token is stored.
+create table sessions (
+  id            uuid primary key default gen_random_uuid(),
+  account_id    uuid not null references accounts(id) on delete cascade,
+  token_hash    text not null unique,
+  surface       text not null check (surface in ('web','ios')),
+  created_at    timestamptz not null default now(),
+  expires_at    timestamptz not null,
+  last_used_at  timestamptz
 );
 
 -- Organizations exist from day one; UI arrives in M3.
@@ -54,7 +71,7 @@ create table deployments (
   app_id        uuid not null references apps(id) on delete cascade,
   number        int  not null,                             -- 1,2,3… per app, for humans
   parent_id     uuid references deployments(id),
-  status        text not null check (status in ('building','ready','failed')),
+  status        text not null check (status in ('source_only','ready','failed')),
   message       text,
   manifest      jsonb,                                     -- parsed euclid.json, set when ready
   build_log     text,
@@ -145,4 +162,4 @@ rejected with `400 unknown_collection`.
 ## Future
 - Move large apps to a dedicated schema or database (the `app_id` boundary makes this mechanical).
 - Indexes on chosen JSON fields, declared in the manifest.
-- File storage (`files` table + R2).
+- File storage (`files` table + object storage).

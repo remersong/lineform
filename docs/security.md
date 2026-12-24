@@ -37,7 +37,8 @@ header by the `WKURLSchemeHandler`. Spike S1 confirmed WebKit enforces it on cus
 | App steals the user's session | Session only in the shell (invariant 1) and origin isolation |
 | App exfiltrates data to a third party | CSP `connect-src` limited to the API; `form-action 'none'`; no `allow-popups`/top navigation in the iframe sandbox. iOS: navigation delegate blocks leaving `euclid://` |
 | A member escalates privileges | Roles come from `app_members` at launch time, tokens are short-lived, and role changes take effect at the next refresh (≤15 min) |
-| Malicious build input (path traversal, giant files, hostile imports) | Path validation, 2 MB source cap, import allowlist, builder sandboxed with no network and a timeout |
+| Malicious build input (path traversal, giant files, hostile imports) | Path validation, 2 MB source cap, import allowlist. The server never builds (ADR-017); builds run on the developer's own device |
+| Malicious uploaded bundle | Only app admins can upload. The server checks size caps, allowed paths and content types, and `files.json` hashes. A bundle is no more trusted than code its admin could write anyway, and CSP plus origin isolation contain it at runtime |
 | Resource abuse | Quotas and rate limits (`data-model.md`), per-account app limit, build rate limit |
 | Reminder action used to write somewhere it shouldn't | The action's `set` runs with an app token for the **same** app and user that registered the rule, so it's subject to that app's access modes like any SDK call. Rule ids are namespaced by app id. The hub validates rules with Zod and caps them at 10 per app |
 | Agent damages data | No data write tools in MCP; deploys are previews; preview data is separate from prod |

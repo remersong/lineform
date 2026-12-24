@@ -26,7 +26,7 @@ someone has to run.
 | Persona | Example | Needs |
 |---|---|---|
 | Builder (initial) | Technical person using Claude Code | CLI, SDK, MCP, fast deploys, good errors |
-| Agent-assisted builder (M2) | The gym-tracker owner, chatting with Claude on a phone | MCP connector in Claude.ai; builds happen server-side |
+| Agent-assisted builder (M2) | The gym-tracker owner, chatting with Claude on a phone | MCP connector in Claude.ai; source is built in the web shell when opened (ADR-017) |
 | App user | A quote-tool employee | Log in, open the app, it works. Never sees code |
 
 ## Product areas

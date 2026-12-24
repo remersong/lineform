@@ -1,40 +1,50 @@
 # Architecture
 
+Current phase: **$0 infrastructure** (ADR-016 to ADR-018). Everything always-on runs on Cloudflare's free plan.
+The server stores and serves files but never builds or runs app code.
+
 ## Overview
 ```
-┌──────────── iOS hub (SwiftUI) ─────────────┐   ┌──── Web shell (React) ────┐
-│ Library · Shared · Dev · Account           │   │ same areas, desktop layout │
-│  WKWebView per app, served from            │   │ sandboxed iframe per app   │
-│  euclid://<appId>/ (local cached bundle)   │   │ (opaque origin, see below) │
-│        ▲ bridge (init, token, nav, errors) │   │        ▲ postMessage       │
-└────────┼───────────────────────────────────┘   └────────┼───────────────────┘
-         │ SDK fetch with app token                        │
-         ▼                                                 ▼
-┌──────────────────────── apps/api (Hono, Cloudflare Workers) ──────────────────┐
-│ /v1/auth  /v1/apps  /v1/deployments  /v1/data  /v1/errors  /b/* bundles  /mcp │
-└───────┬──────────────────────────┬───────────────────────────┬───────────────┘
-        │ SQL (Hyperdrive)          │ enqueue build             │ R2
-        ▼                           ▼                           ▼
-  Supabase Postgres + Auth     apps/builder (esbuild)     sources/ + bundles/
+┌──────────── iOS hub (SwiftUI) ─────────────┐   ┌──── Web shell (React) ────┐   ┌──── CLI ────┐
+│ Library · Shared · Dev · Account           │   │ same areas, desktop layout │   │ euclid ...  │
+│  WKWebView per app, served from            │   │ sandboxed iframe per app   │   │ builds with │
+│  euclid://<appId>/ (local cached bundle)   │   │ builds agent-deployed      │   │ native      │
+│        ▲ bridge (init, token, nav, errors) │   │ source with esbuild-wasm   │   │ esbuild     │
+└────────┼───────────────────────────────────┘   └────────┼───────────────────┘   └──────┬──────┘
+         │ SDK fetch with app token                        │                              │
+         ▼                                                 ▼                              ▼
+┌──────────────────────── apps/api (Hono, Cloudflare Workers, free plan) ───────────────────────┐
+│ /v1/auth  /v1/apps  /v1/deployments  /v1/data  /v1/errors  /b/* bundles  /mcp  + web shell     │
+└───────┬───────────────────────────────────────────┬───────────────────────────────────────────┘
+        │ SQL                                        │
+        ▼                                            ▼
+  D1 (SQLite): accounts, apps, members,         Workers KV: source snapshots, built bundle files
+  deployments, documents (JSON), sessions
 ```
 
 ## Components
 | Component | Responsibility |
 |---|---|
 | **iOS hub** | Native navigation, login, downloading and caching bundles, one `WKWebView` per running app, the native side of the bridge |
-| **Web shell** | The same functions in the browser, with apps in sandboxed iframes |
-| **API** | Auth exchange, app registry, deployments, data API, error ingest, bundle serving, MCP |
-| **Builder** | Source snapshot → static bundle. Deterministic, with the dependency allowlist enforced |
-| **Postgres** | Accounts, apps, memberships, deployments, documents (JSONB) |
-| **R2** | Immutable source snapshots and built bundles |
+| **Web shell** | The same functions in the browser, with apps in sandboxed iframes. Also builds source-only deployments (from MCP) in the browser and uploads the result. Served by the API Worker as static assets |
+| **CLI** | Create, develop, build (native esbuild) and deploy from a terminal |
+| **API** | Auth, app registry, deployments, data API, error ingest, bundle serving, MCP |
+| **Builder** (`packages/builder`) | Source → static bundle. Platform-agnostic, the same code from spike S2. Runs in the CLI with native esbuild and in the web shell with esbuild-wasm. Never on the server in this phase |
+| **D1** | Accounts, sessions, apps, memberships, deployments, documents (JSON text) |
+| **Workers KV** | Immutable source snapshots and built bundle files |
 | **SDK** | Everything a mini app touches: auth context, data, navigation, error reporting |
 
 ## Key flows
 
-### Login
-1. A shell signs in with Supabase Auth (email magic link; Sign in with Apple on iOS when we ship to the App
-   Store).
-2. The shell holds the Supabase session. **Mini apps never see it.**
+### Login (ADR-018)
+1. The shell starts Google sign-in at `/v1/auth/google`. The API runs the OAuth flow, creates or finds the
+   account, and creates a session (random token, stored hashed in D1).
+   - **Web shell:** an HttpOnly, Secure, SameSite=Lax cookie. The shell is served from the API's origin.
+   - **iOS hub:** `ASWebAuthenticationSession`, returning a bearer token through the `euclid-auth://` callback.
+   - **CLI:** opens the browser, then exchanges a one-time code for a personal access token.
+2. **Mini apps never see the session.** They get app tokens only (below).
+3. Sign in with Apple comes with the Apple Developer account. It's required by App Store guideline 4.8 once
+   Google sign-in ships in the App Store build.
 
 ### Opening an app
 1. The shell calls `POST /v1/apps/:appId/launch` with its session, plus `{ deploymentId? }` for previews.
@@ -50,21 +60,24 @@
 5. The SDK calls the API directly with `Authorization: Bearer <appToken>` and asks the shell for a new token
    before expiry.
 
-### Deploying
-1. A client (CLI or MCP) calls `POST /v1/apps/:appId/deployments` with `{ baseDeploymentId?, files, message }`.
-   `files` maps a path to its content, or to `null` to delete. The result is merged over the base snapshot.
-2. The API writes the merged snapshot to `R2 sources/<deploymentId>/`, inserts a `building` row and enqueues the
-   build.
-3. The builder validates `euclid.json`, checks imports against the allowlist, runs esbuild and the Tailwind
-   compiler, writes `R2 bundles/<deploymentId>/` plus `files.json`, and marks the row `ready` or `failed`
-   with the build log.
-4. New deployments are previews. `POST /v1/apps/:appId/promote` moves `live_deployment_id`. Rollback is
-   promoting an older deployment.
+### Deploying (ADR-017)
+1. A client calls `POST /v1/apps/:appId/deployments` with `{ baseDeploymentId?, files, message, bundle? }`.
+   `files` maps a path to its content, or to `null` to delete. The result is merged over the base snapshot and
+   stored in KV.
+2. **With `bundle`** (the CLI builds before uploading): the API checks the bundle (size caps, `files.json` hashes,
+   allowed paths and content types), stores its files in KV and marks the deployment `ready`.
+3. **Without `bundle`** (MCP from Claude.ai): the deployment is `source_only`. The next time an admin opens Develop
+   in the web shell (or opens the preview), the shell runs the builder in the browser, then uploads the result
+   with `PUT /v1/deployments/:id/bundle`, or reports the build errors (`failed` + log). MCP's `deploy` returns
+   `source_only`, plus validation errors the server can check without building (paths, manifest, allowlisted
+   imports).
+4. New deployments are previews. `POST /v1/apps/:appId/promote` moves `live_deployment_id` (it must be `ready`).
+   Rollback is promoting an older deployment.
 
 ### Data
 - The SDK calls `/v1/data/:collection...`. The API takes `app_id`, `env`, `sub` and `role` **only from the
   verified token**, checks the collection's access mode from the deployment's manifest, and runs a scoped
-  query against `documents`.
+  query against `documents` (SQLite `json_extract` for filters and ordering).
 
 ### Error reporting
 - The SDK installs `window.onerror` and `unhandledrejection` handlers and sends errors to `/v1/errors`. The MCP
@@ -73,8 +86,8 @@
 ## Isolation by surface
 | Surface | Origin per app | Local storage | Notes |
 |---|---|---|---|
-| iOS | `euclid://<appId>` (custom scheme host) | IndexedDB/localStorage per origin (to be confirmed by spike S1) | Fallback if direct `fetch` to https is blocked: proxy API calls through the scheme handler |
-| Web, now | Opaque (`<iframe sandbox="allow-scripts allow-forms">` with no `allow-same-origin`) | **None.** Storage access throws, so the SDK keeps an in-memory cache | Works without our own domain. API sees `Origin: null` and allows it because auth is bearer-only (no cookies) |
+| iOS | `euclid://<appId>` (custom scheme host) | IndexedDB/localStorage per origin (confirmed by spike S1) | Keep one pre-warmed `WKWebView` |
+| Web, now | Opaque (`<iframe sandbox="allow-scripts allow-forms">` with no `allow-same-origin`) | **None.** Storage access throws, so the SDK keeps an in-memory cache | Works without our own domain. API sees `Origin: null` and allows it because data endpoints are bearer-only |
 | Web, later | `<appId>.<usercontent-domain>` | Per origin | Needs a purchased domain with a wildcard DNS entry (ADR-008) |
 
 ## Build pipeline constraints
@@ -82,16 +95,23 @@
 - Dependency allowlist, initially: `react`, `react-dom`, `@euclid/sdk`, `lucide-react`, `date-fns`,
   `recharts`, `zod`, `clsx`. Weight matters: zod's `z` namespace adds 444 KB and recharts 243 KB, so the template
   should use `zod/mini` and treat recharts as opt-in. Call `z.config({ jitless: true })`, otherwise zod's eval
-  probe logs CSP violations. Pinned versions, pre-installed in the builder. Any other import fails the build
-  with a clear message.
+  probe logs CSP violations. Any other import fails the build with a clear message.
 - Output: hashed assets, `index.html`, `files.json` (`[{ path, sha256, size, contentType }]`).
-- Target: under 5 s per build at p50. Spike S2 measured about 1.8 s in a Worker.
-- **Implementation (from S2):** esbuild-wasm in-thread inside a Worker on Workers Paid (about 1.5–2 s of CPU per
-  build). The dependency snapshot (every file, resolution and `sideEffects` flag, about 10 MB) is generated when
-  the allowlist changes and is loaded from R2. Zero-delay timers must run as microtasks, or builds take about
-  13 s. No type checking happens at build time.
+- **CLI:** native esbuild with the pinned dependencies from `@euclid/template-deps` (about 0.2 s).
+- **Web shell:** esbuild-wasm (about 1.7 s) with the dependency snapshot from spike S2 (every file, resolution and
+  `sideEffects` flag, about 10 MB), served as a cached static asset. Zero-delay timers must run as microtasks, or
+  builds take 8 s or more. S2 showed both paths produce byte-identical output.
+- No type checking happens at build time.
+- Later: a build server (Workers Paid, or a home machine pulling jobs) can run the same builder package, so
+  Claude.ai deploys get built without opening the web shell.
 
-## Hosting (current default, see ADR-004)
-- Cloudflare Workers (API, bundle serving), R2 (objects), Queues (build jobs), Hyperdrive (Postgres pooling).
-- Supabase: Postgres and Auth.
-- No custom domain yet. Use `*.workers.dev` URLs and keep every base URL in config (`EUCLID_API_URL`, etc.).
+## Hosting (ADR-016)
+| Service | Use | Free-plan limits that matter |
+|---|---|---|
+| Workers | API, MCP, bundle serving, web shell assets | 100k requests/day, 10 ms CPU per request (fine: the API does no builds) |
+| D1 | All relational data and documents | 5 GB, 5M rows read and 100k rows written per day |
+| Workers KV | Source snapshots, bundle files | 1 GB, 100k reads and 1k writes per day (a deploy is about 5 writes) |
+| `*.workers.dev` | URLs | No custom domain yet. Every base URL comes from config (`EUCLID_API_URL`, etc.) |
+
+Not used in this phase: R2 (needs billing enabled), Supabase (free projects pause when idle), Queues and
+Hyperdrive. Limits are from Cloudflare's published free plan. Re-check them before relying on them for test users.
