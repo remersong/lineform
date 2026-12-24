@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
@@ -7,6 +7,9 @@ import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
 import { match, navigate, usePath } from "./router";
+
+// The editor pulls in Monaco (several MB), so it loads only when opened.
+const CodeEditor = lazy(() => import("./pages/CodeEditor"));
 
 export function App() {
   const path = usePath();
@@ -33,6 +36,14 @@ export function App() {
   if (account === null) return <Login onSignedIn={loadAccount} />;
 
   let m: Record<string, string> | null;
+  if ((m = match("/apps/:id/code", path))) {
+    const version = Number(new URLSearchParams(location.search).get("version")) || undefined;
+    return (
+      <Suspense fallback={<Spinner label="Loading the editor" />}>
+        <CodeEditor key={`${m.id}-${version}`} appId={m.id!} versionNumber={version} />
+      </Suspense>
+    );
+  }
   // /develop is the page's old address.
   if ((m = match("/apps/:id/manage", path) ?? match("/apps/:id/develop", path))) return <Manage appId={m.id!} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;

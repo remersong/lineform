@@ -1,4 +1,4 @@
-import { Download, Hammer, Play, RotateCcw, Rocket, Trash2, Upload } from "lucide-react";
+import { Code, Download, Hammer, Play, RotateCcw, Rocket, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
@@ -107,9 +107,14 @@ export function Manage({ appId }: { appId: string }) {
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-medium text-slate-500">Versions</h2>
-            <button className={subtleButtonClass} onClick={() => setUploading(true)}>
-              <Upload className="size-4" /> Upload files
-            </button>
+            <div className="flex gap-1">
+              <button className={subtleButtonClass} onClick={() => navigate(`/apps/${appId}/code`)}>
+                <Code className="size-4" /> Edit code
+              </button>
+              <button className={subtleButtonClass} onClick={() => setUploading(true)}>
+                <Upload className="size-4" /> Upload files
+              </button>
+            </div>
           </div>
           {deployments.length === 0 && (
             <Notice>No versions yet. Ask Claude to build this app, or run `euclid deploy` from its folder.</Notice>

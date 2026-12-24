@@ -37,7 +37,8 @@ the relevant ADR if needed.
 | CT1 | Start-version tracking and conflicts (ADR-019): API 409 on a stale base with `force` to override; CLI remembers its base; `euclid pull` does a three-way merge | Pushing from a stale base is refused with a clear message; pull merges non-overlapping changes and marks overlapping ones |
 | CT2 | Zip download (any version, files-only or full project) and upload (zip or folder, with a change summary and base check) in the web app page | Download → edit → upload round-trips as a new draft |
 | ↳ CT1, CT2 | **Done** (2026-12-24). CLI conflict/merge verified against a local API; the browser test covers download → edit → upload | |
-| CT3 | Web code editor (CodeMirror 6): file tree, edit, create/rename/delete, build errors on the right lines, Save as draft | Edit a file in the browser and reach "ready to try" without leaving the page |
+| CT3 | Web code editor (Monaco, VS Code's editor): explorer, tabs, create/rename/delete, ⌘P quick open, TypeScript with SDK and React types, build errors on the right lines (⌘S), work kept in the browser, merge on conflict, Save as draft | Edit a file in the browser and reach "ready to try" without leaving the page |
+| ↳ CT3 | **Done** (2026-12-24). Monaco instead of CodeMirror, for the VS Code feel; loads lazily (about 1 MB gzipped) only on the editor page | |
 | CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.euclid/types` for autocomplete | Manage an app from a folder on disk without the CLI |
 | CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
 | CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |

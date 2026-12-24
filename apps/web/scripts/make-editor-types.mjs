@@ -1,0 +1,44 @@
+// Bundles the type definitions the web code editor needs for autocomplete (the SDK, its bridge types, React) into
+// public/editor/types.json, keyed by the virtual node_modules path Monaco's TypeScript worker resolves imports to.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const repo = path.resolve(import.meta.dirname, "../../..");
+const tsc = path.join(path.dirname(require.resolve("typescript/package.json")), "bin/tsc");
+const tmp = mkdtempSync(path.join(tmpdir(), "euclid-editor-types-"));
+const types = {};
+
+function emit(pkg, entries) {
+  const out = path.join(tmp, pkg);
+  const src = path.join(repo, "packages", pkg, "src");
+  execFileSync(
+    process.execPath,
+    [tsc, ...entries.map((e) => path.join(src, e)), "--ignoreConfig", "--declaration", "--emitDeclarationOnly", "--skipLibCheck", "--strict",
+      "--jsx", "react-jsx", "--module", "esnext", "--moduleResolution", "bundler", "--target", "es2022", "--lib", "es2022,dom",
+      "--rootDir", src, "--outDir", out],
+    { cwd: path.join(repo, "packages", pkg), stdio: "inherit" },
+  );
+  for (const f of readdirSync(out)) types[`file:///node_modules/@euclid/${pkg}/${f}`] = readFileSync(path.join(out, f), "utf8");
+}
+
+emit("bridge", ["index.ts"]);
+emit("sdk", ["index.ts", "react.ts"]);
+
+const copy = (pkgJson, files, as) => {
+  const dir = path.dirname(require.resolve(pkgJson));
+  for (const f of files) types[`file:///node_modules/${as}/${f}`] = readFileSync(path.join(dir, f), "utf8");
+};
+copy("@types/react/package.json", ["index.d.ts", "global.d.ts", "jsx-runtime.d.ts", "jsx-dev-runtime.d.ts"], "@types/react");
+copy("@types/react-dom/package.json", ["index.d.ts", "client.d.ts"], "@types/react-dom");
+const reactTypesDir = path.dirname(require.resolve("@types/react/package.json"));
+copy(createRequire(path.join(reactTypesDir, "index.d.ts")).resolve("csstype/package.json"), ["index.d.ts"], "csstype");
+
+rmSync(tmp, { recursive: true, force: true });
+const out = path.resolve(import.meta.dirname, "../public/editor");
+mkdirSync(out, { recursive: true });
+writeFileSync(path.join(out, "types.json"), JSON.stringify(types));
+console.log(`editor types: ${Object.keys(types).length} files`);

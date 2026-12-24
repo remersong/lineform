@@ -140,6 +140,65 @@ try {
   await frame.getByRole("heading", { name: "Edited on disk" }).waitFor({ timeout: 20_000 });
   step("downloaded a version, edited it on disk, uploaded it, and it went live");
 
+  // The web code editor: TypeScript knows the types, ⌘S checks the build, Save as draft makes a version.
+  await page.setViewportSize({ width: 1280, height: 800 }); // a desktop tool
+  await page.goto(`${base}/apps/${app.id}/manage`);
+  await page.getByRole("button", { name: "Edit code" }).click();
+  await page.locator(".monaco-editor .view-lines").waitFor({ timeout: 30_000 });
+  await page.getByRole("tab", { name: /App\.tsx/ }).waitFor();
+  const editorLines = page.locator(".monaco-editor .view-lines");
+  const endOfFile = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End"; // VS Code's own bindings
+  const deleteCurrentLine = async () => {
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace"); // and the newline before it
+  };
+  await editorLines.click();
+  await page.keyboard.press(endOfFile);
+  await page.keyboard.type('\nexport const n: number = "not a number";');
+  await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 30_000 });
+  step("editor: TypeScript flags a type error as you type");
+  await deleteCurrentLine();
+  await page.locator(".monaco-editor .squiggly-error").first().waitFor({ state: "detached", timeout: 30_000 });
+  // Only an error if the SDK's types loaded (otherwise `euclid` would be `any`).
+  await page.keyboard.type("\nexport const x = euclid.data.notARealMethod;");
+  await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 30_000 });
+  step("editor: knows the SDK's types");
+  await deleteCurrentLine();
+  await page.keyboard.type("\nexport const broken = ;");
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByRole("button", { name: /Expected|Unexpected/ }).first().waitFor({ timeout: 30_000 });
+  await shot("9-editor-problem");
+  step("editor: ⌘S checks the build and lists the error");
+  await deleteCurrentLine();
+
+  // Make and remove a file through the explorer.
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByLabel("New file path").fill("src/scratch.ts");
+  await page.keyboard.press("Enter");
+  await page.getByRole("tab", { name: /scratch\.ts/ }).waitFor();
+  page.once("dialog", (d) => d.accept());
+  await page.locator("aside li", { hasText: "scratch.ts" }).hover(); // row actions show on hover, like VS Code
+  await page.getByRole("button", { name: "Delete src/scratch.ts" }).click();
+  await page.locator("aside li", { hasText: "scratch.ts" }).waitFor({ state: "detached" });
+  await page.getByRole("tab", { name: /App\.tsx/ }).click();
+  step("editor: created and deleted a file");
+
+  await editorLines.click();
+  await page.keyboard.press(endOfFile);
+  await page.keyboard.type("\nexport const savedFromEditor = true;");
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  await page.getByPlaceholder("What changed? (optional)").fill("Edited in the browser");
+  await page.getByRole("dialog").getByRole("button", { name: "Save as draft" }).click();
+  await page.getByText(/Saved as version/).first().waitFor({ timeout: 60_000 });
+  await shot("10-editor-saved");
+  await page.getByRole("button", { name: "Use this version" }).click();
+  await frame.getByRole("heading", { name: "Edited on disk" }).waitFor({ timeout: 20_000 });
+  const live = (await apiCall("GET", `/v1/apps/${app.id}/deployments`)).json.find((d) => d.live);
+  const liveSrc = (await apiCall("GET", `/v1/deployments/${live.id}/source`)).json.files["src/App.tsx"];
+  if (!liveSrc.includes("savedFromEditor") || /broken|not a number/.test(liveSrc)) throw new Error(`unexpected live source:\n${liveSrc}`);
+  step("editor: saved as a draft and used; the live code has exactly the change");
+
   if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);
 } catch (e) {
