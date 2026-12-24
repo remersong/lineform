@@ -21,8 +21,10 @@
 | 016 | $0 phase: Cloudflare free plan only (Workers, D1, KV, workers.dev). No R2, Supabase, Queues or Hyperdrive | Accepted |
 | 017 | $0 phase: builds run on the developer's device (CLI native esbuild, web shell esbuild-wasm). The server stores files and never builds | Accepted |
 | 018 | Auth: our own sessions in the API Worker; Google sign-in for now, Sign in with Apple when the Apple account exists | Accepted |
-| 019 | Versions are a straight line; every editing surface records the version it started from, and saving onto a newer version is a conflict the person resolves (merge / replace) | Accepted |
+| 019 | Versions are a straight line; every editing surface records the version it started from, and saving onto a newer version is a conflict the person resolves (merge / replace) | Amended by 022: no merging |
 | 020 | Desktop app (Electron) for coders: link folders, see changes, push/pull with merge, history, local live preview | Accepted |
+| 022 | Syncing is overwrite-only: on a conflict, the person picks which snapshot wins (upload mine, or discard mine and get theirs). Merging belongs to Git (GitHub integration) | Accepted |
+| 023 | The desktop app is account-centric: it lists every app on the account; each is on this Mac (a tracked folder) or not (download, or locate an existing folder) | Accepted |
 | 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -155,3 +157,24 @@ support outside this repo, linking a folder writes the SDK's type definitions in
 `tsconfig.json` that points at them.
 **Consequences.** Local editing works from any folder once the CLI or desktop app is installed from this repo. Revisit
 when the name is final.
+
+### ADR-022: Overwrite-only syncing
+**Context.** ADR-019 resolved conflicts with a three-way merge and conflict markers. For most people that's git's
+hardest part, and people who want real version control will get it through a GitHub integration.
+**Decision.** Versions are snapshots. Every surface still records the version it started from and still gets a clear
+warning when the app has moved on (the API's 409 stays). Resolution is choosing which snapshot wins:
+**upload mine** (your files become the new version; the newer version's changes are replaced but stay in the history)
+or **discard mine and get version N** (your folder or editor is replaced). Getting a newer version with no local
+changes is a plain replace. The three-way merge is removed from the CLI, web editor and desktop app.
+**Consequences.** One simple model everywhere, and no lost work without an explicit choice. Teams editing the same
+files at the same time should use the GitHub integration.
+
+### ADR-023: An account-centric desktop app
+**Context.** The first desktop app listed folders. People think in apps: "my account has these apps; some are on
+this Mac."
+**Decision.** The sidebar is the account's apps (ones you can change). An app is either on this Mac (one tracked
+folder per app, remembered in `~/.config/euclid/desktop.json`) or not, in which case you can **download** it (choose
+where; the folder is created and filled with the newest version) or **choose a folder** you already have (linked to the
+newest version, so any differences show up as changes to upload or discard). Status refreshes on file changes, on
+window focus and every 30 seconds.
+**Consequences.** It works like GitHub Desktop's repository list and clone, without branches or merging.

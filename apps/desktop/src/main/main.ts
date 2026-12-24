@@ -11,9 +11,11 @@ import {
   buildVersion,
   ConflictError,
   createProject,
+  downloadApp,
+  LocalChangesError,
   LocalError,
   loadConfig,
-  NoBaseError,
+  locateFolder,
   promote,
   pull,
   push,
@@ -27,7 +29,7 @@ import {
   type Project,
   type ProjectConfig,
 } from "@euclid/local";
-import type { DesktopApi, Folder, Result } from "../shared";
+import type { DesktopApi, LibraryApp, Result } from "../shared";
 
 const DEFAULT_API = "http://localhost:8787";
 const appRoot = app.getAppPath();
@@ -35,19 +37,32 @@ const TEMPLATE_DIR = path.resolve(appRoot, "../../templates/react");
 const configDir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "euclid");
 const DESKTOP_CONFIG = path.join(configDir, "desktop.json");
 
-// --- linked folders (the CLI's .euclid/project.json in each folder; the list lives in desktop.json) ---
+// --- tracked folders: one per app on this Mac (ADR-023), remembered in desktop.json ---
 
-function folderList(): string[] {
+function tracked(): Record<string, string> {
   try {
-    return (JSON.parse(readFileSync(DESKTOP_CONFIG, "utf8")) as { folders: string[] }).folders;
+    const raw = JSON.parse(readFileSync(DESKTOP_CONFIG, "utf8")) as { apps?: Record<string, string>; folders?: string[] };
+    if (raw.apps) return raw.apps;
+    // The first version stored a plain folder list; convert it using each folder's app link.
+    const apps: Record<string, string> = {};
+    for (const dir of raw.folders ?? []) {
+      const p = readProject(dir);
+      if (p) apps[p.config.appId] = dir;
+    }
+    return apps;
   } catch {
-    return [];
+    return {};
   }
 }
 
-function saveFolderList(folders: string[]) {
+function saveTracked(apps: Record<string, string>) {
   mkdirSync(configDir, { recursive: true });
-  writeFileSync(DESKTOP_CONFIG, JSON.stringify({ folders: [...new Set(folders)] }, null, 2) + "\n");
+  writeFileSync(DESKTOP_CONFIG, JSON.stringify({ apps }, null, 2) + "\n");
+}
+
+function track(appId: string, dir: string) {
+  saveTracked({ ...tracked(), [appId]: dir });
+  watchFolder(appId, dir);
 }
 
 function readProject(dir: string): Project | null {
@@ -58,13 +73,18 @@ function readProject(dir: string): Project | null {
   }
 }
 
-function describe(dir: string): Folder {
-  const project = readProject(dir);
-  let name = path.basename(dir);
-  try {
-    name = (JSON.parse(readFileSync(path.join(dir, "euclid.json"), "utf8")) as { name?: string }).name ?? name;
-  } catch {}
-  return { dir, name, appId: project?.config.appId ?? null, missing: !existsSync(dir) };
+function projectFor(appId: string) {
+  const dir = tracked()[appId];
+  if (!dir) throw new LocalError("This app isn't on this Mac.");
+  if (!existsSync(dir)) throw new LocalError(`The folder ${dir} is missing. It may have been moved or deleted.`);
+  return requireProject(dir);
+}
+
+/** A folder for a new download: <parent>/<slug>, or <slug>-2… if that exists. */
+function freshFolder(parent: string, slug: string) {
+  let dir = path.join(parent, slug);
+  for (let n = 2; existsSync(dir); n++) dir = path.join(parent, `${slug}-${n}`);
+  return dir;
 }
 
 function requireProject(dir: string) {
@@ -89,9 +109,9 @@ function writeTypes(dir: string) {
   } catch {}
 }
 
-// Tests can't click native dialogs, so they can supply the answer.
+// Tests can't click native dialogs, so they supply the answer: a file holding the folder to return.
 async function pickDirectory(title: string) {
-  if (process.env.EUCLID_DESKTOP_PICK_DIR) return process.env.EUCLID_DESKTOP_PICK_DIR;
+  if (process.env.EUCLID_DESKTOP_PICK_FILE) return readFileSync(process.env.EUCLID_DESKTOP_PICK_FILE, "utf8").trim() || null;
   const r = await dialog.showOpenDialog({ title, properties: ["openDirectory", "createDirectory"] });
   return r.canceled ? null : (r.filePaths[0] ?? null);
 }
@@ -105,7 +125,9 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
     if (e instanceof ConflictError) return { ok: false, error: { kind: "conflict", message: e.message, latestNumber: e.latest.number } };
     if (e instanceof BuildFailedError) return { ok: false, error: { kind: "build", message: e.message, details: e.errors } };
     if (e instanceof UnresolvedConflictsError) return { ok: false, error: { kind: "markers", message: e.message, details: e.markers } };
-    if (e instanceof NoBaseError) return { ok: false, error: { kind: "no-base", message: e.message } };
+    if (e instanceof LocalChangesError) {
+      return { ok: false, error: { kind: "local-changes", message: e.message, changes: e.changes, targetNumber: e.targetNumber } };
+    }
     if (e instanceof LocalError) return { ok: false, error: { kind: "message", message: e.message } };
     console.error(e);
     return { ok: false, error: { kind: "message", message: (e as Error).message ?? String(e) } };
@@ -117,22 +139,22 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
 const watchers = new Map<string, FSWatcher>();
 let win: BrowserWindow | null = null;
 
-function watchFolder(dir: string) {
-  if (watchers.has(dir) || !existsSync(dir)) return;
+function watchFolder(appId: string, dir: string) {
+  if (watchers.has(appId) || !existsSync(dir)) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const w = watch(dir, { recursive: true }, (_event, file) => {
       if (file && /(^|[/\\])(node_modules|\.euclid|\.git)([/\\]|$)/.test(file)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => win?.webContents.send("folder-changed", dir), 250);
+      timer = setTimeout(() => win?.webContents.send("folder-changed", appId), 250);
     });
-    watchers.set(dir, w);
+    watchers.set(appId, w);
   } catch {}
 }
 
-function unwatch(dir: string) {
-  watchers.get(dir)?.close();
-  watchers.delete(dir);
+function unwatch(appId: string) {
+  watchers.get(appId)?.close();
+  watchers.delete(appId);
 }
 
 // --- the API the renderer can call (see shared.ts) ---
@@ -163,37 +185,40 @@ const handlers: DesktopApi = {
       return null;
     }),
 
-  apps: () => wrap(async () => (await signedIn().get<{ owned: App[]; shared: App[] }>("/v1/apps")).owned),
-
-  folders: () =>
-    wrap(() => {
-      const list = folderList();
-      list.forEach(watchFolder);
-      return list.map(describe);
-    }),
-
-  addFolder: () =>
+  library: () =>
     wrap(async () => {
-      const dir = await pickDirectory("Choose an app folder");
-      if (!dir) return null;
-      saveFolderList([...folderList(), dir]);
-      watchFolder(dir);
-      if (readProject(dir)) writeTypes(dir);
-      return describe(dir);
+      const { owned, shared } = await signedIn().get<{ owned: App[]; shared: App[] }>("/v1/apps");
+      const map = tracked();
+      // Apps you can change (owner or admin). Folders of apps you no longer have stay on disk but aren't listed.
+      return [...owned, ...shared]
+        .filter((a) => a.role === "owner" || a.role === "admin")
+        .map((a): LibraryApp => {
+          const dir = map[a.id] ?? null;
+          if (dir) watchFolder(a.id, dir);
+          return { id: a.id, name: a.name, slug: a.slug, role: a.role, dir, missing: !!dir && !existsSync(dir) };
+        });
     }),
 
-  linkFolder: (dir, appId) =>
+  download: (appId) =>
     wrap(async () => {
       const api = signedIn();
-      saveProject(dir, { appId, apiUrl: api.baseUrl });
-      writeTypes(dir);
-      // An empty folder gets the app's newest version, so there's something to edit.
-      if (!existsSync(path.join(dir, "euclid.json"))) {
-        const project = requireProject(dir);
-        const remote = remoteFor(project);
-        if ((await remote.deployments()).length) await pull(project, remote, { force: true });
-      }
-      return describe(dir);
+      const app = await api.get<App>(`/v1/apps/${appId}`);
+      const parent = await pickDirectory(`Where should "${app.name}" go?`);
+      if (!parent) return null;
+      const project = await downloadApp(api, app, freshFolder(parent, app.slug), TEMPLATE_DIR);
+      writeTypes(project.dir);
+      track(appId, project.dir);
+      return project.dir;
+    }),
+
+  locate: (appId) =>
+    wrap(async () => {
+      const dir = await pickDirectory("Choose the app's folder");
+      if (!dir) return null;
+      const project = await locateFolder(signedIn(), appId, dir);
+      writeTypes(project.dir);
+      track(appId, project.dir);
+      return project.dir;
     }),
 
   createApp: (name) =>
@@ -201,55 +226,56 @@ const handlers: DesktopApi = {
       const parent = await pickDirectory("Where should the app's folder go?");
       if (!parent) return null;
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
-      const project = await createProject(signedIn(), name, path.join(parent, slug), TEMPLATE_DIR);
-      saveFolderList([...folderList(), project.dir]);
+      const project = await createProject(signedIn(), name, freshFolder(parent, slug), TEMPLATE_DIR);
       writeTypes(project.dir);
-      watchFolder(project.dir);
-      return describe(project.dir);
+      track(project.config.appId, project.dir);
+      return project.config.appId;
     }),
 
-  removeFolder: (dir) =>
+  untrack: (appId) =>
     wrap(() => {
-      unwatch(dir);
-      saveFolderList(folderList().filter((d) => d !== dir));
+      unwatch(appId);
+      const { [appId]: _gone, ...rest } = tracked();
+      saveTracked(rest);
       return null;
     }),
 
-  status: (dir) =>
+  status: (appId) =>
     wrap(async () => {
-      const project = requireProject(dir);
+      const project = projectFor(appId);
       const s = await status(project, remoteFor(project));
-      return { ...s, appId: project.config.appId, apiUrl: project.config.apiUrl };
+      return { ...s, appId, apiUrl: project.config.apiUrl, dir: project.dir };
     }),
 
-  push: (dir, opts) =>
+  push: (appId, opts) =>
     wrap(async () => {
-      const project = requireProject(dir);
-      return push(project, remoteFor(project), { ...opts, onStep: (step) => win?.webContents.send("progress", dir, step) });
+      const project = projectFor(appId);
+      return push(project, remoteFor(project), { ...opts, onStep: (step) => win?.webContents.send("progress", appId, step) });
     }),
 
-  pull: (dir, opts) =>
+  pull: (appId, opts) =>
     wrap(async () => {
-      const project = requireProject(dir);
+      const project = projectFor(appId);
       return pull(project, remoteFor(project), opts);
     }),
 
-  promote: (dir, number) =>
+  promote: (appId, number) =>
     wrap(async () => {
-      const project = requireProject(dir);
+      const project = projectFor(appId);
       return promote(remoteFor(project), number);
     }),
 
-  buildVersion: (dir, number) =>
+  buildVersion: (appId, number) =>
     wrap(async () => {
-      const project = requireProject(dir);
+      const project = projectFor(appId);
       return buildVersion(remoteFor(project), number);
     }),
 
-  openInEditor: (dir) =>
+  openInEditor: (appId) =>
     wrap(
       () =>
         new Promise<null>((resolve) => {
+          const dir = projectFor(appId).dir;
           // VS Code's `code` command if it's installed, otherwise the folder in Finder.
           const child = spawn("code", [dir], { stdio: "ignore", detached: true });
           child.on("error", () => {
@@ -263,7 +289,7 @@ const handlers: DesktopApi = {
         }),
     ),
 
-  reveal: (dir) => wrap(() => (shell.openPath(dir), null)),
+  reveal: (appId) => wrap(() => (shell.openPath(projectFor(appId).dir), null)),
 
   openUrl: (url) =>
     wrap(() => {
@@ -287,6 +313,8 @@ function createWindow() {
     minHeight: 480,
     title: "Euclid",
     titleBarStyle: "hiddenInset",
+    // Automated tests run the window hidden so it can't take the keyboard from whoever is using the Mac.
+    show: !process.env.EUCLID_DESKTOP_HIDDEN,
     webPreferences: { preload: path.join(appRoot, "dist", "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.loadFile(path.join(appRoot, "dist", "renderer", "index.html"));

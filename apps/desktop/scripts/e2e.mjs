@@ -1,102 +1,142 @@
-// Drives the real desktop app with Playwright against a running API (DEV_AUTH=1): sign in → new app → push live →
-// edit on disk (the app notices) → push a draft → someone else saves a version → push conflicts → pull and merge →
-// push again. Uses a scratch config and folder, so your own settings aren't touched. Build first (pnpm build).
+// Drives the real desktop app with Playwright against a running API (DEV_AUTH=1), covering the account-centric
+// flows (ADR-023) and overwrite-only syncing (ADR-022): new app → push live → edit on disk → push → get a newer
+// version → both sides changed: upload mine / discard mine → download an app that isn't on this Mac → choose a
+// folder you already have. Uses a scratch config and folders. Build first (pnpm build).
 // Usage: node scripts/e2e.mjs [apiUrl]
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright";
 
 const apiUrl = process.argv[2] ?? "http://localhost:8787";
 const root = path.resolve(import.meta.dirname, "..");
+const template = path.resolve(root, "../../templates/react");
 const scratch = mkdtempSync(path.join(tmpdir(), "euclid-desktop-e2e-"));
+const pickFile = path.join(scratch, "pick.txt");
+const pick = (dir) => writeFileSync(pickFile, dir);
 const shots = process.env.SHOTS ?? path.join(root, "e2e-shots");
 const step = (m) => console.log(`• ${m}`);
 
 const app = await electron.launch({
   args: [root],
-  env: { ...process.env, XDG_CONFIG_HOME: path.join(scratch, "config"), EUCLID_DESKTOP_PICK_DIR: scratch },
+  env: { ...process.env, XDG_CONFIG_HOME: path.join(scratch, "config"), EUCLID_DESKTOP_PICK_FILE: pickFile, EUCLID_DESKTOP_HIDDEN: "1" },
 });
 const win = await app.firstWindow();
-await win.setViewportSize({ width: 1100, height: 720 });
+await win.setViewportSize({ width: 1100, height: 760 });
 const errors = [];
 win.on("pageerror", (e) => errors.push(e.message));
 const shot = (name) => win.screenshot({ path: `${shots}/${name}.png` });
+const refresh = () => win.getByRole("button", { name: "Refresh" }).click();
+const refocus = () => win.evaluate(() => window.dispatchEvent(new Event("focus"))); // what switching back to the app does
+
+// API helpers, as someone else (the web editor, Claude, another Mac) would change things.
+let token;
+const api = async (method, p, body) => {
+  const res = await fetch(`${apiUrl}${p}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${method} ${p}: ${await res.text()}`);
+  return res.json();
+};
+const read = (f) => readFileSync(f, "utf8");
 
 try {
   await win.getByLabel("Email").fill(`desktop-${Date.now()}@example.com`);
   await win.getByLabel("Server").fill(apiUrl);
   await win.getByRole("button", { name: "Sign in" }).click();
-  await win.getByText("Apps on this Mac").waitFor();
+  await win.getByText("Your apps", { exact: true }).waitFor(); // the sign-in tagline also says "Your apps"
+  token = JSON.parse(read(path.join(scratch, "config/euclid/config.json"))).token;
   step("signed in");
 
-  await win.getByRole("button", { name: "Add" }).click();
-  await win.getByRole("button", { name: "New app…" }).click();
+  // A new app: on the account and in a folder.
+  pick(scratch);
+  await win.getByRole("button", { name: "New app" }).click();
   await win.getByLabel("Name").fill("Desktop Test");
   await win.getByRole("button", { name: "Create" }).click();
   await win.getByRole("heading", { name: "Desktop Test" }).waitFor();
-  await win.getByText("Changes (5)").waitFor();
+  await win.getByText("Changes in this folder (5)").waitFor();
   const dir = path.join(scratch, "desktop-test");
   if (!existsSync(path.join(dir, ".euclid/types/node_modules/@euclid/sdk/index.d.ts"))) throw new Error("type definitions weren't written");
-  const tsconfig = JSON.parse(readFileSync(path.join(dir, "tsconfig.json"), "utf8"));
-  if (tsconfig.extends) throw new Error("the template's repo-relative tsconfig should have been replaced");
-  await shot("1-new-app");
-  step("created an app folder from the template, with editor types and a working tsconfig");
-
+  if (JSON.parse(read(path.join(dir, "tsconfig.json"))).extends) throw new Error("the template's repo-relative tsconfig should have been replaced");
   await win.getByLabel("Make it live").check();
   await win.getByRole("button", { name: "Push as new version" }).click();
   await win.getByText(/Version 1.*is live/).waitFor({ timeout: 60_000 });
-  await win.getByLabel("Make it live").uncheck();
-  step("pushed version 1 and made it live");
+  step("new app created in a folder and pushed live");
 
-  // Edit on disk, as in any editor: the app notices on its own.
   const appFile = path.join(dir, "src/App.tsx");
-  writeFileSync(appFile, readFileSync(appFile, "utf8").replace(">My App<", ">From the desktop<"));
-  await win.getByText("Changes (1)").waitFor({ timeout: 10_000 });
-  await win.getByText("src/App.tsx").waitFor();
-  await shot("2-change-detected");
-  step("noticed a file edited on disk");
-  await win.getByPlaceholder("What changed? (optional)").fill("New heading");
+  const cssFile = path.join(dir, "src/index.css");
+  writeFileSync(appFile, read(appFile).replace(">My App<", ">From the desktop<"));
+  await win.getByText("1 change to push").waitFor({ timeout: 10_000 });
+  await win.getByLabel("Make it live").uncheck();
   await win.getByRole("button", { name: "Push as new version" }).click();
   await win.getByText(/Saved version 2.*as a draft/).waitFor({ timeout: 60_000 });
-  step("pushed version 2 as a draft");
+  step("edit on disk noticed (sidebar too) and pushed as version 2");
 
-  // Someone else saves version 3 (say, in the web editor).
-  const { token } = JSON.parse(readFileSync(path.join(scratch, "config/euclid/config.json"), "utf8"));
-  const project = JSON.parse(readFileSync(path.join(dir, ".euclid/project.json"), "utf8"));
-  const css = readFileSync(path.join(dir, "src/index.css"), "utf8").replace("#2563eb", "#16a34a");
-  const res = await fetch(`${apiUrl}/v1/apps/${project.appId}/deployments`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ baseDeploymentId: project.baseDeploymentId, files: { "src/index.css": css }, message: "Green theme" }),
-  });
-  if (!res.ok) throw new Error(`couldn't save version 3: ${await res.text()}`);
+  // Someone else saves version 3; with no local changes, getting it is a plain replace.
+  const { appId } = JSON.parse(read(path.join(dir, ".euclid/project.json")));
+  const v2 = (await api("GET", `/v1/apps/${appId}/deployments`))[0];
+  const v3 = await api("POST", `/v1/apps/${appId}/deployments`, { baseDeploymentId: v2.id, files: { "src/index.css": read(cssFile).replace("#2563eb", "#16a34a") }, message: "Green theme" });
+  await refresh();
+  await win.getByText(/Version 3.*is available/).waitFor();
+  await shot("1-version-available");
+  await win.getByRole("button", { name: "Get version 3" }).click();
+  await win.getByText(/Your folder now has.*version 3/).waitFor();
+  if (!read(cssFile).includes("#16a34a")) throw new Error("version 3 wasn't written to the folder");
+  step("got version 3 (no local changes, so a plain replace)");
 
-  writeFileSync(appFile, readFileSync(appFile, "utf8").replace(">From the desktop<", ">Edited again<"));
-  await win.getByText("Changes (1)").waitFor({ timeout: 10_000 });
-  await win.getByRole("button", { name: "Refresh" }).click();
-  await win.getByText(/Version 3.*is newer than your folder/).waitFor();
-  await shot("3-behind");
-  step("shows that version 3 is newer than the folder");
+  // Both sides changed → upload mine.
+  await api("POST", `/v1/apps/${appId}/deployments`, { baseDeploymentId: v3.id, files: { "src/index.css": read(cssFile).replace("#16a34a", "#dc2626") }, message: "Red theme" });
+  writeFileSync(appFile, read(appFile).replace(">From the desktop<", ">Mine wins<"));
+  await win.getByText("Changed here and elsewhere").waitFor({ timeout: 10_000 }); // the sidebar knows both sides moved
+  await refresh();
+  await win.getByText(/Which should win\?/).waitFor();
+  await shot("2-both-changed");
+  await win.getByRole("button", { name: "Upload mine" }).click();
+  await win.getByText(/Saved version 5.*as a draft/).waitFor({ timeout: 60_000 });
+  const v5 = (await api("GET", `/v1/apps/${appId}/deployments`))[0];
+  const v5src = (await api("GET", `/v1/deployments/${v5.id}/source`)).files;
+  if (!v5src["src/App.tsx"].includes("Mine wins") || v5src["src/index.css"].includes("#dc2626")) throw new Error("version 5 should be exactly my files");
+  step("both sides changed: 'Upload mine' made my files version 5 (nothing merged)");
 
-  await win.getByRole("button", { name: "Push as new version" }).click();
-  await win.getByRole("dialog", { name: "The app changed" }).waitFor({ timeout: 60_000 });
-  await shot("4-conflict");
-  await win.getByRole("button", { name: "Pull and merge it into my folder" }).click();
-  await win.getByText(/now starts from version 3/).waitFor({ timeout: 30_000 });
-  if (!readFileSync(path.join(dir, "src/index.css"), "utf8").includes("#16a34a")) throw new Error("version 3's change wasn't merged in");
-  if (!readFileSync(appFile, "utf8").includes("Edited again")) throw new Error("the local change was lost in the merge");
-  step("push was refused; pull merged version 3 and kept the local edit");
+  // Both sides changed → discard mine.
+  await api("POST", `/v1/apps/${appId}/deployments`, { baseDeploymentId: v5.id, files: { "src/App.tsx": v5src["src/App.tsx"].replace(">Mine wins<", ">Theirs wins<") }, message: "Their heading" });
+  writeFileSync(cssFile, read(cssFile) + "\n/* local tweak */\n");
+  await win.getByText("Changed here and elsewhere").waitFor({ timeout: 10_000 });
+  await refresh();
+  await win.getByRole("button", { name: "Discard mine and get version 6" }).click();
+  await win.getByRole("dialog", { name: "Discard your changes?" }).waitFor();
+  await shot("3-discard-confirm");
+  await win.getByRole("button", { name: "Discard and get version 6" }).click();
+  await win.getByText(/Your folder now has.*version 6/).waitFor();
+  if (read(cssFile).includes("local tweak") || !read(appFile).includes("Theirs wins")) throw new Error("folder should be exactly version 6");
+  step("both sides changed: 'Discard mine' replaced the folder with version 6 after confirming");
 
-  // Version 3 arrived as source only (like Claude's); the desktop app builds it.
-  await win.getByRole("button", { name: "Needs build · Build" }).click();
-  await win.getByText("Needs build · Build").waitFor({ state: "detached", timeout: 60_000 });
-  step("built version 3, which arrived without a build");
+  // An app made elsewhere shows up as "Not on this Mac"; download it.
+  const elsewhere = await api("POST", "/v1/apps", { name: "Made Elsewhere" });
+  const templateFiles = { "euclid.json": read(path.join(template, "euclid.json")), "index.html": read(path.join(template, "index.html")) };
+  for (const f of ["App.tsx", "main.tsx", "index.css"]) templateFiles[`src/${f}`] = read(path.join(template, "src", f));
+  await api("POST", `/v1/apps/${elsewhere.id}/deployments`, { files: templateFiles, message: "first" });
+  await refocus();
+  await win.getByRole("button", { name: /Made Elsewhere/ }).click();
+  await win.getByText("Not on this Mac").first().waitFor();
+  await shot("4-not-on-this-mac");
+  pick(scratch);
+  await win.getByRole("button", { name: "Download to this Mac…" }).click();
+  await win.getByText(/Up to date with version 1/).waitFor({ timeout: 20_000 });
+  if (!existsSync(path.join(scratch, "made-elsewhere/src/App.tsx"))) throw new Error("download didn't write the files");
+  step("downloaded an app that wasn't on this Mac");
 
-  await win.getByRole("button", { name: "Push as new version" }).click();
-  await win.getByText(/Saved version 4.*as a draft/).waitFor({ timeout: 60_000 });
-  await shot("5-pushed-after-merge");
-  step("pushed version 4 after merging");
+  // A folder you already have: choose it, and differences show up as changes.
+  const located = await api("POST", "/v1/apps", { name: "Already Have It" });
+  await api("POST", `/v1/apps/${located.id}/deployments`, { files: templateFiles, message: "first" });
+  const have = path.join(scratch, "my-copy");
+  cpSync(template, have, { recursive: true });
+  writeFileSync(path.join(have, "src/App.tsx"), read(path.join(have, "src/App.tsx")).replace(">My App<", ">My local copy<"));
+  await refocus();
+  await win.getByRole("button", { name: /Already Have It/ }).click();
+  pick(have);
+  await win.getByRole("button", { name: "I already have it: choose folder…" }).click();
+  await win.getByText(/Changes in this folder \(1\)/).waitFor({ timeout: 20_000 });
+  await shot("5-located-folder");
+  step("chose an existing folder; its difference from the newest version shows as a change");
 
   if (errors.length) throw new Error(`errors in the app:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);

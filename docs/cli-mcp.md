@@ -8,8 +8,8 @@ Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each
 
 Built so far: `login` (dev login against a local API until Google sign-in ships), `whoami`, `create`, `link`,
 `status`, `deploy` (builds locally first; a failing build or leftover conflict markers never become a deployment;
-refuses if the app moved on since the folder's start version, ADR-019), `promote`, `deployments`, `pull` (three-way
-merge into the folder).
+refuses if the app moved on since the folder's start version unless `--force`), `promote`, `deployments`, `pull`
+(replaces the folder's files with a version; refuses to overwrite local changes unless `--force`). No merging (ADR-022).
 Not yet: `dev`, `logs`, `members`.
 
 | Command | Does |

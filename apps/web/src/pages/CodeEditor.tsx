@@ -1,6 +1,6 @@
 // The web code editor: VS Code's editor (Monaco) with an explorer, tabs, problems and a status bar.
 // ⌘S keeps your work in this browser and checks the build; "Save as draft" makes a new version.
-import { diffSource, findConflictMarkers, mergeSnapshots, sourcePathError } from "@euclid/contracts";
+import { diffSource, findConflictMarkers, sourcePathError } from "@euclid/contracts";
 import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, FilePlus, Pencil, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type App } from "../api";
@@ -48,6 +48,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
   const [newPath, setNewPath] = useState("src/");
   const [quickOpen, setQuickOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [conflict, setConflict] = useState<{ id: string; number: number } | null>(null);
 
   // --- models: one Monaco model per file ---
 
@@ -196,7 +197,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
 
   // --- save as draft ---
 
-  async function saveDraft() {
+  async function saveDraft(force = false) {
     setSaving("busy");
     setNotice(null);
     try {
@@ -210,6 +211,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
         ...(base && { baseDeploymentId: base.id }),
         files: base ? changes : files.current,
         message: message.trim() || "Edited in the browser",
+        ...(force && { force: true }),
       });
       await uploadBuild(dep.id, result, setStatus);
       setBase({ id: dep.id, number: dep.number });
@@ -221,42 +223,39 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
       setStatus(`Saved as version ${dep.number}`);
     } catch (e) {
       setSaving(null);
-      if (e instanceof ApiError && e.status === 409) await mergeNewer();
-      else setNotice({ tone: "error", text: (e as Error).message });
+      if (e instanceof ApiError && e.status === 409) {
+        const newest = (await api.deployments(appId))[0]!;
+        setConflict({ id: newest.id, number: newest.number });
+      } else setNotice({ tone: "error", text: (e as Error).message });
     }
   }
 
-  // Someone saved a newer version: merge it into the working copy (ADR-019).
-  async function mergeNewer() {
-    const newest = (await api.deployments(appId))[0]!;
-    const theirs = (await api.source(newest.id)).files;
-    const merged = mergeSnapshots(original, files.current, theirs, `version ${newest.number}`);
-    const openTabs = tabs;
-    setFileModels(merged.files);
-    setBase({ id: newest.id, number: newest.number });
+  // Someone saved a newer version (ADR-022: no merging): load theirs, discarding yours.
+  async function loadVersion(dep: { id: string; number: number }) {
+    const theirs = (await api.source(dep.id)).files;
+    setFileModels(theirs);
+    setBase({ id: dep.id, number: dep.number });
     setOriginal(theirs);
-    setTabs(openTabs.filter((t) => t in merged.files));
-    if (active && active in merged.files) open(active);
-    setNotice({
-      tone: merged.conflicts.length ? "error" : "neutral",
-      text: merged.conflicts.length
-        ? `Version ${newest.number} was saved while you were editing. Merged it in, but ${merged.conflicts.length} file(s) need attention: ${merged.conflicts.map((c) => c.path).join(", ")}. Fix them, then save again.`
-        : `Version ${newest.number} was saved while you were editing. Its changes are merged into yours. Check, then save again.`,
-    });
+    setTabs((t) => t.filter((p) => p in theirs));
+    if (active && active in theirs) open(active);
+    clearWorkingCopy(appId);
+    setConflict(null);
+    setNotice({ tone: "neutral", text: `Loaded version ${dep.number}. Your changes were discarded.` });
   }
 
   // --- restore unsaved work ---
 
   async function doRestore() {
     if (!restore) return;
-    if (restore.baseId === base?.id || !restore.baseId) {
-      setFileModels(restore.files);
-    } else {
-      const theirBase = (await api.source(restore.baseId).catch(() => ({ files: original }))).files;
-      const merged = mergeSnapshots(theirBase, restore.files, original, `version ${base?.number}`);
-      setFileModels(merged.files);
-      if (merged.conflicts.length) setNotice({ tone: "error", text: `Restored and merged with version ${base?.number}; check ${merged.conflicts.map((c) => c.path).join(", ")}.` });
+    // Keep the version the work started from, so saving still checks whether the app has moved on since.
+    if (restore.baseId && restore.baseId !== base?.id) {
+      const startedFrom = await api.source(restore.baseId).catch(() => null);
+      if (startedFrom) {
+        setBase({ id: restore.baseId, number: restore.baseNumber ?? 0 });
+        setOriginal(startedFrom.files);
+      }
     }
+    setFileModels(restore.files);
     setRestore(null);
     if (active) open(active);
   }
@@ -589,6 +588,24 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
               <button className={buttonClass}>Save as draft</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {conflict && (
+        <div role="dialog" aria-modal="true" aria-label="The app changed" className="fixed inset-0 z-20 grid place-items-center bg-slate-950/40 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+            <h2 className="font-semibold">The app changed</h2>
+            <p className="text-slate-600 dark:text-slate-300">
+              <strong>Version {conflict.number}</strong> was saved while you were editing (you started from version {base?.number}).
+            </p>
+            <button className={`${buttonClass} w-full justify-center`} onClick={() => (setConflict(null), saveDraft(true))}>
+              Upload mine anyway
+            </button>
+            <button className={`${subtleButtonClass} w-full justify-center`} onClick={() => loadVersion(conflict)}>
+              Discard mine and load version {conflict.number}
+            </button>
+            <p className="text-xs text-slate-500">Uploading makes your files the newest version; version {conflict.number} stays in the history.</p>
+          </div>
         </div>
       )}
 

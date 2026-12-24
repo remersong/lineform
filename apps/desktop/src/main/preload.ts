@@ -6,12 +6,11 @@ const methods: (keyof DesktopApi)[] = [
   "account",
   "signIn",
   "signOut",
-  "apps",
-  "folders",
-  "addFolder",
-  "linkFolder",
+  "library",
+  "download",
+  "locate",
   "createApp",
-  "removeFolder",
+  "untrack",
   "status",
   "push",
   "pull",
@@ -26,12 +25,12 @@ const api = Object.fromEntries(methods.map((m) => [m, (...args: unknown[]) => ip
 
 const events: Events = {
   onFolderChanged(listener) {
-    const fn = (_e: unknown, dir: string) => listener(dir);
+    const fn = (_e: unknown, appId: string) => listener(appId);
     ipcRenderer.on("folder-changed", fn);
     return () => ipcRenderer.removeListener("folder-changed", fn);
   },
   onProgress(listener) {
-    const fn = (_e: unknown, dir: string, step: string) => listener(dir, step);
+    const fn = (_e: unknown, appId: string, step: string) => listener(appId, step);
     ipcRenderer.on("progress", fn);
     return () => ipcRenderer.removeListener("progress", fn);
   },

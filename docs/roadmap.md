@@ -42,6 +42,9 @@ the relevant ADR if needed.
 | CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.euclid/types` for autocomplete | Manage an app from a folder on disk without the CLI |
 | ↳ CT4 | **Done** (2026-12-24). Electron app on `@euclid/local` (shared with the CLI); also builds source-only versions. Run from source; packaging needs a Developer ID | |
 | CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
+| CT7 | Account-centric desktop app (ADR-023) and overwrite-only syncing everywhere (ADR-022) | Every account app listed; download, locate, push, get latest, and the two-choice conflict all work from the desktop app |
+| ↳ CT7 | **Done** (2026-12-24). Merging removed from the CLI, web editor and desktop app | |
+| CT8 | GitHub integration: connect an app to a repo; pushes to a branch become versions, Euclid versions can be committed back; GitHub is the source of truth for teams who want branches, PRs and merging | Design first (two-way sync rules, auth via a GitHub App); then build |
 | CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |
 
 | # | Ticket | Acceptance |

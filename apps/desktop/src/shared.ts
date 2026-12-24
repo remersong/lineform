@@ -1,38 +1,42 @@
 // Types shared by the main process and the renderer: the bridge API and what crosses it.
-import type { App, PullResult, PushResult, Status } from "@euclid/local";
+import type { FileChange, PullResult, PushResult, Status } from "@euclid/local";
 
 export type ErrorInfo =
   | { kind: "conflict"; message: string; latestNumber: number }
   | { kind: "build" | "markers"; message: string; details: string[] }
-  | { kind: "no-base" | "message"; message: string };
+  | { kind: "local-changes"; message: string; changes: FileChange[]; targetNumber: number }
+  | { kind: "message"; message: string };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ErrorInfo };
 
-export type Folder = { dir: string; name: string; appId: string | null; missing: boolean };
+/** An app on the account that you can change, and where it lives on this Mac (if anywhere). */
+export type LibraryApp = { id: string; name: string; slug: string; role: string; dir: string | null; missing: boolean };
 export type Account = { email: string; apiUrl: string };
-export type FolderStatus = Status & { appId: string; apiUrl: string };
+export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 
 export interface DesktopApi {
   account(): Promise<Result<Account | null>>;
   signIn(email: string, apiUrl: string): Promise<Result<Account>>;
   signOut(): Promise<Result<null>>;
-  apps(): Promise<Result<App[]>>;
-  folders(): Promise<Result<Folder[]>>;
-  addFolder(): Promise<Result<Folder | null>>;
-  linkFolder(dir: string, appId: string): Promise<Result<Folder>>;
-  createApp(name: string): Promise<Result<Folder | null>>;
-  removeFolder(dir: string): Promise<Result<null>>;
-  status(dir: string): Promise<Result<FolderStatus>>;
-  push(dir: string, opts: { message?: string; force?: boolean; promote?: boolean }): Promise<Result<PushResult>>;
-  pull(dir: string, opts: { number?: number; force?: boolean }): Promise<Result<PullResult>>;
-  promote(dir: string, number?: number): Promise<Result<{ number: number }>>;
-  buildVersion(dir: string, number: number): Promise<Result<{ number: number }>>;
-  openInEditor(dir: string): Promise<Result<null>>;
-  reveal(dir: string): Promise<Result<null>>;
+  library(): Promise<Result<LibraryApp[]>>;
+  /** Download to a folder you pick; returns the folder, or null if cancelled. */
+  download(appId: string): Promise<Result<string | null>>;
+  /** Link a folder you already have; returns the folder, or null if cancelled. */
+  locate(appId: string): Promise<Result<string | null>>;
+  /** New app on the account plus a folder for it; returns the app id, or null if cancelled. */
+  createApp(name: string): Promise<Result<string | null>>;
+  untrack(appId: string): Promise<Result<null>>;
+  status(appId: string): Promise<Result<AppStatus>>;
+  push(appId: string, opts: { message?: string; force?: boolean; promote?: boolean }): Promise<Result<PushResult>>;
+  pull(appId: string, opts: { number?: number; discardLocal?: boolean }): Promise<Result<PullResult>>;
+  promote(appId: string, number?: number): Promise<Result<{ number: number }>>;
+  buildVersion(appId: string, number: number): Promise<Result<{ number: number }>>;
+  openInEditor(appId: string): Promise<Result<null>>;
+  reveal(appId: string): Promise<Result<null>>;
   openUrl(url: string): Promise<Result<null>>;
 }
 
 export type Events = {
-  onFolderChanged(listener: (dir: string) => void): () => void;
-  onProgress(listener: (dir: string, step: string) => void): () => void;
+  onFolderChanged(listener: (appId: string) => void): () => void;
+  onProgress(listener: (appId: string, step: string) => void): () => void;
 };

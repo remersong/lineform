@@ -9,9 +9,9 @@ import {
   ConflictError,
   createProject,
   findProject,
+  LocalChangesError,
   LocalError,
   loadConfig,
-  NoBaseError,
   promote,
   pull,
   push,
@@ -32,10 +32,10 @@ const HELP = `euclid: build and deploy Euclid apps
   euclid create <name> [--dir <path>]                     new app from the template
   euclid link <app id or slug>                            link this folder to an existing app
   euclid status                                           local changes, and whether the app has newer versions
-  euclid deploy [-m <message>] [--promote] [--force]      build locally, upload a draft (--force: replace newer versions)
+  euclid deploy [-m <message>] [--promote] [--force]      build locally, upload a draft (--force: upload even if the app has newer versions)
   euclid promote [<number>]                               make a version live (default: newest ready)
   euclid deployments                                      list versions
-  euclid pull [<number>] [--force]                        merge a version into this folder (--force: replace your files)
+  euclid pull [<number>] [--force]                        replace this folder's files with a version (--force: even if you changed files)
 `;
 
 const signedInApi = () => apiFor(loadConfig().apiUrl ?? DEFAULT_API);
@@ -110,8 +110,8 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       if (e instanceof ConflictError) {
         throw new LocalError(
           `${e.message}\n` +
-            "  • `euclid pull` merges it into your folder, then deploy again\n" +
-            "  • `euclid deploy --force` replaces it with your version (its changes are dropped)",
+            "  • `euclid deploy --force` uploads your files anyway (they become the newest version)\n" +
+            `  • \`euclid pull --force\` replaces your files with version ${e.latest.number} (your changes are lost)`,
         );
       }
       throw e;
@@ -138,13 +138,12 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { force: { type: "boolean" } } });
     const { project, remote } = projectRemote();
     try {
-      const r = await pull(project, remote, { number: positionals[0] ? Number(positionals[0]) : undefined, force: values.force });
-      if (r.updated.length) console.log(`Updated from version ${r.target.number}: ${r.updated.join(", ")}`);
-      if (r.keptLocal.length) console.log(`Kept your changes: ${r.keptLocal.join(", ")}`);
-      for (const c of r.conflicts) console.log(`Conflict in ${c.path}: ${c.reason}`);
-      console.log(`Your folder now starts from version ${r.target.number}.`);
+      const r = await pull(project, remote, { number: positionals[0] ? Number(positionals[0]) : undefined, discardLocal: values.force });
+      console.log(`Your folder now has version ${r.target.number} (${r.written} files${r.removed ? `, ${r.removed} removed` : ""}).`);
     } catch (e) {
-      if (e instanceof NoBaseError) throw new LocalError(e.message.replace("Pull with force", "Run `euclid pull --force`"));
+      if (e instanceof LocalChangesError) {
+        throw new LocalError(`${e.message}\n  • \`euclid deploy\` uploads them first\n  • \`euclid pull --force\` discards them`);
+      }
       throw e;
     }
   },

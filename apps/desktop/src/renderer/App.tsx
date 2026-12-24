@@ -1,9 +1,9 @@
-import { FolderOpen, FolderPlus, LogOut, Plus } from "lucide-react";
+import { LogOut, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Account, Folder } from "../shared";
+import type { Account, AppStatus, LibraryApp } from "../shared";
 import { desktop } from "./api";
+import { AppView } from "./AppView";
 import { Button, Dialog, ErrorNotice, Field } from "./components";
-import { FolderView } from "./FolderView";
 
 export function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
@@ -38,7 +38,7 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
       >
         <div className="text-center">
           <h1 className="text-2xl font-semibold">Euclid</h1>
-          <p className="text-slate-500">Manage your apps from folders on this Mac.</p>
+          <p className="text-slate-500">Your apps, synced to folders on this Mac.</p>
         </div>
         <Field label="Email">
           <input required type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -56,69 +56,64 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
   );
 }
 
+const REFRESH_MS = 30_000;
+
 function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [apps, setApps] = useState<LibraryApp[] | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, AppStatus>>({});
   const [selected, setSelected] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
   const [naming, setNaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async (select?: string) => {
-    const r = await desktop.folders();
-    if (!r.ok) return setError(r.error.message);
-    setFolders(r.value);
-    setSelected((s) => select ?? (s && r.value.some((f) => f.dir === s) ? s : (r.value[0]?.dir ?? null)));
+  const refreshStatus = useCallback(async (appId: string) => {
+    const r = await desktop.status(appId);
+    if (r.ok) setStatuses((s) => ({ ...s, [appId]: r.value }));
   }, []);
 
+  const reload = useCallback(
+    async (select?: string) => {
+      const r = await desktop.library();
+      if (!r.ok) return setError(r.error.message);
+      setApps(r.value);
+      setSelected((s) => select ?? (s && r.value.some((a) => a.id === s) ? s : (r.value[0]?.id ?? null)));
+      for (const a of r.value) if (a.dir && !a.missing) refreshStatus(a.id);
+    },
+    [refreshStatus],
+  );
+
+  // Stay in sync: on file changes (from the watcher), on window focus, and every 30 seconds.
   useEffect(() => {
     reload();
-  }, [reload]);
+    const off = desktop.onFolderChanged(refreshStatus);
+    const onFocus = () => reload();
+    window.addEventListener("focus", onFocus);
+    const timer = setInterval(() => reload(), REFRESH_MS);
+    return () => {
+      off();
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, [reload, refreshStatus]);
 
-  async function addExisting() {
-    setMenu(false);
-    const r = await desktop.addFolder();
-    if (!r.ok) setError(r.error.message);
-    else if (r.value) reload(r.value.dir);
-  }
-
-  const current = folders.find((f) => f.dir === selected) ?? null;
+  const current = apps?.find((a) => a.id === selected) ?? null;
+  const onMac = apps?.filter((a) => a.dir) ?? [];
+  const elsewhere = apps?.filter((a) => !a.dir) ?? [];
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900">
         <div className="drag h-11 shrink-0" />
-        <div className="flex items-center justify-between px-3 pb-2">
-          <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Apps on this Mac</span>
-          <div className="relative">
-            <button aria-label="Add" onClick={() => setMenu((m) => !m)} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-800">
-              <Plus className="size-4" />
-            </button>
-            {menu && (
-              <div className="absolute right-0 z-10 mt-1 w-52 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
-                <button className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => (setMenu(false), setNaming(true))}>
-                  <FolderPlus className="size-4" /> New app…
-                </button>
-                <button className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-700" onClick={addExisting}>
-                  <FolderOpen className="size-4" /> Add existing folder…
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="flex items-center justify-between px-3 pb-1">
+          <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Your apps</span>
+          <button aria-label="New app" title="New app" onClick={() => setNaming(true)} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-800">
+            <Plus className="size-4" />
+          </button>
         </div>
-        <ul className="flex-1 overflow-y-auto px-2">
-          {folders.map((f) => (
-            <li key={f.dir}>
-              <button
-                onClick={() => setSelected(f.dir)}
-                className={`w-full rounded-lg px-2 py-1.5 text-left ${selected === f.dir ? "bg-sky-100 dark:bg-sky-900/50" : "hover:bg-slate-200/60 dark:hover:bg-slate-800"}`}
-              >
-                <div className="truncate font-medium">{f.name}</div>
-                <div className="truncate text-xs text-slate-500">{f.missing ? "Folder not found" : f.appId ? f.dir.replace(/^\/Users\/[^/]+/, "~") : "Not linked"}</div>
-              </button>
-            </li>
-          ))}
-          {!folders.length && <li className="px-2 py-4 text-slate-500">No app folders yet. Use + to make a new app or add a folder.</li>}
-        </ul>
+        <div className="flex-1 overflow-y-auto px-2 pb-2">
+          {apps && !apps.length && <p className="px-2 py-4 text-slate-500">No apps yet. Use + to make one.</p>}
+          {onMac.length > 0 && <SidebarGroup title="On this Mac" apps={onMac} statuses={statuses} selected={selected} onSelect={setSelected} />}
+          {elsewhere.length > 0 && <SidebarGroup title="Not on this Mac" apps={elsewhere} statuses={statuses} selected={selected} onSelect={setSelected} />}
+        </div>
         <div className="flex items-center gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800">
           <span className="flex-1 truncate">{account.email}</span>
           <button
@@ -141,18 +136,24 @@ function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => v
           </div>
         )}
         {current ? (
-          <FolderView key={current.dir} folder={current} onChanged={() => reload(current.dir)} onRemoved={() => reload()} />
+          <AppView
+            key={current.id}
+            app={current}
+            status={statuses[current.id] ?? null}
+            onRefresh={() => refreshStatus(current.id)}
+            onLibraryChanged={() => reload(current.id)}
+          />
         ) : (
-          <div className="drag grid flex-1 place-items-center text-slate-500">Add an app folder to get started.</div>
+          <div className="drag grid flex-1 place-items-center text-slate-500">{apps ? "Make an app with +" : ""}</div>
         )}
       </main>
 
       {naming && (
         <NewAppDialog
           onClose={() => setNaming(false)}
-          onCreated={(dir) => {
+          onCreated={(appId) => {
             setNaming(false);
-            reload(dir);
+            reload(appId);
           }}
         />
       )}
@@ -160,7 +161,51 @@ function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => v
   );
 }
 
-function NewAppDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (dir: string) => void }) {
+function SidebarGroup(props: {
+  title: string;
+  apps: LibraryApp[];
+  statuses: Record<string, AppStatus>;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="mt-2">
+      <div className="px-2 py-1 text-[11px] font-medium text-slate-400">{props.title}</div>
+      <ul>
+        {props.apps.map((a) => {
+          const s = props.statuses[a.id];
+          const note = !a.dir
+            ? "Not downloaded"
+            : a.missing
+              ? "Folder missing"
+              : !s
+                ? "…"
+                : s.changes.length && s.behind
+                  ? "Changed here and elsewhere"
+                  : s.changes.length
+                    ? `${s.changes.length} change${s.changes.length === 1 ? "" : "s"} to push`
+                    : s.behind
+                      ? `Version ${s.latest?.number} available`
+                      : "Up to date";
+          const attention = !!a.dir && (a.missing || !!s?.changes.length || !!s?.behind);
+          return (
+            <li key={a.id}>
+              <button
+                onClick={() => props.onSelect(a.id)}
+                className={`w-full rounded-lg px-2 py-1.5 text-left ${props.selected === a.id ? "bg-sky-100 dark:bg-sky-900/50" : "hover:bg-slate-200/60 dark:hover:bg-slate-800"}`}
+              >
+                <div className="truncate font-medium">{a.name}</div>
+                <div className={`truncate text-xs ${attention ? "text-amber-600 dark:text-amber-400" : "text-slate-500"}`}>{note}</div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function NewAppDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (appId: string) => void }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
@@ -171,7 +216,7 @@ function NewAppDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           e.preventDefault();
           const r = await desktop.createApp(name.trim());
           if (!r.ok) setError(r.error.message);
-          else if (r.value) onCreated(r.value.dir);
+          else if (r.value) onCreated(r.value);
         }}
       >
         <Field label="Name">

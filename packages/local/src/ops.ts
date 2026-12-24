@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Snapshot } from "@euclid/builder";
-import { diffSource, findConflictMarkers, mergeSnapshots } from "@euclid/contracts";
+import { diffSource, findConflictMarkers } from "@euclid/contracts";
 import * as esbuild from "esbuild";
 import { Api, ApiCallError, type App, type Deployment } from "./api";
 import { LocalError, loadConfig, saveProject, type ProjectConfig } from "./config";
@@ -164,33 +164,50 @@ export async function push(
   };
 }
 
-export class NoBaseError extends LocalError {}
+/** Getting a version would overwrite files you changed; the caller asks before discarding them. */
+export class LocalChangesError extends LocalError {
+  constructor(
+    readonly changes: FileChange[],
+    readonly targetNumber: number,
+  ) {
+    super(
+      `You have ${changes.length} changed file${changes.length === 1 ? "" : "s"} that getting version ${targetNumber} would overwrite: ` +
+        changes.map((c) => c.path).join(", "),
+    );
+  }
+}
 
-export type PullResult = { target: Deployment; updated: string[]; keptLocal: string[]; conflicts: { path: string; reason: string }[]; replaced: boolean };
+export type PullResult = { target: Deployment; written: number; removed: number };
 
-/** Brings a version into the folder: a three-way merge with your changes, or a plain replace with `force`. */
-export async function pull(project: Project, remote: Remote, opts: { number?: number; force?: boolean } = {}): Promise<PullResult> {
+/**
+ * Replaces the folder's app files with a version (ADR-022: no merging). Refuses if that would overwrite local
+ * changes, unless `discardLocal`.
+ */
+export async function pull(project: Project, remote: Remote, opts: { number?: number; discardLocal?: boolean } = {}): Promise<PullResult> {
   const list = await remote.deployments();
   const target = opts.number ? list.find((d) => d.number === opts.number) : list[0];
   if (!target) throw new LocalError(opts.number ? `There's no version ${opts.number}` : "This app has no versions yet");
-  const theirs = await remote.source(target.id);
+  const files = await remote.source(target.id);
   const local = collectSource(project.dir);
-  const baseDep = list.find((d) => d.id === project.config.baseDeploymentId);
-
-  let files = theirs;
-  let merged: ReturnType<typeof mergeSnapshots> = { files: theirs, updated: [], keptLocal: [], conflicts: [] };
-  if (!opts.force) {
-    if (!baseDep && Object.keys(local).length && Object.keys(diffSource(local, theirs)).length) {
-      throw new NoBaseError(`This folder has no recorded start version, so changes can't be merged safely. Pull with force to replace its files with version ${target.number}.`);
-    }
-    merged = mergeSnapshots(baseDep ? await remote.source(baseDep.id) : theirs, local, theirs, `version ${target.number}`);
-    files = merged.files;
+  if (!opts.discardLocal) {
+    // What would be lost: differences from the folder's start version (or, with none recorded, from the target).
+    const base = list.find((d) => d.id === project.config.baseDeploymentId);
+    const ref = base ? await remote.source(base.id) : files;
+    const diff = diffSource(local, ref);
+    const changes = Object.entries(diff).map(([p, c]): FileChange => ({ path: p, kind: c === null ? "deleted" : p in ref ? "modified" : "added" }));
+    if (changes.length && Object.keys(diffSource(local, files)).length) throw new LocalChangesError(changes, target.number);
   }
-  for (const p of Object.keys(local)) if (!(p in files)) rmSync(path.join(project.dir, p));
+  let removed = 0;
+  for (const p of Object.keys(local)) {
+    if (!(p in files)) {
+      rmSync(path.join(project.dir, p));
+      removed++;
+    }
+  }
   writeSource(project.dir, files);
   project.config = { ...project.config, baseDeploymentId: target.id, baseNumber: target.number };
   saveProject(project.dir, project.config);
-  return { target, updated: merged.updated, keptLocal: merged.keptLocal, conflicts: merged.conflicts, replaced: !!opts.force };
+  return { target, written: Object.keys(files).length, removed };
 }
 
 /**
@@ -223,19 +240,59 @@ export async function promote(remote: Remote, number?: number) {
 
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
 
+/** Copies the template into a new folder, named for the app. */
+function writeTemplate(target: string, name: string, slug: string, templateDir: string) {
+  cpSync(templateDir, target, { recursive: true, filter: (src) => !/[/\\](node_modules|\.euclid)([/\\]|$)/.test(src) });
+  const edit = (file: string, fn: (s: string) => string) => writeFileSync(path.join(target, file), fn(readFileSync(path.join(target, file), "utf8")));
+  edit("euclid.json", (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n");
+  edit("package.json", (s) => JSON.stringify({ ...JSON.parse(s), name: `@euclid-apps/${slug}` }, null, 2) + "\n");
+  edit("index.html", (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`));
+}
+
 /** Creates an app on Euclid and a folder for it from the template. */
 export async function createProject(api: Api, name: string, dir?: string, templateDir = TEMPLATE_DIR): Promise<Project & { app: App }> {
   const target = path.resolve(dir ?? slugify(name));
   if (existsSync(target)) throw new LocalError(`${target} already exists`);
   const app = await api.post<App>("/v1/apps", { name });
-  cpSync(templateDir, target, { recursive: true, filter: (src) => !/[/\\](node_modules|\.euclid)([/\\]|$)/.test(src) });
-  const edit = (file: string, fn: (s: string) => string) => writeFileSync(path.join(target, file), fn(readFileSync(path.join(target, file), "utf8")));
-  edit("euclid.json", (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n");
-  edit("package.json", (s) => JSON.stringify({ ...JSON.parse(s), name: `@euclid-apps/${app.slug}` }, null, 2) + "\n");
-  edit("index.html", (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`));
+  writeTemplate(target, name, app.slug, templateDir);
   const config: ProjectConfig = { appId: app.id, apiUrl: api.baseUrl };
   saveProject(target, config);
   return { dir: target, config, app };
+}
+
+/**
+ * Puts an existing app into a new folder: its newest version, or the template if it has none yet (ADR-023).
+ */
+export async function downloadApp(api: Api, app: App, dir: string, templateDir = TEMPLATE_DIR): Promise<Project> {
+  if (existsSync(dir)) throw new LocalError(`${dir} already exists`);
+  const project: Project = { dir, config: { appId: app.id, apiUrl: api.baseUrl } };
+  const remote = new Remote(api, app.id);
+  if ((await remote.deployments()).length) {
+    mkdirSync(dir, { recursive: true });
+    saveProject(dir, project.config);
+    await pull(project, remote, { discardLocal: true });
+  } else {
+    writeTemplate(dir, app.name, app.slug, templateDir);
+    saveProject(dir, project.config);
+  }
+  return project;
+}
+
+/**
+ * Links a folder you already have to an app (ADR-023). It's treated as starting from the newest version, so any
+ * differences show up as changes you can upload, or discard by getting the newest version.
+ */
+export async function locateFolder(api: Api, appId: string, dir: string): Promise<Project> {
+  try {
+    const existing = JSON.parse(readFileSync(path.join(dir, ".euclid", "project.json"), "utf8")) as ProjectConfig;
+    if (existing.appId !== appId) throw new LocalError("That folder belongs to a different app.");
+  } catch (e) {
+    if (e instanceof LocalError) throw e;
+  }
+  const newest = (await new Remote(api, appId).deployments())[0];
+  const config: ProjectConfig = { appId, apiUrl: api.baseUrl, ...(newest && { baseDeploymentId: newest.id, baseNumber: newest.number }) };
+  saveProject(dir, config);
+  return { dir, config };
 }
 
 /**
