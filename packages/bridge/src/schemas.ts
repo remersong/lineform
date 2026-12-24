@@ -1,0 +1,37 @@
+// Runtime validation for messages a shell receives from apps. Apps are untrusted, so shells parse everything.
+// Not imported by the SDK (keeps zod out of app bundles).
+import { z } from "zod";
+
+const Envelope = z.object({ v: z.literal(1), id: z.string().min(1).max(64), type: z.string().max(64), replyTo: z.string().max(64).optional() });
+
+const Hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)");
+const Ref = z.object({ collection: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), id: z.string().min(1).max(64) });
+
+export const ReminderRule = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    title: z.string().min(1).max(80),
+    body: z.string().max(200).optional(),
+    firstAt: Hhmm,
+    repeatEveryMinutes: z.number().int().min(5).max(720).optional(),
+    maxPerDay: z.number().int().min(1).max(24).optional(),
+    doneWhen: Ref.optional(),
+    action: z
+      .object({ label: z.string().min(1).max(30), set: Ref.extend({ data: z.record(z.string(), z.unknown()) }) })
+      .optional(),
+  })
+  .strict();
+
+/** Every app → shell message, discriminated by type. */
+export const AppMessage = z.discriminatedUnion("type", [
+  Envelope.extend({ type: z.literal("hello"), payload: z.object({ sdkVersion: z.string().max(20) }) }),
+  Envelope.extend({ type: z.literal("token.refresh") }),
+  Envelope.extend({ type: z.literal("shell.home") }),
+  Envelope.extend({ type: z.literal("shell.setTitle"), payload: z.object({ title: z.string().max(80) }) }),
+  Envelope.extend({ type: z.literal("error.report"), payload: z.object({ message: z.string().max(2000), stack: z.string().max(10_000).optional() }) }),
+  Envelope.extend({ type: z.literal("reminders.set"), payload: ReminderRule }),
+  Envelope.extend({ type: z.literal("reminders.markDone"), payload: z.object({ id: z.string().max(40), date: z.string().max(10).optional() }) }),
+  Envelope.extend({ type: z.literal("reminders.remove"), payload: z.object({ id: z.string().max(40) }) }),
+  Envelope.extend({ type: z.literal("reminders.list") }),
+]);
+export type AppMessage = z.infer<typeof AppMessage>;

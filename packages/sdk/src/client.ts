@@ -1,0 +1,285 @@
+import type {
+  AppToShell,
+  ErrorReply,
+  InitPayload,
+  Msg,
+  ReminderRule,
+  RemindersListReply,
+  Theme,
+  TokenRefreshReply,
+} from "@euclid/bridge";
+import { detectTransport, type Transport } from "./transport";
+
+export const SDK_VERSION = "0.1.0";
+
+export class EuclidError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "EuclidError";
+  }
+}
+
+export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string };
+
+type Scalar = string | number | boolean | null;
+export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
+export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
+export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
+
+export type CreateOptions = {
+  transport?: Transport | null;
+  fetch?: typeof fetch;
+  /** Where to install error handlers (window in apps). */
+  errorTarget?: Pick<Window, "addEventListener"> | null;
+  helloTimeoutMs?: number;
+  now?: () => number;
+};
+
+const REFRESH_MARGIN_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+
+export function createEuclid(opts: CreateOptions = {}) {
+  const transport = opts.transport === undefined ? detectTransport() : opts.transport;
+  const doFetch = opts.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const now = opts.now ?? Date.now;
+
+  let init: InitPayload | null = null;
+  let token = "";
+  let tokenExpiresAt = 0;
+  let refreshing: Promise<void> | null = null;
+  let nextId = 0;
+  const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+  const themeListeners = new Set<(t: Theme) => void>();
+  const collectionListeners = new Map<string, Set<() => void>>();
+
+  let resolveReady!: () => void;
+  let rejectReady!: (e: unknown) => void;
+  const readyPromise = new Promise<void>((res, rej) => {
+    resolveReady = res;
+    rejectReady = rej;
+  });
+  readyPromise.catch(() => {}); // surfaced through ready()
+
+  const send = <T extends keyof AppToShell>(type: T, payload?: AppToShell[T], id = `m${++nextId}`) => {
+    transport?.send({ v: 1, id, type, ...(payload !== undefined && { payload }) } as Msg);
+    return id;
+  };
+
+  function request<R>(type: keyof AppToShell, payload?: unknown): Promise<R> {
+    if (!transport) return Promise.reject(new EuclidError("not_in_shell", "Not running inside Euclid"));
+    return new Promise<R>((resolve, reject) => {
+      const id = send(type, payload as never);
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new EuclidError("timeout", `The shell didn't answer ${type}`));
+      }, REQUEST_TIMEOUT_MS);
+      pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+    });
+  }
+
+  transport?.listen((msg) => {
+    if (msg.replyTo) {
+      const p = pending.get(msg.replyTo);
+      if (!p) return;
+      pending.delete(msg.replyTo);
+      clearTimeout(p.timer);
+      const err = (msg.payload as ErrorReply | undefined)?.error;
+      if (err) p.reject(new EuclidError(err.code, err.message));
+      else p.resolve(msg.payload);
+      return;
+    }
+    if (msg.type === "init" && !init) {
+      init = msg.payload as InitPayload;
+      token = init.token;
+      tokenExpiresAt = Date.parse(init.tokenExpiresAt);
+      installErrorHandlers();
+      resolveReady();
+    } else if (msg.type === "theme.changed" && init) {
+      const theme = (msg.payload as { theme: Theme }).theme;
+      init = { ...init, theme };
+      themeListeners.forEach((l) => l(theme));
+    }
+  });
+
+  if (transport) {
+    send("hello", { sdkVersion: SDK_VERSION });
+    setTimeout(() => !init && rejectReady(new EuclidError("not_in_shell", "The Euclid shell didn't respond")), opts.helloTimeoutMs ?? 5000);
+  } else {
+    rejectReady(new EuclidError("not_in_shell", "Not running inside Euclid. Open this app from the Euclid hub or `euclid dev`."));
+  }
+
+  function requireInit(): InitPayload {
+    if (!init) throw new EuclidError("not_ready", "Call `await euclid.ready()` first");
+    return init;
+  }
+
+  async function authToken() {
+    if (tokenExpiresAt - now() < REFRESH_MARGIN_MS) {
+      refreshing ??= request<TokenRefreshReply>("token.refresh")
+        .then((r) => {
+          token = r.token;
+          tokenExpiresAt = Date.parse(r.tokenExpiresAt);
+        })
+        .finally(() => {
+          refreshing = null;
+        });
+      await refreshing;
+    }
+    return token;
+  }
+
+  async function api<R>(method: string, path: string, body?: unknown, retry = false): Promise<R> {
+    const { apiUrl } = requireInit();
+    const attempt = async () =>
+      doFetch(apiUrl + path, {
+        method,
+        headers: { Authorization: `Bearer ${await authToken()}`, ...(body !== undefined && { "Content-Type": "application/json" }) },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
+    let res: Response;
+    try {
+      res = await attempt();
+    } catch (e) {
+      // Network blips happen on phones; only safe-to-repeat requests are retried.
+      if (!retry) throw new EuclidError("network", String(e));
+      await new Promise((r) => setTimeout(r, 300));
+      res = await attempt().catch((e2) => {
+        throw new EuclidError("network", String(e2));
+      });
+    }
+    if (res.status === 204 || res.status === 202) return undefined as R;
+    const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
+    if (!res.ok) throw new EuclidError(json?.error?.code ?? "http_error", json?.error?.message ?? `HTTP ${res.status}`, res.status);
+    return json as R;
+  }
+
+  const enc = encodeURIComponent;
+  const changed = (collection: string) => collectionListeners.get(collection)?.forEach((l) => l());
+
+  const data = {
+    async insert<T extends Record<string, unknown>>(collection: string, doc: T) {
+      const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, doc);
+      changed(collection);
+      return out;
+    },
+    get<T = Record<string, unknown>>(collection: string, id: string) {
+      return api<Doc<T>>("GET", `/v1/data/${enc(collection)}/${enc(id)}`, undefined, true);
+    },
+    /** Create or replace a document with an id you choose (e.g. one per date). */
+    async set<T extends Record<string, unknown>>(collection: string, id: string, doc: T) {
+      const out = await api<Doc<T>>("PUT", `/v1/data/${enc(collection)}/${enc(id)}`, doc, true);
+      changed(collection);
+      return out;
+    },
+    /** Shallow-merge fields into a document. */
+    async update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>) {
+      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, patch);
+      changed(collection);
+      return out;
+    },
+    async remove(collection: string, id: string) {
+      await api<void>("DELETE", `/v1/data/${enc(collection)}/${enc(id)}`, undefined, true);
+      changed(collection);
+    },
+    query<T = Record<string, unknown>>(collection: string, query: Query = {}) {
+      return api<Page<T>>("POST", `/v1/data/${enc(collection)}/query`, query, true);
+    },
+    /** Called whenever this client writes to the collection. Returns an unsubscribe function. */
+    subscribe(collection: string, listener: () => void) {
+      const set = collectionListeners.get(collection) ?? new Set();
+      set.add(listener);
+      collectionListeners.set(collection, set);
+      return () => {
+        set.delete(listener);
+      };
+    },
+  };
+
+  let errorHandlersInstalled = false;
+  function installErrorHandlers() {
+    const target = opts.errorTarget === undefined ? (typeof window !== "undefined" ? window : null) : opts.errorTarget;
+    if (!target || errorHandlersInstalled) return;
+    errorHandlersInstalled = true;
+    target.addEventListener("error", (e) => report((e as ErrorEvent).message, (e as ErrorEvent).error?.stack));
+    target.addEventListener("unhandledrejection", (e) => {
+      const reason = (e as PromiseRejectionEvent).reason;
+      report(String(reason?.message ?? reason), reason?.stack);
+    });
+  }
+
+  function report(message: string, stack?: string) {
+    const context = typeof location !== "undefined" ? { url: location.href, surface: init?.surface } : { surface: init?.surface };
+    api("POST", "/v1/errors", { message: message.slice(0, 2000), stack: stack?.slice(0, 10_000), context }).catch(() =>
+      send("error.report", { message: message.slice(0, 2000), stack: stack?.slice(0, 10_000) }),
+    );
+  }
+
+  const reminders = {
+    /** Reminders are iOS-only (local notifications scheduled by the hub). */
+    get supported() {
+      return init?.surface === "ios";
+    },
+    async set(rule: ReminderRule) {
+      if (init?.surface !== "ios") return;
+      await request("reminders.set", rule);
+    },
+    async markDone(id: string, date?: string) {
+      if (init?.surface !== "ios") return;
+      await request("reminders.markDone", { id, ...(date && { date }) });
+    },
+    async remove(id: string) {
+      if (init?.surface !== "ios") return;
+      await request("reminders.remove", { id });
+    },
+    async list(): Promise<RemindersListReply> {
+      if (init?.surface !== "ios") return { supported: false, permission: "denied", reminders: [] };
+      return request<RemindersListReply>("reminders.list");
+    },
+  };
+
+  return {
+    /** Resolves once the shell has sent `init`. Rejects outside Euclid. */
+    ready: () => readyPromise,
+    get isReady() {
+      return init !== null;
+    },
+    get user() {
+      return requireInit().user;
+    },
+    get app() {
+      return requireInit().app;
+    },
+    get surface() {
+      return requireInit().surface;
+    },
+    get theme() {
+      return requireInit().theme;
+    },
+    get safeArea() {
+      return requireInit().safeArea;
+    },
+    onThemeChange(listener: (theme: Theme) => void) {
+      themeListeners.add(listener);
+      return () => {
+        themeListeners.delete(listener);
+      };
+    },
+    data,
+    reminders,
+    shell: {
+      home: () => void send("shell.home"),
+      setTitle: (title: string) => void send("shell.setTitle", { title: title.slice(0, 80) }),
+    },
+    /** Report an error yourself (uncaught errors are reported automatically). */
+    reportError: (error: unknown) => {
+      const e = error instanceof Error ? error : new Error(String(error));
+      report(e.message, e.stack);
+    },
+  };
+}
+
+export type Euclid = ReturnType<typeof createEuclid>;

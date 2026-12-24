@@ -1,0 +1,183 @@
+import type { InitPayload, Msg } from "@euclid/bridge";
+import { describe, expect, it, vi } from "vitest";
+import { createEuclid, EuclidError } from "../src/client";
+import type { Transport } from "../src/transport";
+
+const INIT: InitPayload = {
+  token: "tok-1",
+  tokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  apiUrl: "https://api.test",
+  user: { id: "u1", displayName: "Rob", email: "rob@example.com" },
+  app: { id: "a1", name: "Meds", role: "owner", env: "prod", deploymentNumber: 3 },
+  surface: "ios",
+  theme: "light",
+  safeArea: { top: 47, right: 0, bottom: 34, left: 0 },
+  locale: "en-US",
+};
+
+/** A fake shell: answers hello with init and token.refresh with a new token. */
+function fakeShell(init: Partial<InitPayload> = {}, opts: { silent?: boolean } = {}) {
+  const sent: Msg[] = [];
+  let deliver: (m: Msg) => void = () => {};
+  let refreshes = 0;
+  const transport: Transport = {
+    send(msg) {
+      sent.push(msg);
+      if (opts.silent) return;
+      if (msg.type === "hello") queueMicrotask(() => deliver({ v: 1, id: "s1", type: "init", payload: { ...INIT, ...init } }));
+      if (msg.type === "token.refresh") {
+        refreshes++;
+        const payload = { token: `tok-${refreshes + 1}`, tokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+        queueMicrotask(() => deliver({ v: 1, id: `r${refreshes}`, type: "reply", replyTo: msg.id, payload }));
+      }
+      if (msg.type === "reminders.list") {
+        queueMicrotask(() =>
+          deliver({ v: 1, id: "rl", type: "reply", replyTo: msg.id, payload: { supported: true, permission: "granted", reminders: [] } }),
+        );
+      }
+    },
+    listen(handler) {
+      deliver = handler;
+    },
+  };
+  return { transport, sent, deliver: (m: Msg) => deliver(m), refreshCount: () => refreshes };
+}
+
+function fakeFetch(responses: Record<string, unknown> = {}) {
+  const calls: { url: string; method: string; auth: string | null; body: unknown }[] = [];
+  const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    calls.push({ url: String(url), method: init?.method ?? "GET", auth: headers.get("Authorization"), body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const key = `${init?.method} ${new URL(String(url)).pathname}`;
+    const body = responses[key];
+    if (body instanceof Response) return body;
+    return new Response(JSON.stringify(body ?? { ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  return { fn: fn as unknown as typeof fetch, calls };
+}
+
+describe("handshake", () => {
+  it("says hello, then exposes the init context", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    expect(shell.sent[0]).toMatchObject({ v: 1, type: "hello", payload: { sdkVersion: "0.1.0" } });
+    await euclid.ready();
+    expect(euclid.user.displayName).toBe("Rob");
+    expect(euclid.app).toMatchObject({ name: "Meds", env: "prod" });
+    expect(euclid.surface).toBe("ios");
+  });
+
+  it("rejects ready() outside Euclid and when the shell never answers", async () => {
+    await expect(createEuclid({ transport: null, errorTarget: null }).ready()).rejects.toMatchObject({ code: "not_in_shell" });
+    const silent = createEuclid({ transport: fakeShell({}, { silent: true }).transport, errorTarget: null, helloTimeoutMs: 10 });
+    await expect(silent.ready()).rejects.toBeInstanceOf(EuclidError);
+  });
+
+  it("throws a helpful error when used before ready", () => {
+    const euclid = createEuclid({ transport: fakeShell({}, { silent: true }).transport, errorTarget: null, helloTimeoutMs: 10 });
+    expect(() => euclid.user).toThrow(/ready/);
+  });
+
+  it("follows theme changes", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await euclid.ready();
+    const seen: string[] = [];
+    euclid.onThemeChange((t) => seen.push(t));
+    shell.deliver({ v: 1, id: "t", type: "theme.changed", payload: { theme: "dark" } });
+    expect(seen).toEqual(["dark"]);
+    expect(euclid.theme).toBe("dark");
+  });
+});
+
+describe("data", () => {
+  it("calls the API with the app token", async () => {
+    const shell = fakeShell();
+    const f = fakeFetch({ "POST /v1/data/doses": { id: "d1", takenAt: "x" } });
+    const euclid = createEuclid({ transport: shell.transport, fetch: f.fn, errorTarget: null });
+    await euclid.ready();
+    const doc = await euclid.data.insert("doses", { takenAt: "x" });
+    expect(doc.id).toBe("d1");
+    expect(f.calls[0]).toMatchObject({ url: "https://api.test/v1/data/doses", method: "POST", auth: "Bearer tok-1", body: { takenAt: "x" } });
+    await euclid.data.set("doses", "2026-12-24", { takenAt: "y" });
+    expect(f.calls[1]).toMatchObject({ url: "https://api.test/v1/data/doses/2026-12-24", method: "PUT" });
+    await euclid.data.query("doses", { orderBy: "-createdAt", limit: 7 });
+    expect(f.calls[2]).toMatchObject({ url: "https://api.test/v1/data/doses/query", method: "POST", body: { orderBy: "-createdAt", limit: 7 } });
+  });
+
+  it("refreshes the token through the shell when it's about to expire", async () => {
+    const shell = fakeShell({ tokenExpiresAt: new Date(Date.now() + 30_000).toISOString() });
+    const f = fakeFetch();
+    const euclid = createEuclid({ transport: shell.transport, fetch: f.fn, errorTarget: null });
+    await euclid.ready();
+    await Promise.all([euclid.data.get("doses", "a"), euclid.data.get("doses", "b")]);
+    expect(shell.refreshCount()).toBe(1); // concurrent calls share one refresh
+    expect(f.calls.map((c) => c.auth)).toEqual(["Bearer tok-2", "Bearer tok-2"]);
+  });
+
+  it("turns API errors into EuclidErrors with the server's code", async () => {
+    const shell = fakeShell();
+    const f = fakeFetch({
+      "POST /v1/data/nope": new Response(JSON.stringify({ error: { code: "unknown_collection", message: "Collection \"nope\" is not declared" } }), { status: 400 }),
+    });
+    const euclid = createEuclid({ transport: shell.transport, fetch: f.fn, errorTarget: null });
+    await euclid.ready();
+    await expect(euclid.data.insert("nope", {})).rejects.toMatchObject({ code: "unknown_collection", status: 400 });
+  });
+
+  it("retries safe requests once after a network error, but not inserts", async () => {
+    const shell = fakeShell();
+    let failures = 1;
+    const fetchFn = (async () => {
+      if (failures-- > 0) throw new TypeError("Load failed");
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const euclid = createEuclid({ transport: shell.transport, fetch: fetchFn, errorTarget: null });
+    await euclid.ready();
+    await expect(euclid.data.query("doses")).resolves.toEqual({ items: [] });
+    failures = 1;
+    await expect(euclid.data.insert("doses", {})).rejects.toMatchObject({ code: "network" });
+  });
+
+  it("notifies subscribers after writes", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await euclid.ready();
+    const hits: string[] = [];
+    const off = euclid.data.subscribe("doses", () => hits.push("doses"));
+    euclid.data.subscribe("other", () => hits.push("other"));
+    await euclid.data.insert("doses", {});
+    await euclid.data.remove("doses", "x");
+    off();
+    await euclid.data.insert("doses", {});
+    expect(hits).toEqual(["doses", "doses"]);
+  });
+});
+
+describe("reminders and errors", () => {
+  it("are no-ops on web and go through the bridge on iOS", async () => {
+    const web = createEuclid({ transport: fakeShell({ surface: "web" }).transport, fetch: fakeFetch().fn, errorTarget: null });
+    await web.ready();
+    expect(web.reminders.supported).toBe(false);
+    expect(await web.reminders.list()).toMatchObject({ supported: false });
+
+    const shell = fakeShell();
+    const ios = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await ios.ready();
+    expect(ios.reminders.supported).toBe(true);
+    expect((await ios.reminders.list()).permission).toBe("granted");
+  });
+
+  it("reports uncaught errors to /v1/errors", async () => {
+    const shell = fakeShell();
+    const f = fakeFetch();
+    const target = new EventTarget();
+    const euclid = createEuclid({ transport: shell.transport, fetch: f.fn, errorTarget: target as unknown as Window });
+    await euclid.ready();
+    const event = new Event("error") as Event & { message: string; error: Error };
+    Object.assign(event, { message: "boom", error: new Error("boom") });
+    target.dispatchEvent(event);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(f.calls.at(-1)).toMatchObject({ url: "https://api.test/v1/errors", method: "POST", body: { message: "boom" } });
+  });
+});

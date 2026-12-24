@@ -1,0 +1,56 @@
+// Bridge protocol v1 between a mini app (the SDK) and its shell (web shell or iOS hub). See docs/sdk.md.
+// Types only: the SDK imports this, and every app bundles the SDK. Runtime validation lives in ./schemas.
+
+export const BRIDGE_VERSION = 1;
+
+export type Msg<T extends string = string, P = unknown> = { v: 1; id: string; type: T; payload?: P; replyTo?: string };
+
+export type Role = "owner" | "admin" | "member";
+export type Surface = "ios" | "web";
+export type Theme = "light" | "dark";
+
+export type InitPayload = {
+  token: string;
+  tokenExpiresAt: string;
+  apiUrl: string;
+  user: { id: string; displayName: string | null; email: string };
+  app: { id: string; name: string; role: Role; env: "prod" | "preview"; deploymentNumber: number };
+  surface: Surface;
+  theme: Theme;
+  safeArea: { top: number; right: number; bottom: number; left: number };
+  locale: string;
+};
+
+export type ReminderRule = {
+  id: string;
+  title: string;
+  body?: string;
+  firstAt: string; // "HH:MM", local time
+  repeatEveryMinutes?: number;
+  maxPerDay?: number;
+  doneWhen?: { collection: string; id: string };
+  action?: { label: string; set: { collection: string; id: string; data: Record<string, unknown> } };
+};
+
+/** App → shell requests and the payload each one carries. */
+export type AppToShell = {
+  hello: { sdkVersion: string };
+  "token.refresh": undefined;
+  "shell.home": undefined;
+  "shell.setTitle": { title: string };
+  "error.report": { message: string; stack?: string };
+  "reminders.set": ReminderRule;
+  "reminders.markDone": { id: string; date?: string };
+  "reminders.remove": { id: string };
+  "reminders.list": undefined;
+};
+
+/** Shell → app messages (replies carry `replyTo`). */
+export type ShellToApp = {
+  init: InitPayload;
+  "theme.changed": { theme: Theme };
+};
+
+export type TokenRefreshReply = { token: string; tokenExpiresAt: string };
+export type RemindersListReply = { supported: boolean; permission: "granted" | "denied" | "undetermined"; reminders: ReminderRule[] };
+export type ErrorReply = { error: { code: string; message: string } };
