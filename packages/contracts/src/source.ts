@@ -43,3 +43,32 @@ export function mergeSource(base: Record<string, string>, changes: Record<string
   }
   return merged;
 }
+
+/** Changed or added files with their content, removed files as null (the shape a deploy sends). */
+export function diffSource(local: Record<string, string>, base: Record<string, string>) {
+  const changes: Record<string, string | null> = {};
+  for (const [p, content] of Object.entries(local)) if (base[p] !== content) changes[p] = content;
+  for (const p of Object.keys(base)) if (!(p in local)) changes[p] = null;
+  return changes;
+}
+
+/**
+ * Picks the deployable files out of an arbitrary set of paths (an uploaded zip or folder, a disk folder): strips a
+ * single shared top-level folder, skips dependencies and hidden files, and keeps euclid.json, index.html and
+ * src/** source files (not .d.ts). Returns what was kept and how many files were ignored.
+ */
+export function selectSourceFiles(files: Record<string, string>) {
+  const paths = Object.keys(files).map((p) => p.replace(/\\/g, "/").replace(/^\.\//, ""));
+  const tops = new Set(paths.map((p) => p.split("/")[0]));
+  const strip = tops.size === 1 && !paths.includes("euclid.json") && paths.every((p) => p.includes("/")) ? `${[...tops][0]}/` : "";
+  const kept: Record<string, string> = {};
+  let ignored = 0;
+  Object.keys(files).forEach((original, i) => {
+    const p = paths[i]!.slice(strip.length);
+    const hidden = p.split("/").some((seg) => seg.startsWith(".") || seg === "node_modules");
+    const deployable = p === "euclid.json" || p === "index.html" || (p.startsWith("src/") && SOURCE_EXTENSIONS.some((e) => p.endsWith(e)) && !p.endsWith(".d.ts"));
+    if (!hidden && deployable) kept[p] = files[original]!;
+    else ignored++;
+  });
+  return { files: kept, ignored };
+}

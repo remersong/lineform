@@ -3,7 +3,8 @@
 // "ready to try" → tried as a draft (test data) → used → a broken version crashes → one-click back to the previous
 // version → data export. Screenshots go to SHOTS (default ./e2e-shots).
 // Usage: node scripts/e2e.mjs [baseUrl]
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import path from "node:path";
 import { chromium } from "playwright";
 
@@ -118,6 +119,26 @@ try {
   if (await page.getByText("Drafts").count()) throw new Error("the rolled-back version 3 shouldn't be offered as a draft");
   await shot("7-app-page");
   step("export has the data and the live version's source");
+
+  // Download version 2 as a zip, edit it on disk, upload it back as a draft.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download version 2" }).click();
+  const zipped = unzipSync(readFileSync(await (await download).path()));
+  const appFile = Object.keys(zipped).find((p) => p.endsWith("src/App.tsx"));
+  zipped[appFile] = strToU8(strFromU8(zipped[appFile]).replace(">Version Two<", ">Edited on disk<"));
+  const edited = `${shots}/edited.zip`;
+  writeFileSync(edited, zipSync(zipped));
+  await page.getByRole("button", { name: "Upload files" }).click();
+  await page.locator('input[type=file][accept=".zip"]').setInputFiles(edited);
+  await page.getByText("1 file changed").waitFor();
+  await page.getByText(/You downloaded version 2/).waitFor(); // version 3 (the broken one) is newer
+  await shot("8-upload-summary");
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  await page.getByRole("button", { name: "Use this version" }).waitFor({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Use this version" }).click();
+  await page.getByRole("button", { name: "Open" }).click();
+  await frame.getByRole("heading", { name: "Edited on disk" }).waitFor({ timeout: 20_000 });
+  step("downloaded a version, edited it on disk, uploaded it, and it went live");
 
   if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);

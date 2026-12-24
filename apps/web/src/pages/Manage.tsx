@@ -1,10 +1,12 @@
-import { Download, Hammer, Play, RotateCcw, Rocket, Trash2 } from "lucide-react";
+import { Download, Hammer, Play, RotateCcw, Rocket, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
+import { downloadVersion } from "../code-transfer";
 import { AppIcon, buttonClass, Notice, Page, Spinner, subtleButtonClass } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
+import { UploadDialog } from "./UploadDialog";
 
 const COLORS = ["#2563eb", "#0f766e", "#16a34a", "#ca8a04", "#ea580c", "#dc2626", "#db2777", "#7c3aed", "#475569"];
 
@@ -15,6 +17,7 @@ export function Manage({ appId }: { appId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [building, setBuilding] = useState<{ id: string; step: string } | null>(null);
   const [logs, setLogs] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(false);
   const autoBuilt = useRef(new Set<string>());
 
   const reload = useCallback(async () => {
@@ -102,7 +105,12 @@ export function Manage({ appId }: { appId: string }) {
         {error && <Notice tone="error">{error}</Notice>}
 
         <section className="space-y-4">
-          <h2 className="text-sm font-medium text-slate-500">Versions</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-medium text-slate-500">Versions</h2>
+            <button className={subtleButtonClass} onClick={() => setUploading(true)}>
+              <Upload className="size-4" /> Upload files
+            </button>
+          </div>
           {deployments.length === 0 && (
             <Notice>No versions yet. Ask Claude to build this app, or run `euclid deploy` from its folder.</Notice>
           )}
@@ -143,6 +151,9 @@ export function Manage({ appId }: { appId: string }) {
                             <Hammer className="size-4" /> {building?.id === d.id ? `${building.step}…` : "Build it"}
                           </button>
                         )}
+                        <button className={subtleButtonClass} aria-label={`Download version ${d.number}`} onClick={() => downloadVersion(app, d).catch((e: Error) => setError(e.message))}>
+                          <Download className="size-4" />
+                        </button>
                         {kind === "failed" && !logs[d.id] && (
                           <button className={subtleButtonClass} onClick={() => showLog(d)}>
                             What went wrong?
@@ -159,6 +170,18 @@ export function Manage({ appId }: { appId: string }) {
             );
           })}
         </section>
+
+        {uploading && (
+          <UploadDialog
+            app={app}
+            newest={deployments[0]}
+            onClose={() => setUploading(false)}
+            onSaved={() => {
+              setUploading(false);
+              reload();
+            }}
+          />
+        )}
 
         <Details app={app} onSaved={setApp} onError={setError} />
 

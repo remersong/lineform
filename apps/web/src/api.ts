@@ -77,6 +77,8 @@ export const api = {
   deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),
   deployment: (id: string) => req<Deployment & { buildLog: string | null }>("GET", `/v1/deployments/${id}`),
   source: (id: string) => req<{ files: Record<string, string> }>("GET", `/v1/deployments/${id}/source`),
+  createDeployment: (appId: string, body: { baseDeploymentId?: string; files: Record<string, string | null>; message?: string; force?: boolean }) =>
+    req<Deployment>("POST", `/v1/apps/${appId}/deployments`, body),
   promote: (appId: string, deploymentId: string) => req<unknown>("POST", `/v1/apps/${appId}/promote`, { deploymentId }),
   uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
     req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),

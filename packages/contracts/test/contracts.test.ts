@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bundlePathError, contentTypeFor, mergeSource, parseManifest, validateFilesJson, validateSource } from "../src";
+import { bundlePathError, contentTypeFor, diffSource, mergeSource, parseManifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
 const good = { "euclid.json": manifest, "src/main.tsx": "export {}" };
@@ -30,6 +30,28 @@ describe("source", () => {
   });
   it("merges changes and deletions over a base", () => {
     expect(mergeSource({ a: "1", b: "2" }, { b: null, c: "3" })).toEqual({ a: "1", c: "3" });
+  });
+});
+
+describe("diffSource and selectSourceFiles", () => {
+  it("diffs changed, added and removed files", () => {
+    expect(diffSource({ a: "1", b: "changed", c: "new" }, { a: "1", b: "old", d: "gone" })).toEqual({ b: "changed", c: "new", d: null });
+  });
+  it("strips a shared top folder and keeps only deployable files", () => {
+    const r = selectSourceFiles({
+      "groceries/euclid.json": "{}",
+      "groceries/index.html": "<html>",
+      "groceries/src/App.tsx": "x",
+      "groceries/src/css.d.ts": "d",
+      "groceries/package.json": "{}",
+      "groceries/node_modules/react/index.js": "r",
+      "groceries/.euclid/project.json": "{}",
+    });
+    expect(Object.keys(r.files).sort()).toEqual(["euclid.json", "index.html", "src/App.tsx"]);
+    expect(r.ignored).toBe(4);
+  });
+  it("leaves paths alone when files are already at the root", () => {
+    expect(Object.keys(selectSourceFiles({ "euclid.json": "{}", "src/main.tsx": "m" }).files)).toEqual(["euclid.json", "src/main.tsx"]);
   });
 });
 

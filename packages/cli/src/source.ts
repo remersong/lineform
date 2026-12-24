@@ -26,13 +26,7 @@ export function collectSource(dir: string): Record<string, string> {
   return files;
 }
 
-/** Changed or added files with their content, removed files as null. */
-export function diffSource(local: Record<string, string>, remote: Record<string, string>) {
-  const changes: Record<string, string | null> = {};
-  for (const [p, content] of Object.entries(local)) if (remote[p] !== content) changes[p] = content;
-  for (const p of Object.keys(remote)) if (!(p in local)) changes[p] = null;
-  return changes;
-}
+export { diffSource } from "@euclid/contracts";
 
 export function writeSource(dir: string, files: Record<string, string>) {
   for (const [rel, content] of Object.entries(files)) {
