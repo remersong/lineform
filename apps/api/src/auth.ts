@@ -51,6 +51,7 @@ export const requireAccount: MiddlewareHandler<AppEnv> = async (c, next) => {
   const account = await accountForCredential(c.env.DB, token);
   if (!account) throw unauthorized("Session expired or token revoked");
   c.set("account", account);
+  c.set("via", token.startsWith(PAT_PREFIX) ? "cli" : "web");
   await next();
 };
 

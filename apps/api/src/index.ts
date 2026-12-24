@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { appRoutes } from "./apps";
 import { authRoutes, requireAccount } from "./auth";
+import { bundleRoutes } from "./bundles";
+import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
@@ -13,6 +15,8 @@ app.notFound(onNotFound);
 
 app.route("/v1/auth", authRoutes);
 app.route("/v1/apps", appRoutes);
+app.route("/v1", deploymentRoutes);
+app.route("/b", bundleRoutes);
 
 app.get("/v1/me", requireAccount, (c) => c.json(c.get("account")));
 

@@ -40,7 +40,11 @@ export async function appForMember(db: D1Database, appId: string, accountId: str
   return row;
 }
 
-const ADMIN_ROLES: Role[] = ["owner", "admin"];
+export const ADMIN_ROLES: Role[] = ["owner", "admin"];
+
+export function requireAdmin(app: { role: Role }) {
+  if (!ADMIN_ROLES.includes(app.role)) throw forbidden("Only owners and admins can do this");
+}
 
 export function slugify(name: string) {
   return (

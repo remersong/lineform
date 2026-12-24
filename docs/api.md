@@ -39,7 +39,7 @@ allows only the shell origins in config.
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color? }` → `App` (admin+) |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
-| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }` |
+| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
 | `GET /v1/apps/:appId/export` | → archive of the source snapshot and all prod documents (M4) |
 
@@ -49,14 +49,16 @@ and gives `env=preview`.
 ## Deployments
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, bundle? }` → `Deployment` (`ready` with a valid bundle, otherwise `source_only`) |
-| `PUT /v1/deployments/:id/bundle` | `{ files: Record<path, base64>, filesJson }` → `Deployment` (`ready`), or `{ failed: true, buildLog }` → `failed`. Admin+, only while `source_only` |
+| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid |
+| `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
+| `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[] }` (files.json) → `Deployment` (`ready`). Every entry must match an uploaded file's sha256 and size; the server sets content types |
+| `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
 | `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first) |
-| `GET /v1/deployments/:id` | → `Deployment & { buildLog }` |
+| `GET /v1/deployments/:id` | → `Deployment & { buildLog, files }` (admin+) |
 | `GET /v1/deployments/:id/source` | → `{ files: Record<path, string> }` |
 | `POST /v1/apps/:appId/promote` | `{ deploymentId }` → `App` (admin+, deployment must be `ready`) |
 
-Limits: 2 MB of source per deployment. Only text files. Paths must be relative with no `..`.
+Limits: 2 MB of source per deployment, text files only, paths relative with no `..`. Bundles: `index.html` plus `assets/*` with allowed types, 5 MB per file, 10 MB and 100 files total. Rules live in `packages/contracts`.
 
 ## Data (app token only; app and env come from the token)
 | Method & path | Body → Response |

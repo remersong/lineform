@@ -22,3 +22,38 @@ export async function signIn(name = "user") {
   if (res.status !== 200) throw new Error(`dev-login failed: ${JSON.stringify(res.json)}`);
   return { token: res.json.token as string, accountId: res.json.accountId as string, email };
 }
+
+/** A raw (non-JSON) request, for bundle uploads and bundle serving. */
+export async function raw(method: string, url: string, opts: { token?: string; body?: BodyInit } = {}) {
+  const headers: Record<string, string> = {};
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  return exports.default.fetch(new Request(url.startsWith("http") ? url : BASE + url, { method, headers, body: opts.body }));
+}
+
+export const MANIFEST = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
+export const SOURCE = { "euclid.json": MANIFEST, "src/main.tsx": "console.log('hi')" };
+
+/** A tiny built bundle and its files.json. */
+export async function fakeBundle(label = "v1") {
+  const { sha256Hex } = await import("@euclid/contracts");
+  const files: Record<string, string> = {
+    "index.html": `<!doctype html><script type="module" src="assets/main-${label}.js"></script>`,
+    [`assets/main-${label}.js`]: `console.log(${JSON.stringify(label)})`,
+  };
+  const filesJson = await Promise.all(
+    Object.entries(files).map(async ([path, text]) => {
+      const bytes = new TextEncoder().encode(text);
+      return { path, sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" };
+    }),
+  );
+  return { files, filesJson };
+}
+
+/** Uploads a bundle for a source_only deployment and completes it. */
+export async function uploadBundle(token: string, deploymentId: string, bundle: Awaited<ReturnType<typeof fakeBundle>>) {
+  for (const [path, text] of Object.entries(bundle.files)) {
+    const res = await raw("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, { token, body: text });
+    if (res.status !== 200) throw new Error(`upload ${path}: ${res.status} ${await res.text()}`);
+  }
+  return call("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { token, body: { files: bundle.filesJson } });
+}

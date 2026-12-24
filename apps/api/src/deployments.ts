@@ -1,0 +1,232 @@
+import {
+  bundlePathError,
+  contentTypeFor,
+  FilesJson,
+  MAX_BUNDLE_FILE_BYTES,
+  mergeSource,
+  sha256Hex,
+  validateFilesJson,
+  validateSource,
+  type FileEntry,
+} from "@euclid/contracts";
+import { Hono } from "hono";
+import { z } from "zod";
+import { appForMember, requireAdmin } from "./apps";
+import { requireAccount } from "./auth";
+import { bundleKey, signBundleSegment } from "./bundles";
+import type { AppEnv, Role } from "./env";
+import { conflict, invalid, notFound, parseJson } from "./errors";
+import { APP_TOKEN_TTL_SECONDS, signAppToken } from "./tokens";
+
+type DeploymentRow = {
+  id: string;
+  app_id: string;
+  number: number;
+  parent_id: string | null;
+  status: "source_only" | "ready" | "failed";
+  message: string | null;
+  manifest: string | null;
+  build_log: string | null;
+  files_json: string | null;
+  created_via: string;
+  created_at: string;
+  ready_at: string | null;
+  live: number;
+};
+
+const SELECT_DEPLOYMENT = `select d.*, (a.live_deployment_id = d.id) as live from deployments d join apps a on a.id = d.app_id`;
+
+const toDeployment = (r: DeploymentRow) => ({
+  id: r.id,
+  appId: r.app_id,
+  number: r.number,
+  parentId: r.parent_id,
+  status: r.status,
+  message: r.message,
+  manifest: r.manifest ? JSON.parse(r.manifest) : null,
+  createdVia: r.created_via,
+  createdAt: r.created_at,
+  readyAt: r.ready_at,
+  live: !!r.live,
+});
+
+const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
+
+async function readSource(kv: KVNamespace, deploymentId: string) {
+  return (await kv.get<Record<string, string>>(sourceKey(deploymentId), "json")) ?? {};
+}
+
+/** A deployment plus the caller's role in its app. Non-members get 404, members who aren't admins get 403. */
+async function deploymentForAdmin(db: D1Database, deploymentId: string, accountId: string) {
+  const row = await db
+    .prepare(
+      `select d.*, (a.live_deployment_id = d.id) as live, m.role from deployments d join apps a on a.id = d.app_id
+       left join app_members m on m.app_id = d.app_id and m.account_id = ? where d.id = ?`,
+    )
+    .bind(accountId, deploymentId)
+    .first<DeploymentRow & { role: Role | null }>();
+  if (!row?.role) throw notFound("No such deployment");
+  requireAdmin({ role: row.role });
+  return row;
+}
+
+export const deploymentRoutes = new Hono<AppEnv>();
+deploymentRoutes.use("*", requireAccount);
+
+deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
+  const { DB, FILES } = c.env;
+  const account = c.get("account");
+  const app = await appForMember(DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const body = await parseJson(
+    c.req.raw,
+    z.object({
+      baseDeploymentId: z.string().optional(),
+      files: z.record(z.string(), z.string().nullable()),
+      message: z.string().trim().max(200).optional(),
+    }),
+  );
+
+  const base = body.baseDeploymentId
+    ? await DB.prepare("select id from deployments where id = ? and app_id = ?").bind(body.baseDeploymentId, app.id).first<{ id: string }>()
+    : await DB.prepare("select id from deployments where app_id = ? order by number desc limit 1").bind(app.id).first<{ id: string }>();
+  if (body.baseDeploymentId && !base) throw invalid("baseDeploymentId isn't a deployment of this app");
+
+  const files = mergeSource(base ? await readSource(FILES, base.id) : {}, body.files);
+  const checked = validateSource(files);
+  if (!checked.ok) throw invalid("The app's source has problems", checked.errors);
+
+  // Source first, so a deployment row never points at missing source.
+  const id = crypto.randomUUID();
+  await FILES.put(sourceKey(id), JSON.stringify(files));
+  await DB.prepare(
+    `insert into deployments (id, app_id, number, parent_id, status, message, manifest, created_by, created_via)
+     select ?, ?, coalesce(max(number), 0) + 1, ?, 'source_only', ?, ?, ?, ? from deployments where app_id = ?`,
+  )
+    .bind(id, app.id, base?.id ?? null, body.message ?? null, JSON.stringify(checked.manifest), account.id, c.get("via"), app.id)
+    .run();
+
+  const row = await DB.prepare(`${SELECT_DEPLOYMENT} where d.id = ?`).bind(id).first<DeploymentRow>();
+  return c.json(toDeployment(row!), 201);
+});
+
+deploymentRoutes.get("/apps/:appId/deployments", async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  requireAdmin(app);
+  const { results } = await c.env.DB.prepare(`${SELECT_DEPLOYMENT} where d.app_id = ? order by d.number desc`)
+    .bind(app.id)
+    .all<DeploymentRow>();
+  return c.json(results.map(toDeployment));
+});
+
+deploymentRoutes.post("/apps/:appId/promote", async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  requireAdmin(app);
+  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string() }));
+  const dep = await c.env.DB.prepare("select status from deployments where id = ? and app_id = ?")
+    .bind(deploymentId, app.id)
+    .first<{ status: string }>();
+  if (!dep) throw invalid("Not a deployment of this app");
+  if (dep.status !== "ready") throw conflict(`Only ready deployments can go live (this one is ${dep.status})`);
+  await c.env.DB.prepare("update apps set live_deployment_id = ? where id = ?").bind(deploymentId, app.id).run();
+  return c.json({ appId: app.id, liveDeploymentId: deploymentId });
+});
+
+deploymentRoutes.get("/deployments/:id", async (c) => {
+  const row = await deploymentForAdmin(c.env.DB, c.req.param("id"), c.get("account").id);
+  return c.json({ ...toDeployment(row), buildLog: row.build_log, files: row.files_json ? JSON.parse(row.files_json) : null });
+});
+
+deploymentRoutes.get("/deployments/:id/source", async (c) => {
+  const row = await deploymentForAdmin(c.env.DB, c.req.param("id"), c.get("account").id);
+  return c.json({ files: await readSource(c.env.FILES, row.id) });
+});
+
+// Bundle upload: one raw request per file (cheap on the free plan's CPU limit), then `complete` checks them all.
+deploymentRoutes.put("/deployments/:id/bundle/files/*", async (c) => {
+  const row = await deploymentForAdmin(c.env.DB, c.req.param("id"), c.get("account").id);
+  if (row.status !== "source_only") throw conflict(`Deployment is already ${row.status}`);
+  const path = decodeURIComponent(c.req.path.split("/bundle/files/")[1] ?? "");
+  const err = bundlePathError(path);
+  if (err) throw invalid(err);
+  const data = await c.req.arrayBuffer();
+  if (data.byteLength > MAX_BUNDLE_FILE_BYTES) throw invalid(`"${path}" is larger than 5 MB`);
+  const sha256 = await sha256Hex(data);
+  await c.env.FILES.put(bundleKey(row.id, path), data, { metadata: { sha256, size: data.byteLength } });
+  return c.json({ path, sha256, size: data.byteLength });
+});
+
+deploymentRoutes.post("/deployments/:id/bundle/complete", async (c) => {
+  const { DB, FILES } = c.env;
+  const row = await deploymentForAdmin(DB, c.req.param("id"), c.get("account").id);
+  if (row.status !== "source_only") throw conflict(`Deployment is already ${row.status}`);
+  const { files } = await parseJson(c.req.raw, z.object({ files: FilesJson }));
+  const errors = validateFilesJson(files);
+
+  // Every listed file must have been uploaded with exactly these bytes.
+  const listed = await FILES.list<{ sha256: string; size: number }>({ prefix: bundleKey(row.id, "") });
+  const uploaded = new Map(listed.keys.map((k) => [k.name.slice(bundleKey(row.id, "").length), k.metadata]));
+  for (const f of files) {
+    const meta = uploaded.get(f.path);
+    if (!meta) errors.push(`"${f.path}" wasn't uploaded`);
+    else if (meta.sha256 !== f.sha256 || meta.size !== f.size) errors.push(`"${f.path}" doesn't match files.json`);
+  }
+  if (errors.length) throw invalid("The bundle doesn't match files.json", errors);
+
+  // The server decides content types.
+  const verified: FileEntry[] = files.map((f) => ({ ...f, contentType: contentTypeFor(f.path)! }));
+  const updated = await DB.prepare(
+    `update deployments set status = 'ready', files_json = ?, ready_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     where id = ? and status = 'source_only'`,
+  )
+    .bind(JSON.stringify(verified), row.id)
+    .run();
+  if (!updated.meta.changes) throw conflict("Deployment changed while completing");
+  const fresh = await DB.prepare(`${SELECT_DEPLOYMENT} where d.id = ?`).bind(row.id).first<DeploymentRow>();
+  return c.json(toDeployment(fresh!));
+});
+
+deploymentRoutes.post("/deployments/:id/bundle/fail", async (c) => {
+  const row = await deploymentForAdmin(c.env.DB, c.req.param("id"), c.get("account").id);
+  if (row.status !== "source_only") throw conflict(`Deployment is already ${row.status}`);
+  const { buildLog } = await parseJson(c.req.raw, z.object({ buildLog: z.string().max(100_000) }));
+  await c.env.DB.prepare("update deployments set status = 'failed', build_log = ? where id = ? and status = 'source_only'")
+    .bind(buildLog, row.id)
+    .run();
+  return c.body(null, 204);
+});
+
+// Opening an app: an app token for this user + app + env, and a signed URL for the bundle.
+deploymentRoutes.post("/apps/:appId/launch", async (c) => {
+  const { DB } = c.env;
+  const account = c.get("account");
+  const app = await appForMember(DB, c.req.param("appId"), account.id);
+  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
+
+  let env: "prod" | "preview" = "prod";
+  let depId = app.live_deployment_id;
+  if (deploymentId) {
+    requireAdmin(app);
+    env = "preview";
+    depId = deploymentId;
+  }
+  if (!depId) throw notFound("This app has no live version yet");
+
+  const dep = await DB.prepare("select id, number, status, files_json from deployments where id = ? and app_id = ?")
+    .bind(depId, app.id)
+    .first<{ id: string; number: number; status: string; files_json: string | null }>();
+  if (!dep) throw notFound("No such deployment");
+  if (dep.status !== "ready") throw conflict(`This version isn't built yet (${dep.status})`);
+
+  const now = Math.floor(Date.now() / 1000);
+  const appToken = await signAppToken({ sub: account.id, app: app.id, env, role: app.role, dep: dep.id }, c.env.APP_TOKEN_SECRET, now);
+  const segment = await signBundleSegment(c.env.APP_TOKEN_SECRET, dep.id, account.id);
+  return c.json({
+    deployment: { id: dep.id, number: dep.number },
+    env,
+    role: app.role,
+    bundle: { baseUrl: `${new URL(c.req.url).origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
+    appToken,
+    appTokenExpiresAt: new Date((now + APP_TOKEN_TTL_SECONDS) * 1000).toISOString(),
+  });
+});

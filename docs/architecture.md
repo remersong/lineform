@@ -64,11 +64,12 @@ The server stores and serves files but never builds or runs app code.
 1. A client calls `POST /v1/apps/:appId/deployments` with `{ baseDeploymentId?, files, message, bundle? }`.
    `files` maps a path to its content, or to `null` to delete. The result is merged over the base snapshot and
    stored in KV.
-2. **With `bundle`** (the CLI builds before uploading): the API checks the bundle (size caps, `files.json` hashes,
-   allowed paths and content types), stores its files in KV and marks the deployment `ready`.
-3. **Without `bundle`** (MCP from Claude.ai): the deployment is `source_only`. The next time an admin opens Develop
-   in the web shell (or opens the preview), the shell runs the builder in the browser, then uploads the result
-   with `PUT /v1/deployments/:id/bundle`, or reports the build errors (`failed` + log). MCP's `deploy` returns
+2. Every new deployment starts as `source_only`. Whoever builds it uploads the bundle one file per request
+   (`PUT .../bundle/files/<path>`), then calls `.../bundle/complete` with files.json. The API checks every file's
+   hash and size, plus paths, types and size caps, and marks it `ready`. Build errors go to `.../bundle/fail`.
+3. **CLI:** builds and uploads right after creating the deployment. **MCP (Claude.ai):** nothing uploads at first.
+   The next time an admin opens Develop in the web shell (or opens the preview), the shell builds in the browser
+   and uploads. MCP's `deploy` returns
    `source_only`, plus validation errors the server can check without building (paths, manifest, allowlisted
    imports).
 4. New deployments are previews. `POST /v1/apps/:appId/promote` moves `live_deployment_id` (it must be `ready`).
