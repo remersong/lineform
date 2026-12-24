@@ -17,3 +17,4 @@ xcuserdata/
 # Spike outputs
 spikes/s1-webview/ios/Bundles/
 spikes/*/results/*.log
+.dev.vars

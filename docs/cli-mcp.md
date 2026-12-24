@@ -24,8 +24,9 @@ template and dependency versions. The builder's allowlist is published as `@eucl
 template depends on.
 
 ## MCP server
-A remote MCP server at `${EUCLID_API_URL}/mcp` (Streamable HTTP), served by `apps/api`. Auth is OAuth 2.1 with
-dynamic client registration, which Claude.ai custom connectors require. Implement it with
+A remote MCP server at `${EUCLID_API_URL}/mcp` (Streamable HTTP), served by `apps/api`. Auth is OAuth 2.1. Claude.ai custom connectors register with a
+Client ID Metadata Document (seen in spike S3), and other clients use dynamic client registration, so support
+both (CIMD needs the `global_fetch_strictly_public` compatibility flag). Implement it with
 `@cloudflare/workers-oauth-provider`, using the shell login as the authorize step. Claude Code connects to the
 same URL.
 
@@ -40,6 +41,10 @@ same URL.
 | `list_deployments` | `{ appId }` | number, status, message, created_via, live flag |
 | `get_runtime_errors` | `{ appId, deploymentNumber?, limit? }` | recent errors with stacks |
 | `query_data` | `{ appId, env, collection, limit? }` | **read-only** sample of documents, so the agent can see real data shapes |
+
+Spike S3 showed that without these, an agent guesses: Claude wrote a manifest with no `collections` and used
+`localStorage` instead of the SDK. The docs resource, `create_app` returning the template, and `deploy` returning
+real build errors are what close that gap, so treat them as required for M2, not polish.
 
 ### Resources and prompts
 - Resource `euclid://docs/sdk`: the contents of `sdk.md`'s app-facing sections, the template's `CLAUDE.md`

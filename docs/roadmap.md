@@ -21,6 +21,7 @@ the relevant ADR if needed.
 | **S2: Server build** | Can we build template source in a Worker (esbuild-wasm plus Tailwind), or do we need a container? | Template app with 10 files builds in under 5 s p50; disallowed import fails with a readable error; output passes S1 |
 | ↳ S2 result | **Pass in local workerd** (2026-12-24): ~1.8 s per build, deterministic, readable failures, output runs in the S1 harness. Needs Workers Paid and a zero-delay timer shim. See `spikes/s2-build/README.md` | |
 | **S3: Claude.ai MCP** | Can the Claude iOS app use a remote MCP connector with OAuth to deploy? | From the Claude app on a phone: connect, call `deploy` with files, get a build result back |
+| ↳ S3 result | **Pass on claude.ai web** (2026-12-24): OAuth via Client ID Metadata Document, deploy, then iterate with `get_app_source` → partial `deploy`. Claude guessed the manifest and used `localStorage`, so M2 must ship docs, template and real build errors through MCP. iOS app untested. See `spikes/s3-mcp/README.md` | |
 | **S4: Cost model** | What does a typical personal app cost? | Estimate of $/month for 1 app with 1k docs and 50 opens/day, and for 1,000 such apps, on Workers + R2 + Supabase |
 
 ---
