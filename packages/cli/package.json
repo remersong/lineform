@@ -6,13 +6,10 @@
     "euclid": "./bin/euclid.mjs"
   },
   "scripts": {
-    "test": "vitest run",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/builder": "workspace:*",
-    "@euclid/contracts": "workspace:*",
-    "esbuild": "0.28.2",
+    "@euclid/local": "workspace:*",
     "tsx": "^4.23.16"
   },
   "devDependencies": {

@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-export class CliError extends Error {}
+/** An error meant for people: the message says what happened and what to do. */
+export class LocalError extends Error {}
 
 // Global: ~/.config/euclid/config.json. Env vars win, for scripts and CI.
 const CONFIG_PATH = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "euclid", "config.json");
@@ -31,7 +32,7 @@ export function findProject(from = process.cwd()): { dir: string; config: Projec
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     const file = path.join(dir, ".euclid", "project.json");
     if (existsSync(file)) return { dir, config: JSON.parse(readFileSync(file, "utf8")) as ProjectConfig };
-    if (dir === path.dirname(dir)) throw new CliError("Not in a Euclid project. Run `euclid create <name>` or `euclid link <app>`.");
+    if (dir === path.dirname(dir)) throw new LocalError("Not in a Euclid project. Run `euclid create <name>` or `euclid link <app>`.");
   }
 }
 
