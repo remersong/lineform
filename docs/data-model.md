@@ -3,7 +3,7 @@
 > **$0 phase (ADR-016):** this schema is implemented on Cloudflare D1 (SQLite). Mapping: `uuid` → `text`,
 > `jsonb` → `text` holding JSON (queried with `json_extract`), `timestamptz` → `text` (ISO 8601),
 > `gen_random_uuid()` → generated in the API. The `sessions` table below is added for ADR-018. Check constraints and
-> foreign keys carry over (enable `PRAGMA foreign_keys`).
+> foreign keys carry over (D1 enforces foreign keys by default).
 
 Platform metadata is relational. App data is documents (JSONB) in a single shared table, isolated by
 `app_id` + `env` and enforced on the server (ADR-005).

@@ -1,0 +1,40 @@
+import { sign, verify } from "hono/jwt";
+import type { Role } from "./env";
+
+// Opaque credentials are random and stored only as SHA-256 hashes. The prefix tells the auth middleware what it is.
+export const SESSION_PREFIX = "eu_ses_";
+export const PAT_PREFIX = "eu_pat_";
+
+export const SESSION_TTL_DAYS = 30;
+export const APP_TOKEN_TTL_SECONDS = 15 * 60;
+
+export function randomToken(prefix: string) {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return prefix + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export async function hashToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// App tokens: short-lived JWTs scoped to one app, env, user and role (docs/security.md, invariant 1).
+export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role; dep: string };
+
+export async function signAppToken(claims: AppTokenClaims, secret: string, now = Math.floor(Date.now() / 1000)) {
+  return sign({ ...claims, typ: "app", iat: now, exp: now + APP_TOKEN_TTL_SECONDS }, secret, "HS256");
+}
+
+export async function verifyAppToken(token: string, secret: string): Promise<AppTokenClaims | null> {
+  try {
+    const payload = await verify(token, secret, "HS256");
+    if (payload.typ !== "app") return null;
+    return payload as unknown as AppTokenClaims;
+  } catch {
+    return null;
+  }
+}
+
+export const looksLikeJwt = (token: string) => token.split(".").length === 3;

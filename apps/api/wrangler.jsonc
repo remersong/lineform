@@ -1,0 +1,16 @@
+{
+  "name": "euclid-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    // database_id is filled in after `wrangler d1 create euclid`. Local dev and tests don't need it.
+    { "binding": "DB", "database_name": "euclid", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [{ "binding": "FILES", "id": "local-files" }],
+  "vars": {
+    // "1" enables POST /v1/auth/dev-login. Never set it on a deployed Worker.
+    "DEV_AUTH": "0"
+  }
+  // Secrets (set with `wrangler secret put`, or in .dev.vars locally): APP_TOKEN_SECRET
+}

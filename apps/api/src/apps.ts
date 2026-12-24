@@ -1,0 +1,139 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import type { AppEnv, Role } from "./env";
+import { forbidden, invalid, notFound, parseJson } from "./errors";
+import { requireAccount } from "./auth";
+
+type AppRow = {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  owner_type: "account" | "org";
+  owner_id: string;
+  live_deployment_id: string | null;
+  created_at: string;
+  role: Role;
+};
+
+const toApp = (r: AppRow) => ({
+  id: r.id,
+  slug: r.slug,
+  name: r.name,
+  icon: r.icon,
+  color: r.color,
+  ownerType: r.owner_type,
+  ownerId: r.owner_id,
+  liveDeploymentId: r.live_deployment_id,
+  createdAt: r.created_at,
+  role: r.role,
+});
+
+const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.owner_type, a.owner_id, a.live_deployment_id,
+  a.created_at, m.role from apps a join app_members m on m.app_id = a.id and m.account_id = ?`;
+
+/** The caller's role in an app, or 404 if they aren't a member (don't reveal that the app exists). */
+export async function appForMember(db: D1Database, appId: string, accountId: string) {
+  const row = await db.prepare(`${SELECT_APP} where a.id = ?`).bind(accountId, appId).first<AppRow>();
+  if (!row) throw notFound("No such app");
+  return row;
+}
+
+const ADMIN_ROLES: Role[] = ["owner", "admin"];
+
+export function slugify(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "app"
+  );
+}
+
+const Icon = z.string().min(1).max(40);
+const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color must be #rrggbb");
+
+export const appRoutes = new Hono<AppEnv>();
+appRoutes.use("*", requireAccount);
+
+appRoutes.get("/", async (c) => {
+  const { results } = await c.env.DB.prepare(`${SELECT_APP} order by a.created_at desc`)
+    .bind(c.get("account").id)
+    .all<AppRow>();
+  return c.json({
+    owned: results.filter((r) => r.role === "owner").map(toApp),
+    shared: results.filter((r) => r.role !== "owner").map(toApp),
+  });
+});
+
+appRoutes.post("/", async (c) => {
+  const body = await parseJson(
+    c.req.raw,
+    z.object({
+      name: z.string().trim().min(1).max(40),
+      slug: z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+        .optional(),
+      icon: Icon.optional(),
+      color: Color.optional(),
+      orgId: z.string().optional(),
+    }),
+  );
+  if (body.orgId) throw invalid("Organization-owned apps arrive in M3");
+
+  const accountId = c.get("account").id;
+  const base = body.slug ?? slugify(body.name);
+  // Pick the first free slug: base, base-2, base-3…
+  const { results } = await c.env.DB.prepare(
+    "select slug from apps where owner_type = 'account' and owner_id = ? and (slug = ? or slug like ?)",
+  )
+    .bind(accountId, base, `${base}-%`)
+    .all<{ slug: string }>();
+  const taken = new Set(results.map((r) => r.slug));
+  if (body.slug && taken.has(body.slug)) throw invalid(`You already have an app with the slug "${body.slug}"`);
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+
+  const id = crypto.randomUUID();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "insert into apps (id, slug, name, icon, color, owner_type, owner_id, created_by) values (?, ?, ?, ?, ?, 'account', ?, ?)",
+    ).bind(id, slug, body.name, body.icon ?? null, body.color ?? null, accountId, accountId),
+    c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, 'owner')").bind(id, accountId),
+  ]);
+  return c.json(toApp(await appForMember(c.env.DB, id, accountId)), 201);
+});
+
+appRoutes.get("/:appId", async (c) => {
+  return c.json(toApp(await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id)));
+});
+
+appRoutes.patch("/:appId", async (c) => {
+  const accountId = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), accountId);
+  if (!ADMIN_ROLES.includes(app.role)) throw forbidden("Only owners and admins can edit an app");
+  const body = await parseJson(
+    c.req.raw,
+    z
+      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable() })
+      .partial()
+      .strict(),
+  );
+  await c.env.DB.prepare(
+    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color) where id = ?",
+  )
+    .bind(body.name ?? null, "icon" in body ? 1 : 0, body.icon ?? null, "color" in body ? 1 : 0, body.color ?? null, app.id)
+    .run();
+  return c.json(toApp(await appForMember(c.env.DB, app.id, accountId)));
+});
+
+appRoutes.delete("/:appId", async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  if (app.role !== "owner") throw forbidden("Only the owner can delete an app");
+  await c.env.DB.prepare("delete from apps where id = ?").bind(app.id).run();
+  return c.body(null, 204);
+});

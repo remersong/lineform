@@ -1,0 +1,18 @@
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+// Tests run inside workerd against a local D1, with the real migrations applied (test/setup.ts).
+export default defineConfig(async () => {
+  const migrations = await readD1Migrations("./migrations");
+  return {
+    plugins: [
+      cloudflareTest({
+        wrangler: { configPath: "./wrangler.jsonc" },
+        miniflare: {
+          bindings: { DEV_AUTH: "1", APP_TOKEN_SECRET: "test-app-token-secret", TEST_MIGRATIONS: migrations },
+        },
+      }),
+    ],
+    test: { setupFiles: ["./test/setup.ts"] },
+  };
+});
