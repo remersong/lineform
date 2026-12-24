@@ -1,0 +1,118 @@
+import Foundation
+
+/// The Euclid HTTP API (docs/api.md), as the hub uses it: a session bearer token for account routes, app tokens
+/// only for what an app's own bridge needs.
+struct APIError: LocalizedError {
+    let status: Int
+    let code: String
+    let message: String
+    var errorDescription: String? { message }
+    var isOffline: Bool { status == 0 }
+}
+
+struct Me: Decodable { let id: String; let email: String; let displayName: String? }
+
+struct AppSummary: Codable, Identifiable, Hashable {
+    let id: String
+    let slug: String
+    let name: String
+    let icon: String?
+    let color: String?
+    let role: String
+    let liveDeploymentId: String?
+    let liveDeploymentNumber: Int?
+}
+
+struct AppsResponse: Codable { let owned: [AppSummary]; let shared: [AppSummary] }
+
+struct FileEntry: Codable, Hashable { let path: String; let sha256: String; let size: Int; let contentType: String }
+
+struct LaunchResponse: Decodable {
+    struct Deployment: Decodable { let id: String; let number: Int }
+    struct Bundle: Decodable { let baseUrl: String; let files: [FileEntry] }
+    let deployment: Deployment
+    let env: String
+    let role: String
+    let bundle: Bundle
+    let appToken: String
+    let appTokenExpiresAt: String
+}
+
+struct TokenResponse: Decodable { let appToken: String; let appTokenExpiresAt: String }
+private struct DevLogin: Decodable { let token: String }
+private struct Empty: Decodable {}
+
+final class API {
+    let baseURL: URL
+    var token: String?
+
+    init(baseURL: URL, token: String?) {
+        self.baseURL = baseURL
+        self.token = token
+    }
+
+    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, bearer: String? = nil) async throws -> T {
+        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+        req.httpMethod = method
+        req.timeoutInterval = 15
+        if let auth = bearer ?? token { req.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, res): (Data, URLResponse)
+        do {
+            (data, res) = try await URLSession.shared.data(for: req)
+        } catch {
+            throw Self.transportError(error)
+        }
+        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 204 || status == 202, let empty = Empty() as? T { return empty }
+        guard (200..<300).contains(status) else {
+            let err = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
+            throw APIError(status: status, code: err?["code"] as? String ?? "http_error", message: err?["message"] as? String ?? "HTTP \(status)")
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    // MARK: Account
+
+    func devLogin(email: String) async throws -> String {
+        let r: DevLogin = try await send("POST", "/v1/auth/dev-login", body: ["email": email, "surface": "ios"])
+        return r.token
+    }
+    func me() async throws -> Me { try await send("GET", "/v1/me") }
+    func logout() async { let _: Empty? = try? await send("POST", "/v1/auth/logout") }
+
+    // MARK: Apps
+
+    func apps() async throws -> AppsResponse { try await send("GET", "/v1/apps") }
+    func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
+    func refreshToken(appId: String) async throws -> TokenResponse { try await send("POST", "/v1/apps/\(appId)/token", body: [:]) }
+
+    /// Records an app error with the app's own token (fallback when the app couldn't send it itself).
+    func reportError(appToken: String, message: String, stack: String?) async {
+        var body: [String: Any] = ["message": String(message.prefix(2000)), "context": ["surface": "ios", "via": "bridge"]]
+        if let stack { body["stack"] = String(stack.prefix(10_000)) }
+        let _: Empty? = try? await send("POST", "/v1/errors", body: body, bearer: appToken)
+    }
+
+    func download(_ url: URL) async throws -> Data {
+        do {
+            let (data, res) = try await URLSession.shared.data(from: url)
+            guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(status: 500, code: "download", message: "Couldn't download the app") }
+            return data
+        } catch let e as APIError {
+            throw e
+        } catch {
+            throw Self.transportError(error)
+        }
+    }
+
+    /// A cancelled request stays a cancellation; only real connection failures count as "offline" (which makes the
+    /// hub fall back to saved copies).
+    private static func transportError(_ error: Error) -> Error {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return CancellationError() }
+        return APIError(status: 0, code: "offline", message: "Can't reach Euclid. Check your connection.")
+    }
+}

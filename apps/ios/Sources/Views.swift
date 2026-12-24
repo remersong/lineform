@@ -1,0 +1,284 @@
+import SwiftUI
+import WebKit
+
+// MARK: - Sign in
+
+struct SignInView: View {
+    @EnvironmentObject private var session: Session
+    @State private var email = ""
+    @State private var server = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            VStack(spacing: 6) {
+                Text("Euclid").font(.largeTitle.bold())
+                Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
+            }
+            VStack(spacing: 12) {
+                TextField("Email", text: $email)
+                    .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Server", text: $server)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            .textFieldStyle(.roundedBorder)
+            Button {
+                Task {
+                    busy = true
+                    defer { busy = false }
+                    do { try await session.signIn(email: email, server: server) } catch { self.error = error.localizedDescription }
+                }
+            } label: {
+                Text(busy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity).padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy || email.isEmpty)
+            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+            Text("Development sign-in, for a local server.").font(.caption).foregroundStyle(.tertiary)
+            Spacer()
+        }
+        .padding(28)
+        .onAppear { server = session.serverURL }
+    }
+}
+
+// MARK: - Library
+
+struct LibraryView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+    @State private var apps: AppsResponse?
+    @State private var error: String?
+    @State private var offline = false
+
+    private let columns = [GridItem(.adaptive(minimum: 76, maximum: 96), spacing: 18)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    if offline {
+                        Text("You're offline. Apps open from the versions saved on this phone.").font(.footnote).padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    if let message = host.openError ?? error {
+                        Text(message).font(.footnote).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.red)
+                    }
+                    if let apps {
+                        section("Your apps", apps.owned, empty: "No apps yet. Make one with the desktop app, the web, or `euclid create`.")
+                        if !apps.shared.isEmpty { section("Shared with you", apps.shared, empty: nil) }
+                    } else if error == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                    }
+                }
+                .padding(20)
+            }
+            .navigationTitle("Euclid")
+            .refreshable { await load() }
+            .task { await load() }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ list: [AppSummary], empty: String?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            if list.isEmpty, let empty {
+                Text(empty).font(.footnote).foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: columns, spacing: 22) {
+                    ForEach(list) { app in
+                        Button { Task { await host.open(app, session: session) } } label: { AppTile(app: app) }
+                            .buttonStyle(.plain)
+                            .disabled(app.liveDeploymentId == nil || host.opening != nil)
+                            .accessibilityLabel(app.name)
+                    }
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            let fresh = try await session.api.apps()
+            apps = fresh
+            host.cache.saveLibrary(fresh.owned + fresh.shared)
+            error = nil
+            offline = false
+        } catch let e as APIError where e.isOffline {
+            // Offline: show what was saved, limited to apps that have a copy on this phone.
+            let saved = host.cache.savedLibrary().filter { host.cache.cached(appId: $0.id) != nil }
+            apps = AppsResponse(owned: saved.filter { $0.role == "owner" }, shared: saved.filter { $0.role != "owner" })
+            offline = true
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+struct AppTile: View {
+    @EnvironmentObject private var host: AppHost
+    let app: AppSummary
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                AppIcon(app: app, size: 64)
+                if host.opening == app.id { ProgressView().tint(.white) }
+            }
+            Text(app.name).font(.caption).lineLimit(1)
+            Text(app.liveDeploymentId == nil ? "Not live yet" : host.running[app.id] != nil ? "Open" : " ")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .opacity(app.liveDeploymentId == nil ? 0.5 : 1)
+    }
+}
+
+struct AppIcon: View {
+    let app: AppSummary
+    let size: CGFloat
+
+    var body: some View {
+        let emoji = app.icon.flatMap { $0.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) ? $0 : nil }
+        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            .fill(Color(hex: app.color) ?? Color(.systemGray))
+            .frame(width: size, height: size)
+            .overlay {
+                Text(emoji ?? String(app.name.prefix(1)).uppercased())
+                    .font(.system(size: size * (emoji == nil ? 0.42 : 0.5), weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+    }
+}
+
+extension Color {
+    init?(hex: String?) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+// MARK: - Running an app
+
+struct RunnerView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+    @ObservedObject var app: RunningApp
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            WebViewContainer(webView: app.webView).ignoresSafeArea()
+
+            if !app.started && !app.didntStart {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemBackground))
+            }
+            if app.didntStart && !app.started {
+                notice(title: "This app didn't start.", detail: app.lastError ?? "It may have a bug in this version.")
+            }
+            VStack(spacing: 8) {
+                if app.offline {
+                    banner("You're offline. Showing the version saved on this phone; changes won't save.", tint: .orange)
+                }
+                if let error = app.lastError, app.started {
+                    errorToast(error)
+                }
+                // Back to the library: a small handle above the home indicator (docs/ios.md).
+                Button { host.presented = nil } label: {
+                    Capsule().fill(Color(.tertiaryLabel)).frame(width: 110, height: 5).frame(width: 160, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to library")
+            }
+            .padding(.horizontal, 16)
+        }
+        .statusBarHidden(false)
+    }
+
+    private func notice(title: String, detail: String) -> some View {
+        VStack(spacing: 12) {
+            Text(title).font(.headline)
+            Text(detail).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HStack {
+                Button("Reload") { Task { await host.reload(app, session: session) } }.buttonStyle(.borderedProminent)
+                Button("Library") { host.presented = nil }.buttonStyle(.bordered)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+    }
+
+    private func errorToast(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Something went wrong in this app.").font(.footnote.weight(.medium))
+                Text(message).font(.caption2).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
+                Button("Reload") { Task { await host.reload(app, session: session) } }.font(.footnote.weight(.semibold))
+            }
+            Spacer()
+            Button { app.lastError = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
+        }
+        .foregroundStyle(.white)
+        .padding(12)
+        .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func banner(_ text: String, tint: Color) -> some View {
+        Text(text).font(.caption).padding(10).frame(maxWidth: .infinity)
+            .background(tint.opacity(0.9), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+    }
+}
+
+/// Hosts a running app's existing web view (it outlives this view, so its state survives going back to the library).
+struct WebViewContainer: UIViewRepresentable {
+    let webView: WKWebView
+
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .systemBackground
+        return container
+    }
+
+    func updateUIView(_ container: UIView, context: Context) {
+        guard webView.superview !== container else { return }
+        webView.removeFromSuperview()
+        webView.frame = container.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(webView)
+    }
+}
+
+// MARK: - Account
+
+struct AccountView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Signed in as") {
+                    Text(session.me?.email ?? "…")
+                    LabeledContent("Server", value: session.serverURL)
+                }
+                Section {
+                    Button("Sign out", role: .destructive) {
+                        host.closeAll()
+                        Task { await session.signOut() }
+                    }
+                }
+                Section {
+                    Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Account")
+        }
+    }
+}

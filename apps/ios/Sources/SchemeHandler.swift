@@ -1,0 +1,45 @@
+import Foundation
+import WebKit
+
+/// Serves `euclid://<appId>/<path>` from the bundle cache, so every app has its own origin (separate storage) and
+/// runs from files on the phone (spike S1). Only paths listed in the app's files.json exist; unknown extensionless
+/// paths fall back to index.html for client-side routes.
+final class SchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "euclid"
+    private let cache: BundleCache
+
+    init(cache: BundleCache) { self.cache = cache }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, let appId = url.host, let app = cache.cached(appId: appId) else {
+            return respond(task, url: task.request.url ?? URL(string: "euclid://unknown/")!, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
+        }
+        var path = String(url.path.dropFirst())
+        if path.isEmpty { path = "index.html" }
+        var entry = app.files.first { $0.path == path }
+        let lastSegment = path.split(separator: "/").last.map(String.init) ?? ""
+        if entry == nil, !lastSegment.contains(".") { entry = app.files.first { $0.path == "index.html" } }
+        guard let entry, let data = try? Data(contentsOf: cache.blobURL(entry.sha256)) else {
+            return respond(task, url: url, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
+        }
+        respond(task, url: url, status: 200, data: data, type: entry.contentType, csp: Self.csp(apiUrl: app.apiUrl))
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+
+    /// docs/security.md: apps may only talk to the Euclid API.
+    static func csp(apiUrl: String) -> String {
+        [
+            "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+            "font-src 'self' data:", "connect-src \(apiUrl)", "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+        ].joined(separator: "; ")
+    }
+
+    private func respond(_ task: WKURLSchemeTask, url: URL, status: Int, data: Data, type: String, csp: String) {
+        var headers = ["Content-Type": type, "Content-Length": String(data.count), "Cache-Control": "no-cache"]
+        if !csp.isEmpty { headers["Content-Security-Policy"] = csp }
+        task.didReceive(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+}

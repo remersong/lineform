@@ -1,0 +1,93 @@
+import SwiftUI
+
+@main
+struct EuclidApp: App {
+    @StateObject private var session = Session()
+    @StateObject private var host = AppHost()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(session)
+                .environmentObject(host)
+                .task { await session.restore() }
+        }
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+
+    var body: some View {
+        Group {
+            switch session.state {
+            case .loading:
+                ProgressView()
+            case .signedOut:
+                SignInView()
+            case .signedIn:
+                TabView {
+                    LibraryView().tabItem { Label("Library", systemImage: "square.grid.2x2") }
+                    AccountView().tabItem { Label("Account", systemImage: "person.crop.circle") }
+                }
+                .onAppear { host.prewarm() }
+            }
+        }
+        .fullScreenCover(item: $host.presented) { app in
+            RunnerView(app: app)
+        }
+        .task {
+            // Not tied to the view's task: SwiftUI would cancel it when the sign-in state changes mid-way.
+            guard !Self.autopilotStarted else { return }
+            Self.autopilotStarted = true
+            Task { await autopilot() }
+        }
+    }
+
+    private static var autopilotStarted = false
+
+    /// For automated runs (run.sh): sign in and open an app from launch arguments. Does nothing otherwise.
+    private func autopilot() async {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: "EuclidDevEmail") != nil || defaults.string(forKey: "EuclidOpenApp") != nil else { return }
+        while session.state == .loading { try? await Task.sleep(for: .milliseconds(100)) }
+        if session.state == .signedOut, let email = defaults.string(forKey: "EuclidDevEmail") {
+            do {
+                try await session.signIn(email: email, server: session.serverURL)
+                log("signed in as \(email)")
+            } catch {
+                log("sign-in failed: \(error.localizedDescription)")
+            }
+        }
+        guard session.state == .signedIn, let slug = defaults.string(forKey: "EuclidOpenApp") else { return }
+        let list = (try? await session.api.apps()).map { $0.owned + $0.shared } ?? host.cache.savedLibrary()
+        guard let app = list.first(where: { $0.slug == slug }) else { return }
+        await host.open(app, session: session)
+
+        // Optionally use the app like a finger would (type into its form and tap its button), then go home.
+        guard let running = host.running[app.id] else { return }
+        for _ in 0..<50 where !running.started { try? await Task.sleep(for: .milliseconds(200)) }
+        log(running.started ? "app started" : "app didn't start")
+        if let text = defaults.string(forKey: "EuclidAutoAdd") {
+            try? await Task.sleep(for: .seconds(1))
+            let literal = (try? JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+            let js = """
+            (() => {
+              const input = document.querySelector('input');
+              const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              set.call(input, \(literal));
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add').click();
+            })()
+            """
+            _ = try? await running.webView.evaluateJavaScript(js)
+            try? await Task.sleep(for: .seconds(2))
+            log("added \(text)")
+        }
+        if defaults.bool(forKey: "EuclidAutoHome") {
+            host.presented = nil
+            log("back to library")
+        }
+    }
+}

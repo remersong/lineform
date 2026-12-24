@@ -61,8 +61,9 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
   one exists, download it and offer "Updated — reload" instead of swapping mid-session.
 
 ### Bundle cache
-- `Application Support/bundles/<deploymentId>/<path>`, verified against `files.json` hashes.
-- Files are content-addressed, so unchanged files are shared between deployments (hard-link or dedupe by hash).
+- `Application Support/bundles/blobs/<sha256>` (content-addressed, checked on download) plus
+  `bundles/apps/<appId>.json` naming the app's current version and its files. Unchanged files are shared between
+  versions and apps. The last library list is saved too (`bundles/library.json`), so apps open offline.
 - The `WKURLSchemeHandler` maps `euclid://<appId>/<path>` to the active deployment for that app and env.
   Unknown paths fall back to `index.html` for client-side routing.
 
