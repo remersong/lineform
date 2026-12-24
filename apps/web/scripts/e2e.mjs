@@ -184,6 +184,25 @@ try {
   await page.getByRole("tab", { name: /App\.tsx/ }).click();
   step("editor: created and deleted a file");
 
+  // Live preview: updates as you type, with nothing saved or uploaded.
+  await page.getByRole("button", { name: "Preview" }).click();
+  const previewFrame = page.frameLocator('iframe[title="Groceries preview"]');
+  await previewFrame.getByRole("heading", { name: "Edited on disk" }).waitFor({ timeout: 60_000 });
+  await page.locator("aside li", { hasText: "index.css" }).click();
+  await editorLines.click();
+  await page.keyboard.press(endOfFile);
+  const typed = Date.now();
+  await page.keyboard.type("\nh1 { color: rgb(255, 0, 0); }");
+  const heading = previewFrame.getByRole("heading", { name: "Edited on disk" });
+  for (let i = 0; i < 100 && (await heading.evaluate((el) => getComputedStyle(el).color).catch(() => "")) !== "rgb(255, 0, 0)"; i++) {
+    await page.waitForTimeout(100);
+  }
+  if ((await heading.evaluate((el) => getComputedStyle(el).color)) !== "rgb(255, 0, 0)") throw new Error("the preview didn't pick up the CSS typed in the editor");
+  await shot("11-editor-live-preview");
+  step(`editor: the preview updated ${Date.now() - typed} ms after typing started (typing included)`);
+  await deleteCurrentLine();
+  await page.getByRole("tab", { name: /App\.tsx/ }).click();
+
   await editorLines.click();
   await page.keyboard.press(endOfFile);
   await page.keyboard.type("\nexport const savedFromEditor = true;");

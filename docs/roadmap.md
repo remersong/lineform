@@ -46,6 +46,7 @@ the relevant ADR if needed.
 | ↳ CT7 | **Done** (2026-12-24). Merging removed from the CLI, web editor and desktop app | |
 | CT8 | GitHub integration: connect an app to a repo; pushes to a branch become versions, Euclid versions can be committed back; GitHub is the source of truth for teams who want branches, PRs and merging | Design first (two-way sync rules, auth via a GitHub App); then build |
 | CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |
+| ↳ CT5, CT6 | **Done** (2026-12-24, ADR-024). Desktop: about 200 ms save-to-preview. Web editor: updates as you type (about 0.75 s) | |
 
 | # | Ticket | Acceptance |
 |---|---|---|

@@ -20,7 +20,9 @@ Develop build it in the browser, makes it live, opens it and saves data through 
 `/apps/:id/code` (optionally `?version=N`): Monaco with an explorer, tabs, ⌘P quick open and a Problems panel. ⌘S keeps the
 work in this browser and checks the build; **Save as draft** builds, uploads and creates a version (merging if someone
 saved a newer one meanwhile). Autocomplete types come from `public/editor/types.json`, generated at build time by
-`scripts/make-editor-types.mjs` (the SDK, its bridge types, React). Other allowed packages type as `any`.
+`scripts/make-editor-types.mjs` (the SDK, its bridge types, React). Other allowed packages type as `any`. **Preview** opens a live preview that rebuilds about half a second after you stop
+typing (a self-contained page in a sandboxed iframe, using a dev session: test data and the editor's euclid.json).
+While it's open, Problems follow its builds.
 
 ## Notes
 - App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or

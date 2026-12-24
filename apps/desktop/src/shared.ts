@@ -11,7 +11,12 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: ErrorInfo }
 
 /** An app on the account that you can change, and where it lives on this Mac (if anywhere). */
 export type LibraryApp = { id: string; name: string; slug: string; role: string; dir: string | null; missing: boolean };
-export type Account = { email: string; apiUrl: string };
+export type Account = { id: string; email: string; displayName: string | null; apiUrl: string };
+
+/** A live-preview rebuild, pushed after every save while the preview is open. */
+export type PreviewBuilt =
+  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown }
+  | { appId: string; ok: false; errors: string[]; ms: number };
 export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 
 export interface DesktopApi {
@@ -31,6 +36,9 @@ export interface DesktopApi {
   pull(appId: string, opts: { number?: number; discardLocal?: boolean }): Promise<Result<PullResult>>;
   promote(appId: string, number?: number): Promise<Result<{ number: number }>>;
   buildVersion(appId: string, number: number): Promise<Result<{ number: number }>>;
+  previewStart(appId: string): Promise<Result<PreviewBuilt>>;
+  previewStop(appId: string): Promise<Result<null>>;
+  devToken(appId: string, manifest: unknown): Promise<Result<{ token: string; expiresAt: string }>>;
   openInEditor(appId: string): Promise<Result<null>>;
   reveal(appId: string): Promise<Result<null>>;
   openUrl(url: string): Promise<Result<null>>;
@@ -39,4 +47,5 @@ export interface DesktopApi {
 export type Events = {
   onFolderChanged(listener: (appId: string) => void): () => void;
   onProgress(listener: (appId: string, step: string) => void): () => void;
+  onPreviewBuilt(listener: (event: PreviewBuilt) => void): () => void;
 };

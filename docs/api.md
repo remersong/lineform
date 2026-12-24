@@ -41,6 +41,7 @@ allows only the shell origins in config.
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color? }` → `App` (admin+) |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
+| `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after euclid.json changes |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
 | `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, data: { collection: Doc[] } }`, prod documents only |

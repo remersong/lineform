@@ -1,0 +1,119 @@
+import { hostBridge, type Token } from "@euclid/shell-kit";
+import { Monitor, Smartphone, TriangleAlert, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { Account, LibraryApp } from "../shared";
+import { desktop } from "./api";
+
+type Built = { buildId: number; ms: number; at: number };
+
+/**
+ * The app running from your folder, rebuilt on every save (main process, native esbuild) and served from
+ * euclid-preview://. It uses a dev session: your local euclid.json, test data only.
+ */
+export function PreviewPanel({ app, account }: { app: LibraryApp; account: Account }) {
+  const iframe = useRef<HTMLIFrameElement>(null);
+  const [built, setBuilt] = useState<Built | null>(null);
+  const [errors, setErrors] = useState<string[] | null>(null);
+  const [manifest, setManifest] = useState<string | null>(null);
+  const [token, setToken] = useState<Token | null>(null);
+  const [device, setDevice] = useState<"phone" | "wide">("phone");
+  const [appError, setAppError] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    const apply = (e: Parameters<Parameters<typeof desktop.onPreviewBuilt>[0]>[0]) => {
+      if (!live || e.appId !== app.id) return;
+      if (e.ok) {
+        setBuilt({ buildId: e.buildId, ms: e.ms, at: Date.now() });
+        setErrors(null);
+        setAppError(null);
+        setManifest(JSON.stringify(e.manifest));
+      } else setErrors(e.errors);
+    };
+    const off = desktop.onPreviewBuilt(apply);
+    desktop.previewStart(app.id).then((r) => (r.ok ? apply(r.value) : setErrors([r.error.message])));
+    const clock = setInterval(() => tick((n) => n + 1), 5000); // keeps "updated … ago" fresh
+    return () => {
+      live = false;
+      off();
+      clearInterval(clock);
+      desktop.previewStop(app.id);
+    };
+  }, [app.id]);
+
+  // A dev session follows your local euclid.json: a new token whenever it changes.
+  useEffect(() => {
+    if (!manifest) return;
+    desktop.devToken(app.id, JSON.parse(manifest)).then((r) => (r.ok ? (setToken(r.value), setTokenError(null)) : setTokenError(r.error.message)));
+  }, [app.id, manifest]);
+
+  useEffect(() => {
+    if (!built || !token || !iframe.current) return;
+    return hostBridge({
+      iframe: iframe.current,
+      apiUrl: account.apiUrl,
+      token,
+      refreshToken: async () => {
+        const r = await desktop.devToken(app.id, JSON.parse(manifest!));
+        if (!r.ok) throw new Error(r.error.message);
+        return r.value;
+      },
+      user: { id: account.id, displayName: account.displayName, email: account.email },
+      app: { id: app.id, name: app.name, role: app.role as "owner" | "admin", env: "preview", deploymentNumber: 0 },
+      onAppError: setAppError,
+    });
+  }, [built, token, account, app, manifest]);
+
+  const ago = built ? Math.round((Date.now() - built.at) / 1000) : 0;
+
+  return (
+    <div className="flex h-full flex-col bg-slate-100 dark:bg-slate-900">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 text-xs dark:border-slate-800 dark:bg-slate-950">
+        <span className="font-medium">Live preview</span>
+        <span className="text-slate-400">
+          {built ? `updated ${ago < 5 ? "just now" : `${ago}s ago`} · built in ${built.ms} ms` : "building…"}
+        </span>
+        <span className="flex-1" />
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your local euclid.json, preview data only">
+          Test data
+        </span>
+        <button aria-label="Phone size" title="Phone size" onClick={() => setDevice("phone")} className={`rounded p-1 ${device === "phone" ? "bg-slate-200 dark:bg-slate-800" : ""}`}>
+          <Smartphone className="size-3.5" />
+        </button>
+        <button aria-label="Full width" title="Full width" onClick={() => setDevice("wide")} className={`rounded p-1 ${device === "wide" ? "bg-slate-200 dark:bg-slate-800" : ""}`}>
+          <Monitor className="size-3.5" />
+        </button>
+      </div>
+      <div className="relative min-h-0 flex-1 p-3">
+        <div className={`mx-auto h-full overflow-hidden bg-white shadow-sm ${device === "phone" ? "max-w-[390px] rounded-[28px] border-[6px] border-slate-800" : "rounded-lg border border-slate-200 dark:border-slate-800"}`}>
+          {built && token && (
+            <iframe
+              ref={iframe}
+              key={built.buildId}
+              title={`${app.name} preview`}
+              src={`euclid-preview://${app.id}/index.html?b=${built.buildId}`}
+              sandbox="allow-scripts allow-forms"
+              className="h-full w-full border-0"
+            />
+          )}
+        </div>
+        {(errors || tokenError || appError) && (
+          <div role="alert" className="absolute inset-x-3 top-3 space-y-1 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+            <div className="flex items-center gap-2 font-medium">
+              <TriangleAlert className="size-3.5" />
+              <span className="flex-1">{errors ? "Doesn't build" + (built ? ". Showing the last version that did." : ".") : tokenError ? "Couldn't start a preview session" : "The app hit an error"}</span>
+              {appError && !errors && (
+                <button aria-label="Dismiss" onClick={() => setAppError(null)}>
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+            <pre className="max-h-40 overflow-y-auto font-mono whitespace-pre-wrap">{(errors ?? [tokenError ?? appError]).join("\n")}</pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

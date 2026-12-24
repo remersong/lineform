@@ -2,6 +2,7 @@ import {
   bundlePathError,
   contentTypeFor,
   FilesJson,
+  Manifest,
   MAX_BUNDLE_FILE_BYTES,
   mergeSource,
   sha256Hex,
@@ -17,7 +18,7 @@ import { bundleKey, signBundleSegment } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
-import { APP_TOKEN_TTL_SECONDS, signAppToken } from "./tokens";
+import { APP_TOKEN_TTL_SECONDS, DEV_DEPLOYMENT, signAppToken } from "./tokens";
 
 type DeploymentRow = {
   id: string;
@@ -281,6 +282,23 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
     bundle: { baseUrl: `${new URL(c.req.url).origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
     ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)),
   });
+});
+
+// Live preview (dev session): a preview-env token whose access rules come from the person's local euclid.json, so
+// unpushed collections work. Admins only, preview data only: no more than deploying that manifest would allow.
+// Calling again with an updated manifest (or the same one) also refreshes the token.
+deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const { manifest } = await parseJson(c.req.raw, z.object({ manifest: Manifest }));
+  await c.env.DB.prepare(
+    `insert into dev_manifests (app_id, account_id, manifest) values (?, ?, ?)
+     on conflict (app_id, account_id) do update set manifest = excluded.manifest, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(app.id, account.id, JSON.stringify(manifest))
+    .run();
+  return c.json({ env: "preview", ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT)) });
 });
 
 // Refreshing a running app's token (the shell answers the SDK's token.refresh with this). Same binding rules as

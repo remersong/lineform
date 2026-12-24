@@ -1,7 +1,7 @@
 import { ChevronLeft, Settings, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
-import { hostBridge } from "../bridge-host";
+import { hostBridge } from "@euclid/shell-kit";
 import { buildDeployment } from "../build/client";
 import { buttonClass, Notice, Spinner, subtleButtonClass } from "../components";
 import { Link, navigate } from "../router";
@@ -56,10 +56,14 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
     if (!app || !launch || !iframe.current) return;
     const stop = hostBridge({
       iframe: iframe.current,
-      app,
-      account,
-      launch,
-      previewDeploymentId,
+      apiUrl: location.origin,
+      token: { token: launch.appToken, expiresAt: launch.appTokenExpiresAt },
+      refreshToken: async () => {
+        const fresh = await api.token(app.id, previewDeploymentId);
+        return { token: fresh.appToken, expiresAt: fresh.appTokenExpiresAt };
+      },
+      user: { id: account.id, displayName: account.displayName, email: account.email },
+      app: { id: app.id, name: app.name, role: launch.role, env: launch.env, deploymentNumber: launch.deployment.number },
       onHome: () => navigate("/"),
       onTitle: setTitle,
       onStarted: () => setStarted(true),

@@ -1,13 +1,14 @@
-import { ArrowDownToLine, CircleCheck, Code, Download, ExternalLink, FolderOpen, FolderSearch, RefreshCw, TriangleAlert, Upload } from "lucide-react";
+import { ArrowDownToLine, CircleCheck, Code, Download, Eye, ExternalLink, FolderOpen, FolderSearch, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AppStatus, ErrorInfo, LibraryApp } from "../shared";
+import type { Account, AppStatus, ErrorInfo, LibraryApp } from "../shared";
 import { desktop } from "./api";
 import { Button, Dialog, ErrorNotice, relativeTime, VIA } from "./components";
+import { PreviewPanel } from "./PreviewPanel";
 
 type Outcome = { kind: "pushed"; number: number; id: string; promoted: boolean; buildMs: number; changed: number } | { kind: "got"; number: number };
 
 /** One app: either on this Mac (a tracked folder, kept in sync) or not (download it, or point at a folder you have). */
-export function AppView(props: { app: LibraryApp; status: AppStatus | null; onRefresh: () => void; onLibraryChanged: () => void }) {
+export function AppView(props: { app: LibraryApp; account: Account; status: AppStatus | null; onRefresh: () => void; onLibraryChanged: () => void }) {
   if (!props.app.dir) return <NotOnThisMac {...props} />;
   if (props.app.missing) return <MissingFolder {...props} />;
   return <OnThisMac {...props} />;
@@ -50,7 +51,8 @@ function MissingFolder({ app, onLibraryChanged }: { app: LibraryApp; onLibraryCh
   );
 }
 
-function OnThisMac({ app, status, onRefresh, onLibraryChanged }: { app: LibraryApp; status: AppStatus | null; onRefresh: () => void; onLibraryChanged: () => void }) {
+function OnThisMac({ app, account, status, onRefresh, onLibraryChanged }: { app: LibraryApp; account: Account; status: AppStatus | null; onRefresh: () => void; onLibraryChanged: () => void }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -116,8 +118,12 @@ function OnThisMac({ app, status, onRefresh, onLibraryChanged }: { app: LibraryA
     <Shell
       title={app.name}
       subtitle={app.dir!.replace(/^\/Users\/[^/]+/, "~")}
+      side={previewOpen ? <PreviewPanel app={app} account={account} /> : undefined}
       actions={
         <>
+          <Button onClick={() => setPreviewOpen((o) => !o)} className={previewOpen ? "border-sky-500 text-sky-700 dark:text-sky-300" : ""} aria-pressed={previewOpen}>
+            <Eye className="size-4" /> Live preview
+          </Button>
           <Button onClick={() => desktop.openInEditor(app.id)}>
             <Code className="size-4" /> Open in editor
           </Button>
@@ -245,9 +251,9 @@ function OnThisMac({ app, status, onRefresh, onLibraryChanged }: { app: LibraryA
           <h2 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Versions</h2>
           <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
             {status!.deployments.map((d) => (
-              <li key={d.id} className="group flex items-center gap-3 px-3 py-2">
-                <span className="w-20 font-medium">Version {d.number}</span>
-                <span className="w-28">
+              <li key={d.id} className="group flex items-center gap-3 px-3 py-2 whitespace-nowrap">
+                <span className="w-20 shrink-0 font-medium">Version {d.number}</span>
+                <span className="w-32 shrink-0">
                   {d.live ? (
                     <span className="rounded-full bg-slate-900 px-2 py-0.5 text-xs text-white dark:bg-white dark:text-slate-900">Live</span>
                   ) : d.status === "ready" ? (
@@ -261,7 +267,7 @@ function OnThisMac({ app, status, onRefresh, onLibraryChanged }: { app: LibraryA
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-400">{d.message ?? ""}</span>
-                <span className="text-xs text-slate-400">
+                <span className="truncate text-xs text-slate-400">
                   {VIA[d.createdVia] ?? d.createdVia} · {relativeTime(d.createdAt)}
                   {status!.base?.id === d.id && " · in your folder"}
                 </span>
@@ -341,17 +347,20 @@ function Banner({ tone, children }: { tone: "ok" | "info" | "warn"; children: Re
   return <div className={`flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 ${styles}`}>{children}</div>;
 }
 
-function Shell({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+function Shell(props: { title: string; subtitle?: string; actions?: React.ReactNode; side?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <header className="drag flex h-14 shrink-0 items-end gap-3 border-b border-slate-200 px-5 pb-2 dark:border-slate-800">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-semibold">{title}</h1>
-          {subtitle && <p className="truncate text-xs text-slate-500">{subtitle}</p>}
+          <h1 className="truncate text-base font-semibold">{props.title}</h1>
+          {props.subtitle && <p className="truncate text-xs text-slate-500">{props.subtitle}</p>}
         </div>
-        <div className="flex gap-1.5">{actions}</div>
+        <div className="flex gap-1.5">{props.actions}</div>
       </header>
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">{children}</div>
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-5">{props.children}</div>
+        {props.side && <div className="w-[420px] shrink-0 border-l border-slate-200 dark:border-slate-800">{props.side}</div>}
+      </div>
     </div>
   );
 }

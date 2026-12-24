@@ -1,27 +1,30 @@
-// The shell side of the bridge (docs/sdk.md): answers one app iframe's messages. Apps are untrusted, so every
-// message is checked against its source window and validated before use.
+// The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
+// preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
+// window and validated before use.
 import type { InitPayload, Msg, Theme } from "@euclid/bridge";
 import { AppMessage } from "@euclid/bridge/schemas";
-import { api, type Account, type App, type Launch } from "./api";
 
-type Options = {
+export type Token = { token: string; expiresAt: string };
+
+export type BridgeHostOptions = {
   iframe: HTMLIFrameElement;
-  app: App;
-  account: Account;
-  launch: Launch;
-  previewDeploymentId?: string;
-  onHome: () => void;
-  onTitle: (title: string) => void;
-  onStarted: () => void;
-  onAppError: (message: string) => void;
+  apiUrl: string;
+  token: Token;
+  /** A fresh token when the app asks (the SDK refreshes before expiry). */
+  refreshToken: () => Promise<Token>;
+  user: InitPayload["user"];
+  app: InitPayload["app"];
+  onHome?: () => void;
+  onTitle?: (title: string) => void;
+  onStarted?: () => void;
+  onAppError?: (message: string) => void;
 };
 
 export const currentTheme = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-export function hostBridge(opts: Options) {
-  const { iframe, app, account, launch } = opts;
-  let token = launch.appToken;
-  let tokenExpiresAt = launch.appTokenExpiresAt;
+export function hostBridge(opts: BridgeHostOptions) {
+  const { iframe } = opts;
+  let { token, expiresAt } = opts.token;
   let nextId = 0;
 
   // The iframe has an opaque origin, so "*" is the only possible target; only that window receives it.
@@ -38,40 +41,38 @@ export function hostBridge(opts: Options) {
       case "hello": {
         const init: InitPayload = {
           token,
-          tokenExpiresAt,
-          apiUrl: location.origin,
-          user: { id: account.id, displayName: account.displayName, email: account.email },
-          app: { id: app.id, name: app.name, role: launch.role, env: launch.env, deploymentNumber: launch.deployment.number },
+          tokenExpiresAt: expiresAt,
+          apiUrl: opts.apiUrl,
+          user: opts.user,
+          app: opts.app,
           surface: "web",
           theme: currentTheme(),
           safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
           locale: navigator.language,
         };
         post({ type: "init", payload: init });
-        opts.onStarted();
+        opts.onStarted?.();
         break;
       }
       case "token.refresh":
         try {
-          const fresh = await api.token(app.id, opts.previewDeploymentId);
-          token = fresh.appToken;
-          tokenExpiresAt = fresh.appTokenExpiresAt;
-          reply(msg.id, { token, tokenExpiresAt });
+          ({ token, expiresAt } = await opts.refreshToken());
+          reply(msg.id, { token, tokenExpiresAt: expiresAt });
         } catch (err) {
           replyError(msg.id, "token_refresh_failed", (err as Error).message);
         }
         break;
       case "shell.home":
-        opts.onHome();
+        opts.onHome?.();
         break;
       case "shell.setTitle":
-        opts.onTitle(msg.payload.title);
+        opts.onTitle?.(msg.payload.title);
         break;
       case "error.report":
-        opts.onAppError(msg.payload.message);
+        opts.onAppError?.(msg.payload.message);
         // Record it ourselves only if the app couldn't reach /v1/errors.
         if (!msg.payload.recorded) {
-          fetch("/v1/errors", {
+          fetch(`${opts.apiUrl}/v1/errors`, {
             method: "POST",
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
             body: JSON.stringify({ message: msg.payload.message, stack: msg.payload.stack, context: { surface: "web", via: "bridge" } }),

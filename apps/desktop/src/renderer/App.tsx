@@ -139,6 +139,7 @@ function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => v
           <AppView
             key={current.id}
             app={current}
+            account={account}
             status={statuses[current.id] ?? null}
             onRefresh={() => refreshStatus(current.id)}
             onLibraryChanged={() => reload(current.id)}

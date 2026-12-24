@@ -138,6 +138,46 @@ try {
   await shot("5-located-folder");
   step("chose an existing folder; its difference from the newest version shows as a change");
 
+  // Live preview: the app from the folder, rebuilt on every save, with test data from a dev session.
+  await win.getByRole("button", { name: /Desktop Test/ }).click();
+  await win.getByRole("button", { name: "Live preview" }).click();
+  const preview = win.frameLocator('iframe[title="Desktop Test preview"]');
+  await preview.getByRole("heading", { name: "Theirs wins" }).waitFor({ timeout: 30_000 });
+  await preview.getByPlaceholder("Add something").fill("Preview item");
+  await preview.getByRole("button", { name: "Add" }).click();
+  await preview.getByText("Preview item").waitFor();
+  step("live preview runs the folder's app and saves test data");
+
+  let t = Date.now();
+  writeFileSync(appFile, read(appFile).replace(">Theirs wins<", ">Updated live<"));
+  await preview.getByRole("heading", { name: "Updated live" }).waitFor({ timeout: 10_000 });
+  step(`saving a file updated the preview in ${Date.now() - t} ms`);
+  await shot("6-live-preview");
+
+  // A collection that exists only in the local euclid.json works in the preview (dev session manifest).
+  const manifestFile = path.join(dir, "euclid.json");
+  const m = JSON.parse(read(manifestFile));
+  m.collections.notes = { access: "private" };
+  writeFileSync(manifestFile, JSON.stringify(m, null, 2));
+  writeFileSync(appFile, read(appFile).replaceAll('"items"', '"notes"'));
+  await preview.getByPlaceholder("Add something").waitFor({ timeout: 10_000 });
+  await win.waitForTimeout(1500); // let the new token for the changed euclid.json arrive
+  await preview.getByPlaceholder("Add something").fill("Unpushed collection works");
+  await preview.getByRole("button", { name: "Add" }).click();
+  await preview.getByText("Unpushed collection works").waitFor({ timeout: 10_000 });
+  step("a collection added only in the local euclid.json works in the preview");
+
+  // A broken save keeps the last good preview and shows the errors; fixing it recovers.
+  const good = read(appFile);
+  t = Date.now();
+  writeFileSync(appFile, good + "\nexport const broken = ;\n");
+  await win.getByText(/Doesn't build/).waitFor({ timeout: 10_000 });
+  await preview.getByRole("heading", { name: "Updated live" }).waitFor();
+  await shot("7-preview-error");
+  writeFileSync(appFile, good);
+  await win.getByText(/Doesn't build/).waitFor({ state: "detached", timeout: 10_000 });
+  step("a broken save showed the error over the last good preview; fixing it cleared it");
+
   if (errors.length) throw new Error(`errors in the app:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);
 } catch (e) {

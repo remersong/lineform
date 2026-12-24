@@ -4,7 +4,10 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { build } from "@euclid/builder";
+import { contentTypeFor, findConflictMarkers } from "@euclid/contracts";
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
+import * as esbuild from "esbuild";
 import {
   Api,
   BuildFailedError,
@@ -15,6 +18,8 @@ import {
   LocalChangesError,
   LocalError,
   loadConfig,
+  collectSource,
+  loadSnapshot,
   locateFolder,
   promote,
   pull,
@@ -134,6 +139,52 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
   }
 }
 
+// --- live preview: rebuild on every save, served from a private origin (euclid-preview://<appId>/) ---
+
+const PREVIEW_SCHEME = "euclid-preview";
+// Must happen before the app is ready: a standard, secure origin that can use fetch and CORS like a real app.
+protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+
+type PreviewBuild = { files: Record<string, Uint8Array>; apiUrl: string };
+const previews = new Map<string, PreviewBuild>();
+const previewing = new Set<string>();
+let buildCounter = 0;
+
+async function rebuildPreview(appId: string) {
+  const started = Date.now();
+  const project = projectFor(appId);
+  const files = collectSource(project.dir);
+  const markers = findConflictMarkers(files);
+  const result = markers.length
+    ? { ok: false as const, errors: markers.map((m) => `Unresolved merge conflict at ${m}`), warnings: [] }
+    : await build(esbuild, loadSnapshot(), files);
+  const event = result.ok
+    ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl }),
+      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest })
+    : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
+  win?.webContents.send("preview-built", event);
+  return event;
+}
+
+function servePreview(request: Request) {
+  const url = new URL(request.url);
+  const preview = previews.get(url.hostname);
+  if (!preview) return new Response("Not built yet", { status: 404 });
+  let path = decodeURIComponent(url.pathname.slice(1)) || "index.html";
+  if (!preview.files[path] && !path.split("/").pop()!.includes(".")) path = "index.html"; // client-side routes
+  const body = preview.files[path];
+  if (!body) return new Response("Not found", { status: 404 });
+  return new Response(body as Uint8Array<ArrayBuffer>, {
+    headers: {
+      "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
+      // The same policy as a deployed app (docs/security.md).
+      "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ${preview.apiUrl}; base-uri 'none'; form-action 'none'`,
+      "Access-Control-Allow-Origin": "*", // the iframe is sandboxed (opaque origin), so its modules load via CORS
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 // --- watching folders so the UI updates as you edit ---
 
 const watchers = new Map<string, FSWatcher>();
@@ -146,7 +197,10 @@ function watchFolder(appId: string, dir: string) {
     const w = watch(dir, { recursive: true }, (_event, file) => {
       if (file && /(^|[/\\])(node_modules|\.euclid|\.git)([/\\]|$)/.test(file)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => win?.webContents.send("folder-changed", appId), 250);
+      timer = setTimeout(() => {
+        win?.webContents.send("folder-changed", appId);
+        if (previewing.has(appId)) rebuildPreview(appId).catch(() => {});
+      }, 120);
     });
     watchers.set(appId, w);
   } catch {}
@@ -165,8 +219,8 @@ const handlers: DesktopApi = {
       const config = loadConfig();
       if (!config.token) return null;
       const api = new Api(config.apiUrl ?? DEFAULT_API, config.token);
-      const me = await api.get<{ email: string }>("/v1/me");
-      return { email: me.email, apiUrl: api.baseUrl };
+      const me = await api.get<{ id: string; email: string; displayName: string | null }>("/v1/me");
+      return { id: me.id, email: me.email, displayName: me.displayName, apiUrl: api.baseUrl };
     }),
 
   signIn: (email, apiUrl) =>
@@ -175,7 +229,8 @@ const handlers: DesktopApi = {
       const session = await new Api(base).post<{ token: string }>("/v1/auth/dev-login", { email, surface: "cli" });
       const { token } = await new Api(base, session.token).post<{ token: string }>("/v1/tokens", { label: "Euclid desktop" });
       saveConfig({ apiUrl: base, token, email });
-      return { email, apiUrl: base };
+      const me = await new Api(base, token).get<{ id: string; displayName: string | null }>("/v1/me");
+      return { id: me.id, email, displayName: me.displayName, apiUrl: base };
     }),
 
   signOut: () =>
@@ -271,6 +326,29 @@ const handlers: DesktopApi = {
       return buildVersion(remoteFor(project), number);
     }),
 
+  previewStart: (appId) =>
+    wrap(async () => {
+      previewing.add(appId);
+      return rebuildPreview(appId);
+    }),
+
+  previewStop: (appId) =>
+    wrap(() => {
+      previewing.delete(appId);
+      previews.delete(appId);
+      return null;
+    }),
+
+  devToken: (appId, manifest) =>
+    wrap(async () => {
+      const project = projectFor(appId);
+      const r = await new Api(project.config.apiUrl, loadConfig().token).post<{ appToken: string; appTokenExpiresAt: string }>(
+        `/v1/apps/${appId}/dev-token`,
+        { manifest },
+      );
+      return { token: r.appToken, expiresAt: r.appTokenExpiresAt };
+    }),
+
   openInEditor: (appId) =>
     wrap(
       () =>
@@ -307,8 +385,8 @@ for (const [name, fn] of Object.entries(handlers)) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: 1280,
+    height: 780,
     minWidth: 760,
     minHeight: 480,
     title: "Euclid",
@@ -323,5 +401,8 @@ function createWindow() {
   win.webContents.on("will-navigate", (e) => e.preventDefault());
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  protocol.handle(PREVIEW_SCHEME, servePreview);
+  createWindow();
+});
 app.on("window-all-closed", () => app.quit());

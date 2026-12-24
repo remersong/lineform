@@ -1,6 +1,6 @@
 // Exposes a fixed, typed API to the renderer (contextIsolation): no Node or Electron objects cross over.
 import { contextBridge, ipcRenderer } from "electron";
-import type { DesktopApi, Events } from "../shared";
+import type { DesktopApi, Events, PreviewBuilt } from "../shared";
 
 const methods: (keyof DesktopApi)[] = [
   "account",
@@ -16,6 +16,9 @@ const methods: (keyof DesktopApi)[] = [
   "pull",
   "promote",
   "buildVersion",
+  "previewStart",
+  "previewStop",
+  "devToken",
   "openInEditor",
   "reveal",
   "openUrl",
@@ -23,7 +26,7 @@ const methods: (keyof DesktopApi)[] = [
 
 const api = Object.fromEntries(methods.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(m, ...args)])) as unknown as DesktopApi;
 
-const events: Events = {
+const events: Omit<Events, "onPreviewBuilt"> = {
   onFolderChanged(listener) {
     const fn = (_e: unknown, appId: string) => listener(appId);
     ipcRenderer.on("folder-changed", fn);
@@ -36,4 +39,10 @@ const events: Events = {
   },
 };
 
-contextBridge.exposeInMainWorld("euclid", { ...api, ...events });
+const onPreviewBuilt: Events["onPreviewBuilt"] = (listener) => {
+  const fn = (_e: unknown, event: PreviewBuilt) => listener(event);
+  ipcRenderer.on("preview-built", fn);
+  return () => ipcRenderer.removeListener("preview-built", fn);
+};
+
+contextBridge.exposeInMainWorld("euclid", { ...api, ...events, onPreviewBuilt });

@@ -26,6 +26,7 @@
 | 022 | Syncing is overwrite-only: on a conflict, the person picks which snapshot wins (upload mine, or discard mine and get theirs). Merging belongs to Git (GitHub integration) | Accepted |
 | 023 | The desktop app is account-centric: it lists every app on the account; each is on this Mac (a tracked folder) or not (download, or locate an existing folder) | Accepted |
 | 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
+| 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -178,3 +179,20 @@ where; the folder is created and filled with the newest version) or **choose a f
 newest version, so any differences show up as changes to upload or discard). Status refreshes on file changes, on
 window focus and every 30 seconds.
 **Consequences.** It works like GitHub Desktop's repository list and clone, without branches or merging.
+
+### ADR-024: Live preview with dev sessions
+**Context.** Previews should update as you edit, before anything is pushed. A normal preview token binds to a
+deployment, whose manifest decides the access rules, so collections added locally wouldn't work until pushed.
+**Decision.** `POST /v1/apps/:id/dev-token { manifest }` (admins only) stores the person's local euclid.json in
+`dev_manifests` and issues a preview-env token with `dep: "dev"`. The data API reads access rules from that manifest
+for such tokens. Errors from dev sessions aren't filed under a deployment.
+- **Desktop:** the main process rebuilds on every save (native esbuild, roughly 60 ms) and serves the build from a
+  privileged `euclid-preview://<appId>/` origin with the normal app CSP. Measured about 200 ms from save to updated
+  preview.
+- **Web editor:** rebuilds in the worker about 0.5 s after typing pauses and shows a self-contained page (CSS/JS
+  inlined, CSP as a meta tag) in a sandboxed srcdoc iframe. Measured about 0.75 s from starting to type, typing
+  included.
+- The bridge host is shared (`@euclid/shell-kit`).
+**Consequences.** No new power: an admin could deploy any manifest anyway, and dev sessions only reach preview
+data. The web preview allows inline script, but only within its own self-contained page. A full reload on each change
+loses in-app state (no hot module replacement).

@@ -17,6 +17,7 @@ apps/ios          SwiftUI hub (Xcode project)
 packages/builder  source → bundle (from spike S2); runs in the CLI and the web shell, never on the server
 packages/sdk      @euclid/sdk — the API that mini apps import
 packages/bridge   bridge message types shared by sdk, web shell and (mirrored by hand) iOS
+packages/shell-kit the shell side of the bridge and live-preview page packing, shared by the web shell and desktop app
 packages/local    local folder operations (status, push, pull, merge, create) shared by the CLI and desktop app
 packages/cli      `euclid` CLI (argument parsing and printing over @euclid/local)
 templates/react   the only supported app template

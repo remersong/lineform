@@ -6,7 +6,7 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import type { Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
-import { looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
+import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
 
 type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
 
@@ -45,10 +45,17 @@ const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
 };
 
 async function accessMode(db: D1Database, claims: AppTokenClaims, collection: string): Promise<AccessMode> {
-  const row = await db
-    .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from deployments where id = ? and app_id = ?")
-    .bind(collection, claims.dep, claims.app)
-    .first<{ mode: AccessMode | null }>();
+  // Live-preview sessions use the manifest from the person's working copy; everything else, the deployment's.
+  const row =
+    claims.dep === DEV_DEPLOYMENT
+      ? await db
+          .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from dev_manifests where app_id = ? and account_id = ?")
+          .bind(collection, claims.app, claims.sub)
+          .first<{ mode: AccessMode | null }>()
+      : await db
+          .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from deployments where id = ? and app_id = ?")
+          .bind(collection, claims.dep, claims.app)
+          .first<{ mode: AccessMode | null }>();
   if (!row?.mode) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
   return row.mode;
 }
@@ -328,6 +335,8 @@ errorRoutes.post("/", async (c) => {
       context: z.record(z.string(), z.unknown()).optional(),
     }),
   );
+  // Live-preview errors show up in the preview itself; there's no deployment to file them under.
+  if (claims.dep === DEV_DEPLOYMENT) return c.body(null, 202);
   await c.env.DB.prepare("insert into runtime_errors (app_id, deployment_id, account_id, message, stack, context) values (?, ?, ?, ?, ?, ?)")
     .bind(claims.app, claims.dep, claims.sub, body.message, body.stack ?? null, body.context ? JSON.stringify(body.context) : null)
     .run();

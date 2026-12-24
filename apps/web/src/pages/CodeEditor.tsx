@@ -1,12 +1,13 @@
 // The web code editor: VS Code's editor (Monaco) with an explorer, tabs, problems and a status bar.
 // ⌘S keeps your work in this browser and checks the build; "Save as draft" makes a new version.
 import { diffSource, findConflictMarkers, sourcePathError } from "@euclid/contracts";
-import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, FilePlus, Pencil, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Eye, FilePlus, Pencil, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type App } from "../api";
 import { buildInWorker, uploadBuild } from "../build/client";
 import { buttonClass, Notice, Spinner, subtleButtonClass } from "../components";
 import { languageFor, loadTypes, monaco, themeFor, uriFor } from "../editor/monaco";
+import { LivePreview } from "../editor/LivePreview";
 import { clearWorkingCopy, loadWorkingCopy, parseProblem, saveWorkingCopy, type WorkingCopy } from "../editor/working-copy";
 import { Link, navigate } from "../router";
 
@@ -49,6 +50,8 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
   const [quickOpen, setQuickOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [conflict, setConflict] = useState<{ id: string; number: number } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const currentFiles = useCallback(() => files.current, []);
 
   // --- models: one Monaco model per file ---
 
@@ -134,6 +137,17 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
       for (const m of monaco.editor.getModels()) if (m.uri.scheme === "file" && !m.uri.path.includes("node_modules")) m.dispose();
     };
   }, [app, open]);
+
+  // The editor gets narrower or wider when the preview opens or closes; re-lay it out from the left edge.
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed) return;
+    const t = setTimeout(() => {
+      ed.layout();
+      ed.setScrollLeft(0);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [previewOpen]);
 
   // --- derived state ---
 
@@ -367,6 +381,14 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
         <span className="text-xs text-slate-400">{base ? `editing from version ${base.number}` : "first version"}</span>
         <span className="flex-1" />
         <span className="text-xs text-slate-500">{changeCount ? `${changeCount} change${changeCount === 1 ? "" : "s"}` : "No changes"}</span>
+        <button
+          className={`${subtleButtonClass} ${previewOpen ? "text-sky-600 dark:text-sky-400" : ""}`}
+          onClick={() => setPreviewOpen((o) => !o)}
+          aria-pressed={previewOpen}
+          title="Live preview: updates as you type"
+        >
+          <Eye className="size-4" /> Preview
+        </button>
         <button className={subtleButtonClass} onClick={() => setQuickOpen(true)} title="Go to file (⌘P)">
           <Search className="size-4" />
         </button>
@@ -544,6 +566,22 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
             </section>
           )}
         </main>
+        {previewOpen && app && (
+          <aside className="w-[420px] shrink-0 border-l border-slate-200 dark:border-[#333]">
+            <LivePreview
+              app={app}
+              files={currentFiles}
+              rev={rev}
+              onBuilt={(errs, warns) => {
+                applyProblems([
+                  ...errs.map((e) => ({ ...parseProblem(e), severity: "error" as const })),
+                  ...warns.map((w) => ({ ...parseProblem(w), severity: "warning" as const })),
+                ]);
+                setStatus(errs.length ? "Build has problems" : "Build OK");
+              }}
+            />
+          </aside>
+        )}
       </div>
 
       {/* Status bar */}

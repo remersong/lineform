@@ -72,6 +72,9 @@ export const api = {
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, deploymentId ? { deploymentId } : {}),
+  /** Live preview: a preview-data token following a local euclid.json (admins only). */
+  devToken: (appId: string, manifest: unknown) =>
+    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/dev-token`, { manifest }),
   token: (appId: string, deploymentId?: string) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, deploymentId ? { deploymentId } : {}),
   deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),

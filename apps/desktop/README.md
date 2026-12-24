@@ -15,6 +15,9 @@ style, without branches or merging (ADR-022).
     confirmation listing what you'd lose). Nothing is merged; every version stays in the history.
 - **Versions:** try one (opens the web shell), make one live, get one into your folder, or build one that arrived as
   source only (Claude's deploys).
+- **Live preview:** the app from your folder in a phone-sized (or full-width) frame, rebuilt on every save (about
+  200 ms), with test data and your local euclid.json, so even unpushed collections work. A broken save shows the
+  errors over the last version that built.
 - Stays current on its own: file changes (watched), switching back to the app, and every 30 seconds.
 - **Open in editor** (VS Code's `code` command if installed, otherwise Finder). Linked folders get the SDK's type
   definitions in `.euclid/types` and a working `tsconfig.json`, so autocomplete works anywhere on disk (ADR-021).
@@ -34,5 +37,4 @@ folder.
 
 ## Not yet
 - A packaged `.app`/`.dmg` (needs an Apple Developer ID to avoid Gatekeeper warnings when shared). Run from source.
-- Live local preview (CT5).
 - Pushes are labelled "from the CLI" (they use the same kind of token); a "desktop" label needs a schema migration.

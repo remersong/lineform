@@ -21,7 +21,10 @@ export async function hashToken(token: string) {
 }
 
 // App tokens: short-lived JWTs scoped to one app, env, user and role (docs/security.md, invariant 1).
+/** `dep` is a deployment id, or DEV_DEPLOYMENT for a live-preview session (manifest from dev_manifests). */
 export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role; dep: string };
+
+export const DEV_DEPLOYMENT = "dev";
 
 export async function signAppToken(claims: AppTokenClaims, secret: string, now = Math.floor(Date.now() / 1000)) {
   return sign({ ...claims, typ: "app", iat: now, exp: now + APP_TOKEN_TTL_SECONDS }, secret, "HS256");

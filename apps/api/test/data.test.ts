@@ -237,3 +237,24 @@ describe("export", () => {
   });
 });
 
+describe("live preview (dev sessions)", () => {
+  it("uses the local manifest, writes preview data only, and is admin-only", async () => {
+    const fresh = await world();
+    const manifest = { name: "Local", collections: { notes: { access: "private" }, drafts: { access: "shared" } } };
+    const dev = await call("POST", `/v1/apps/${fresh.app.id}/dev-token`, { token: fresh.owner.token, body: { manifest } });
+    expect(dev.status).toBe(200);
+    expect(dev.json.env).toBe("preview");
+    // "drafts" exists only in the local manifest, and works in the preview.
+    expect((await add(dev.json.appToken, "drafts", { text: "unpushed collection" })).status).toBe(201);
+    expect((await query(fresh.owner.app, "drafts")).status).toBe(400); // prod's manifest doesn't have it
+    // Preview data, never prod.
+    await add(dev.json.appToken, "notes", { text: "dev note" });
+    expect((await query(fresh.owner.app, "notes")).json.items.find((d: { text: string }) => d.text === "dev note")).toBeUndefined();
+    // Members can't open dev sessions; invalid manifests are rejected.
+    expect((await call("POST", `/v1/apps/${fresh.app.id}/dev-token`, { token: fresh.alice.token, body: { manifest } })).status).toBe(403);
+    expect((await call("POST", `/v1/apps/${fresh.app.id}/dev-token`, { token: fresh.owner.token, body: { manifest: { name: "x" } } })).status).toBe(400);
+    // Errors from previews are accepted but not filed under a deployment.
+    expect((await call("POST", "/v1/errors", { token: dev.json.appToken, body: { message: "boom" } })).status).toBe(202);
+  });
+});
+

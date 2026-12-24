@@ -12,6 +12,7 @@
     "@euclid/bridge": "workspace:*",
     "@euclid/builder": "workspace:*",
     "@euclid/contracts": "workspace:*",
+    "@euclid/shell-kit": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "fflate": "^0.8.4",
     "lucide-react": "1.96.0",
