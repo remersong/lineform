@@ -1,0 +1,322 @@
+// The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
+// Every query is scoped by app_id + env from the verified app token, never from the request.
+import type { AccessMode } from "@euclid/contracts";
+import { Hono, type MiddlewareHandler } from "hono";
+import { cors } from "hono/cors";
+import { z } from "zod";
+import type { Env, Role } from "./env";
+import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
+import { looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
+
+type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
+
+export const MAX_DOC_BYTES = 64 * 1024;
+export const MAX_DOCS_PER_APP_ENV = 10_000;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+const RESERVED = new Set(["id", "ownerId", "createdAt", "updatedAt"]);
+const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const COLUMN_FIELDS: Record<string, string> = { createdAt: "created_at", updatedAt: "updated_at", ownerId: "owner_id", id: "id" };
+
+const isAdmin = (role: Role) => role === "owner" || role === "admin";
+
+// --- Access rules (docs/data-model.md) ---
+
+const canReadAll = (mode: AccessMode, role: Role) => mode === "shared" || mode === "readonly" || (mode === "collect" && isAdmin(role));
+const canCreate = (mode: AccessMode, role: Role) => mode !== "readonly" || isAdmin(role);
+function canModify(mode: AccessMode, role: Role, isOwner: boolean) {
+  if (mode === "private") return isOwner;
+  if (mode === "readonly") return isAdmin(role);
+  return isOwner || isAdmin(role);
+}
+
+// --- Auth: app tokens only ---
+
+const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
+  const header = c.req.header("Authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
+  if (!token) throw unauthorized("App token required");
+  if (!looksLikeJwt(token)) throw forbidden("Data endpoints only accept app tokens from the Euclid shell");
+  const claims = await verifyAppToken(token, c.env.APP_TOKEN_SECRET);
+  if (!claims) throw unauthorized("App token expired or invalid");
+  c.set("claims", claims);
+  await next();
+};
+
+async function accessMode(db: D1Database, claims: AppTokenClaims, collection: string): Promise<AccessMode> {
+  const row = await db
+    .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from deployments where id = ? and app_id = ?")
+    .bind(collection, claims.dep, claims.app)
+    .first<{ mode: AccessMode | null }>();
+  if (!row?.mode) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
+  return row.mode;
+}
+
+// --- Documents ---
+
+type DocRow = { id: string; owner_id: string; data: string; created_at: string; updated_at: string };
+const toDoc = (r: DocRow) => ({ ...JSON.parse(r.data), id: r.id, ownerId: r.owner_id, createdAt: r.created_at, updatedAt: r.updated_at });
+
+const DocData = z.record(z.string(), z.unknown());
+
+function checkData(data: Record<string, unknown>) {
+  const reserved = Object.keys(data).filter((k) => RESERVED.has(k) || k.startsWith("_"));
+  if (reserved.length) throw invalid(`Reserved field names: ${reserved.join(", ")} (id, ownerId, createdAt, updatedAt and _*)`);
+  const text = JSON.stringify(data);
+  if (new TextEncoder().encode(text).byteLength > MAX_DOC_BYTES) throw new ApiError(413, "doc_too_large", "Documents are limited to 64 KB");
+  return text;
+}
+
+// Sortable, unique ids: 48-bit time + 80 random bits, Crockford base32 (ULID). Monotonic within an isolate: ids made
+// in the same millisecond (common in Workers, where the clock only advances on I/O) count up, so "newest first"
+// stays in creation order.
+const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+let lastTime = -1;
+let lastRandom: number[] = [];
+export function ulid(now = Date.now()) {
+  if (now <= lastTime) {
+    now = lastTime;
+    let i = lastRandom.length - 1;
+    while (i >= 0 && lastRandom[i] === 31) lastRandom[i--] = 0;
+    if (i < 0) throw new Error("ULID overflow");
+    lastRandom[i]!++;
+  } else {
+    lastTime = now;
+    lastRandom = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b % 32);
+    lastRandom[0]! &= 15; // leave headroom so incrementing can't overflow in practice
+  }
+  let time = "";
+  for (let t = now, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = B32[t % 32] + time;
+  return time + lastRandom.map((d) => B32[d]).join("");
+}
+
+function docId(raw: string) {
+  if (!DOC_ID.test(raw)) throw invalid("Document ids are 1–64 letters, digits, _ or -");
+  return raw;
+}
+
+function collectionName(raw: string) {
+  if (!/^[a-z][a-z0-9_]{0,39}$/.test(raw)) throw new ApiError(400, "unknown_collection", `Invalid collection name "${raw}"`);
+  return raw;
+}
+
+async function getRow(db: D1Database, claims: AppTokenClaims, collection: string, id: string) {
+  return db
+    .prepare("select id, owner_id, data, created_at, updated_at from documents where app_id = ? and env = ? and collection = ? and id = ?")
+    .bind(claims.app, claims.env, collection, id)
+    .first<DocRow>();
+}
+
+/** A document the caller is allowed to see; others look like they don't exist. */
+async function visibleRow(db: D1Database, claims: AppTokenClaims, mode: AccessMode, collection: string, id: string) {
+  const row = await getRow(db, claims, collection, id);
+  if (!row || (!canReadAll(mode, claims.role) && row.owner_id !== claims.sub)) throw notFound("No such document");
+  return row;
+}
+
+async function insertDoc(db: D1Database, claims: AppTokenClaims, collection: string, id: string, text: string) {
+  const count = await db
+    .prepare("select count(*) as n from documents where app_id = ? and env = ?")
+    .bind(claims.app, claims.env)
+    .first<{ n: number }>();
+  if (count!.n >= MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
+  await db
+    .prepare("insert into documents (app_id, env, collection, id, owner_id, data) values (?, ?, ?, ?, ?, ?)")
+    .bind(claims.app, claims.env, collection, id, claims.sub, text)
+    .run();
+  return (await getRow(db, claims, collection, id))!;
+}
+
+async function replaceData(db: D1Database, claims: AppTokenClaims, collection: string, id: string, text: string) {
+  await db
+    .prepare(
+      `update documents set data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where app_id = ? and env = ? and collection = ? and id = ?`,
+    )
+    .bind(text, claims.app, claims.env, collection, id)
+    .run();
+  return (await getRow(db, claims, collection, id))!;
+}
+
+// --- Queries ---
+
+const Scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const Condition = z.union([
+  Scalar,
+  z
+    .object({ eq: Scalar, ne: Scalar, gt: Scalar, gte: Scalar, lt: Scalar, lte: Scalar, in: z.array(Scalar).max(50) })
+    .partial()
+    .strict(),
+]);
+const Query = z
+  .object({
+    where: z.record(z.string(), Condition).optional(),
+    orderBy: z.string().optional(),
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional(),
+    cursor: z.string().optional(),
+  })
+  .strict();
+
+const bindable = (v: string | number | boolean | null) => (typeof v === "boolean" ? (v ? 1 : 0) : v);
+
+/** SQL for a field: a column for built-ins, json_extract for data fields (name is validated, so safe to inline). */
+function fieldSql(name: string) {
+  if (COLUMN_FIELDS[name]) return COLUMN_FIELDS[name];
+  if (!FIELD.test(name)) throw invalid(`Invalid field name "${name}"`);
+  return `json_extract(data, '$.${name}')`;
+}
+
+const OPS = { eq: "=", ne: "!=", gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
+
+function buildWhere(where: z.infer<typeof Query>["where"] = {}) {
+  const clauses: string[] = [];
+  const params: (string | number | null)[] = [];
+  for (const [field, cond] of Object.entries(where)) {
+    const sql = fieldSql(field);
+    const ops = cond !== null && typeof cond === "object" ? cond : { eq: cond };
+    for (const [op, value] of Object.entries(ops) as [keyof typeof ops, unknown][]) {
+      if (op === "in") {
+        const values = value as (string | number | boolean | null)[];
+        if (!values.length) clauses.push("0");
+        else {
+          clauses.push(`${sql} in (${values.map(() => "?").join(", ")})`);
+          params.push(...values.map(bindable));
+        }
+      } else if (value === null && (op === "eq" || op === "ne")) {
+        clauses.push(`${sql} is ${op === "eq" ? "" : "not "}null`);
+      } else {
+        clauses.push(`${sql} ${OPS[op as keyof typeof OPS]} ?`);
+        params.push(bindable(value as string | number | boolean | null));
+      }
+    }
+  }
+  return { clauses, params };
+}
+
+// Cursors are offsets: simple and correct for unchanging data. Pages can shift if documents are added between
+// requests, which is acceptable for personal apps (docs/sdk.md).
+const encodeCursor = (offset: number) => btoa(JSON.stringify({ o: offset }));
+function decodeCursor(cursor: string | undefined) {
+  if (!cursor) return 0;
+  try {
+    const o = JSON.parse(atob(cursor)).o;
+    if (Number.isInteger(o) && o >= 0) return o as number;
+  } catch {}
+  throw invalid("Invalid cursor");
+}
+
+// --- Routes ---
+
+export const dataRoutes = new Hono<DataEnv>();
+
+// Apps call from euclid://<appId> (iOS) or an opaque origin (web), with bearer tokens and no cookies.
+dataRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"], maxAge: 86400 }));
+dataRoutes.use("*", requireAppToken);
+
+dataRoutes.post("/:collection/query", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  const q = await parseJson(c.req.raw, Query);
+
+  const { clauses, params } = buildWhere(q.where);
+  if (!canReadAll(mode, claims.role)) {
+    clauses.push("owner_id = ?");
+    params.push(claims.sub);
+  }
+  const orderBy = q.orderBy ?? "-createdAt";
+  const desc = orderBy.startsWith("-");
+  const sortSql = fieldSql(desc ? orderBy.slice(1) : orderBy);
+  const limit = q.limit ?? DEFAULT_LIMIT;
+  const offset = decodeCursor(q.cursor);
+
+  const { results } = await c.env.DB.prepare(
+    `select id, owner_id, data, created_at, updated_at from documents
+     where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}
+     order by ${sortSql} ${desc ? "desc" : "asc"}, id ${desc ? "desc" : "asc"}
+     limit ? offset ?`,
+  )
+    .bind(claims.app, claims.env, collection, ...params, limit + 1, offset)
+    .all<DocRow>();
+  const more = results.length > limit;
+  return c.json({ items: results.slice(0, limit).map(toDoc), ...(more && { nextCursor: encodeCursor(offset + limit) }) });
+});
+
+dataRoutes.post("/:collection", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
+  const text = checkData(await parseJson(c.req.raw, DocData));
+  return c.json(toDoc(await insertDoc(c.env.DB, claims, collection, ulid(), text)), 201);
+});
+
+dataRoutes.get("/:collection/:id", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  return c.json(toDoc(await visibleRow(c.env.DB, claims, mode, collection, docId(c.req.param("id")))));
+});
+
+// Create-or-replace with a caller-chosen id (e.g. one dose per date).
+dataRoutes.put("/:collection/:id", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const id = docId(c.req.param("id"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  const text = checkData(await parseJson(c.req.raw, DocData));
+  const existing = await getRow(c.env.DB, claims, collection, id);
+  if (!existing) {
+    if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
+    return c.json(toDoc(await insertDoc(c.env.DB, claims, collection, id, text)), 201);
+  }
+  if (!canReadAll(mode, claims.role) && existing.owner_id !== claims.sub) throw forbidden("That id belongs to someone else's document");
+  if (!canModify(mode, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
+  return c.json(toDoc(await replaceData(c.env.DB, claims, collection, id, text)));
+});
+
+dataRoutes.patch("/:collection/:id", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  const row = await visibleRow(c.env.DB, claims, mode, collection, docId(c.req.param("id")));
+  if (!canModify(mode, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't change this document");
+  const patch = await parseJson(c.req.raw, DocData);
+  const merged = { ...JSON.parse(row.data), ...patch };
+  return c.json(toDoc(await replaceData(c.env.DB, claims, collection, row.id, checkData(merged))));
+});
+
+dataRoutes.delete("/:collection/:id", async (c) => {
+  const claims = c.get("claims");
+  const collection = collectionName(c.req.param("collection"));
+  const mode = await accessMode(c.env.DB, claims, collection);
+  const row = await visibleRow(c.env.DB, claims, mode, collection, docId(c.req.param("id")));
+  if (!canModify(mode, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't delete this document");
+  await c.env.DB.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?")
+    .bind(claims.app, claims.env, collection, row.id)
+    .run();
+  return c.body(null, 204);
+});
+
+// --- Runtime errors from apps (read by Develop and the MCP get_runtime_errors tool) ---
+
+export const errorRoutes = new Hono<DataEnv>();
+errorRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["POST"], maxAge: 86400 }));
+errorRoutes.use("*", requireAppToken);
+
+errorRoutes.post("/", async (c) => {
+  const claims = c.get("claims");
+  const body = await parseJson(
+    c.req.raw,
+    z.object({
+      message: z.string().min(1).max(2000),
+      stack: z.string().max(10_000).optional(),
+      context: z.record(z.string(), z.unknown()).optional(),
+    }),
+  );
+  await c.env.DB.prepare("insert into runtime_errors (app_id, deployment_id, account_id, message, stack, context) values (?, ?, ?, ?, ?, ?)")
+    .bind(claims.app, claims.dep, claims.sub, body.message, body.stack ?? null, body.context ? JSON.stringify(body.context) : null)
+    .run();
+  return c.body(null, 202);
+});

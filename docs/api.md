@@ -71,7 +71,7 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
 ## Errors (app token)
-`POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limited to 30/min per app per user.
+`POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
 
 ## Members (M1) & invites (M3)
 | Method & path | Body → Response |

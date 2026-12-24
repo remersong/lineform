@@ -51,6 +51,8 @@ const page = await euclid.data.query("workouts", {
   cursor:  undefined,
 });
 // page = { items: Doc[], nextCursor?: string }
+// Cursors are offsets: exact for unchanging data, but pages can shift if documents are added between requests.
+// Documents written by earlier deployments may have an older shape: handle missing or old fields in code.
 
 await euclid.data.set("doses", "2026-12-23", { takenAt: "…" });  // create-or-replace with your own id
 

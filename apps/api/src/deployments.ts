@@ -71,7 +71,9 @@ async function deploymentForAdmin(db: D1Database, deploymentId: string, accountI
 }
 
 export const deploymentRoutes = new Hono<AppEnv>();
-deploymentRoutes.use("*", requireAccount);
+// Scoped to its own paths: this router is mounted at /v1, and a catch-all would also cover /v1/data.
+deploymentRoutes.use("/apps/*", requireAccount);
+deploymentRoutes.use("/deployments/*", requireAccount);
 
 deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
   const { DB, FILES } = c.env;
