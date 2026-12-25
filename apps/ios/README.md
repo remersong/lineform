@@ -23,5 +23,11 @@ API=http://localhost:9999 APP=my-slug ./run.sh                        # try offl
 ```
 `run.sh` prints the hub's `EUCLID:` log lines and saves a screenshot. `FRESH=1` reinstalls from scratch.
 
-On your own iPhone: open the generated `Euclid.xcodeproj` in Xcode, choose your Apple ID as the team, plug in the phone
-and run (free provisioning lasts 7 days). It needs to reach the API, so that means deploying it first (roadmap).
+## Run on your own iPhone (free Apple ID, same Wi-Fi)
+```sh
+cd apps/api && npx wrangler dev --ip 0.0.0.0   # reachable from the phone (dev sign-in: home Wi-Fi only)
+cd apps/ios && ./device.sh                      # build, sign with your personal team, install, launch
+```
+First time: enable Developer Mode on the phone (Settings → Privacy & Security), then after installing trust the
+developer (Settings → General → VPN & Device Management) and allow local network access when asked. Free provisioning
+expires after 7 days; run `./device.sh` again.

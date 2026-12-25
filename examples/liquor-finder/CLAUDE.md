@@ -29,7 +29,7 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
 
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
-don't persist at all. `fetch` to other sites is blocked by the app's security policy.
+don't persist at all. `fetch` to other sites is blocked unless the host is declared in `connects` (above).
 ```ts
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useQuery } from "@euclid/sdk/react";

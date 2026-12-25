@@ -1,0 +1,105 @@
+// The experiments. `kind` says what the honest expectation is, shown after you rate so it doesn't bias you:
+// "web-strength" works as well as native, "bridge" needed the Euclid hub's native help, "gap" is a known weakness.
+export type Test = { id: string; title: string; try: string; kind: "web-strength" | "bridge" | "gap" | "mixed"; why: string };
+
+export const TESTS: Test[] = [
+  {
+    id: "nav",
+    title: "Moving between screens",
+    try: "Open a test, then come back. Try swiping in from the left edge to go back, like in Settings.",
+    kind: "gap",
+    why: "The slide animation is CSS imitating UIKit. There's no system navigation stack, so the edge swipe-back gesture (and its interactive drag) doesn't exist unless the app rebuilds it in JavaScript.",
+  },
+  {
+    id: "scroll",
+    title: "Long list",
+    try: "Flick fast through 2,000 rows. Watch the sticky letters. Tap the status bar to jump to the top.",
+    kind: "web-strength",
+    why: "WebKit scrolling is the same native scroll view iOS apps use, momentum and rubber-banding included. Huge lists still cost memory unless virtualized.",
+  },
+  {
+    id: "swipe",
+    title: "Swipe and drag",
+    try: "Swipe a row left to reveal Delete. Drag the ≡ handle to reorder.",
+    kind: "mixed",
+    why: "Touch gestures are built by hand from pointer events. They can feel great, but the physics, haptic ticks and edge cases that UITableView gives for free are on the app.",
+  },
+  {
+    id: "sheet",
+    title: "Bottom sheet",
+    try: "Open the sheet and drag it between its stops. Flick it down to close.",
+    kind: "mixed",
+    why: "Also hand-built. iOS sheets have spring physics, background dimming and scroll handoff that take real effort to match in CSS.",
+  },
+  {
+    id: "keyboard",
+    title: "Typing",
+    try: "Fill in the fields. Notice the keyboard types, the date picker, the bar above the keyboard, and whether Save stays reachable.",
+    kind: "mixed",
+    why: "Native keyboards and wheel pickers come for free (a strength). The ‹ › Done bar above the keyboard, and fixed footers fighting the keyboard, are classic web tells.",
+  },
+  {
+    id: "haptics",
+    title: "Haptics",
+    try: "Tap the buttons. Do you feel anything?",
+    kind: "gap",
+    why: "iOS WebKit has no vibration or haptics API. The hub could add one through the bridge (like location), which is the general fix for missing device features.",
+  },
+  {
+    id: "camera",
+    title: "Camera and photos",
+    try: "Take a photo or pick one.",
+    kind: "web-strength",
+    why: "The system camera and photo picker open from a plain file input. Live camera previews, barcode scanning and editing are harder.",
+  },
+  {
+    id: "location",
+    title: "Location",
+    try: "Tap Locate.",
+    kind: "bridge",
+    why: "Works because the hub answers through the bridge with CoreLocation. A plain mobile website in Safari can do this too, but only over https.",
+  },
+  {
+    id: "motion",
+    title: "Animation smoothness",
+    try: "Watch the moving dot and the frame counter.",
+    kind: "mixed",
+    why: "CSS transforms run on the GPU and are smooth. Your iPhone screen may refresh at 120 Hz, but web content is often capped at 60 fps, which shows up as subtly less fluid motion.",
+  },
+  {
+    id: "offline",
+    title: "Offline",
+    try: "Turn on Airplane Mode, go back to the Euclid library, reopen this app. Then try rating something.",
+    kind: "mixed",
+    why: "The hub saves apps on the phone, so they open offline. Saving data offline isn't supported yet (ADR-010), so writes fail until you're back online.",
+  },
+  {
+    id: "update",
+    title: "Instant updates",
+    try: "Note the version below. When I publish a new one, go back to the library and reopen the app.",
+    kind: "web-strength",
+    why: "No App Store review or download: a new version is live the next time the app opens. This is the biggest advantage of web apps.",
+  },
+  {
+    id: "press",
+    title: "Long-press and selection",
+    try: "Long-press the text in both boxes.",
+    kind: "mixed",
+    why: "By default web text selects and shows a callout menu, which feels like a web page. One line of CSS turns that off; apps have to remember to do it.",
+  },
+  {
+    id: "dark",
+    title: "Dark mode",
+    try: "Switch Dark Mode in Control Center while this app is open.",
+    kind: "web-strength",
+    why: "CSS follows the system appearance instantly, like a native app.",
+  },
+];
+
+export const NEVER = [
+  ["Home Screen widgets, Live Activities, Dynamic Island", "Need native extensions. Euclid can't run app code outside the hub."],
+  ["Work in the background (timers, syncing, tracking)", "Web views are suspended when you leave the app."],
+  ["Push notifications", "Possible through the hub (planned: reminders now, push later), not from the app alone."],
+  ["Face ID, Bluetooth, NFC, HealthKit, Siri", "Each would need the hub to add a bridge feature; HealthKit and Siri also need a paid developer account."],
+  ["Its own App Store listing and icon", "Apps live inside the Euclid hub."],
+];

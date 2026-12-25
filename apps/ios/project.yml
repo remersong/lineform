@@ -19,6 +19,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Asked the first time an app that declares "device": ["location"] wants it (ADR-025).
+        NSCameraUsageDescription: Apps you open in Euclid can take photos when you ask them to.
+        # During development the phone talks to the API on your Mac over Wi-Fi.
+        NSLocalNetworkUsageDescription: Euclid connects to a development server on your local network.
         NSLocationWhenInUseUsageDescription: Apps you open in Euclid can use your location while you're using them, like finding what's nearby.
     settings:
       base:
