@@ -3,14 +3,17 @@
   "icon": "sparkles",
   "color": "#2563eb",
   "collections": {
-    "items": {
+    "notes": {
       "access": "private"
+    },
+    "board": {
+      "access": "shared"
     }
   },
   "card": {
     "data": {
-      "items": {
-        "collection": "items",
+      "notes": {
+        "collection": "notes",
         "orderBy": "-createdAt",
         "limit": 5
       }

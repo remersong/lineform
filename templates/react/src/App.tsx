@@ -1,49 +1,64 @@
 import { euclid } from "@euclid/sdk";
-import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { Screen, Scroll } from "@euclid/ui";
+import { useEuclid } from "@euclid/sdk/react";
+import { Screen, Scroll, Segmented, SwipeRow } from "@euclid/ui";
 import { useState } from "react";
-
-type Item = { text: string };
+import { addNote, isMine, removeNote, toggleNote, useAuthor, useNotes, type Space } from "./data";
 
 export function App() {
   const { ready, error } = useEuclid();
-  const { data: items } = useQuery<Item>("items", { orderBy: "-createdAt" });
+  const [space, setSpace] = useState<Space>("notes");
+  const { data: notes } = useNotes(space);
+  const author = useAuthor();
   const [text, setText] = useState("");
 
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
-  if (!ready) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!ready) return null;
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    await euclid.data.insert("items", { text: text.trim() });
     setText("");
+    await addNote(space, text.trim());
   }
 
   return (
     // The screen fits the phone; only the list scrolls.
     <Screen className="mx-auto max-w-md gap-4 p-4 text-slate-900">
-      <h1 className="text-2xl font-semibold">My App</h1>
+      <h1 className="text-[28px] font-bold tracking-tight">{euclid.app.name}</h1>
+      <Segmented
+        label="Whose notes"
+        value={space}
+        onChange={setSpace}
+        options={[
+          { value: "notes", label: "Just me" },
+          { value: "board", label: "Everyone" },
+        ]}
+      />
       <form onSubmit={add} className="flex gap-2">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add something"
-          className="flex-1 rounded-xl border border-slate-300 px-3 py-2"
+          placeholder={space === "notes" ? "A note for yourself" : "A note for everyone"}
+          className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 py-2.5 outline-none"
         />
-        <button className="rounded-xl bg-brand px-4 py-2 font-medium text-white">Add</button>
+        <button className="rounded-xl bg-brand px-4 font-semibold text-white active:opacity-80">Add</button>
       </form>
       <Scroll>
-      <ul className="divide-y divide-slate-100">
-        {items?.map((item) => (
-          <li key={item.id} className="flex items-center justify-between py-2">
-            <span>{item.text}</span>
-            <button onClick={() => euclid.data.remove("items", item.id)} className="text-sm text-slate-400">
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
+        <ul className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70">
+          {notes?.map((note) => (
+            <li key={note.id} className="border-b border-slate-100 last:border-0">
+              {/* Swipe left to delete; in "Everyone" you can only delete your own. */}
+              <SwipeRow actions={isMine(note) ? [{ label: "Delete", tone: "destructive", onAction: () => removeNote(space, note) }] : []}>
+                <button onClick={() => isMine(note) && toggleNote(space, note)} className="flex w-full items-center gap-3 bg-white px-4 py-3 text-left">
+                  <span className={`size-5 shrink-0 rounded-full border-2 ${note.done ? "border-brand bg-brand" : "border-slate-300"}`} />
+                  <span className={`flex-1 ${note.done ? "text-slate-400 line-through" : ""}`}>{note.text}</span>
+                  {space === "board" && <span className="text-xs text-slate-400">{author(note)}</span>}
+                </button>
+              </SwipeRow>
+            </li>
+          ))}
+        </ul>
+        {notes?.length === 0 && <p className="pt-10 text-center text-slate-400">Nothing here yet</p>}
       </Scroll>
     </Screen>
   );

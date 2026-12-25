@@ -50,6 +50,8 @@ export function CommandPalette() {
       { id: "apps", group: "Go to", label: "Apps", keywords: "library all", run: go("/apps") },
       { id: "requests", group: "Go to", label: "Requests", keywords: "ask change", run: go("/requests") },
       { id: "drafts", group: "Go to", label: "Drafts", keywords: "versions try", run: go("/drafts") },
+      { id: "docs", group: "Go to", label: "Docs", keywords: "help guide how ui kit data", run: go("/docs") },
+      { id: "kit", group: "Go to", label: "Docs: UI kit", keywords: "components sheet navigator toggle", run: go("/docs/kit") },
       { id: "problems", group: "Go to", label: "Problems", keywords: "errors", run: go("/problems") },
       { id: "account", group: "Go to", label: "Account", keywords: "settings sign out", run: go("/account") },
       { id: "new", group: "Actions", label: "Make a new app", keywords: "create claude", run: newApp },

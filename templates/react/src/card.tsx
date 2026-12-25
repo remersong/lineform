@@ -5,8 +5,8 @@ import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 // Sizes: 350×236 ("wide", the app used last) and 167×196 ("small"). The library puts your icon in a notch at the
 // bottom right; CardLayout keeps it clear and puts the footer beside it. Preview it in the Card tab next to your app.
 // Delete this file (and "card") and the library shows a snapshot of the app instead.
-export default function Card({ data, size }: CardProps<{ items: Doc<{ text: string }>[] | null }>) {
-  const items = data.items ?? [];
+export default function Card({ data, size }: CardProps<{ notes: Doc<{ text: string }>[] | null }>) {
+  const items = data.notes ?? [];
   return (
     <CardLayout
       className="bg-gradient-to-br from-sky-400 to-indigo-600 text-white"

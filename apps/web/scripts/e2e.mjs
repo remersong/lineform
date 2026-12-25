@@ -70,13 +70,13 @@ try {
   step("version 1 built in the browser and made live from the app page");
 
   await page.getByRole("button", { name: "Open" }).click();
-  await frame.getByPlaceholder("Add something").fill("Oat milk");
+  await frame.getByPlaceholder("A note for yourself").fill("Oat milk");
   await frame.getByRole("button", { name: "Add" }).click();
   await frame.getByText("Oat milk").waitFor();
   step("data saved through the SDK");
 
   // Version 2 arrives (e.g. Claude changed the heading). The owner sees it without visiting the app page.
-  await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">My App<", ">Version Two<") }, "Rename the heading");
+  await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">{euclid.app.name}<", ">Version Two<") }, "Rename the heading");
   await page.goto(base);
   await page.getByText(/version 2 is ready to try/).waitFor(); // Home's Activity: a version to try
   await shot("2-home-new-version");
@@ -112,7 +112,7 @@ try {
   errors.length = 0; // version 3's crash logs to the console by design
 
   const exported = (await apiCall("GET", `/v1/apps/${app.id}/export`)).json;
-  if (exported.data.items?.[0]?.text !== "Oat milk") throw new Error(`export missing data: ${JSON.stringify(exported.data)}`);
+  if (exported.data.notes?.[0]?.text !== "Oat milk") throw new Error(`export missing data: ${JSON.stringify(exported.data)}`);
   if (exported.liveVersion?.number !== 2) throw new Error(`export should describe live version 2, got ${exported.liveVersion?.number}`);
   await page.goto(`${base}/apps/${app.id}/manage`);
   await page.getByText("Previous versions").waitFor();

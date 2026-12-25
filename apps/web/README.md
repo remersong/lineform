@@ -39,6 +39,9 @@ full-window, like a native app, never inside the site.
   name, sort by recent or name. Admins get a corner button to the app page.
 - **Requests** (`/requests`; `/studio` is its old address): ask for a change in any app, open requests (Done, Dismiss,
   Withdraw), and recently done ones. Versions to try (`/drafts`) and problems (`/problems`) link from Activity and ⌘K.
+- **Docs** (`/docs/:page`, `src/pages/Docs.tsx`): guides for making apps (getting started, files, data, people,
+  other sites and services, cards, reminders) and the UI kit, where every component runs live: `src/docs/kit-demo.ts`
+  is a small app the page builds once in the browser (the editor's live-preview build) and shows in phone frames.
 - **New app** (`src/pages/NewApp.tsx`, from the nav or ⌘K): with Claude (the connector URL), or download the template
   (`/v1/template`, with its CLAUDE.md), change it on your computer and upload the folder or zip. The upload becomes
   version 1, a draft the app page builds and makes live.

@@ -9,6 +9,7 @@ euclid.json
 index.html
 src/main.tsx
 src/App.tsx
+src/data.ts        the app's backend: collection types, hooks to read, functions to write
 src/**/*.ts(x), src/**/*.css
 CLAUDE.md          agent instructions for building on Euclid (shipped with the template)
 ```

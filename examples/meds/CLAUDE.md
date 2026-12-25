@@ -10,6 +10,11 @@ It connects the app to the Euclid shell. Without it, the shell assumes the app f
 Only these are deployed: `euclid.json`, `index.html`, and `src/**/*.{tsx,ts,jsx,js,css,json}`. The entry point is
 `src/main.tsx`. Other files (package.json, tsconfig.json, this file) stay local.
 
+The template is set up the way apps should be: `src/data.ts` is the app's backend (its collections' types, hooks to
+read and functions to write), and screens like `src/App.tsx` only call those. Keep data access in `src/data.ts` (or
+`src/data/*.ts` as it grows) rather than scattered through components. The template shows both a `private`
+collection (`notes`) and a `shared` one (`board`, with who wrote each note); rename or remove them to fit the app.
+
 ## euclid.json
 ```jsonc
 {
@@ -17,7 +22,8 @@ Only these are deployed: `euclid.json`, `index.html`, and `src/**/*.{tsx,ts,jsx,
   "icon": "sparkles",        // a lucide icon name (pill, book-open, dumbbell…); the hub draws it as the app icon
   "color": "#2563eb",
   "collections": {            // every collection the app reads or writes must be declared
-    "items": { "access": "private" }
+    "notes": { "access": "private" },
+    "board": { "access": "shared" }
   }
 }
 ```

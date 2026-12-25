@@ -3,6 +3,7 @@ import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
 import { Apps } from "./pages/Apps";
+import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
@@ -77,6 +78,8 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
       </Workspace>
     );
   if (path === "/apps") return <Apps />;
+  if (path === "/docs") return <Docs />;
+  if ((m = match("/docs/:page", path))) return <Docs page={m.page} />;
   // /studio is the Requests page's old address.
   if (path === "/requests" || path === "/studio") return <Requests />;
   if (path === "/drafts") return <Drafts />;
