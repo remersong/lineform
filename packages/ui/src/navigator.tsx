@@ -36,6 +36,8 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
   const nextKey = useRef(1);
   const busy = useRef(false);
   const entering = useRef<number | null>(null);
+  /** The screen sliding away after a pop: the one under it is live at once, not when the animation settles. */
+  const [leaving, setLeaving] = useState<number | null>(null);
 
   // The root screen re-renders with its parent.
   const entries = stack.map((e, i) => (i === 0 ? { ...e, element: children, title } : e));
@@ -76,11 +78,13 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
       const top = stack[stack.length - 1]!.key;
       const below = stack[stack.length - 2]?.key;
       busy.current = true;
+      setLeaving(top);
       anim.current?.();
       anim.current = spring(from, 1, (p) => place(top, below, p), {
         velocity,
         onDone: () => {
           busy.current = false;
+          setLeaving(null);
           setStack((s) => s.slice(0, -1));
         },
       });
@@ -131,7 +135,8 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
     <NavContext.Provider value={nav}>
       <div ref={container} style={{ position: "relative", height: "100%", overflow: "hidden", isolation: "isolate" }}>
         {entries.map((entry, i) => {
-          const isTop = i === entries.length - 1;
+          const live = entries.filter((e) => e.key !== leaving);
+          const isTop = entry.key === live[live.length - 1]?.key;
           return (
             <div
               key={entry.key}
@@ -152,6 +157,7 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
                 boxShadow: i > 0 ? "-8px 0 24px rgba(0,0,0,0.12)" : undefined,
                 willChange: "transform",
                 touchAction: "pan-y",
+                pointerEvents: entry.key === leaving ? "none" : undefined,
               }}
             >
               {bar && <Bar title={entry.title} back={i > 0 ? (entries[i - 1]!.title ?? "Back") : undefined} onBack={pop} />}

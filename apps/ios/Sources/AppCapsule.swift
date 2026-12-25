@@ -128,7 +128,7 @@ struct AppPanel: View {
         .fullScreenCover(isPresented: $about) { AboutView(app: app.summary, names: [:]) }
     }
 
-    /// The library's orange, with the way back and your recent apps.
+    /// A wash of the library's color, with the way back and your recent apps.
     private var band: some View {
         HStack(spacing: 8) {
             Button {
@@ -136,19 +136,18 @@ struct AppPanel: View {
                 host.presented = nil
             } label: {
                 HStack(spacing: 3) {
-                    GlyphView(name: "chevron-left", size: 16, color: .brand)
-                    Text("Library").font(.hub(size: 15, weight: .bold)).foregroundStyle(Color.brand)
+                    GlyphView(name: "chevron-left", size: 16, color: .white)
+                    Text("Library").font(.hub(size: 15, weight: .bold)).foregroundStyle(.white)
                 }
                 .padding(.leading, 8).padding(.trailing, 13)
                 .frame(height: 36)
-                .background(.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
+                .background(Color.brand, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .shadow(color: Color.brand.opacity(0.35), radius: 6, y: 3)
             }
             .buttonStyle(TilePress())
             .accessibilityLabel("Back to the library")
             ForEach(recents) { other in
                 IconView(design: other.design, size: 30, depth: false)
-                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.25), lineWidth: 1).padding(-1))
                     .contentShape(Rectangle())
                     .onTapGesture(coordinateSpace: .global) { at in
                         close()
@@ -163,8 +162,9 @@ struct AppPanel: View {
         .padding(.trailing, Self.notch + 8)
         .frame(height: 60)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // A faint shade top to bottom, for depth.
-        .background(LinearGradient(colors: [Color.brand, Color.brand.mix(darker: 0.12)], startPoint: .top, endPoint: .bottom))
+        // A faded wash of the brand color with a fine edge under it; the Library button is the one solid thing.
+        .background(Color.brand.opacity(0.09))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.brand.opacity(0.18)).frame(height: 1) }
         .padding(.horizontal, -18)
     }
 
