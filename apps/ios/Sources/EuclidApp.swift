@@ -191,11 +191,13 @@ struct RootView: View {
     }
 }
 
-/// The open app, and the turn from one app to the next when switching with the dial: the current app swings away
-/// around the top-right corner (where the dial is) as the next swings in.
+/// The open app, and the turn from one app to the next when switching with the dial: the next app swings in over the
+/// current one, around the top-right corner (where the dial is), while the current one sinks back underneath.
 struct AppStage: View {
     @EnvironmentObject private var host: AppHost
     @State private var last: RunningApp?
+    /// Stacking: the app shown most recently is on top, so the outgoing one stays underneath until it's covered.
+    @State private var layer: [String: Double] = [:]
 
     var body: some View {
         ZStack {
@@ -203,33 +205,43 @@ struct AppStage: View {
             if let app = host.presented ?? last {
                 RunnerView(app: app)
                     .id(app.id)
+                    .zIndex(layer[app.id] ?? 0)
                     .transition(.dialTurn)
             }
         }
-        .animation(.spring(response: 0.55, dampingFraction: 0.86), value: host.presented?.id)
-        .onChange(of: host.presented?.id, initial: true) { _, _ in if let p = host.presented { last = p } }
+        .animation(.spring(response: 0.5, dampingFraction: 0.88), value: host.presented?.id)
+        .onChange(of: host.presented?.id, initial: true) { _, id in
+            guard let p = host.presented, let id else { return }
+            last = p
+            layer[id] = (layer.values.max() ?? 0) + 1
+        }
     }
 }
 
-private struct DialTurn: ViewModifier {
+private struct SwingIn: ViewModifier {
     let angle: Double
-    let fade: Double
     func body(content: Content) -> some View {
-        // No clip: at rest the app must reach under the status bar and home indicator.
         content
             .rotationEffect(.degrees(angle), anchor: .topTrailing)
-            .scaleEffect(1 - abs(angle) / 260, anchor: .topTrailing)
-            .opacity(fade)
-            .shadow(color: .black.opacity(angle == 0 ? 0 : 0.4), radius: 30)
+            .shadow(color: .black.opacity(angle == 0 ? 0 : 0.45), radius: 40)
+    }
+}
+
+private struct SinkBack: ViewModifier {
+    let amount: Double
+    func body(content: Content) -> some View {
+        content
+            .overlay(Color.black.opacity(amount * 0.5).ignoresSafeArea().allowsHitTesting(false))
+            .scaleEffect(1 - amount * 0.08, anchor: .topTrailing)
     }
 }
 
 extension AnyTransition {
-    /// Like turning a dial: the next app swings in from one side of the top-right corner, the last one out the other.
+    /// Like turning a dial: the next app swings in from the side, pivoting on the top-right corner, over the last one.
     static var dialTurn: AnyTransition {
         .asymmetric(
-            insertion: .modifier(active: DialTurn(angle: -32, fade: 0.2), identity: DialTurn(angle: 0, fade: 1)),
-            removal: .modifier(active: DialTurn(angle: 32, fade: 0), identity: DialTurn(angle: 0, fade: 1))
+            insertion: .modifier(active: SwingIn(angle: -38), identity: SwingIn(angle: 0)),
+            removal: .modifier(active: SinkBack(amount: 1), identity: SinkBack(amount: 0))
         )
     }
 }

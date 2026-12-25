@@ -82,7 +82,17 @@ final class AppHost: ObservableObject {
         return view
     }
 
-    func open(_ app: AppSummary, session: Session) async {
+    /// Switching with the dial: get the next app drawn off-screen first, so the turn never shows a blank page.
+    func switchTo(_ app: AppSummary, session: Session) async {
+        if running[app.id] == nil { await open(app, session: session, present: false) }
+        guard let next = running[app.id] else { return }
+        for _ in 0..<40 where !next.started && !next.didntStart { try? await Task.sleep(for: .milliseconds(50)) }
+        state.opened(app.id)
+        next.lastUsed = Date()
+        presented = next
+    }
+
+    func open(_ app: AppSummary, session: Session, present: Bool = true) async {
         openError = nil
         state.opened(app.id)
         if let existing = running[app.id] {
@@ -125,13 +135,13 @@ final class AppHost: ObservableObject {
             return
         }
 
-        let runningApp = start(app, key: app.id, bridge: bridge, offline: offline)
+        let runningApp = start(app, key: app.id, bridge: bridge, offline: offline, present: present)
         log("opened \(app.slug) (version \(runningApp.bridge?.deploymentNumber ?? 0)\(offline ? ", offline" : ""))")
     }
 
     /// Puts an app on screen in a (pre-warmed) web view, served from the cache entry `key`.
     @discardableResult
-    private func start(_ app: AppSummary, key: String, bridge: AppBridge?, offline: Bool) -> RunningApp {
+    private func start(_ app: AppSummary, key: String, bridge: AppBridge?, offline: Bool, present: Bool = true) -> RunningApp {
         let view = spare ?? makeWebView()
         spare = nil
         let runningApp = RunningApp(id: key, summary: app, webView: view, bridge: bridge, offline: offline)
@@ -152,7 +162,7 @@ final class AppHost: ObservableObject {
         }
         running[key] = runningApp
         evictIfNeeded(keeping: key)
-        presented = runningApp
+        if present { presented = runningApp }
         prewarm()
         return runningApp
     }

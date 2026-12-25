@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The dial: hold the app's handle and a quarter-wheel rolls out of the corner with your wheel apps seated in pockets
+// The dial: hold the app's handle and a quarter-wheel rolls out of the corner with your wheel apps sitting at notches
 // along its arc. Slide along the arc (one click per app), the name reads out on the dial; let go to switch, or come
 // back to the corner to cancel.
 
@@ -91,6 +91,17 @@ struct WheelOverlay: View {
                         ctx.stroke(p, with: .color(.white.opacity(i % 5 == 0 ? 0.35 : 0.16)), lineWidth: 1.5)
                     }
                 })
+                .overlay(Canvas { ctx, size in
+                    // A bright notch on the rim for each app, like the stops on a dial.
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    for i in model.items.indices {
+                        let a = model.angle(i) * .pi / 180
+                        var p = Path()
+                        p.move(to: CGPoint(x: c.x + (r - 26) * CGFloat(cos(a)), y: c.y + (r - 26) * CGFloat(sin(a))))
+                        p.addLine(to: CGPoint(x: c.x + (r - 4) * CGFloat(cos(a)), y: c.y + (r - 4) * CGFloat(sin(a))))
+                        ctx.stroke(p, with: .color(.white.opacity(model.selected == i ? 0.95 : 0.5)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    }
+                })
                 .frame(width: r * 2, height: r * 2)
                 .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                 .position(model.pivot)
@@ -108,15 +119,9 @@ struct WheelOverlay: View {
 
             ForEach(Array(model.items.enumerated()), id: \.element.id) { i, app in
                 let on = model.selected == i
-                ZStack {
-                    Circle().fill(Color(white: 0.06))
-                        .shadow(color: .white.opacity(0.07), radius: 0, y: 1)
-                        .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 4).blur(radius: 3).clipShape(Circle()))
-                        .frame(width: 66, height: 66)
-                    IconView(design: app.design, size: on ? 60 : 48)
-                        .shadow(color: on ? app.design.baseColor.opacity(0.8) : .clear, radius: 16)
-                        .offset(y: on ? -4 : 0)
-                }
+                IconView(design: app.design, size: on ? 62 : 50)
+                    .shadow(color: on ? app.design.baseColor.opacity(0.75) : .black.opacity(0.5), radius: on ? 18 : 6, y: on ? 0 : 4)
+                    .offset(y: on ? -4 : 0)
                 .position(model.position(i))
                 .animation(.spring(response: 0.22, dampingFraction: 0.65), value: on)
             }

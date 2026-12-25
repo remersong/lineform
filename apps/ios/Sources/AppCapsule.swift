@@ -47,7 +47,7 @@ struct AppCapsule: View {
                     .onEnded { _ in
                         pressed = false
                         guard wheel.showing else { return }
-                        if let target = wheel.end() { Task { await host.open(target, session: session) } }
+                        if let target = wheel.end() { Task { await host.switchTo(target, session: session) } }
                     }
             )
             .accessibilityLabel("\(app.summary.name) menu")
