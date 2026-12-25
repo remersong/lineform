@@ -37,7 +37,11 @@ struct ZoomDestination: ViewModifier {
 }
 
 struct LibraryView: View {
-    @State private var headerGone = false
+    /// Where the library sheet's top is on screen: it slides up over the header and, at the top, fills the screen.
+    @State private var sheetTop: CGFloat = 200
+    /// How far the list has scrolled, to hold the header in place under the sheet.
+    @State private var scrolled: CGFloat = 0
+    private var headerGone: Bool { sheetTop <= StatusBar.height }
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
@@ -72,7 +76,13 @@ struct LibraryView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                // The header stays where it is while the sheet slides up over it.
                 header
+                    .offset(y: max(0, scrolled))
+                    .background(GeometryReader { g in
+                        Color.clear.onChange(of: g.frame(in: .global).minY, initial: true) { _, y in scrolled = StatusBar.height - y }
+                    })
+                    .zIndex(0)
                 VStack(alignment: .leading, spacing: 0) {
                     notices
                     if let apps {
@@ -87,19 +97,24 @@ struct LibraryView: View {
                 .padding(.top, 22)
                 .padding(.bottom, 40)
                 .frame(maxWidth: .infinity, minHeight: 700, alignment: .top)
-                .background(Color.library, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+                // Square corners once it reaches the top of the screen.
+                .background(Color.library, in: UnevenRoundedRectangle(topLeadingRadius: min(28, max(0, sheetTop)), topTrailingRadius: min(28, max(0, sheetTop)), style: .continuous))
+                .background(GeometryReader { g in
+                    Color.clear.onChange(of: g.frame(in: .global).minY, initial: true) { _, y in sheetTop = y }
+                })
+                .zIndex(1)
             }
             Color.clear.frame(height: 1).id("bottom")
         }
         .onChange(of: scrollToBottom) { _, go in if go { withAnimation { proxy.scrollTo("bottom") } } }
+        .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "EuclidScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { Color.brand; Color.library }.ignoresSafeArea())
-        // Behind the clock: the brand color while the header shows, the library's own once it has scrolled away (so the
-        // header doesn't look stuck to the top).
+        // Once the sheet fills the screen, its own color sits behind the clock so cards don't scroll under it.
         .safeAreaInset(edge: .top, spacing: 0) {
-            let tint = headerGone ? Color.library : Color.brand
-            tint.frame(height: 0).background(tint.ignoresSafeArea(edges: .top)).animation(.easeInOut(duration: 0.2), value: headerGone)
+            let tint = headerGone ? Color.library : Color.clear
+            tint.frame(height: 0).background(tint.ignoresSafeArea(edges: .top))
         }
         .onAppear { StatusBar.set(statusStyle) }
         .onChange(of: headerGone) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
@@ -158,10 +173,6 @@ struct LibraryView: View {
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 16)
-        // Gone once its bottom passes under the status bar's strip.
-        .background(GeometryReader { g in
-            Color.clear.onChange(of: g.frame(in: .global).maxY < StatusBar.height + 8, initial: true) { _, gone in headerGone = gone }
-        })
     }
 
     private var statusStyle: UIStatusBarStyle { headerGone ? (colorScheme == .dark ? .lightContent : .darkContent) : .lightContent }
@@ -305,7 +316,7 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern] or bottom (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
@@ -480,6 +491,26 @@ private struct PreviewCard: View {
                   let bytes = Data(base64Encoded: file.base64), let html = String(data: bytes, encoding: .utf8),
                   let data = try? await session.api.cardData(appToken: build.appToken, date: CardStore.localDate()) else { image = nil; return }
             image = await cards.render(html: html, data: data, me: session.me?.id ?? "", size: .small)
+        }
+    }
+}
+
+/// For automated runs: scroll the library to an offset (SCREEN=scroll:<points>), to check how scrolling looks.
+private struct TestScroll: ViewModifier {
+    let y: Double?
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *), let y { content.modifier(TestScrollTo(y: y)) } else { content }
+    }
+}
+
+@available(iOS 18, *)
+private struct TestScrollTo: ViewModifier {
+    let y: Double
+    @State private var position = ScrollPosition(edge: .top)
+    func body(content: Content) -> some View {
+        content.scrollPosition($position).task {
+            try? await Task.sleep(for: .seconds(4))
+            position.scrollTo(y: y)
         }
     }
 }
