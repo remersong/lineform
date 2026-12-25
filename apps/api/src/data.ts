@@ -1,6 +1,6 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env from the verified app token, never from the request.
-import type { AccessMode, Manifest } from "@euclid/contracts";
+import { fillCardQuery, type AccessMode, type CardQuery, type Manifest } from "@euclid/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -249,6 +249,36 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.i
     .all<DocRow>();
   const more = results.length > limit;
   return { items: results.slice(0, limit), ...(more && { nextCursor: encodeCursor(offset + limit) }) };
+}
+
+// --- Library cards (ADR-029) ---
+
+/**
+ * The data an app's card declared (euclid.json card.data), read as this person with the normal access rules, from
+ * production. Id queries give a document or null; others up to 20 documents. A query that fails gives null.
+ */
+export async function readCardData(db: D1Database, claims: AppTokenClaims, manifest: Manifest, vars: { date: string }) {
+  const out: Record<string, unknown> = {};
+  for (const [name, raw] of Object.entries(manifest.card?.data ?? {})) {
+    const q: CardQuery = fillCardQuery(raw, { date: vars.date, me: claims.sub });
+    const mode = manifest.collections[q.collection]?.access;
+    if (!mode) {
+      out[name] = null;
+      continue;
+    }
+    try {
+      if ("id" in q) {
+        const row = DOC_ID.test(q.id) ? await getRow(db, claims, q.collection, q.id) : null;
+        out[name] = row && (canReadAll(mode, claims.role) || row.owner_id === claims.sub) ? toDoc(row) : null;
+      } else {
+        const page = await runQuery(db, claims, q.collection, { where: q.where, orderBy: q.orderBy, limit: q.limit ?? 20 }, canReadAll(mode, claims.role) ? undefined : claims.sub);
+        out[name] = page.items.map(toDoc);
+      }
+    } catch {
+      out[name] = null;
+    }
+  }
+  return out;
 }
 
 // --- Routes ---

@@ -54,7 +54,7 @@ export function loadSnapshot(): Snapshot {
   const file = path.join(builderDir, "dist/snapshot.json");
   const read = () => JSON.parse(readFileSync(file, "utf8")) as Snapshot;
   let snapshot: Snapshot | null = existsSync(file) ? read() : null;
-  // The snapshot embeds the SDK's and UI kit's source. If either changed since it was made, apps would ship the old
+  // The snapshot embeds the SDK's, UI kit's and card pieces' source. If any changed since it was made, apps would ship the old
   // one (and crash calling anything new), so rebuild it first.
   if (!snapshot || sdkChanged(snapshot, builderDir)) {
     try {
@@ -68,7 +68,7 @@ export function loadSnapshot(): Snapshot {
 }
 
 function sdkChanged(snapshot: Snapshot, builderDir: string) {
-  return ["sdk", "ui"].some((pkg) => {
+  return ["sdk", "ui", "card"].some((pkg) => {
     const src = path.resolve(builderDir, `../${pkg}/src`);
     if (!existsSync(src)) return false; // not in the monorepo
     const prefix = `../${pkg}/src/`;

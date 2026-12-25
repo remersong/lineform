@@ -27,7 +27,8 @@ export function contentTypeFor(path: string): string | null {
 
 export function bundlePathError(path: string): string | null {
   if (!isSafeRelativePath(path)) return `Invalid bundle path "${path}"`;
-  if (path !== "index.html" && !path.startsWith("assets/")) return `Bundle files must be index.html or under assets/ ("${path}")`;
+  // card.js is the library card (ADR-029), next to index.html.
+  if (path !== "index.html" && path !== "card.js" && !path.startsWith("assets/")) return `Bundle files must be index.html, card.js or under assets/ ("${path}")`;
   if (!contentTypeFor(path)) return `File type not allowed in a bundle: "${path}"`;
   return null;
 }

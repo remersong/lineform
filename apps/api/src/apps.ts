@@ -1,4 +1,4 @@
-import { capabilitiesOf } from "@euclid/contracts";
+import { capabilitiesOf, CARD_FILE, IconDesign } from "@euclid/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Role } from "./env";
@@ -13,6 +13,8 @@ type AppRow = {
   name: string;
   icon: string | null;
   color: string | null;
+  icon_design: string | null;
+  has_card: number;
   owner_type: "account" | "org";
   owner_id: string;
   live_deployment_id: string | null;
@@ -32,6 +34,10 @@ const toApp = (r: AppRow) => ({
   name: r.name,
   icon: r.icon,
   color: r.color,
+  // The icon maker's design (ADR-030), or null to draw icon + color.
+  iconDesign: r.icon_design ? (JSON.parse(r.icon_design) as IconDesign) : null,
+  // The live version has a library card (ADR-029): fetch its data from /v1/cards and its script from there too.
+  hasCard: r.has_card === 1,
   ownerType: r.owner_type,
   ownerId: r.owner_id,
   liveDeploymentId: r.live_deployment_id,
@@ -46,10 +52,11 @@ const toApp = (r: AppRow) => ({
   role: r.role,
 });
 
-const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.owner_type, a.owner_id, a.live_deployment_id,
+const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
   a.created_at, m.role,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
+  exists(select 1 from deployments d, json_each(d.files_json) f where d.id = a.live_deployment_id and json_extract(f.value, '$.path') = '${CARD_FILE}') as has_card,
   (select json_object('build', build, 'updatedAt', updated_at) from dev_builds where app_id = a.id and account_id = m.account_id) as dev_build,
   (select json_object('id', d.id, 'number', d.number, 'status', d.status, 'message', d.message, 'createdVia', d.created_via,
      'createdAt', d.created_at) from deployments d
@@ -148,14 +155,23 @@ appRoutes.patch("/:appId", async (c) => {
   const body = await parseJson(
     c.req.raw,
     z
-      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable() })
+      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable(), iconDesign: IconDesign.nullable() })
       .partial()
       .strict(),
   );
   await c.env.DB.prepare(
-    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color) where id = ?",
+    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design) where id = ?",
   )
-    .bind(body.name ?? null, "icon" in body ? 1 : 0, body.icon ?? null, "color" in body ? 1 : 0, body.color ?? null, app.id)
+    .bind(
+      body.name ?? null,
+      "icon" in body ? 1 : 0,
+      body.icon ?? null,
+      "color" in body ? 1 : 0,
+      body.color ?? null,
+      "iconDesign" in body ? 1 : 0,
+      body.iconDesign ? JSON.stringify(body.iconDesign) : null,
+      app.id,
+    )
     .run();
   return c.json(toApp(await appForMember(c.env.DB, app.id, accountId)));
 });

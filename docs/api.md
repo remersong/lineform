@@ -35,10 +35,10 @@ allows only the shell origins in config.
 ## Apps
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
+| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
-| `PATCH /v1/apps/:appId` | `{ name?, icon?, color? }` → `App` (admin+) |
+| `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign? }` → `App` (admin+). `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
 | `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after euclid.json changes |
@@ -110,6 +110,12 @@ Apps carry `devBuild: { build, updatedAt } | null` for admins.
 
 Apps carry `capabilities: { connects, services, reads, device }` from their live euclid.json; launch also returns
 `csp` and `capabilities` for that version.
+
+## Library cards (ADR-029; account auth)
+| Method & path | Body → Response |
+|---|---|
+| `GET /v1/cards?date=yyyy-MM-dd` | → `{ cards: [{ appId, deploymentId, data }] }` for every app you're in whose live version has a card. `data` holds the results of the manifest's `card.data` queries, read as you with the normal access rules from production: an id query gives a document or null, others up to 20 documents. `{date}` in a query is the date you send (your local date); `{me}` is your account id |
+| `GET /v1/cards/:deploymentId/card.js` | → the card's script (members only). Immutable; cache it by deployment id |
 
 ## Members, for apps (app token)
 `GET /v1/members` → `{ members: [{ id, name, role, isYou }] }`: everyone in the token's app. `name` is the display

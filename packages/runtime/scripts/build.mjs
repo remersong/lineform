@@ -2,7 +2,8 @@
 // per import an app may use, with shared chunks, so every library exists exactly once (React breaks with two copies).
 // Apps built with `runtime` import these by relative URL (../_runtime/<major>/<name>.js) instead of bundling them.
 // Shells serve them from their own copy: the web shell's static files, the iPhone hub's app bundle.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import * as esbuild from "esbuild";
@@ -59,5 +60,17 @@ const result = await esbuild.build({
   logLevel: "warning",
 });
 rmSync(entries, { recursive: true, force: true });
+
+// manifest.json: every file with its hash, so shells that keep their own copy (the iPhone hub) can tell when it changed
+// and fetch exactly this set. `id` changes whenever any file does.
+const files = Object.keys(result.metafile.outputs)
+  .map((p) => path.relative(out, path.join(root, p)))
+  .sort()
+  .map((p) => {
+    const data = readFileSync(path.join(out, p));
+    return { path: p, sha256: createHash("sha256").update(data).digest("hex"), size: data.length };
+  });
+const id = createHash("sha256").update(files.map((f) => f.path + f.sha256).join("\n")).digest("hex").slice(0, 16);
+writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ major: RUNTIME_MAJOR, id, files }, null, 2));
 const bytes = Object.values(result.metafile.outputs).reduce((n, o) => n + o.bytes, 0);
 console.log(`runtime ${RUNTIME_MAJOR}: ${Object.keys(result.metafile.outputs).length} files, ${(bytes / 1024).toFixed(0)} KB`);

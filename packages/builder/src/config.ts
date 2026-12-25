@@ -16,6 +16,10 @@ export const ALLOWED_IMPORTS = [
   "zod/mini",
 ] as const;
 
+/** What an app's card (src/card.tsx, ADR-029) may import: the card pieces and date helpers, nothing that draws. */
+export const CARD_IMPORTS = ["@euclid/card", "@euclid/card/jsx-runtime", "date-fns"] as const;
+export const CARD_ENTRIES = ["/src/card.tsx", "/src/card.ts"];
+
 /**
  * The shared runtime (ADR-028): imports served by the shells from _runtime/<major>/ instead of being bundled into
  * each app. Keep in sync with packages/runtime/scripts/build.mjs.

@@ -3,7 +3,8 @@
 import { contentTypeFor, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
-import { ALLOWED_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, TARGET } from "./config";
+import { CARD_FILE } from "@euclid/contracts";
+import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, TARGET } from "./config";
 import { BASE_CSS, nativeFeelWarnings, VIEWPORT } from "./native-feel";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
@@ -23,6 +24,7 @@ export type BuildResult =
 
 const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
 const allowed = new Set<string>(ALLOWED_IMPORTS);
+const cardAllowed = new Set<string>(CARD_IMPORTS);
 const encoder = new TextEncoder();
 
 export type BuildOptions = {
@@ -58,7 +60,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       legalComments: "eof", // keep libraries' license comments in every app bundle (ADR-027)
       define: DEFINE,
       logLevel: "silent",
-      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false)],
+      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false, allowed)],
     });
   } catch (e) {
     const failure = e as { errors?: Message[] };
@@ -71,6 +73,10 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   const css = Object.keys(files).find((p) => p.endsWith(".css"));
   files["index.html"] = encoder.encode(renderIndexHtml(sources.get("/index.html"), js, css));
 
+  const card = await buildCard(esbuild, snapshot, sources, checked.manifest);
+  if (!card.ok) return { ok: false, errors: card.errors, warnings: [] };
+  if (card.js) files[CARD_FILE] = card.js;
+
   const filesJson = await Promise.all(
     Object.entries(files)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -79,9 +85,43 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
 }
 
+/**
+ * The library card (ADR-029): src/card.tsx as one self-contained script that sets globalThis.__euclidCard. The shells
+ * run it with no DOM or network (JavaScriptCore on iPhone, a worker on the web) and draw what it returns.
+ */
+async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, manifest: Manifest): Promise<{ ok: true; js?: Uint8Array } | { ok: false; errors: string[] }> {
+  const entry = CARD_ENTRIES.find((p) => sources.has(p));
+  if (!entry) {
+    return manifest.card ? { ok: false, errors: ['euclid.json has a "card" section but there\'s no src/card.tsx'] } : { ok: true };
+  }
+  try {
+    const result = await esbuild.build({
+      entryPoints: [entry],
+      bundle: true,
+      write: false,
+      outfile: "/out/card.js",
+      format: "iife",
+      globalName: "__euclidCard",
+      platform: "neutral",
+      target: TARGET,
+      jsx: "automatic",
+      jsxImportSource: "@euclid/card",
+      minify: true,
+      legalComments: "eof",
+      define: DEFINE,
+      logLevel: "silent",
+      plugins: [virtualFs(snapshot, sources, [], false, cardAllowed, "card")],
+    });
+    return { ok: true, js: result.outputFiles[0]!.contents };
+  } catch (e) {
+    const failure = e as { errors?: Message[] };
+    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map(formatMessage) };
+  }
+}
+
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
-function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean): Plugin {
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" = "app"): Plugin {
   const pure = new Set(snapshot.sideEffectFree);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
@@ -99,20 +139,15 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         if (args.path.startsWith(".") || args.path.startsWith("/")) {
           const base = args.path.startsWith("/") ? args.path : joinPath(dirname(args.importer), args.path);
           const found = RESOLVE_SUFFIXES.map((s) => base + s).find((p) => sources.has(p));
+          if (found && kind === "card" && !/\.(tsx?|jsx?|json)$/.test(found)) return { errors: [{ text: `Cards can't import ${found.slice(1)}: only code and JSON (no CSS)` }] };
           return found
             ? { path: found, namespace: "app" }
             : { errors: [{ text: `Can't find "${args.path}" imported from ${args.importer.slice(1) || "entry"}` }] };
         }
-        if (!allowed.has(args.path)) {
-          return {
-            errors: [
-              {
-                text:
-                  `"${args.path}" isn't available to Euclid apps (imported from ${args.importer.slice(1)}). ` +
-                  `Allowed imports: ${ALLOWED_IMPORTS.join(", ")}`,
-              },
-            ],
-          };
+        if (!allow.has(args.path)) {
+          const list = kind === "card" ? CARD_IMPORTS : ALLOWED_IMPORTS;
+          const what = kind === "card" ? "cards" : "Euclid apps";
+          return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}). Allowed imports: ${list.join(", ")}` }] };
         }
         return snap(snapshot.bare[args.path]!);
       });

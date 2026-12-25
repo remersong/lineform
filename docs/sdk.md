@@ -40,6 +40,15 @@ SDK: `euclid.services.fetch(name, path, init?)` → `Response`; `euclid.apps.rea
 `{ items, nextCursor? }` (no `ownerId`); `euclid.location.get()` → `{ latitude, longitude, accuracy }` (bridge
 message `device.location`; errors `not_declared`, `permission_denied`, `location_unavailable`).
 
+Library card (ADR-029), optional: what `src/card.tsx` reads, at most 5 queries. String values may use `{date}` (the
+person's local date) and `{me}` (their account id):
+```jsonc
+  "card": { "data": {
+    "today": { "collection": "doses", "id": "{date}" },                       // one document or null
+    "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 }        // up to 20 documents
+  } }
+```
+
 Validated with Zod by the builder. `name` is at most 40 chars. Collection names match `^[a-z][a-z0-9_]{0,39}$`.
 Access is one of `private | shared | collect | readonly` (see `data-model.md`).
 
@@ -116,6 +125,22 @@ The builder also injects a base stylesheet (in the lowest cascade layer), sets t
 (`maximum-scale=1` stops zoom on focus), and returns warnings for webby patterns (`alert`/`confirm`,
 `navigator.vibrate`, `localStorage`, links that open other pages, hover styles without active styles), which the
 CLI prints.
+
+## Library cards: `@euclid/card` (ADR-029)
+An app may have `src/card.tsx`: a function that returns the small live preview the library shows for it. It's built
+into `card.js` (an IIFE setting `globalThis.__euclidCard`) and may import only `@euclid/card` and `date-fns`.
+```tsx
+import { Card, Title, Caption, Dots, type CardInput, type Doc } from "@euclid/card";
+export default function card({ data, now, me, size }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
+  return <Card><Title tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Title></Card>;
+}
+```
+Pieces: `Card` (root), `Title`, `Value`, `Text`, `Caption`, `Row`, `Column` (`gap` 0–3, `align`), `Spacer`, `Pill`,
+`Dots` (up to 42, `columns`), `Progress` (0–1) and `List` (up to 5 rows with `detail`). Tones: `default`, `accent`
+(the app's color), `good`, `warn`, `bad`, `muted`. At most 40 pieces, 4 deep (`parseCard` in
+`packages/contracts/src/card.ts`). Shells call the function with `{ data, now, me, size: "wide" | "small" }` in a
+sandbox with no DOM or network (JavaScriptCore on iPhone), validate the result and draw it natively. An error or an
+invalid card falls back to the app's snapshot, like apps without a card.
 
 ## Bridge protocol (v1)
 Envelope (both directions):

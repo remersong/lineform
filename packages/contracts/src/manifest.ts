@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CardSpec } from "./card";
 
 // euclid.json, as documented in docs/sdk.md.
 export const ACCESS_MODES = ["private", "shared", "collect", "readonly"] as const;
@@ -54,9 +55,14 @@ export const Manifest = z
     reads: z.array(z.uuid()).max(20).optional(),
     /** Device features the app uses. */
     device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
+    /** The library card (ADR-029): the data src/card.tsx reads. */
+    card: CardSpec.optional(),
   })
   .strict()
   .superRefine((m, ctx) => {
+    for (const [name, q] of Object.entries(m.card?.data ?? {})) {
+      if (!m.collections[q.collection]) ctx.addIssue({ code: "custom", path: ["card", "data", name], message: `card.data.${name}: "${q.collection}" isn't one of your collections` });
+    }
     for (const name of Object.keys(m.exports ?? {})) {
       const access = m.collections[name]?.access;
       if (!access) ctx.addIssue({ code: "custom", path: ["exports", name], message: `exports: "${name}" isn't one of your collections` });

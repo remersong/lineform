@@ -30,6 +30,8 @@
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
+| 029 | The library is a gallery of the apps themselves: each app shows its own card (a small live preview the app declares in `src/card.tsx` from a fixed set of pieces, with its data declared in euclid.json and drawn natively by the shells), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
+| 030 | Designed icons: a stored spec (symbol: glyph, emoji, letters, smoothed drawing or photo; background: solid, linear, radial, angular or mesh; finish: gloss, matte, rubber, metal or sticker) on the app, drawn by each shell; the manifest's icon and color are the starting point | Accepted, building 2026-12-24 |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -306,3 +308,35 @@ changelog and testing against the example apps. React upgrades become a platform
 The kit's ~30 KB of Motion would be paid once instead of per app.
 
 **Recommendation.** Accept, and build it before going online, while there are four apps rather than forty.
+
+### ADR-029: The library is a gallery of the apps themselves
+**Context.** The hub's library was an iOS-style grid of icons, which made apps feel like icons rather than apps and
+looked like a worse home screen. Three rounds of mockups (2026-12-24) landed on a gallery: each app shown as itself,
+the most recent one large. Robert asked that creators can make "a little preview, widget style", with a clear and
+limited place to do it, and that apps without one still look good.
+
+**Decision.**
+- **Card, if the app has one.** `src/card.tsx` exports a function built only from `@euclid/card`'s pieces (Title,
+  Value, Text, Caption, Row, Column, Spacer, Pill, Dots, Progress, List; tones instead of colors). The builder
+  makes `card.js` from it (imports limited to `@euclid/card` and `date-fns`). The data it reads is declared in
+  euclid.json (`card.data`, at most 5 queries with `{date}`/`{me}`), so `GET /v1/cards` reads every card's data in
+  one request, as the person, with the normal access rules. Shells run the function in a sandbox without DOM or
+  network (JavaScriptCore on iPhone), validate the tree (`parseCard`) and draw it natively in the library's style,
+  with the app's color as the accent. Cards update without opening the app (a dose logged from a notification
+  shows up), and work offline from the last data.
+- **Otherwise a snapshot:** the hub keeps an image of the app's screen from when you last left it.
+- **Otherwise a poster:** the app's icon large on its background, with its name.
+
+**Why this shape.** A declarative data list plus a pure function keeps the card consistent (fixed pieces), cheap
+(one request, no web view per card, no server code), safe (no network, no DOM, validated output) and familiar to
+write (JSX). Alternatives: apps pushing a status when open (stale for apps you don't open, and work for every app);
+a web view per card (heavy, and every card would look different); server-side rendering (runs app code on the
+server).
+
+### ADR-030: Designed icons
+**Decision.** Icons are a spec stored on the app (`apps.icon_design`, `packages/contracts/src/icon.ts`), set by the
+icon maker in the hub or web shell and drawn by each shell: a symbol (lucide glyph, emoji, letters, a drawing stored
+as smoothed SVG paths in a 0–100 box, or an uploaded photo), a background (solid, linear, radial, angular or mesh,
+with stops, angle, center and grain) and a finish (gloss, matte, rubber, metal, sticker). Not part of a deployment,
+so changing an icon never needs a version. Apps without one are drawn from the manifest's `icon` and `color` with
+the same renderer (`defaultIconDesign`), so every app looks finished.

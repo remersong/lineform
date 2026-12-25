@@ -6,10 +6,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import type { Snapshot } from "../src/build";
-import { ALLOWED_IMPORTS, DEFINE, TARGET } from "../src/config";
+import { ALLOWED_IMPORTS, CARD_IMPORTS, DEFINE, TARGET } from "../src/config";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const entry = ALLOWED_IMPORTS.map((s, i) => `import * as m${i} from ${JSON.stringify(s)}; console.log(m${i});`).join("\n");
+const SPECIFIERS = [...new Set([...ALLOWED_IMPORTS, ...CARD_IMPORTS])];
+const entry = SPECIFIERS.map((s, i) => `import * as m${i} from ${JSON.stringify(s)}; console.log(m${i});`).join("\n");
 
 const result = await esbuild.build({
   stdin: { contents: entry, resolveDir: root, loader: "js" },
@@ -65,7 +66,7 @@ for (const f of ["theme.css", "preflight.css", "utilities.css"]) {
   snapshot.tailwind[`tailwindcss/${f}`] = readFileSync(path.join(twDir, f), "utf8");
 }
 
-const missing = ALLOWED_IMPORTS.filter((s) => !snapshot.bare[s]);
+const missing = SPECIFIERS.filter((s) => !snapshot.bare[s]);
 if (missing.length) throw new Error(`Snapshot is missing: ${missing.join(", ")}`);
 
 mkdirSync(path.join(root, "dist"), { recursive: true });
