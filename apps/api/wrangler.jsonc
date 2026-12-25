@@ -22,4 +22,17 @@
     "GOOGLE_CLIENT_ID": ""
   }
   // Secrets (set with `wrangler secret put`, or in .dev.vars locally): APP_TOKEN_SECRET, SECRETS_KEY
+  ,
+  // The deployed Worker: `wrangler deploy --env production` (secrets: `wrangler secret put <NAME> --env production`).
+  // Kept separate so local dev keeps its own database and files.
+  "env": {
+    "production": {
+      "name": "euclid",
+      "d1_databases": [
+        { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
+      ],
+      "kv_namespaces": [{ "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" }],
+      "vars": { "DEV_AUTH": "0", "GOOGLE_CLIENT_ID": "" }
+    }
+  }
 }
