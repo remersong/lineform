@@ -111,6 +111,10 @@ Apps carry `devBuild: { build, updatedAt } | null` for admins.
 Apps carry `capabilities: { connects, services, reads, device }` from their live euclid.json; launch also returns
 `csp` and `capabilities` for that version.
 
+## Members, for apps (app token)
+`GET /v1/members` → `{ members: [{ id, name, role, isYou }] }`: everyone in the token's app. `name` is the display
+name, or the part of the email before the @; emails aren't returned. SDK: `euclid.members()`, `useMembers()`.
+
 ## Errors (app token)
 `POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
 

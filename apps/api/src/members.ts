@@ -4,6 +4,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
+import { requireAppToken, type DataEnv } from "./data";
+import { cors } from "hono/cors";
 import type { AppEnv } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
 import { hashToken, randomToken } from "./tokens";
@@ -72,6 +74,30 @@ memberRoutes.delete("/:appId/members/:accountId", async (c) => {
   if (target.role === "owner") throw forbidden("The owner can't leave or be removed. Delete the app instead.");
   await c.env.DB.prepare("delete from app_members where app_id = ? and account_id = ?").bind(app.id, targetId).run();
   return c.body(null, 204);
+});
+
+// --- Who's in the app, for the app itself (app token; mounted at /v1/members) ---
+// Every member can see the others' names and roles, so shared apps can show who wrote what. No email addresses.
+export const appMemberRoutes = new Hono<DataEnv>();
+appMemberRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET"], maxAge: 86400 }));
+appMemberRoutes.use("*", requireAppToken);
+
+appMemberRoutes.get("/", async (c) => {
+  const claims = c.get("claims");
+  const { results } = await c.env.DB.prepare(
+    `select m.account_id, a.display_name, a.email, m.role from app_members m join accounts a on a.id = m.account_id
+     where m.app_id = ? order by m.added_at`,
+  )
+    .bind(claims.app)
+    .all<{ account_id: string; display_name: string | null; email: string; role: string }>();
+  return c.json({
+    members: results.map((r) => ({
+      id: r.account_id,
+      name: r.display_name?.trim() || r.email.split("@")[0]!,
+      role: r.role,
+      isYou: r.account_id === claims.sub,
+    })),
+  });
 });
 
 // --- Invite links ---

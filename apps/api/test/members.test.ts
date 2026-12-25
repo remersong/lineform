@@ -59,3 +59,19 @@ describe("invite links", () => {
     expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: friend.token, body: { role: "member" } })).status).toBe(404);
   });
 });
+
+describe("members for apps (app token)", () => {
+  it("lists everyone's name and role, marks you, and never shows emails", async () => {
+    const { fakeBundle, uploadBundle } = await import("./helpers");
+    const { owner, friend, app } = await setup();
+    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": JSON.stringify({ name: "Household", collections: {} }), "src/main.tsx": "" } } })).json;
+    await uploadBundle(owner.token, dep.id, await fakeBundle());
+    await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
+    await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: friend.email, role: "member" } });
+    const token = (await call("POST", `/v1/apps/${app.id}/launch`, { token: friend.token, body: {} })).json.appToken;
+    const r = await call("GET", "/v1/members", { token });
+    expect(r.json.members.map((m: { role: string; isYou: boolean }) => [m.role, m.isYou])).toEqual([["owner", false], ["member", true]]);
+    expect(JSON.stringify(r.json)).not.toContain("@");
+    expect((await call("GET", "/v1/members", { token: friend.token })).status).toBe(403); // account tokens aren't app tokens
+  });
+});

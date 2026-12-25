@@ -12,7 +12,7 @@ import { onError, onNotFound, parseJson } from "./errors";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
-import { inviteRoutes, memberRoutes } from "./members";
+import { appMemberRoutes, inviteRoutes, memberRoutes } from "./members";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -27,6 +27,7 @@ app.route("/v1/apps", integrationRoutes);
 app.route("/v1/apps", dataViewerRoutes);
 app.route("/v1/apps", memberRoutes);
 app.route("/v1/invites", inviteRoutes);
+app.route("/v1/members", appMemberRoutes);
 app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);

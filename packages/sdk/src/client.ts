@@ -36,6 +36,8 @@ type Scalar = string | number | boolean | null;
 export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
 export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
 export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
+/** Someone in this app. `id` matches documents' `ownerId`. */
+export type Member = { id: string; name: string; role: "owner" | "admin" | "member"; isYou: boolean };
 
 export type CreateOptions = {
   transport?: Transport | null;
@@ -303,6 +305,9 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
+  /** Everyone in this app (names and roles), so shared apps can show who did what. */
+  const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
+
   const geo = {
     /** Where the device is. Declare `"device": ["location"]` in euclid.json; the system may ask the person first. */
     get: () => request<LocationReply>("device.location", undefined, 60_000),
@@ -391,6 +396,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     services,
     apps,
     location: geo,
+    members,
     haptics,
     ui,
     photos,

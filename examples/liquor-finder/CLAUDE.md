@@ -88,6 +88,13 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   warnings for webby patterns. Fix the warnings. Add `select-text` to text people may want to copy (an address,
   a code).
 
+## People (shared apps)
+Everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
+`useMembers()` in components) gives `[{ id, name, role, isYou }]`; `id` matches documents' `ownerId`, so you can show
+who wrote what. To let people address each other, store the other person's `id` in a `shared` document (e.g.
+`{ to: id, text }`). In a `shared` collection people can only change their own documents, so record replies or
+reactions as new documents rather than editing someone else's.
+
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
 don't persist at all. `fetch` to other sites is blocked unless the host is declared in `connects` (above).

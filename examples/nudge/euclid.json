@@ -1,0 +1,9 @@
+{
+  "name": "Nudge",
+  "icon": "👋",
+  "color": "#f43f5e",
+  "collections": {
+    "nudges": { "access": "shared" },
+    "reactions": { "access": "shared" }
+  }
+}

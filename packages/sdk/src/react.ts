@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Doc, EuclidError, Query } from "./client";
+import type { Doc, EuclidError, Member, Query } from "./client";
 import { euclid } from "./index";
 
 /** Whether the shell handshake has finished (or failed). */
@@ -58,4 +58,19 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
   }, [collection, run]);
 
   return { ...state, error: state.error ?? readyError, loading: state.loading && !readyError, refetch: run };
+}
+
+/** Everyone in this app; refreshes when the app comes back to the screen (someone may have joined). */
+export function useMembers() {
+  const { ready } = useEuclid();
+  const [members, setMembers] = useState<Member[] | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const load = () => euclid.members().then(setMembers, () => {});
+    load();
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [ready]);
+  return members;
 }

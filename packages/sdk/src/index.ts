@@ -1,7 +1,7 @@
 import { createEuclid } from "./client";
 
 export { createEuclid, EuclidError, SDK_VERSION } from "./client";
-export type { Condition, Doc, Euclid, Page, Query } from "./client";
+export type { Condition, Doc, Euclid, Member, Page, Query } from "./client";
 export type { ReminderRule, Role, Surface, Theme } from "@euclid/bridge";
 
 /**
