@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #7c3aed;
+}
+
+:root {
+  --euclid-accent: #7c3aed;
+  --euclid-screen: #f6f5fb;
+  --euclid-sheet: #ffffff;
+  background: #f6f5fb;
+  color: #17151f;
+}

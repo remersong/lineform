@@ -1,0 +1,22 @@
+{
+  "name": "Ballot",
+  "icon": "vote",
+  "color": "#7c3aed",
+  "collections": {
+    "polls": {
+      "access": "shared"
+    },
+    "votes": {
+      "access": "private"
+    }
+  },
+  "card": {
+    "data": {
+      "polls": {
+        "collection": "polls",
+        "orderBy": "-createdAt",
+        "limit": 20
+      }
+    }
+  }
+}

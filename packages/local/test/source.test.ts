@@ -14,7 +14,7 @@ function project(files: Record<string, string>) {
 }
 
 describe("collectSource", () => {
-  it("takes euclid.json, index.html and source files under src, nothing else", () => {
+  it("takes euclid.json, index.html and source files under src and server, nothing else", () => {
     const dir = project({
       "euclid.json": "{}",
       "index.html": "<html>",
@@ -25,9 +25,11 @@ describe("collectSource", () => {
       "src/index.css": "c",
       "src/css.d.ts": "declare module '*.css';",
       "src/logo.png": "png",
+      "server/index.ts": "d",
+      "server/notes.md": "#",
       ".euclid/project.json": "{}",
     });
-    expect(Object.keys(collectSource(dir)).sort()).toEqual(["euclid.json", "index.html", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
+    expect(Object.keys(collectSource(dir)).sort()).toEqual(["euclid.json", "index.html", "server/index.ts", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
   });
 });
 

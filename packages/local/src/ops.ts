@@ -68,7 +68,7 @@ export function loadSnapshot(): Snapshot {
 }
 
 function sdkChanged(snapshot: Snapshot, builderDir: string) {
-  return ["sdk", "ui", "card"].some((pkg) => {
+  return ["sdk", "ui", "card", "server"].some((pkg) => {
     const src = path.resolve(builderDir, `../${pkg}/src`);
     if (!existsSync(src)) return false; // not in the monorepo
     const prefix = `../${pkg}/src/`;
@@ -370,7 +370,7 @@ export function writeTypeDefinitions(dir: string, types: Record<string, string>)
             typeRoots: [".euclid/types/node_modules/@types"],
             paths: { "*": [".euclid/types/node_modules/*", ".euclid/types/node_modules/@types/*"] },
           },
-          include: ["src"],
+          include: ["src", "server"],
         },
         null,
         2,

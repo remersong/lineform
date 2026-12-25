@@ -1,10 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { SOURCE_EXTENSIONS } from "@euclid/contracts";
+import { sourcePathError } from "@euclid/contracts";
 
 const ROOT_FILES = ["euclid.json", "index.html"];
 
-/** The deployable files of a project: euclid.json, index.html and src/** with source extensions. */
+/** The deployable files of a project: euclid.json, index.html, src/** and server/** (the backend) with source extensions. */
 export function collectSource(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const name of ROOT_FILES) {
@@ -17,12 +17,14 @@ export function collectSource(dir: string): Record<string, string> {
       const relPath = `${rel}/${name}`;
       const full = path.join(dir, relPath);
       if (statSync(full).isDirectory()) walk(relPath);
-      else if (SOURCE_EXTENSIONS.some((e) => name.endsWith(e)) && !name.endsWith(".d.ts")) files[relPath] = readFileSync(full, "utf8");
+      else if (sourcePathError(relPath) === null && !name.endsWith(".d.ts")) files[relPath] = readFileSync(full, "utf8");
     }
   };
-  try {
-    walk("src");
-  } catch {}
+  for (const top of ["src", "server"]) {
+    try {
+      walk(top);
+    } catch {}
+  }
   return files;
 }
 
