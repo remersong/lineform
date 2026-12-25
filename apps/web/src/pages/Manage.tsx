@@ -6,6 +6,7 @@ import { downloadVersion } from "../code-transfer";
 import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
+import { DataViewer } from "./DataViewer";
 import { UploadDialog } from "./UploadDialog";
 
 const COLORS = ["#2563eb", "#0f766e", "#16a34a", "#ca8a04", "#ea580c", "#dc2626", "#db2777", "#7c3aed", "#475569"];
@@ -200,6 +201,7 @@ export function Manage({ appId }: { appId: string }) {
           <a href={api.exportUrl(appId)} download className={subtleButtonClass}>
             <Download className="size-4" /> Download data
           </a>
+          <DataViewer app={app} declared={Object.keys(deployments.find((d) => d.manifest)?.manifest?.collections ?? {})} />
         </section>
 
         <DangerZone app={app} onError={setError} />

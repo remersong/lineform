@@ -62,6 +62,9 @@ export type Launch = {
   appTokenExpiresAt: string;
 };
 
+export type DataEnv = "prod" | "preview";
+export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
+
 export const isAdmin = (role: Role) => role === "owner" || role === "admin";
 
 export const api = {
@@ -92,6 +95,14 @@ export const api = {
   /** Live preview on the phone: replaces this person's preview build (files as base64). */
   devBuild: (appId: string, manifest: unknown, files: { path: string; base64: string }[]) =>
     req<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, { manifest, files }),
+  dataCollections: (appId: string, env: DataEnv) =>
+    req<{ collections: { name: string; count: number; lastUpdated: string }[] }>("GET", `/v1/apps/${appId}/data?env=${env}`),
+  dataDocs: (appId: string, env: DataEnv, collection: string, cursor?: string) =>
+    req<{ items: ViewerDoc[]; nextCursor?: string }>("GET", `/v1/apps/${appId}/data/${collection}?env=${env}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+  saveTestDoc: (appId: string, collection: string, id: string, data: Record<string, unknown>) =>
+    req<ViewerDoc>("PUT", `/v1/apps/${appId}/data/${collection}/${encodeURIComponent(id)}?env=preview`, data),
+  deleteTestDoc: (appId: string, collection: string, id: string) => req<void>("DELETE", `/v1/apps/${appId}/data/${collection}/${encodeURIComponent(id)}?env=preview`),
+  resetTestData: (appId: string) => req<{ deleted: number }>("DELETE", `/v1/apps/${appId}/data?env=preview`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
   setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
   removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),

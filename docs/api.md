@@ -73,6 +73,15 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `DELETE /v1/data/:collection/:id` | → `204` |
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
+## Data viewer (owners and admins; account auth)
+| Method & path | Body → Response |
+|---|---|
+| `GET /v1/apps/:appId/data?env=prod\|preview` | → `{ env, collections: [{ name, count, lastUpdated }] }` |
+| `GET /v1/apps/:appId/data/:collection?env=&cursor=` | → `{ items: [Doc + ownerEmail], nextCursor? }` (50 per page, newest change first) |
+| `PUT /v1/apps/:appId/data/:collection/:id?env=preview` | `data` → `Doc` (test data only; live data is read-only here) |
+| `DELETE /v1/apps/:appId/data/:collection/:id?env=preview` | → `204` |
+| `DELETE /v1/apps/:appId/data?env=preview` | → `{ deleted }` ("Reset test data") |
+
 ## Live preview on the phone (ADR-024)
 | Method & path | Body → Response |
 |---|---|

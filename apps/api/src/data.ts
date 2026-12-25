@@ -1,10 +1,11 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env from the verified app token, never from the request.
 import type { AccessMode, Manifest } from "@euclid/contracts";
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
-import type { Env, Role } from "./env";
+import { requireAccount } from "./auth";
+import type { AppEnv, Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
 import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
 
@@ -378,6 +379,89 @@ export async function exportDocuments(db: D1Database, appId: string) {
   for (const r of results) (out[r.collection] ??= []).push(toDoc(r));
   return out;
 }
+
+// --- Data viewer (account routes, mounted at /v1/apps; owners and admins) ---
+// Live data is read-only here: admins can already download all of it, but changing other people's private documents
+// would be new power. Test (preview) data can be edited, deleted and reset: it's the playground.
+
+type AccountEnv = AppEnv;
+export const dataViewerRoutes = new Hono<AccountEnv>();
+dataViewerRoutes.use("/:appId/data", requireAccount);
+dataViewerRoutes.use("/:appId/data/*", requireAccount);
+
+const ViewerEnv = z.enum(["prod", "preview"]);
+async function viewerApp(c: Context<AccountEnv>) {
+  const row = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?")
+    .bind(c.req.param("appId"), c.get("account").id)
+    .first<{ role: Role }>();
+  if (!row) throw notFound("No such app");
+  if (!isAdmin(row.role)) throw forbidden("Only owners and admins can see an app's data");
+  const env = ViewerEnv.safeParse(c.req.query("env") ?? "prod");
+  if (!env.success) throw invalid("env must be prod or preview");
+  return { appId: c.req.param("appId")!, env: env.data };
+}
+const testDataOnly = (env: string) => {
+  if (env !== "preview") throw forbidden("Live data is read-only here; change it through the app");
+};
+
+dataViewerRoutes.get("/:appId/data", async (c) => {
+  const { appId, env } = await viewerApp(c);
+  const { results } = await c.env.DB.prepare("select collection, count(*) as n, max(updated_at) as last from documents where app_id = ? and env = ? group by collection order by collection")
+    .bind(appId, env)
+    .all<{ collection: string; n: number; last: string }>();
+  return c.json({ env, collections: results.map((r) => ({ name: r.collection, count: r.n, lastUpdated: r.last })) });
+});
+
+dataViewerRoutes.get("/:appId/data/:collection", async (c) => {
+  const { appId, env } = await viewerApp(c);
+  const collection = collectionName(c.req.param("collection"));
+  const offset = decodeCursor(c.req.query("cursor"));
+  const limit = 50;
+  const { results } = await c.env.DB.prepare(
+    `select d.id, d.owner_id, d.data, d.created_at, d.updated_at, a.email as owner_email from documents d left join accounts a on a.id = d.owner_id
+     where d.app_id = ? and d.env = ? and d.collection = ? order by d.updated_at desc, d.id desc limit ? offset ?`,
+  )
+    .bind(appId, env, collection, limit + 1, offset)
+    .all<DocRow & { owner_email: string | null }>();
+  const more = results.length > limit;
+  return c.json({
+    items: results.slice(0, limit).map((r) => ({ ...toDoc(r), ownerEmail: r.owner_email })),
+    ...(more && { nextCursor: encodeCursor(offset + limit) }),
+  });
+});
+
+dataViewerRoutes.put("/:appId/data/:collection/:id", async (c) => {
+  const { appId, env } = await viewerApp(c);
+  testDataOnly(env);
+  const collection = collectionName(c.req.param("collection"));
+  const id = docId(c.req.param("id"));
+  const text = checkData(await parseJson(c.req.raw, DocData));
+  await c.env.DB.prepare(
+    `insert into documents (app_id, env, collection, id, owner_id, data) values (?, 'preview', ?, ?, ?, ?)
+     on conflict (app_id, env, collection, id) do update set data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(appId, collection, id, c.get("account").id, text)
+    .run();
+  const row = await getRow(c.env.DB, { sub: "", app: appId, env: "preview", role: "owner", dep: "" }, collection, id);
+  return c.json(toDoc(row!));
+});
+
+dataViewerRoutes.delete("/:appId/data/:collection/:id", async (c) => {
+  const { appId, env } = await viewerApp(c);
+  testDataOnly(env);
+  await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview' and collection = ? and id = ?")
+    .bind(appId, collectionName(c.req.param("collection")), docId(c.req.param("id")))
+    .run();
+  return c.body(null, 204);
+});
+
+/** "Reset test data": every preview document of the app. */
+dataViewerRoutes.delete("/:appId/data", async (c) => {
+  const { appId, env } = await viewerApp(c);
+  testDataOnly(env);
+  const r = await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview'").bind(appId).run();
+  return c.json({ deleted: r.meta.changes ?? 0 });
+});
 
 // --- Runtime errors from apps (read by Develop and the MCP get_runtime_errors tool) ---
 
