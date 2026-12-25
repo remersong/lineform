@@ -11,7 +11,6 @@ import { People } from "./People";
 import { Problems } from "./Problems";
 import { UploadDialog } from "./UploadDialog";
 
-const COLORS = ["#2563eb", "#0f766e", "#16a34a", "#ca8a04", "#ea580c", "#dc2626", "#db2777", "#7c3aed", "#475569"];
 
 /** Everything about one app for the people who manage it: versions, details, data, deletion. */
 export function Manage({ appId }: { appId: string }) {
@@ -109,7 +108,7 @@ export function Manage({ appId }: { appId: string }) {
 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-500">Versions</h2>
+            <h2 className="text-sm font-medium text-muted">Versions</h2>
             <div className="flex gap-1">
               <button className={subtleButtonClass} onClick={() => navigate(`/apps/${appId}/code`)}>
                 <Code className="size-4" /> Edit code
@@ -127,14 +126,14 @@ export function Manage({ appId }: { appId: string }) {
             if (!items.length) return null;
             return (
               <div key={kind} className="space-y-2">
-                <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">{title}</h3>
-                <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                <h3 className="text-xs font-medium tracking-wide text-muted uppercase">{title}</h3>
+                <ul className="divide-y divide-line rounded-2xl border border-line">
                   {items.map((d) => (
                     <li key={d.id} className="space-y-2 px-4 py-3">
                       <div className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-medium">Version {d.number}</span>
-                        <span className="flex-1 truncate text-sm text-slate-600 dark:text-slate-400">{d.message ?? ""}</span>
-                        <span className="text-xs text-slate-400">
+                        <span className="flex-1 truncate text-sm text-muted">{d.message ?? ""}</span>
+                        <span className="text-xs text-muted">
                           {sourceLabel(d.createdVia)} · {relativeTime(d.createdAt)}
                         </span>
                       </div>
@@ -200,8 +199,8 @@ export function Manage({ appId }: { appId: string }) {
         <Connections app={app} newest={deployments.find((d) => d.manifest) ?? null} onError={setError} />
 
         <section className="space-y-3">
-          <h2 className="text-sm font-medium text-slate-500">Data</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h2 className="text-sm font-medium text-muted">Data</h2>
+          <p className="text-sm text-muted">
             Download everything this app has saved, plus the code of the live version, as one file. It's yours.
           </p>
           <a href={api.exportUrl(appId)} download className={subtleButtonClass}>
@@ -212,7 +211,7 @@ export function Manage({ appId }: { appId: string }) {
 
         <DangerZone app={app} onError={setError} />
 
-        <details className="text-xs text-slate-400">
+        <details className="text-xs text-muted">
           <summary className="cursor-pointer">Developer details</summary>
           <dl className="mt-2 space-y-1">
             <div>App ID: <code>{app.id}</code></div>
@@ -228,15 +227,13 @@ export function Manage({ appId }: { appId: string }) {
 
 function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => void; onError: (m: string) => void }) {
   const [name, setName] = useState(app.name);
-  const [icon, setIcon] = useState(app.icon ?? "");
-  const [color, setColor] = useState(app.color ?? COLORS[0]!);
   const [saved, setSaved] = useState(false);
-  const dirty = name !== app.name || icon !== (app.icon ?? "") || color !== (app.color ?? COLORS[0]);
+  const dirty = name.trim() !== app.name && name.trim() !== "";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      onSaved(await api.updateApp(app.id, { name: name.trim(), icon: icon.trim() || null, color }));
+      onSaved(await api.updateApp(app.id, { name: name.trim() }));
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (err) {
@@ -246,42 +243,23 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
 
   return (
     <section className="space-y-4">
-      <h2 className="text-sm font-medium text-slate-500">Details</h2>
+      <h2 className="text-sm font-medium text-muted">Details</h2>
       <form onSubmit={save} className="flex flex-wrap items-end gap-4">
-        <AppIcon app={{ name: name || "?", icon: icon || null, color }} size={56} />
+        <AppIcon app={app} size={56} />
         <label className="min-w-40 flex-1 space-y-1">
-          <span className="text-xs text-slate-500">Name</span>
-          <input value={name} maxLength={40} required onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" />
+          <span className="text-xs text-muted">Name</span>
+          <input value={name} maxLength={40} required onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-line bg-transparent px-3 py-2" />
         </label>
-        <label className="w-24 space-y-1">
-          <span className="text-xs text-slate-500">Emoji</span>
-          <input value={icon} maxLength={8} placeholder="🛒" onChange={(e) => setIcon(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" />
-        </label>
-        <fieldset className="w-full space-y-1">
-          <legend className="text-xs text-slate-500">Color</legend>
-          <div className="flex flex-wrap gap-2">
-            {COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={c}
-                aria-pressed={color === c}
-                onClick={() => setColor(c)}
-                className={`size-8 rounded-full ring-offset-2 dark:ring-offset-slate-950 ${color === c ? "ring-2 ring-slate-900 dark:ring-white" : ""}`}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-        </fieldset>
         <button className={buttonClass} disabled={!dirty}>
           {saved ? "Saved" : "Save"}
         </button>
       </form>
+      <p className="text-xs text-muted">Design the icon in the Euclid app on your iPhone: tap the app's icon in the library.</p>
     </section>
   );
 }
 
-const inputClass = "w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700";
+const inputClass = "w-full rounded-xl border border-line bg-transparent px-3 py-2 ";
 
 /**
  * What the app connects to (ADR-025), the keys its services need, and which other apps may read its exported data.
@@ -332,28 +310,28 @@ function Connections({ app, newest, onError }: { app: App; newest: Deployment | 
 
   return (
     <section className="space-y-4">
-      <h2 className="text-sm font-medium text-slate-500">Connections</h2>
+      <h2 className="text-sm font-medium text-muted">Connections</h2>
       <div className="space-y-1">
-        <p className="text-xs text-slate-400">What people see in the live version's info</p>
+        <p className="text-xs text-muted">What people see in the live version's info</p>
         <CapabilityList capabilities={app.capabilities} appName={(id) => names[id]} />
       </div>
 
       {services.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">Keys</h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h3 className="text-xs font-medium tracking-wide text-muted uppercase">Keys</h3>
+          <p className="text-sm text-muted">
             Calls to these services go through Euclid, which adds your key. It never reaches anyone's device, and nobody can read it back,
             including you.
           </p>
-          <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          <ul className="divide-y divide-line rounded-2xl border border-line">
             {services.map(([name, s]) => (
               <li key={name} className="space-y-2 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <KeyRound className="size-4 text-slate-400" />
+                  <KeyRound className="size-4 text-muted" />
                   <span className="font-medium">{name}</span>
-                  <span className="flex-1 truncate text-sm text-slate-500">{new URL(s.url).hostname}</span>
+                  <span className="flex-1 truncate text-sm text-muted">{new URL(s.url).hostname}</span>
                   {!s.key ? (
-                    <span className="text-xs text-slate-400">No key needed</span>
+                    <span className="text-xs text-muted">No key needed</span>
                   ) : keys[name] ? (
                     <>
                       <span className="text-xs text-emerald-700 dark:text-emerald-400">Key added</span>
@@ -381,13 +359,13 @@ function Connections({ app, newest, onError }: { app: App; newest: Deployment | 
 
       {exported.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">Other apps reading your data</h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h3 className="text-xs font-medium tracking-wide text-muted uppercase">Other apps reading your data</h3>
+          <p className="text-sm text-muted">
             This app shares <strong>{exported.join(", ")}</strong> with other apps, read-only. Your own apps can read it already; allow
             someone else's app by pasting its link.
           </p>
           {grants.length > 0 && (
-            <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="divide-y divide-line rounded-2xl border border-line">
               {grants.map((g) => (
                 <li key={g.appId} className="flex items-center gap-2 px-4 py-2">
                   <span className="flex-1 truncate">{g.name}</span>
@@ -422,7 +400,7 @@ function DangerZone({ app, onError }: { app: App; onError: (m: string) => void }
 
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-medium text-slate-500">Delete</h2>
+      <h2 className="text-sm font-medium text-muted">Delete</h2>
       {!confirming ? (
         <button className={`${subtleButtonClass} text-red-700 dark:text-red-400`} onClick={() => setConfirming(true)}>
           <Trash2 className="size-4" /> Delete this app
@@ -433,7 +411,7 @@ function DangerZone({ app, onError }: { app: App; onError: (m: string) => void }
             This deletes <strong>{app.name}</strong>, every version and all of its data, for everyone. Download your data first if
             you might want it. Type the app's name to confirm.
           </p>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" />
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full rounded-xl border border-line bg-transparent px-3 py-2" />
           <div className="flex gap-2">
             <button className="rounded-xl bg-red-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50" disabled={typed !== app.name} onClick={remove}>
               Delete forever

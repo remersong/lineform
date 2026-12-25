@@ -60,5 +60,5 @@ export function App() {
         }}
       />
     );
-  return <Library />;
+  return <Library account={account} />;
 }

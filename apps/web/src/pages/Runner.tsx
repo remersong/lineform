@@ -1,9 +1,10 @@
-import { ChevronLeft, Info, Settings, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ChevronLeft, Code2, Info, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
 import { hostBridge } from "@euclid/shell-kit";
 import { buildDeployment } from "../build/client";
 import { buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass } from "../components";
+import { AppIcon } from "../icon";
 import { Link, navigate } from "../router";
 import { pendingVersion, previousVersion, recordOpened } from "../versions";
 
@@ -138,32 +139,49 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-slate-200 px-2 dark:border-slate-800">
-        <Link to="/" className="flex items-center rounded-lg px-1.5 py-1 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-          <ChevronLeft className="size-4" /> Library
-        </Link>
-        <span className="flex-1 truncate text-center text-sm font-medium">{title ?? app?.name}</span>
-        <button
-          aria-label="About this app"
-          aria-expanded={showInfo}
-          onClick={() => setShowInfo((v) => !v)}
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+      {/* The hub's bar: the way back on the left, the app's name, and its icon, which opens the app's panel. */}
+      <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+        <Link
+          to="/"
+          className="flex h-9 items-center gap-0.5 rounded-[11px] bg-brand pr-3.5 pl-2 text-[15px] font-bold text-white shadow-[0_3px_10px_-4px_var(--brand)] transition hover:brightness-110 active:scale-[0.97]"
         >
-          <Info className="size-4" />
+          <ChevronLeft className="size-4" strokeWidth={2.6} /> Library
+        </Link>
+        <span className="flex-1 truncate text-center text-[15px] font-semibold">{title ?? app?.name}</span>
+        <button aria-label={`${app?.name ?? "App"} menu`} aria-expanded={showInfo} onClick={() => setShowInfo((v) => !v)} className="rounded-xl transition hover:scale-105 active:scale-95">
+          {app ? <AppIcon app={app} size={36} /> : <span className="block size-9" />}
         </button>
-        {app && isAdmin(app.role) ? (
-          <Link to={`/apps/${app.id}/manage`} aria-label="App settings" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-            <Settings className="size-4" />
-          </Link>
-        ) : (
-          <span className="w-7" />
+        {showInfo && app && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setShowInfo(false)} />
+            <div className="absolute top-[52px] right-3 z-20 w-80 overflow-hidden rounded-3xl bg-menu shadow-[0_24px_60px_-20px_rgba(0,0,0,0.4),0_1px_3px_rgba(0,0,0,0.08)] ring-1 ring-line">
+              <div className="flex items-center gap-3 border-b border-line bg-brand/[0.08] px-5 py-4">
+                <AppIcon app={app} size={40} />
+                <div className="min-w-0">
+                  <p className="truncate font-bold">{app.name}</p>
+                  <p className="text-[13px] text-muted">
+                    {launch ? `Version ${launch.deployment.number}` : "Version"}
+                    {app.role === "owner" ? "" : ", shared with you"}
+                  </p>
+                </div>
+              </div>
+              <div className="px-5 py-1">
+                <MenuRow icon={<RotateCw className="size-[17px]" />} label="Reload" onClick={() => { setShowInfo(false); reload(); }} />
+                {isAdmin(app.role) && <MenuRow icon={<Code2 className="size-[17px]" />} label="Edit code" to={`/apps/${app.id}/code`} />}
+                {isAdmin(app.role) && <MenuRow icon={<SlidersHorizontal className="size-[17px]" />} label="App page" to={`/apps/${app.id}/manage`} />}
+              </div>
+              {launch && (
+                <div className="space-y-2 border-t border-line px-5 py-4">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
+                    <Info className="size-3.5" /> About {app.name}
+                  </p>
+                  <CapabilityList capabilities={launch.capabilities} appName={(id) => names[id]} />
+                </div>
+              )}
+            </div>
+          </>
         )}
       </header>
-      {showInfo && launch && (
-        <div className="shrink-0 space-y-1 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-          <CapabilityList capabilities={launch.capabilities} appName={(id) => names[id]} />
-        </div>
-      )}
 
       {preview && launch && (
         <Banner tone="draft">
@@ -268,6 +286,26 @@ function Banner({ tone, children }: { tone: "new" | "draft"; children: React.Rea
   const styles =
     tone === "draft"
       ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-      : "bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-100";
+      : "bg-brand/10 text-ink";
   return <div className={`flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 text-sm ${styles}`}>{children}</div>;
+}
+
+/** A row in the app's panel: label on the left, a quiet icon on the right. */
+function MenuRow({ icon, label, onClick, to }: { icon: React.ReactNode; label: string; onClick?: () => void; to?: string }) {
+  const cls = "flex h-12 w-full items-center gap-3 border-b border-line text-[15px] font-medium last:border-0 hover:text-brand";
+  const body = (
+    <>
+      <span className="flex-1 text-left">{label}</span>
+      <span className="text-muted">{icon}</span>
+    </>
+  );
+  return to ? (
+    <Link to={to} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <button className={cls} onClick={onClick}>
+      {body}
+    </button>
+  );
 }

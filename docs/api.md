@@ -116,7 +116,7 @@ Apps carry `capabilities: { connects, services, reads, device }` from their live
 |---|---|
 | `GET /v1/cards?date=yyyy-MM-dd` | → `{ cards: [{ appId, deploymentId, data }] }` for every app you're in whose live version has a card. `data` holds the results of the manifest's `card.data` queries, read as you with the normal access rules from production: an id query gives a document or null, others up to 20 documents. `{date}` in a query is the date you send (your local date); `{me}` is your account id |
 | `POST /v1/card-data` | (app token) `{ date }` → `{ declared, data }`: the card's data in the token's env with the token's euclid.json. The editors' Card panel uses it with a live-preview token, so cards are tried against test data as they're written |
-| `GET /v1/cards/:deploymentId/card.js` | → the card's script (members only). Immutable; cache it by deployment id |
+| `GET /v1/cards/:deploymentId/card.html` | → the card's self-contained page (members only). Immutable; cache it by deployment id |
 
 ## Members, for apps (app token)
 `GET /v1/members` → `{ members: [{ id, name, role, isYou }] }`: everyone in the token's app. `name` is the display

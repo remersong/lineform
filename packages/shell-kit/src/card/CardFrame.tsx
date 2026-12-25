@@ -1,5 +1,5 @@
 import { CARD_NOTCH, CARD_SIZES, type CardSize } from "@euclid/contracts";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { cardDocument } from "./document";
 
 /**
@@ -14,6 +14,8 @@ export function CardFrame(props: {
   data: unknown;
   size: CardSize;
   me: string;
+  /** What sits in the notch: the app's icon in the library; a placeholder in the editors. */
+  icon?: ReactNode;
   onResult?: (r: { ok: boolean; error?: string }) => void;
 }) {
   const { html, src, data, size, me } = props;
@@ -52,10 +54,14 @@ export function CardFrame(props: {
           style={{ width, height, border: 0, display: "block", pointerEvents: "none" }}
         />
       </div>
-      <div
-        title="Your app's icon goes here"
-        style={{ position: "absolute", right: 0, bottom: 0, width: notch - 7, height: notch - 7, borderRadius: (notch - 7) * 0.27, background: "rgba(120,120,130,0.35)" }}
-      />
+      {props.icon ? (
+        <div style={{ position: "absolute", right: 0, bottom: 0 }}>{props.icon}</div>
+      ) : (
+        <div
+          title="Your app's icon goes here"
+          style={{ position: "absolute", right: 0, bottom: 0, width: notch - 7, height: notch - 7, borderRadius: (notch - 7) * 0.27, background: "rgba(120,120,130,0.35)" }}
+        />
+      )}
     </div>
   );
 }

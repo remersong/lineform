@@ -11,7 +11,7 @@ function expiresIn(iso: string) {
   const days = Math.round((Date.parse(iso) - Date.now()) / 86400_000);
   return days >= 1 ? `in ${days} day${days === 1 ? "" : "s"}` : "today";
 }
-const field = "rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700";
+const field = "rounded-xl border border-line bg-transparent px-3 py-2 ";
 
 /** Who's in the app, and invite links (G2/G3). */
 export function People({ app, onError }: { app: App; onError: (m: string) => void }) {
@@ -55,16 +55,16 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
 
   return (
     <section className="space-y-4">
-      <h2 className="text-sm font-medium text-slate-500">People</h2>
-      <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      <h2 className="text-sm font-medium text-muted">People</h2>
+      <ul className="divide-y divide-line rounded-2xl border border-line">
         {members.map((m) => (
           <li key={m.accountId} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate">
               {m.displayName ?? m.email}
-              {m.displayName && <span className="ml-2 text-sm text-slate-500">{m.email}</span>}
+              {m.displayName && <span className="ml-2 text-sm text-muted">{m.email}</span>}
             </span>
             {m.role === "owner" ? (
-              <span className="text-sm text-slate-500">Owner</span>
+              <span className="text-sm text-muted">Owner</span>
             ) : (
               <>
                 <select aria-label={`Role for ${m.email}`} value={m.role} onChange={(e) => act(() => api.setRole(app.id, m.accountId, e.target.value as "admin" | "member"))} className={`${field} py-1 text-sm`}>
@@ -80,14 +80,14 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
         ))}
       </ul>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+      <div className="space-y-3 rounded-2xl border border-line p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm">Add as</span>
           <select aria-label="Role for new people" value={role} onChange={(e) => setRole(e.target.value as "admin" | "member")} className={`${field} py-1 text-sm`}>
             <option value="member">Member</option>
             <option value="admin">Admin</option>
           </select>
-          <span className="text-xs text-slate-500">{ROLE_HELP[role]}</span>
+          <span className="text-xs text-muted">{ROLE_HELP[role]}</span>
         </div>
         <form onSubmit={add} className="flex gap-2">
           <input type="email" placeholder="Their email (if they're on Euclid)" value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} min-w-0 flex-1`} />
@@ -99,10 +99,10 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
           <button className={subtleButtonClass} onClick={makeLink}>
             <Link2 className="size-4" /> Create invite link
           </button>
-          <span className="text-xs text-slate-500">Anyone with the link can join for 7 days.</span>
+          <span className="text-xs text-muted">Anyone with the link can join for 7 days.</span>
         </div>
         {link && (
-          <div className="flex items-center gap-2 rounded-xl bg-slate-100 p-2 text-sm dark:bg-slate-900">
+          <div className="flex items-center gap-2 rounded-xl bg-tile p-2 text-sm">
             <code className="min-w-0 flex-1 truncate">{link}</code>
             <button className={subtleButtonClass} onClick={() => navigator.clipboard?.writeText(link)}>
               <Copy className="size-4" /> Copy
@@ -112,7 +112,7 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
         {invites.length > 0 && (
           <ul className="space-y-1 text-sm">
             {invites.map((i) => (
-              <li key={i.id} className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+              <li key={i.id} className="flex items-center gap-2 text-muted">
                 <span className="flex-1">
                   Link for a{i.role === "admin" ? "n admin" : " member"} · expires {expiresIn(i.expiresAt)}
                   {i.maxUses ? ` · ${i.uses ?? 0}/${i.maxUses} used` : ""}

@@ -67,10 +67,10 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Upload files" className="fixed inset-0 z-10 grid place-items-center bg-slate-950/40 p-4">
-      <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+      <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Upload files as a new draft</h2>
-          <button aria-label="Close" onClick={onClose} className="rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button aria-label="Close" onClick={onClose} className="rounded-lg p-1 hover:bg-tile">
             <X className="size-4" />
           </button>
         </div>
@@ -87,7 +87,7 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
               setDragging(false);
               prepare(await fromDrop(e.dataTransfer.items));
             }}
-            className={`space-y-3 rounded-2xl border-2 border-dashed p-6 text-center text-sm ${dragging ? "border-sky-500 bg-sky-50 dark:bg-sky-950" : "border-slate-300 dark:border-slate-700"}`}
+            className={`space-y-3 rounded-2xl border-2 border-dashed p-6 text-center text-sm ${dragging ? "border-sky-500 bg-sky-50 dark:bg-sky-950" : "border-line "}`}
           >
             <p>Drop the app's folder or a zip here</p>
             <div className="flex justify-center gap-2">
@@ -106,7 +106,7 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
               {...({ webkitdirectory: "" } as object)}
               onChange={(e) => e.target.files && prepare(fromInput(e.target.files))}
             />
-            <p className="text-xs text-slate-400">Only euclid.json, index.html and src/ are used. node_modules and hidden files are skipped.</p>
+            <p className="text-xs text-muted">Only euclid.json, index.html and src/ are used. node_modules and hidden files are skipped.</p>
           </div>
         )}
 
@@ -118,10 +118,10 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
               {prepared.ignored ? `, ${prepared.ignored} ignored` : ""}.
             </p>
             {changed.length > 0 && (
-              <ul className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 font-mono text-xs dark:border-slate-800">
+              <ul className="max-h-48 overflow-y-auto rounded-xl border border-line font-mono text-xs">
                 {changed.map(([path, content]) => (
-                  <li key={path} className="flex gap-3 border-b border-slate-100 px-3 py-1.5 last:border-0 dark:border-slate-800">
-                    <span className={content === null ? "text-red-600" : "text-slate-500"}>{kind(path, content)}</span>
+                  <li key={path} className="flex gap-3 border-b border-line px-3 py-1.5 last:border-0">
+                    <span className={content === null ? "text-red-600" : "text-muted"}>{kind(path, content)}</span>
                     {path}
                   </li>
                 ))}
@@ -148,8 +148,8 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
               </Notice>
             )}
             <label className="block space-y-1">
-              <span className="text-xs text-slate-500">What changed? (optional)</span>
-              <input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700" />
+              <span className="text-xs text-muted">What changed? (optional)</span>
+              <input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-line bg-transparent px-3 py-2" />
             </label>
             <div className="flex justify-end gap-2">
               <button className={subtleButtonClass} onClick={() => setPrepared(null)}>

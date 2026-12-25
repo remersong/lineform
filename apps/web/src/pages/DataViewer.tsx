@@ -87,20 +87,20 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Which data" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+        <div role="tablist" aria-label="Which data" className="flex rounded-xl bg-tile p-1">
           {(["prod", "preview"] as const).map((e) => (
             <button
               key={e}
               role="tab"
               aria-selected={env === e}
               onClick={() => setEnv(e)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${env === e ? "bg-white shadow-sm dark:bg-slate-800" : "text-slate-500"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${env === e ? "bg-white shadow-sm " : "text-muted"}`}
             >
               {e === "prod" ? "Live data" : "Test data"}
             </button>
           ))}
         </div>
-        <span className="flex-1 text-xs text-slate-500">{editable ? "Used by previews and live preview. Safe to change." : "Read-only here. People change it through the app."}</span>
+        <span className="flex-1 text-xs text-muted">{editable ? "Used by previews and live preview. Safe to change." : "Read-only here. People change it through the app."}</span>
         {editable && (
           <button className={subtleButtonClass} onClick={reset}>
             <RotateCcw className="size-4" /> Reset test data
@@ -108,19 +108,19 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
         )}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
-      {collections?.length === 0 && !declared.length && <p className="text-sm text-slate-500">{editable ? "No test data yet." : "Nothing saved yet."}</p>}
-      <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      {collections?.length === 0 && !declared.length && <p className="text-sm text-muted">{editable ? "No test data yet." : "Nothing saved yet."}</p>}
+      <ul className="divide-y divide-line rounded-2xl border border-line">
         {collections?.map((c) => (
           <li key={c.name}>
-            <button onClick={() => setOpen(open === c.name ? null : c.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-slate-900">
-              <ChevronRight className={`size-4 text-slate-400 transition-transform ${open === c.name ? "rotate-90" : ""}`} />
+            <button onClick={() => setOpen(open === c.name ? null : c.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-tile active:bg-tile">
+              <ChevronRight className={`size-4 text-muted transition-transform ${open === c.name ? "rotate-90" : ""}`} />
               <span className="flex-1 font-medium">{c.name}</span>
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-muted">
                 {c.count ? `${c.count} · updated ${relativeTime(c.lastUpdated)}` : "empty"}
               </span>
             </button>
             {open === c.name && docs && (
-              <div className="space-y-2 border-t border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="space-y-2 border-t border-line bg-tile p-3 /50">
                 {editable && (
                   <button className={subtleButtonClass} onClick={() => setEditing({ id: "", text: "{\n  \n}", isNew: true })}>
                     Add test document
@@ -128,9 +128,9 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
                 )}
                 {editing?.isNew && <Editor editing={editing} setEditing={setEditing} onSave={save} />}
                 {docs.items.map((d) => (
-                  <div key={d.id} className="rounded-xl bg-white p-3 text-sm dark:bg-slate-950">
-                    <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                      <code className="font-medium text-slate-700 dark:text-slate-300">{d.id}</code>
+                  <div key={d.id} className="rounded-xl bg-white p-3 text-sm">
+                    <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                      <code className="font-medium text-ink">{d.id}</code>
                       <span>{d.ownerEmail ?? d.ownerId}</span>
                       <span className="flex-1">updated {relativeTime(d.updatedAt)}</span>
                       {editable && (
@@ -147,7 +147,7 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
                     {editing?.id === d.id && !editing.isNew ? (
                       <Editor editing={editing} setEditing={setEditing} onSave={save} />
                     ) : (
-                      <pre className="overflow-x-auto text-xs whitespace-pre-wrap text-slate-700 dark:text-slate-300">{JSON.stringify(fieldsOf(d), null, 2)}</pre>
+                      <pre className="overflow-x-auto text-xs whitespace-pre-wrap text-ink">{JSON.stringify(fieldsOf(d), null, 2)}</pre>
                     )}
                   </div>
                 ))}
@@ -175,13 +175,13 @@ function Editor({
   onSave: () => void;
 }) {
   return (
-    <div className="space-y-2 rounded-xl bg-white p-3 dark:bg-slate-950">
+    <div className="space-y-2 rounded-xl bg-white p-3">
       {editing.isNew && (
         <input
           placeholder="Document id (e.g. 2026-12-24)"
           value={editing.id}
           onChange={(e) => setEditing({ ...editing, id: e.target.value })}
-          className="w-full rounded-lg border border-slate-300 bg-transparent px-2 py-1.5 font-mono text-xs dark:border-slate-700"
+          className="w-full rounded-lg border border-line bg-transparent px-2 py-1.5 font-mono text-xs"
         />
       )}
       <textarea
@@ -189,10 +189,10 @@ function Editor({
         value={editing.text}
         onChange={(e) => setEditing({ ...editing, text: e.target.value })}
         rows={Math.min(14, editing.text.split("\n").length + 1)}
-        className="w-full rounded-lg border border-slate-300 bg-transparent p-2 font-mono text-xs dark:border-slate-700"
+        className="w-full rounded-lg border border-line bg-transparent p-2 font-mono text-xs"
       />
       <div className="flex gap-2">
-        <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-white dark:text-slate-900" disabled={!editing.id.trim()} onClick={onSave}>
+        <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-white" disabled={!editing.id.trim()} onClick={onSave}>
           Save
         </button>
         <button className={subtleButtonClass} onClick={() => setEditing(null)}>

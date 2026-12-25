@@ -1,5 +1,49 @@
 @import "tailwindcss";
 
+/* The hub's look (the same as the iPhone hub's): Onest, one brand color, and surfaces that are never plain white or
+   gray but a little of the brand color mixed into white (light) or near-black (dark). */
+@font-face { font-family: "Onest"; src: url("/hub/fonts/onest.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/hub/fonts/geist.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/hub/fonts/geist-mono.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Sora"; src: url("/hub/fonts/sora.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("/hub/fonts/instrument-serif.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/hub/fonts/bricolage.ttf") format("truetype"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Unbounded"; src: url("/hub/fonts/unbounded.ttf") format("truetype"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/hub/fonts/fraunces.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Syne"; src: url("/hub/fonts/syne.ttf") format("truetype"); font-weight: 400 800; font-display: swap; }
+
+:root {
+  --brand: #bd4e0d;
+  --surface: color-mix(in srgb, var(--brand) 7%, white);
+  --tile: color-mix(in srgb, var(--brand) 1.5%, white);
+  --menu: color-mix(in srgb, var(--brand) 2.5%, white);
+  --line: color-mix(in srgb, #17171c 8%, transparent);
+  --ink: #17171c;
+  --muted: #6e6b69;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: color-mix(in srgb, var(--brand) 6%, #111);
+    --tile: color-mix(in srgb, var(--brand) 10%, #111);
+    --menu: color-mix(in srgb, var(--brand) 9%, #111);
+    --line: color-mix(in srgb, white 9%, transparent);
+    --ink: #f3f1ef;
+    --muted: #a19c98;
+  }
+}
+
+@theme {
+  --font-sans: "Onest", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-brand: var(--brand);
+  --color-surface: var(--surface);
+  --color-tile: var(--tile);
+  --color-menu: var(--menu);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+}
+
 html,
 body,
 #root {
@@ -7,6 +51,5 @@ body,
 }
 
 body {
-  @apply bg-white text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  @apply bg-surface font-sans text-ink antialiased;
 }

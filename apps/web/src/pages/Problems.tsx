@@ -13,18 +13,18 @@ export function Problems({ app }: { app: App }) {
   if (!errors) return null;
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-medium text-slate-500">Problems</h2>
+      <h2 className="text-sm font-medium text-muted">Problems</h2>
       {errors.length === 0 ? (
-        <p className="text-sm text-slate-500">No errors in the last 30 days.</p>
+        <p className="text-sm text-muted">No errors in the last 30 days.</p>
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+        <ul className="divide-y divide-line rounded-2xl border border-line">
           {errors.map((e) => (
             <li key={e.message} className="px-4 py-3">
               <button className="flex w-full items-start gap-3 text-left" onClick={() => setOpen(open === e.message ? null : e.message)}>
                 <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{e.message}</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted">
                     {e.count}× by {e.people} {e.people === 1 ? "person" : "people"} · version{e.versions.length > 1 ? "s" : ""} {e.versions.join(", ")}
                     {e.surface ? ` · ${e.surface === "ios" ? "iPhone" : e.surface}` : ""} · last {relativeTime(e.lastSeen)}
                   </span>

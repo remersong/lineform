@@ -38,6 +38,10 @@ export type App = {
   liveDeploymentNumber: number | null;
   /** What the live version connects to (shown to everyone who uses it). */
   capabilities: Capabilities;
+  /** The icon maker's design (ADR-030), or null for the default icon. */
+  iconDesign?: unknown;
+  /** The live version has a library card (ADR-029). */
+  hasCard?: boolean;
   /** A never-live version newer than every version that was ever live (the API decides); null for members. */
   pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string } | null;
 };
@@ -78,6 +82,14 @@ export const api = {
   me: () => req<Account>("GET", "/v1/me"),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
   app: (id: string) => req<App>("GET", `/v1/apps/${id}`),
+  /** Every library card's data, read as you (ADR-029). `date` is your local date. */
+  cards: (date: string) => req<{ cards: { appId: string; deploymentId: string; data: unknown }[] }>("GET", `/v1/cards?date=${date}`),
+  /** A card's page (immutable per deployment). */
+  cardHtml: async (deploymentId: string) => {
+    const res = await fetch(`/v1/cards/${deploymentId}/card.html`, { credentials: "same-origin" });
+    if (!res.ok) throw new ApiError(res.status, "http_error", `HTTP ${res.status}`);
+    return res.text();
+  },
   updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,

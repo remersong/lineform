@@ -24,6 +24,12 @@ saved a newer one meanwhile). Autocomplete types come from `public/editor/types.
 typing (a self-contained page in a sandboxed iframe, using a dev session: test data and the editor's euclid.json).
 While it's open, Problems follow its builds.
 
+## Look
+The same identity as the iPhone hub: Onest, one brand color (`--brand` in `src/index.css`) and surfaces tinted with
+it (`--surface`, `--tile`, `--menu`; light and dark). Designed icons are drawn by `src/icon.tsx` (ADR-030, the same
+drawing as the hub's `Icons.swift`). The library shows each app's card (ADR-029) with its icon in the corner notch;
+clicking the icon opens the app page. Fonts and glyph data are copied into `public/hub/` at build time.
+
 ## Notes
 - App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or
   other apps. Their module scripts load via CORS, which is why bundle responses send `Access-Control-Allow-Origin: *`.

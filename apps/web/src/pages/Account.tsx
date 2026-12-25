@@ -26,31 +26,31 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
   return (
     <Page title="Account" back="/">
       <div className="space-y-6">
-        <dl className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-800">
-          <dt className="text-xs text-slate-500">Signed in as</dt>
+        <dl className="rounded-2xl border border-line px-4 py-3">
+          <dt className="text-xs text-muted">Signed in as</dt>
           <dd className="font-medium">{account.email}</dd>
         </dl>
 
         <section className="space-y-2">
-          <h2 className="text-sm font-medium text-slate-500">Build apps by chatting</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h2 className="text-sm font-medium text-muted">Build apps by chatting</h2>
+          <p className="text-sm text-muted">
             In Claude, add a custom connector with this URL, then ask it to build or change an app. It makes drafts; you try them here and decide what
             goes live.
           </p>
-          <code className="block overflow-x-auto rounded-xl bg-slate-100 p-3 text-sm select-text dark:bg-slate-900">{location.origin}/mcp</code>
+          <code className="block overflow-x-auto rounded-xl bg-tile p-3 text-sm select-text">{location.origin}/mcp</code>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-sm font-medium text-slate-500">Connected</h2>
-          {tokens?.length === 0 && <p className="text-sm text-slate-500">Nothing connected yet.</p>}
+          <h2 className="text-sm font-medium text-muted">Connected</h2>
+          {tokens?.length === 0 && <p className="text-sm text-muted">Nothing connected yet.</p>}
           {tokens && tokens.length > 0 && (
-            <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="divide-y divide-line rounded-2xl border border-line">
               {tokens.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                  {t.kind === "mcp" ? <Bot className="size-4 text-slate-400" /> : <Terminal className="size-4 text-slate-400" />}
+                  {t.kind === "mcp" ? <Bot className="size-4 text-muted" /> : <Terminal className="size-4 text-muted" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{t.label ?? (t.kind === "mcp" ? "AI assistant" : "Command line")}</span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-muted">
                       Connected {relativeTime(t.createdAt)}
                       {t.lastUsedAt ? ` · last used ${relativeTime(t.lastUsedAt)}` : ""}
                     </span>
@@ -64,14 +64,14 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
           )}
         </section>
 
-        <section className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
-          <h2 className="font-medium text-slate-900 dark:text-slate-100">Build apps from a terminal</h2>
+        <section className="space-y-2 text-sm text-muted">
+          <h2 className="font-medium text-ink">Build apps from a terminal</h2>
           <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs text-slate-100">{`euclid login --api ${location.origin}\neuclid create "My App"\neuclid deploy --promote`}</pre>
         </section>
         <button className={subtleButtonClass} onClick={signOut}>
           <LogOut className="size-4" /> Sign out
         </button>
-        <a href="/third-party-notices.txt" className="block text-xs text-slate-400 underline">
+        <a href="/third-party-notices.txt" className="block text-xs text-muted underline">
           Open-source notices
         </a>
       </div>

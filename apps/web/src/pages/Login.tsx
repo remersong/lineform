@@ -31,12 +31,12 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1 text-center">
           <h1 className="text-3xl font-semibold tracking-tight">Euclid</h1>
-          <p className="text-slate-500">Your apps, without the infrastructure.</p>
+          <p className="text-muted">Your apps, without the infrastructure.</p>
         </div>
         {methods?.google && (
           <a
             href={`/v1/auth/google/start?surface=web&return=${encodeURIComponent(location.pathname + location.search)}`}
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-white px-4 py-2.5 font-medium text-ink hover:bg-tile active:bg-tile"
           >
             <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
               <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -57,13 +57,13 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
                 autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 dark:border-slate-700"
+                className="w-full rounded-xl border border-line bg-transparent px-3 py-2.5"
               />
             </label>
             <button disabled={busy} className={`${buttonClass} w-full justify-center py-2.5`}>
               Sign in
             </button>
-            <p className="text-center text-xs text-slate-400">Development sign-in: no password, local only.</p>
+            <p className="text-center text-xs text-muted">Development sign-in: no password, local only.</p>
           </form>
         )}
         {methods && !methods.dev && !methods.google && <Notice>Sign-in isn't set up on this server yet.</Notice>}

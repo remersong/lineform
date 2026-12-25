@@ -37,7 +37,7 @@ export function Invite({ token }: { token: string }) {
           </div>
           <div className="space-y-1">
             <h2 className="text-2xl font-semibold">{info.app.name}</h2>
-            <p className="text-slate-600 dark:text-slate-400">
+            <p className="text-muted">
               {info.invitedBy} invited you {info.role === "admin" ? "to help run this app" : "to use this app"}.
             </p>
           </div>
@@ -50,7 +50,7 @@ export function Invite({ token }: { token: string }) {
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
                 {busy ? "Joining…" : `Join ${info.app.name}`}
               </button>
-              <a href={`euclid://invite/${token}`} className="block text-sm text-slate-500 underline">
+              <a href={`euclid://invite/${token}`} className="block text-sm text-muted underline">
                 Open in the Euclid iPhone app
               </a>
             </div>

@@ -14,7 +14,7 @@ export default function Card({ data, size }: CardProps<{ latest: Doc<Nudge>[] | 
   const wide = size === "wide";
   if (!n) {
     return (
-      <CardLayout className="bg-gradient-to-br from-rose-400 to-rose-600 text-white" footer={<p className="text-[13px] leading-tight opacity-85">Share Nudge, then nudge each other.</p>}>
+      <CardLayout className="bg-gradient-to-br from-rose-400 to-rose-600 text-white" footer={<p className="text-[13px] leading-tight opacity-85">Share it to start.</p>}>
         <div className="flex-1" />
         <span className="text-4xl">👋</span>
         <p className="mt-2 font-display text-lg font-bold leading-tight">Poke someone</p>

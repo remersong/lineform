@@ -1,35 +1,21 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Capabilities } from "@euclid/contracts";
-import type { App } from "./api";
 import { Link } from "./router";
 
-const EMOJI = /\p{Extended_Pictographic}/u;
+export { AppIcon } from "./icon";
 
-/** An app's tile icon: its emoji, or its initial on its color. */
-export function AppIcon({ app, size = 64 }: { app: Pick<App, "name" | "icon" | "color">; size?: number }) {
-  const emoji = app.icon && EMOJI.test(app.icon) ? app.icon : null;
+/** A page in the hub's style: a back link and title on the brand-tinted background, content in a centered column. */
+export function Page({ title, back, actions, children, wide = false }: { title: string; back?: string; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
-    <div
-      aria-hidden
-      className="grid shrink-0 place-items-center rounded-[22%] font-semibold text-white shadow-sm"
-      style={{ width: size, height: size, background: app.color ?? "#475569", fontSize: size * (emoji ? 0.5 : 0.42) }}
-    >
-      {emoji ?? app.name.trim().charAt(0).toUpperCase()}
-    </div>
-  );
-}
-
-export function Page({ title, back, actions, children }: { title: string; back?: string; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="mx-auto min-h-full max-w-3xl px-4 pb-16 sm:px-6">
+    <div className={`mx-auto min-h-full px-4 pb-16 sm:px-6 ${wide ? "max-w-5xl" : "max-w-3xl"}`}>
       <header className="flex items-center gap-3 py-5">
         {back && (
-          <Link to={back} aria-label="Back" className="-ml-2 rounded-full p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <Link to={back} aria-label="Back" className="-ml-2 rounded-xl p-2 text-muted transition hover:bg-tile hover:text-ink">
             <ArrowLeft className="size-5" />
           </Link>
         )}
-        <h1 className="flex-1 truncate text-xl font-semibold">{title}</h1>
+        <h1 className="flex-1 truncate text-2xl font-extrabold tracking-tight">{title}</h1>
         {actions}
       </header>
       {children}
@@ -37,30 +23,40 @@ export function Page({ title, back, actions, children }: { title: string; back?:
   );
 }
 
+/** A titled group on a card, like the hub's settings pages. */
+export function Group({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
+  return (
+    <section className="space-y-2">
+      {title && <h2 className="px-1 text-[13px] font-semibold text-muted">{title}</h2>}
+      <div className={`rounded-2xl bg-tile p-4 ring-1 ring-line ${className}`}>{children}</div>
+    </section>
+  );
+}
+
 export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "error"; children: ReactNode }) {
   const styles =
     tone === "error"
       ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
-      : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300";
+      : "border-line bg-tile text-ink";
   return <div className={`rounded-2xl border px-4 py-3 text-sm ${styles}`}>{children}</div>;
 }
 
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center gap-2 py-10 text-sm text-slate-500">
-      <span className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
+    <div role="status" className="flex items-center gap-2 py-10 text-sm text-muted">
+      <span className="size-4 animate-spin rounded-full border-2 border-brand/25 border-t-brand" />
       {label}…
     </div>
   );
 }
 
 export const buttonClass =
-  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 " +
-  "bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200";
+  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:opacity-50 " +
+  "bg-brand text-white shadow-[0_3px_10px_-4px_var(--brand)] hover:brightness-110 active:scale-[0.98]";
 
 export const subtleButtonClass =
-  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 " +
-  "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800";
+  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:opacity-50 " +
+  "text-ink hover:bg-tile active:scale-[0.98]";
 
 const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.length + c.reads.length + c.device.length > 0;
 
@@ -69,7 +65,7 @@ const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.leng
  * people know. `appName` turns app ids into names where the viewer can see them.
  */
 export function CapabilityList({ capabilities: c, appName }: { capabilities: Capabilities; appName?: (id: string) => string | undefined }) {
-  if (!hasCapabilities(c)) return <p className="text-sm text-slate-500">Doesn't connect to anything outside Euclid.</p>;
+  if (!hasCapabilities(c)) return <p className="text-sm text-muted">Doesn't connect to anything outside Euclid.</p>;
   const rows: [string, string][] = [];
   if (c.connects.length) rows.push(["Connects to", c.connects.map((h) => h.replace(/^\*\./, "")).join(", ")]);
   if (c.services.length) rows.push(["Through Euclid", c.services.join(", ")]);
@@ -79,7 +75,7 @@ export function CapabilityList({ capabilities: c, appName }: { capabilities: Cap
     <dl className="space-y-1 text-sm">
       {rows.map(([k, v]) => (
         <div key={k} className="flex gap-2">
-          <dt className="shrink-0 text-slate-500">{k}:</dt>
+          <dt className="shrink-0 text-muted">{k}:</dt>
           <dd className="min-w-0 break-words">{v}</dd>
         </div>
       ))}

@@ -21,6 +21,17 @@ const runtimeOut = path.resolve(import.meta.dirname, "../public/_runtime");
 rmSync(runtimeOut, { recursive: true, force: true });
 cpSync(path.join(path.dirname(require.resolve("@euclid/runtime/package.json")), "dist"), runtimeOut, { recursive: true });
 
+// The hub's own look on the web: Lucide glyph paths for designed icons, and the bundled typefaces (Onest for the
+// shell, the eight icon-letter fonts), the same files as the iPhone hub's (apps/ios/Fonts, SIL OFL).
+const hubOut = path.resolve(import.meta.dirname, "../public/hub");
+mkdirSync(path.join(hubOut, "fonts"), { recursive: true });
+execFileSync("node", [path.resolve(import.meta.dirname, "../../../packages/glyphs/scripts/make-glyphs.mjs")], { stdio: "inherit" });
+copyFileSync(path.resolve(import.meta.dirname, "../../../packages/glyphs/dist/glyphs.json"), path.join(hubOut, "glyphs.json"));
+const fonts = path.resolve(import.meta.dirname, "../../ios/Fonts");
+for (const f of ["onest", "geist", "geist-mono", "sora", "instrument-serif", "bricolage", "unbounded", "fraunces", "syne"]) {
+  copyFileSync(path.join(fonts, `${f}.ttf`), path.join(hubOut, "fonts", `${f}.ttf`));
+}
+
 // Open-source notices (ADR-027), linked from the hub's Account screen and the web shell's.
 copyFileSync(path.resolve(import.meta.dirname, "../../../THIRD_PARTY_NOTICES.md"), path.resolve(import.meta.dirname, "../public/third-party-notices.txt"));
 console.log("copied builder assets to public/builder/ and the notices to public/");
