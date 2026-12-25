@@ -5,19 +5,20 @@ import SwiftUI
 // with you arrive wrapped until you unwrap them.
 
 extension Color {
-    /// The hub's brand color (for now).
-    static let brand = Color(red: 0xbd / 255, green: 0x4e / 255, blue: 0x0d / 255)
+    /// The hub's brand color: #bd4e0d unless you're trying another in Account (BrandColor).
+    static var brand: Color { Color(hex: BrandColor.current) ?? Color(red: 0xbd / 255, green: 0x4e / 255, blue: 0x0d / 255) }
     // The hub's surfaces are never plain white or gray: each is a little of the brand color, mixed into white (light
     // mode) or near-black (dark mode).
     /// The main background (the library sheet, settings pages).
-    static let library = brandTint(light: 0.07, dark: 0.06)
+    static var library: Color { brandTint(light: 0.07, dark: 0.06) }
     /// Cards and grouped rows on that background.
-    static let tile = brandTint(light: 0.015, dark: 0.10)
+    static var tile: Color { brandTint(light: 0.015, dark: 0.10) }
     /// Menus and panels over an app.
-    static let menu = brandTint(light: 0.025, dark: 0.09)
+    static var menu: Color { brandTint(light: 0.025, dark: 0.09) }
 
     private static func brandTint(light: Double, dark: Double) -> Color {
-        let brand = (r: 189.0, g: 78.0, b: 13.0)
+        let n = Int(BrandColor.current.dropFirst(), radix: 16) ?? 0xbd4e0d
+        let brand = (r: Double((n >> 16) & 255), g: Double((n >> 8) & 255), b: Double(n & 255))
         return Color(uiColor: UIColor { t in
             let (base, k) = t.userInterfaceStyle == .dark ? (17.0, dark) : (255.0, light)
             func mix(_ c: Double) -> CGFloat { CGFloat((base * (1 - k) + c * k) / 255) }
@@ -83,6 +84,7 @@ struct LibraryView: View {
     /// The tile being held, with the hub's menu open beside it.
     @State private var held: Held?
     @State private var settingsFor: AppSummary?
+    @ObservedObject private var brand = BrandColor.shared // redraw in a new brand color
     @State private var showFavorites = false
     struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
     @State private var scrollToBottom = false
@@ -170,7 +172,7 @@ struct LibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showAccount) { AccountView() }
+        .fullScreenCover(isPresented: $showAccount) { AccountView() }
         .fullScreenCover(item: $settingsFor) { app in
             AppSettingsView(app: app) {
                 settingsFor = nil
@@ -400,7 +402,7 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
@@ -408,6 +410,7 @@ struct LibraryView: View {
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
             if parts[0] == "settings", let app { settingsFor = app }
+            if parts[0] == "account" { showAccount = true }
             if parts[0] == "favorites" {
                 if parts.count > 1, parts[1] == "seed" { state.setFavorites(all.filter { $0.liveDeploymentId != nil }.prefix(3).map(\.id)) }
                 showFavorites = true

@@ -247,49 +247,128 @@ struct AccountView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @EnvironmentObject private var state: HubState
+    @ObservedObject private var brand = BrandColor.shared
+    @Environment(\.dismiss) private var dismiss
     @State private var inviteLink = ""
+    @State private var hexField = ""
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Signed in as") {
-                    Text(session.me?.email ?? "…")
-                    LabeledContent("Server", value: session.serverURL)
-                }
-                Section {
-                    Toggle("Open the last app when Euclid starts", isOn: $state.reopenLast)
-                } footer: {
-                    Text("Hold the ••• ✕ capsule in any app to switch with the wheel. Add apps to it from the library (touch and hold an app).")
-                }
-                Section {
-                    TextField("Paste an invite link", text: $inviteLink).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Join") {
-                        let link = inviteLink
-                        inviteLink = ""
-                        Task { await host.join(link: link, session: session) }
+        VStack(spacing: 0) {
+            PageBar(title: "Account") { dismiss() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    SettingsGroup("Signed in as") {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.me?.email ?? "…").font(.hub(size: 16, weight: .medium))
+                            Text(session.serverURL).font(.hub(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
                     }
-                    .disabled(!inviteLink.contains("eu_inv_"))
-                } header: {
-                    Text("Join an app")
-                } footer: {
-                    Text("Someone can share an app with you by sending an invite link.")
-                }
-                Section {
-                    Button("Sign out", role: .destructive) {
+
+                    SettingsGroup("Brand color") { brandEditor }
+
+                    SettingsGroup("Opening") {
+                        HStack {
+                            Text("Open the last app when Euclid starts").font(.hub(size: 16, weight: .medium))
+                            Spacer()
+                            HubToggle(isOn: $state.reopenLast)
+                        }
+                        .frame(height: 54)
+                    }
+
+                    SettingsGroup("Join an app") {
+                        HStack(spacing: 10) {
+                            TextField("Paste an invite link", text: $inviteLink)
+                                .font(.hub(size: 16)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            Button {
+                                let link = inviteLink
+                                inviteLink = ""
+                                Task { await host.join(link: link, session: session) }
+                            } label: {
+                                Text("Join").font(.hub(size: 14, weight: .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 14).frame(height: 32)
+                                    .background(Color.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!inviteLink.contains("eu_inv_"))
+                            .opacity(inviteLink.contains("eu_inv_") ? 1 : 0.4)
+                        }
+                        .frame(height: 54)
+                    }
+
+                    Button {
                         host.closeAll()
                         Task { await session.signOut() }
+                    } label: {
+                        Text("Sign out").font(.hub(size: 16, weight: .semibold)).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity).frame(height: 48)
                     }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.")
+                        if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
+                            Link("Open-source notices", destination: url).foregroundStyle(Color.brand)
+                        }
+                    }
+                    .font(.hub(size: 13)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
                 }
-                Section {
-                    Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.").font(.hub(.footnote)).foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
+            }
+        }
+        .background(Color.library.ignoresSafeArea())
+        .hubPage()
+        .onAppear { hexField = brand.hex }
+    }
+
+    /// Try a brand color: paste a hex code or pick one; star the ones you like to come back to them.
+    @ViewBuilder private var brandEditor: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                // A sample of the library's header in the color.
+                Text("Library").font(.hub(size: 17, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 96, height: 44)
+                    .background(Color.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                TextField("#bd4e0d", text: $hexField)
+                    .font(.hub(size: 17, weight: .medium)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: hexField) { _, text in if let h = BrandColor.normalize(text), h != brand.hex { brand.hex = h } }
+                ColorPicker("Pick a color", selection: Binding(get: { Color(hex: brand.hex) ?? .orange }, set: { c in
+                    brand.hex = c.hexString
+                    hexField = c.hexString
+                }), supportsOpacity: false)
+                .labelsHidden()
+                Button {
+                    brand.toggleSaved(brand.hex)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    GlyphView(name: "star", size: 18, color: brand.isSaved(brand.hex) ? .white : .brand)
+                        .frame(width: 36, height: 36)
+                        .background(brand.isSaved(brand.hex) ? Color.brand : Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                Section {
-                    if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
-                        Link("Open-source notices", destination: url)
+                .buttonStyle(.plain)
+                .accessibilityLabel(brand.isSaved(brand.hex) ? "Remove from saved colors" : "Save this color")
+            }
+            if !brand.saved.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Saved: tap to use, hold to remove").font(.hub(size: 12)).foregroundStyle(.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
+                        ForEach(brand.saved, id: \.self) { hex in
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: hex) ?? .gray)
+                                .frame(height: 40)
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary, lineWidth: hex == brand.hex ? 2 : 0).padding(-3))
+                                .onTapGesture { brand.hex = hex; hexField = hex }
+                                .onLongPressGesture { withAnimation { brand.remove(hex) } }
+                                .accessibilityLabel(hex)
+                        }
                     }
                 }
             }
-            .navigationTitle("Account")
+            if brand.hex != BrandColor.defaultHex {
+                Button("Back to \(BrandColor.defaultHex)") { brand.hex = BrandColor.defaultHex; hexField = BrandColor.defaultHex }
+                    .font(.hub(size: 14, weight: .medium)).foregroundStyle(.secondary)
+            }
         }
+        .padding(.vertical, 14)
     }
 }
