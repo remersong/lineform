@@ -15,11 +15,13 @@ final class RunningApp: ObservableObject, Identifiable {
     @Published var lastError: String?
     /// A newer live version exists (found when coming back to the hub); the UI offers to reload.
     @Published var updateAvailable: Int?
+    /// Set for live previews: the build on screen (reloads when the desktop app or editor sends a newer one).
+    @Published var previewBuild: Int?
     var lastUsed = Date()
     var deploymentNumber: Int { bridge?.deploymentNumber ?? 0 }
 
-    init(summary: AppSummary, webView: WKWebView, bridge: AppBridge?, offline: Bool) {
-        id = summary.id
+    init(id: String, summary: AppSummary, webView: WKWebView, bridge: AppBridge?, offline: Bool) {
+        self.id = id
         self.summary = summary
         self.webView = webView
         self.bridge = bridge
@@ -108,9 +110,16 @@ final class AppHost: ObservableObject {
             return
         }
 
+        let runningApp = start(app, key: app.id, bridge: bridge, offline: offline)
+        log("opened \(app.slug) (version \(runningApp.bridge?.deploymentNumber ?? 0)\(offline ? ", offline" : ""))")
+    }
+
+    /// Puts an app on screen in a (pre-warmed) web view, served from the cache entry `key`.
+    @discardableResult
+    private func start(_ app: AppSummary, key: String, bridge: AppBridge?, offline: Bool) -> RunningApp {
         let view = spare ?? makeWebView()
         spare = nil
-        let runningApp = RunningApp(summary: app, webView: view, bridge: bridge, offline: offline)
+        let runningApp = RunningApp(id: key, summary: app, webView: view, bridge: bridge, offline: offline)
         if let bridge {
             bridge.webView = view
             view.configuration.userContentController.add(WeakMessageHandler(bridge), name: "euclid")
@@ -122,15 +131,71 @@ final class AppHost: ObservableObject {
             }
             bridge.onAppError = { [weak runningApp] in runningApp?.lastError = $0 }
         }
-        view.load(URLRequest(url: URL(string: "\(SchemeHandler.scheme)://\(app.id)/")!))
+        view.load(URLRequest(url: URL(string: "\(SchemeHandler.scheme)://\(key)/")!))
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.startTimeout) { [weak runningApp] in
             if let r = runningApp, !r.started { r.didntStart = true }
         }
-        running[app.id] = runningApp
-        evictIfNeeded(keeping: app.id)
+        running[key] = runningApp
+        evictIfNeeded(keeping: key)
         presented = runningApp
-        log("opened \(app.slug) (version \(runningApp.bridge?.deploymentNumber ?? 0)\(offline ? ", offline" : ""))")
         prewarm()
+        return runningApp
+    }
+
+    // MARK: Live preview (builds sent from the desktop app or web editor; preview data only)
+
+    private var watchers: [String: Task<Void, Never>] = [:]
+
+    func openPreview(_ app: AppSummary, session: Session) async {
+        openError = nil
+        let key = "dev-\(app.id)"
+        if let existing = running[key] {
+            existing.lastUsed = Date()
+            presented = existing
+            return
+        }
+        opening = app.id
+        defer { opening = nil }
+        do {
+            let build = try await session.api.devBuild(appId: app.id)
+            _ = try cache.installDev(appId: app.id, build: build, apiUrl: session.serverURL)
+            let bridge = AppBridge(appId: app.id, appName: app.name, role: build.role, deploymentNumber: build.build, user: session.me,
+                                   apiUrl: session.serverURL, device: build.capabilities?.device ?? [], api: session.api,
+                                   token: build.appToken, expiresAt: build.appTokenExpiresAt)
+            bridge.env = "preview"
+            bridge.refresh = { [api = session.api] in
+                let s = try await api.devBuildStatus(appId: app.id, token: true)
+                return TokenResponse(appToken: s.appToken ?? "", appTokenExpiresAt: s.appTokenExpiresAt ?? "")
+            }
+            let r = start(app, key: key, bridge: bridge, offline: false)
+            r.previewBuild = build.build
+            watch(r, appId: app.id, session: session)
+            log("opened preview of \(app.slug) (build \(build.build))")
+        } catch is CancellationError {
+        } catch {
+            openError = error.localizedDescription
+        }
+    }
+
+    /// While a preview is on screen, check for a newer build every 1.5 s and reload when there is one.
+    private func watch(_ r: RunningApp, appId: String, session: Session) {
+        watchers[r.id]?.cancel()
+        watchers[r.id] = Task { [weak self, weak r] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard let self, let r else { return }
+                guard self.presented?.id == r.id, let current = r.previewBuild,
+                      let status = try? await session.api.devBuildStatus(appId: appId), status.build > current,
+                      let build = try? await session.api.devBuild(appId: appId),
+                      (try? self.cache.installDev(appId: appId, build: build, apiUrl: session.serverURL)) != nil else { continue }
+                r.previewBuild = build.build
+                r.bridge?.deploymentNumber = build.build
+                r.started = false
+                r.lastError = nil
+                r.webView.reload()
+                log("preview of \(r.summary.slug) reloaded (build \(build.build))")
+            }
+        }
     }
 
     /// Coming back to the hub with an app open: note a newer version instead of swapping it mid-use.
@@ -142,12 +207,14 @@ final class AppHost: ObservableObject {
     }
 
     func reload(_ app: RunningApp, session: Session) async {
+        let preview = app.previewBuild != nil
         close(app)
-        await open(app.summary, session: session)
+        if preview { await openPreview(app.summary, session: session) } else { await open(app.summary, session: session) }
     }
 
     /// Stops an app (frees its web view).
     func close(_ app: RunningApp) {
+        watchers.removeValue(forKey: app.id)?.cancel()
         app.webView.configuration.userContentController.removeScriptMessageHandler(forName: "euclid")
         running[app.id] = nil
         if presented?.id == app.id { presented = nil }

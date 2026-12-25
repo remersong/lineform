@@ -1,11 +1,17 @@
 import type { Manifest } from "@euclid/contracts";
 import { hostBridge, previewDocument, type Token } from "@euclid/shell-kit";
-import { Monitor, Smartphone, TriangleAlert } from "lucide-react";
+import { Monitor, Smartphone, TabletSmartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Account, type App } from "../api";
 import { buildInWorker } from "../build/client";
 
 const DEBOUNCE_MS = 500;
+
+function base64(bytes: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 /**
  * The app as you type: the working copy is rebuilt in the background worker shortly after each pause, packed into
@@ -31,6 +37,20 @@ export function LivePreview(props: {
   const [device, setDevice] = useState<"phone" | "wide">("phone");
   const [building, setBuilding] = useState(false);
   const latest = useRef(0);
+  // Show on iPhone: each build also becomes your preview build, which the hub reloads.
+  const [phone, setPhone] = useState<{ on: boolean; build?: number; error?: string }>({ on: false });
+  const phoneOn = useRef(false);
+  const lastBuild = useRef<{ files: Record<string, Uint8Array>; manifest: unknown } | null>(null);
+  const sendToPhone = async () => {
+    const b = lastBuild.current;
+    if (!b || !phoneOn.current) return;
+    try {
+      const r = await api.devBuild(app.id, b.manifest, Object.entries(b.files).map(([path, bytes]) => ({ path, base64: base64(bytes) })));
+      setPhone({ on: true, build: r.build });
+    } catch (e) {
+      setPhone({ on: true, error: (e as Error).message });
+    }
+  };
 
   useEffect(() => {
     api.me().then(setMe, () => {});
@@ -49,6 +69,8 @@ export function LivePreview(props: {
       if (!result.ok) return setErrors(result.errors);
       setErrors(null);
       setManifest(JSON.stringify(result.manifest));
+      lastBuild.current = { files: result.files, manifest: result.manifest };
+      void sendToPhone();
       setDoc((d) => ({ html: previewDocument(result.files, location.origin, result.manifest.connects), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -84,6 +106,19 @@ export function LivePreview(props: {
         <span className="font-semibold tracking-wide text-slate-500 uppercase">Preview</span>
         <span className="text-slate-400">{building ? "updating…" : doc ? `built in ${doc.ms} ms` : ""}</span>
         <span className="flex-1" />
+        <button
+          onClick={() => {
+            phoneOn.current = !phone.on;
+            setPhone({ on: phoneOn.current });
+            void sendToPhone();
+          }}
+          aria-pressed={phone.on}
+          title={phone.error ?? "Send each build to Euclid on your iPhone (open it from the top of the library)"}
+          className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${phone.on ? (phone.error ? "bg-red-100 text-red-800" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200") : "hover:bg-slate-200 dark:hover:bg-[#333]"}`}
+        >
+          <TabletSmartphone className="size-3.5" />
+          {phone.on ? (phone.error ? "iPhone: failed" : phone.build ? `On iPhone · build ${phone.build}` : "Sending…") : "Show on iPhone"}
+        </button>
         <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your euclid.json from the editor, preview data only">
           Test data
         </span>

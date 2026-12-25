@@ -196,6 +196,12 @@ for such tokens. Errors from dev sessions aren't filed under a deployment.
   inlined, CSP as a meta tag) in a sandboxed srcdoc iframe. Measured about 0.75 s from starting to type, typing
   included.
 - The bridge host is shared (`@euclid/shell-kit`).
+- **Phone (added 2026-12-24):** with "Show on iPhone" on, the desktop app and web editor upload each build to
+  `dev_builds` (one per app per person, replaced each time). The hub lists recent ones under "Live preview", serves
+  them from a separate origin (`euclid://dev-<appId>`), and polls `dev-build/status` every 1.5 s while one is on
+  screen, reloading on a new build. Polling, not push, keeps it on the free plan; it only runs while a preview is
+  open.
+
 **Consequences.** No new power: an admin could deploy any manifest anyway, and dev sessions only reach preview
 data. The web preview allows inline script, but only within its own self-contained page. A full reload on each change
 loses in-app state (no hot module replacement).

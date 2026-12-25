@@ -55,7 +55,7 @@ struct RootView: View {
     /// For automated runs (run.sh): sign in and open an app from launch arguments. Does nothing otherwise.
     private func autopilot() async {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "EuclidDevEmail") != nil || defaults.string(forKey: "EuclidOpenApp") != nil else { return }
+        guard ["EuclidDevEmail", "EuclidOpenApp", "EuclidOpenPreview"].contains(where: { defaults.string(forKey: $0) != nil }) else { return }
         while session.state == .loading { try? await Task.sleep(for: .milliseconds(100)) }
         if session.state == .signedOut, let email = defaults.string(forKey: "EuclidDevEmail") {
             do {
@@ -65,7 +65,13 @@ struct RootView: View {
                 log("sign-in failed: \(error.localizedDescription)")
             }
         }
-        guard session.state == .signedIn, let slug = defaults.string(forKey: "EuclidOpenApp") else { return }
+        guard session.state == .signedIn else { return }
+        if let slug = defaults.string(forKey: "EuclidOpenPreview") {
+            guard let app = (try? await session.api.apps()).flatMap({ ($0.owned + $0.shared).first { $0.slug == slug } }) else { return }
+            await host.openPreview(app, session: session)
+            return
+        }
+        guard let slug = defaults.string(forKey: "EuclidOpenApp") else { return }
         let list = (try? await session.api.apps()).map { $0.owned + $0.shared } ?? host.cache.savedLibrary()
         guard let app = list.first(where: { $0.slug == slug }) else { return }
         await host.open(app, session: session)

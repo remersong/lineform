@@ -18,6 +18,7 @@ const methods: (keyof DesktopApi)[] = [
   "buildVersion",
   "previewStart",
   "previewStop",
+  "previewPhone",
   "devToken",
   "openInEditor",
   "reveal",
@@ -31,6 +32,11 @@ const events: Omit<Events, "onPreviewBuilt"> = {
     const fn = (_e: unknown, appId: string) => listener(appId);
     ipcRenderer.on("folder-changed", fn);
     return () => ipcRenderer.removeListener("folder-changed", fn);
+  },
+  onPreviewPhone(listener) {
+    const fn = (_e: unknown, event: Parameters<typeof listener>[0]) => listener(event);
+    ipcRenderer.on("preview-phone", fn);
+    return () => ipcRenderer.removeListener("preview-phone", fn);
   },
   onProgress(listener) {
     const fn = (_e: unknown, appId: string, step: string) => listener(appId, step);

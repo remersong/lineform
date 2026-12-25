@@ -73,6 +73,16 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `DELETE /v1/data/:collection/:id` | → `204` |
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
+## Live preview on the phone (ADR-024)
+| Method & path | Body → Response |
+|---|---|
+| `PUT /v1/apps/:appId/dev-build` | admin+ `{ manifest, files: [{ path, base64 }] }` (≤ 8 MB, needs `index.html`) → `{ build, updatedAt }`; replaces this person's preview build and dev manifest, `build` counts up |
+| `GET /v1/apps/:appId/dev-build/status` | admin+ → `{ build, updatedAt }` (`?token=1` adds a fresh preview `appToken`); polled by the hub every 1.5 s while a preview is open |
+| `GET /v1/apps/:appId/dev-build` | admin+ → `{ build, files: [{ path, contentType, sha256, base64 }], csp, capabilities, role, env: "preview", appToken, appTokenExpiresAt }` |
+| `DELETE /v1/apps/:appId/dev-build` | → `204` |
+
+Apps carry `devBuild: { build, updatedAt } | null` for admins.
+
 ## Integrations (ADR-025)
 | Method & path | Body → Response |
 |---|---|

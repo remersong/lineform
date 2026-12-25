@@ -38,6 +38,8 @@ export interface DesktopApi {
   buildVersion(appId: string, number: number): Promise<Result<{ number: number }>>;
   previewStart(appId: string): Promise<Result<PreviewBuilt>>;
   previewStop(appId: string): Promise<Result<null>>;
+  /** Also send each preview build to the hub on your iPhone (or stop). */
+  previewPhone(appId: string, on: boolean): Promise<Result<{ build: number } | null>>;
   devToken(appId: string, manifest: unknown): Promise<Result<{ token: string; expiresAt: string }>>;
   openInEditor(appId: string): Promise<Result<null>>;
   reveal(appId: string): Promise<Result<null>>;
@@ -48,4 +50,8 @@ export type Events = {
   onFolderChanged(listener: (appId: string) => void): () => void;
   onProgress(listener: (appId: string, step: string) => void): () => void;
   onPreviewBuilt(listener: (event: PreviewBuilt) => void): () => void;
+  /** A preview build reached the phone (or failed to). */
+  onPreviewPhone(listener: (event: PreviewPhone) => void): () => void;
 };
+
+export type PreviewPhone = { appId: string; ok: true; build: number } | { appId: string; ok: false; error: string };

@@ -38,6 +38,23 @@ final class BundleCache {
         return try? JSONDecoder().decode(CachedApp.self, from: data)
     }
 
+    /// Saves a live-preview build under its own id ("dev-<appId>", so its origin and storage are separate from the
+    /// real app's) and switches to it.
+    func installDev(appId: String, build: DevBuildResponse, apiUrl: String) throws -> CachedApp {
+        var entries: [FileEntry] = []
+        for f in build.files {
+            guard let data = Data(base64Encoded: f.base64) else { throw APIError(status: 500, code: "integrity", message: "A preview file was damaged. Try again.") }
+            let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard sha == f.sha256 else { throw APIError(status: 500, code: "integrity", message: "A preview file didn't match. Try again.") }
+            if !fm.fileExists(atPath: blobURL(sha).path) { try data.write(to: blobURL(sha), options: .atomic) }
+            entries.append(FileEntry(path: f.path, sha256: sha, size: data.count, contentType: f.contentType))
+        }
+        let cached = CachedApp(appId: "dev-\(appId)", deploymentId: "dev", number: build.build, apiUrl: apiUrl, files: entries,
+                               csp: build.csp, capabilities: build.capabilities)
+        try JSONEncoder().encode(cached).write(to: manifestURL(cached.appId), options: .atomic)
+        return cached
+    }
+
     /// Downloads whatever this version needs that isn't already saved, checks every file's hash, then switches the
     /// app to it.
     func install(appId: String, launch: LaunchResponse, apiUrl: String, api: API) async throws -> CachedApp {

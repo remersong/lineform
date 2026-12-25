@@ -1,6 +1,6 @@
 import type { Manifest } from "@euclid/contracts";
 import { hostBridge, type Token } from "@euclid/shell-kit";
-import { Monitor, Smartphone, TriangleAlert, X } from "lucide-react";
+import { Monitor, Smartphone, TabletSmartphone, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Account, LibraryApp } from "../shared";
 import { desktop } from "./api";
@@ -21,6 +21,22 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
   const [appError, setAppError] = useState<string | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [phone, setPhone] = useState<{ on: boolean; build?: number; error?: string }>({ on: false });
+
+  useEffect(
+    () =>
+      desktop.onPreviewPhone((e) => {
+        if (e.appId === app.id) setPhone((p) => (e.ok ? { on: p.on, build: e.build } : { on: p.on, error: e.error }));
+      }),
+    [app.id],
+  );
+  async function togglePhone() {
+    const on = !phone.on;
+    setPhone({ on });
+    const r = await desktop.previewPhone(app.id, on);
+    if (!r.ok) setPhone({ on, error: r.error.message });
+    else if (r.value) setPhone({ on, build: r.value.build });
+  }
 
   useEffect(() => {
     let live = true;
@@ -78,6 +94,15 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
           {built ? `updated ${ago < 5 ? "just now" : `${ago}s ago`} · built in ${built.ms} ms` : "building…"}
         </span>
         <span className="flex-1" />
+        <button
+          onClick={togglePhone}
+          aria-pressed={phone.on}
+          title={phone.error ?? "Send each build to Euclid on your iPhone (open it from the top of the library)"}
+          className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${phone.on ? (phone.error ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200") : "hover:bg-slate-100 active:bg-slate-200 dark:hover:bg-slate-800"}`}
+        >
+          <TabletSmartphone className="size-3.5" />
+          {phone.on ? (phone.error ? "iPhone: failed" : phone.build ? `On iPhone · build ${phone.build}` : "Sending…") : "Show on iPhone"}
+        </button>
         <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your local euclid.json, preview data only">
           Test data
         </span>

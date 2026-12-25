@@ -71,6 +71,8 @@ struct LibraryView: View {
                             .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.red)
                     }
                     if let apps {
+                        let previews = (apps.owned + apps.shared).filter { Self.recentPreview($0.devBuild) }
+                        if !previews.isEmpty { previewSection(previews) }
                         section("Your apps", apps.owned, empty: "No apps yet. Make one with the desktop app, the web, or `euclid create`.")
                         if !apps.shared.isEmpty { section("Shared with you", apps.shared, empty: nil) }
                     } else if error == nil {
@@ -88,6 +90,38 @@ struct LibraryView: View {
             .sheet(item: $about) { app in
                 AboutView(app: app, names: Dictionary(((apps?.owned ?? []) + (apps?.shared ?? [])).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
                     .presentationDetents([.medium])
+            }
+        }
+    }
+
+    /// A preview build sent in the last hour (Show on iPhone in the desktop app or web editor).
+    static func recentPreview(_ info: DevBuildInfo?) -> Bool {
+        guard let info else { return false }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = iso.date(from: info.updatedAt) else { return false }
+        return date.timeIntervalSinceNow > -3600
+    }
+
+    private func previewSection(_ list: [AppSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Live preview").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            ForEach(list) { app in
+                Button { Task { await host.openPreview(app, session: session) } } label: {
+                    HStack(spacing: 12) {
+                        AppIcon(app: app, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(app.name).font(.body.weight(.medium))
+                            Text("Build \(app.devBuild?.build ?? 0) from your editor · test data").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if host.opening == app.id { ProgressView() } else { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint) }
+                    }
+                    .padding(12)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open the live preview of \(app.name)")
             }
         }
     }
@@ -239,6 +273,10 @@ struct RunnerView: View {
             VStack(spacing: 8) {
                 if app.offline {
                     banner("You're offline. Showing the version saved on this phone; changes won't save.", tint: .orange)
+                }
+                if let build = app.previewBuild {
+                    Text("Live preview · build \(build) · test data").font(.caption2.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
                 }
                 if let version = app.updateAvailable {
                     Button { Task { await host.reload(app, session: session) } } label: {

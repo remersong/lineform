@@ -20,6 +20,7 @@ type AppRow = {
   role: Role;
   live_number: number | null;
   live_manifest: string | null;
+  dev_build: string | null;
   pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
 };
 
@@ -37,6 +38,8 @@ const toApp = (r: AppRow) => ({
   liveDeploymentNumber: r.live_number,
   // What the live version connects to, shown to everyone who uses the app (ADR-025).
   capabilities: capabilitiesOf(r.live_manifest ? JSON.parse(r.live_manifest) : null),
+  // This person's live-preview build from their desktop app or web editor, if any (admins only).
+  devBuild: ADMIN_ROLES.includes(r.role) && r.dev_build ? (JSON.parse(r.dev_build) as { build: number; updatedAt: string }) : null,
   // Only people who can change the app see unreleased versions (drives "new version ready").
   pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
   createdAt: r.created_at,
@@ -47,6 +50,7 @@ const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.owner_type, 
   a.created_at, m.role,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
+  (select json_object('build', build, 'updatedAt', updated_at) from dev_builds where app_id = a.id and account_id = m.account_id) as dev_build,
   (select json_object('id', d.id, 'number', d.number, 'status', d.status, 'message', d.message, 'createdVia', d.created_via,
      'createdAt', d.created_at) from deployments d
    where d.app_id = a.id and d.status != 'failed'

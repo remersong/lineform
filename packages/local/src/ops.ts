@@ -188,6 +188,12 @@ export async function push(
   };
 }
 
+/** Live preview on the phone: uploads a local build as this person's preview build (replacing the last one). */
+export async function uploadDevBuild(api: Api, appId: string, files: Record<string, Uint8Array>, manifest: unknown) {
+  const body = { manifest, files: Object.entries(files).map(([p, bytes]) => ({ path: p, base64: Buffer.from(bytes).toString("base64") })) };
+  return api.request<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, body);
+}
+
 /** Getting a version would overwrite files you changed; the caller asks before discarding them. */
 export class LocalChangesError extends LocalError {
   constructor(

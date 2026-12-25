@@ -11,7 +11,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     let appId: String
     let appName: String
     let role: String
-    let deploymentNumber: Int
+    var deploymentNumber: Int
     let user: Me?
     let apiUrl: String
     /// Device features the app declared in euclid.json; anything else is refused.
@@ -21,6 +21,10 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     private(set) var appToken: String
     private var tokenExpiresAt: String
 
+    /// "prod", or "preview" for live-preview sessions.
+    var env = "prod"
+    /// How to get a fresh app token; defaults to the app's own (live preview swaps in its own).
+    lazy var refresh: () async throws -> TokenResponse = { [api, appId] in try await api.refreshToken(appId: appId) }
     var onHome: () -> Void = {}
     var onTitle: (String) -> Void = { _ in }
     var onStarted: () -> Void = {}
@@ -54,7 +58,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
         case "token.refresh":
             Task {
                 do {
-                    let fresh = try await api.refreshToken(appId: appId)
+                    let fresh = try await refresh()
                     appToken = fresh.appToken
                     tokenExpiresAt = fresh.appTokenExpiresAt
                     reply(to: id, ["token": appToken, "tokenExpiresAt": tokenExpiresAt])
@@ -136,7 +140,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             "tokenExpiresAt": tokenExpiresAt,
             "apiUrl": apiUrl,
             "user": ["id": user?.id ?? "", "displayName": user?.displayName as Any, "email": user?.email ?? ""],
-            "app": ["id": appId, "name": appName, "role": role, "env": "prod", "deploymentNumber": deploymentNumber],
+            "app": ["id": appId, "name": appName, "role": role, "env": env, "deploymentNumber": deploymentNumber],
             "surface": "ios",
             "theme": dark ? "dark" : "light",
             "safeArea": ["top": insets.top, "right": insets.right, "bottom": insets.bottom, "left": insets.left],

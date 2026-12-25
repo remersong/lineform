@@ -30,7 +30,25 @@ struct AppSummary: Codable, Identifiable, Hashable {
     let liveDeploymentId: String?
     let liveDeploymentNumber: Int?
     let capabilities: Capabilities?
+    /// Your live-preview build from the desktop app or web editor, if any.
+    let devBuild: DevBuildInfo?
 }
+
+struct DevBuildInfo: Codable, Hashable { let build: Int; let updatedAt: String }
+
+/// A live-preview build: the files themselves (base64) plus a preview-data token.
+struct DevBuildResponse: Decodable {
+    struct File: Decodable { let path: String; let contentType: String; let sha256: String; let base64: String }
+    let build: Int
+    let files: [File]
+    let csp: String?
+    let capabilities: Capabilities?
+    let role: String
+    let appToken: String
+    let appTokenExpiresAt: String
+}
+
+struct DevBuildStatus: Decodable { let build: Int; let appToken: String?; let appTokenExpiresAt: String? }
 
 struct AppsResponse: Codable { let owned: [AppSummary]; let shared: [AppSummary] }
 
@@ -102,6 +120,12 @@ final class API {
     func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
     func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
     func refreshToken(appId: String) async throws -> TokenResponse { try await send("POST", "/v1/apps/\(appId)/token", body: [:]) }
+
+    // MARK: Live preview
+    func devBuild(appId: String) async throws -> DevBuildResponse { try await send("GET", "/v1/apps/\(appId)/dev-build", timeout: 30) }
+    func devBuildStatus(appId: String, token: Bool = false) async throws -> DevBuildStatus {
+        try await send("GET", "/v1/apps/\(appId)/dev-build/status\(token ? "?token=1" : "")", timeout: 5)
+    }
 
     /// Records an app error with the app's own token (fallback when the app couldn't send it itself).
     func reportError(appToken: String, message: String, stack: String?) async {

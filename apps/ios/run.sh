@@ -26,6 +26,7 @@ xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Euclid.a
 ARGS=(-EuclidAPI "${API:-http://localhost:8787}")
 [ -n "${EMAIL:-}" ] && ARGS+=(-EuclidDevEmail "$EMAIL")
 [ -n "${APP:-}" ] && ARGS+=(-EuclidOpenApp "$APP")
+[ -n "${PREVIEW:-}" ] && ARGS+=(-EuclidOpenPreview "$PREVIEW")  # open this app's live preview instead
 [ -n "${ADD:-}" ] && ARGS+=(-EuclidAutoAdd "$ADD")       # type this into the app's form and tap Add
 [ -n "${TAP:-}" ] && ARGS+=(-EuclidAutoTap "$TAP")        # tap the app's button with this label
 [ -n "${HOME_AFTER:-}" ] && ARGS+=(-EuclidAutoHome YES)  # then go back to the library

@@ -308,6 +308,97 @@ deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
   return c.json({ env: "preview", ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT)) });
 });
 
+// Live preview on the phone: the desktop app or web editor uploads each local build here while "Show on iPhone" is
+// on, and the hub reloads when `build` changes. Admins only, preview data only (a dev session, like dev-token).
+const MAX_DEV_BUILD_BYTES = 8 * 1024 * 1024;
+const DevBuild = z.object({
+  manifest: Manifest,
+  files: z.array(z.object({ path: z.string().min(1).max(200), base64: z.string() })).min(1).max(200),
+});
+
+deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const body = await parseJson(c.req.raw, DevBuild);
+  if (!body.files.some((f) => f.path === "index.html")) throw invalid("A build needs index.html");
+  let total = 0;
+  const files = [];
+  for (const f of body.files) {
+    const problem = bundlePathError(f.path);
+    if (problem) throw invalid(problem);
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(f.base64), (ch) => ch.charCodeAt(0));
+    } catch {
+      throw invalid(`${f.path} isn't valid base64`);
+    }
+    total += bytes.byteLength;
+    if (total > MAX_DEV_BUILD_BYTES) throw new ApiError(413, "too_large", "Preview builds are limited to 8 MB");
+    files.push({ path: f.path, contentType: contentTypeFor(f.path) ?? "application/octet-stream", sha256: await sha256Hex(bytes), base64: f.base64 });
+  }
+  const row = await c.env.DB.prepare(
+    `insert into dev_builds (app_id, account_id, build, files) values (?, ?, 1, ?)
+     on conflict (app_id, account_id) do update set build = build + 1, files = excluded.files, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     returning build, updated_at`,
+  )
+    .bind(app.id, account.id, JSON.stringify(files))
+    .first<{ build: number; updated_at: string }>();
+  // The preview's access rules follow this build's euclid.json, as for dev-token.
+  await c.env.DB.prepare(
+    `insert into dev_manifests (app_id, account_id, manifest) values (?, ?, ?)
+     on conflict (app_id, account_id) do update set manifest = excluded.manifest, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(app.id, account.id, JSON.stringify(body.manifest))
+    .run();
+  return c.json({ build: row!.build, updatedAt: row!.updated_at });
+});
+
+/** Cheap check the phone polls while a preview is open. */
+deploymentRoutes.get("/apps/:appId/dev-build/status", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const row = await c.env.DB.prepare("select build, updated_at from dev_builds where app_id = ? and account_id = ?")
+    .bind(app.id, account.id)
+    .first<{ build: number; updated_at: string }>();
+  if (!row) throw notFound("No preview build. Turn on Show on iPhone in the desktop app or web editor.");
+  // ?token=1 also renews the preview's app token (the phone's answer to the SDK's token.refresh).
+  const token = c.req.query("token") ? await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT) : {};
+  return c.json({ build: row.build, updatedAt: row.updated_at, ...token });
+});
+
+deploymentRoutes.get("/apps/:appId/dev-build", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const row = await c.env.DB.prepare("select build, files, updated_at from dev_builds where app_id = ? and account_id = ?")
+    .bind(app.id, account.id)
+    .first<{ build: number; files: string; updated_at: string }>();
+  if (!row) throw notFound("No preview build. Turn on Show on iPhone in the desktop app or web editor.");
+  const manifest = await c.env.DB.prepare("select manifest from dev_manifests where app_id = ? and account_id = ?")
+    .bind(app.id, account.id)
+    .first<{ manifest: string }>();
+  const connects = manifest ? (JSON.parse(manifest.manifest) as Manifest).connects : [];
+  return c.json({
+    build: row.build,
+    updatedAt: row.updated_at,
+    files: JSON.parse(row.files),
+    csp: appCsp(new URL(c.req.url).origin, connects),
+    capabilities: capabilitiesOf(manifest ? JSON.parse(manifest.manifest) : null),
+    env: "preview",
+    role: app.role,
+    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT)),
+  });
+});
+
+deploymentRoutes.delete("/apps/:appId/dev-build", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  await c.env.DB.prepare("delete from dev_builds where app_id = ? and account_id = ?").bind(app.id, account.id).run();
+  return c.body(null, 204);
+});
+
 // Refreshing a running app's token (the shell answers the SDK's token.refresh with this). Same binding rules as
 // launch; role changes take effect here.
 deploymentRoutes.post("/apps/:appId/token", async (c) => {

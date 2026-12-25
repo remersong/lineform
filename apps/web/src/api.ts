@@ -89,6 +89,9 @@ export const api = {
   uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
     req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),
   complete: (deploymentId: string, files: FileEntry[]) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files }),
+  /** Live preview on the phone: replaces this person's preview build (files as base64). */
+  devBuild: (appId: string, manifest: unknown, files: { path: string; base64: string }[]) =>
+    req<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, { manifest, files }),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
   setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
   removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),

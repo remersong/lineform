@@ -20,6 +20,7 @@ import {
   loadConfig,
   collectSource,
   loadSnapshot,
+  uploadDevBuild,
   locateFolder,
   promote,
   pull,
@@ -148,6 +149,23 @@ protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { st
 type PreviewBuild = { files: Record<string, Uint8Array>; apiUrl: string; connects: string[] };
 const previews = new Map<string, PreviewBuild>();
 const previewing = new Set<string>();
+const onPhone = new Set<string>(); // apps whose preview builds also go to the phone
+const lastManifest = new Map<string, unknown>();
+
+/** Sends the latest preview build to the phone; reports the result to the window ("preview-phone"). */
+async function sendToPhone(appId: string) {
+  const preview = previews.get(appId);
+  if (!preview || !onPhone.has(appId)) return null;
+  const project = projectFor(appId);
+  try {
+    const r = await uploadDevBuild(new Api(project.config.apiUrl, loadConfig().token), appId, preview.files, lastManifest.get(appId));
+    win?.webContents.send("preview-phone", { appId, ok: true, build: r.build });
+    return { build: r.build };
+  } catch (e) {
+    win?.webContents.send("preview-phone", { appId, ok: false, error: (e as Error).message });
+    throw e;
+  }
+}
 let buildCounter = 0;
 
 async function rebuildPreview(appId: string) {
@@ -160,6 +178,8 @@ async function rebuildPreview(appId: string) {
     : await build(esbuild, loadSnapshot(), files);
   const event = result.ok
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
+      lastManifest.set(appId, result.manifest),
+      void sendToPhone(appId).catch(() => {}),
       { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest })
     : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
   win?.webContents.send("preview-built", event);
@@ -336,7 +356,18 @@ const handlers: DesktopApi = {
     wrap(() => {
       previewing.delete(appId);
       previews.delete(appId);
+      onPhone.delete(appId);
       return null;
+    }),
+
+  previewPhone: (appId, on) =>
+    wrap(async () => {
+      if (!on) {
+        onPhone.delete(appId);
+        return null;
+      }
+      onPhone.add(appId);
+      return sendToPhone(appId);
     }),
 
   devToken: (appId, manifest) =>
