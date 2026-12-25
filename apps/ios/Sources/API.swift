@@ -69,6 +69,10 @@ struct LaunchResponse: Decodable {
 
 struct TokenResponse: Decodable { let appToken: String; let appTokenExpiresAt: String }
 private struct DevLogin: Decodable { let token: String }
+/// Accepts any JSON value (for responses we only need to succeed).
+struct AnyCodable: Decodable {
+    init(from decoder: Decoder) throws { _ = try? decoder.singleValueContainer() }
+}
 private struct Empty: Decodable {}
 
 final class API {
@@ -132,6 +136,21 @@ final class API {
         var body: [String: Any] = ["message": String(message.prefix(2000)), "context": ["surface": "ios", "via": "bridge"]]
         if let stack { body["stack"] = String(stack.prefix(10_000)) }
         let _: Empty? = try? await send("POST", "/v1/errors", body: body, bearer: appToken)
+    }
+
+    // MARK: Data with an app's own token (reminders: doneWhen checks and lock-screen actions)
+
+    func documentExists(appToken: String, collection: String, id: String) async throws -> Bool {
+        do {
+            let _: [String: AnyCodable] = try await send("GET", "/v1/data/\(collection)/\(id)", bearer: appToken, timeout: 10)
+            return true
+        } catch let e as APIError where e.status == 404 {
+            return false
+        }
+    }
+
+    func putDocument(appToken: String, collection: String, id: String, data: [String: Any]) async throws {
+        let _: [String: AnyCodable] = try await send("PUT", "/v1/data/\(collection)/\(id)", body: data, bearer: appToken, timeout: 10)
     }
 
     func download(_ url: URL) async throws -> Data {

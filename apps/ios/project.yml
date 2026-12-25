@@ -19,6 +19,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Asked the first time an app that declares "device": ["location"] wants it (ADR-025).
+        # Reminders top up their week of notifications in the background (docs/ios.md).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [euclid.reminders.refresh]
         NSCameraUsageDescription: Apps you open in Euclid can take photos when you ask them to.
         # During development the phone talks to the API on your Mac over Wi-Fi.
         NSLocalNetworkUsageDescription: Euclid connects to a development server on your local network.

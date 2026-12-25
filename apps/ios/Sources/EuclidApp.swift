@@ -1,16 +1,44 @@
+import BackgroundTasks
 import SwiftUI
+import UserNotifications
 
 @main
 struct EuclidApp: App {
     @StateObject private var session = Session()
     @StateObject private var host = AppHost()
+    @StateObject private var reminders = Reminders.shared
+
+    init() {
+        // Set before launch finishes, so taps on notifications that launched the hub are delivered.
+        UNUserNotificationCenter.current().delegate = Reminders.shared
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: nil) { task in
+            Task { @MainActor in
+                await Reminders.shared.refresh()
+                Self.scheduleRefresh()
+                task.setTaskCompleted(success: true)
+            }
+        }
+    }
+
+    static let refreshTask = "euclid.reminders.refresh"
+
+    /// Asks iOS for a background wake-up in a few hours to keep the week of reminders topped up.
+    static func scheduleRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTask)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
+        try? BGTaskScheduler.shared.submit(request)
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
                 .environmentObject(host)
-                .task { await session.restore() }
+                .environmentObject(reminders)
+                .task {
+                    Reminders.shared.session = session
+                    await session.restore()
+                }
         }
     }
 }
@@ -39,8 +67,21 @@ struct RootView: View {
             RunnerView(app: app)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await Reminders.shared.refresh() } }
+            if phase == .background { EuclidApp.scheduleRefresh() }
             guard phase == .active, let app = host.presented else { return }
             Task { await host.checkForUpdate(app, session: session) }
+        }
+        .onChange(of: session.state) { _, state in
+            if state == .signedIn { Task { await Reminders.shared.refresh() } }
+        }
+        // Tapping a reminder opens its app.
+        .onReceive(Reminders.shared.$openRequest.compactMap { $0 }) { appId in
+            Reminders.shared.openRequest = nil
+            Task {
+                let list = (try? await session.api.apps()).map { $0.owned + $0.shared } ?? host.cache.savedLibrary()
+                if let app = list.first(where: { $0.id == appId }) { await host.open(app, session: session) }
+            }
         }
         .task {
             // Not tied to the view's task: SwiftUI would cancel it when the sign-in state changes mid-way.
@@ -101,6 +142,19 @@ struct RootView: View {
             let literal = (try? JSONSerialization.data(withJSONObject: label, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
             _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
             log("tapped \(label)")
+        }
+        if let label = defaults.string(forKey: "EuclidAutoTap2") {
+            try? await Task.sleep(for: .seconds(1.5))
+            let literal = (try? JSONSerialization.data(withJSONObject: label, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+            _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
+            log("tapped \(label)")
+        }
+        if defaults.bool(forKey: "EuclidTestReminderDone") {
+            // Press "Taken" on today's reminder, as if from the lock screen, after the app has set it up.
+            try? await Task.sleep(for: .seconds(4))
+            log("reminders pending before: \(await Reminders.shared.pendingCount())")
+            await Reminders.shared.handleDone(appId: app.id, ruleId: "daily-dose", day: Reminders.day())
+            log("reminders pending after: \(await Reminders.shared.pendingCount())")
         }
         if defaults.bool(forKey: "EuclidAutoHome") {
             host.presented = nil

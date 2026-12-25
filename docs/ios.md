@@ -73,7 +73,14 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
 - Message types are defined in `docs/sdk.md`. Swift `Codable` types mirror `packages/bridge` by hand.
   Keep them in sync.
 
-## Reminders (local notifications, M1; ADR-015)
+## Reminders (local notifications, M1; ADR-015) — built 2026-12-24
+Implemented in `apps/ios/Sources/Reminders.swift` as described below, with: rules stored in Application Support
+(`reminders.json`, up to 10 per app); "Open Euclid to keep reminders going" scheduled one minute after the last
+kept reminder; a `BGAppRefreshTask` (`euclid.reminders.refresh`, about every 6 hours) plus a refresh whenever the
+hub becomes active; lock-screen writes queued and retried if offline; reminders refused in live previews (their
+action would write test data). Automated runs use provisional permission (`QUIET_NOTIFICATIONS=1` in run.sh).
+Example: `examples/meds`.
+
 Apps declare reminder **rules** through the bridge (see `sdk.md`). The hub schedules them natively with
 `UNUserNotificationCenter`. No server or APNs is needed, so it works without a paid Apple account and with no
 connection.

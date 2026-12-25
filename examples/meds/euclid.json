@@ -1,0 +1,9 @@
+{
+  "name": "Meds",
+  "icon": "💊",
+  "color": "#3d5afe",
+  "collections": {
+    "doses": { "access": "private" },
+    "settings": { "access": "private" }
+  }
+}

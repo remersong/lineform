@@ -124,9 +124,36 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             }
             NativeUI.share(text: text, url: url) { [weak self] completed in self?.reply(to: id, ["completed": completed]) }
         case "reminders.list":
-            reply(to: id, ["supported": false, "permission": "undetermined", "reminders": []])
-        case "reminders.set", "reminders.markDone", "reminders.remove":
-            reply(to: id, ["error": ["code": "unsupported", "message": "Reminders aren't available yet"]])
+            Task {
+                let permission = await Reminders.shared.permission()
+                reply(to: id, ["supported": true, "permission": permission, "reminders": Reminders.shared.list(appId: appId).map(\.payload)])
+            }
+        case "reminders.set":
+            guard env == "prod" else { return reply(to: id, ["error": ["code": "preview", "message": "Reminders are off in previews (they'd write test data from the lock screen)"]]) }
+            guard let payload, let rule = ReminderRule(payload: payload) else {
+                return reply(to: id, ["error": ["code": "invalid", "message": "That reminder rule isn't valid (see docs/sdk.md)"]])
+            }
+            Task {
+                do {
+                    try await Reminders.shared.set(rule, appId: appId, appName: appName)
+                    reply(to: id, ["ok": true])
+                } catch let e as APIError {
+                    reply(to: id, ["error": ["code": e.code, "message": e.message]])
+                }
+            }
+        case "reminders.markDone":
+            guard let rule = payload?["id"] as? String else { return }
+            let date = (payload?["date"] as? String).flatMap { $0.range(of: "^\\d{4}-\\d{2}-\\d{2}$", options: .regularExpression) != nil ? $0 : nil } ?? Reminders.day()
+            Task {
+                await Reminders.shared.markDone(appId: appId, ruleId: rule, date: date)
+                reply(to: id, ["ok": true])
+            }
+        case "reminders.remove":
+            guard let rule = payload?["id"] as? String else { return }
+            Task {
+                await Reminders.shared.remove(appId: appId, ruleId: rule)
+                reply(to: id, ["ok": true])
+            }
         default:
             break // unknown types are ignored (docs/sdk.md)
         }

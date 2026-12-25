@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/* Meds: one job, done every day. The Taken button is the whole app; everything else stays quiet. */
+@theme {
+  --color-base: #f2f4f8;
+  --color-card: #ffffff;
+  --color-ink: #14213a;
+  --color-muted: #6b7589;
+  --color-line: #dfe4ec;
+  --color-accent: #3d5afe;
+  --color-taken: #1f9d6b;
+  --font-count: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-base: #0e1320;
+    --color-card: #171e2e;
+    --color-ink: #e8ecf4;
+    --color-muted: #8b95a8;
+    --color-line: #263046;
+    --color-accent: #6f86ff;
+    --color-taken: #34c48b;
+  }
+}
+:root {
+  --euclid-sheet: var(--color-card);
+}
+html,
+body {
+  background: var(--color-base);
+  color: var(--color-ink);
+}
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+@keyframes ring {
+  from { transform: scale(0.6); opacity: 0.6; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.ring { animation: ring 700ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .ring { animation: none; }
+}

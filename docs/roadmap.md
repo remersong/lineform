@@ -99,6 +99,7 @@ mode). See ADR-014.
 | D4 | iOS hub: login, Library, AppRunner, bundle cache, scheme handler, bridge | Both foundation apps launch from cache in airplane mode (read-only) |
 | D5 | Return-to-hub prototype (bottom handle) + 3-webview LRU | Switching between two apps keeps each one's state |
 | ↳ D4, D5 | **Done** (2026-12-24) in the Simulator: library, cached content-addressed bundles, `euclid://` scheme handler, bridge, warm spare web view, 3-app keep-alive, back-to-library handle, crash/offline notices, Keychain session. Verified with the autopilot in `apps/ios/run.sh` | |
+| ↳ D6 | **Done** (2026-12-24) in the Simulator: 59 reminders scheduled for a week at the cap, lock-screen Taken writes the dose (`via: notification`); Meds app built on it. Real-device check pending | |
 | D6 | Reminders capability (ADR-015): SDK `euclid.reminders`, bridge messages, native scheduler with rolling 7-day window, `doneWhen` check, notification action executing the declared `set` | Reminder fires on a device; tapping **Taken** on the lock screen writes the doc and cancels the rest of that day's reminders without opening the app; marking done in the app also cancels them; reminders keep firing after 6 days without opening the hub |
 | D7 | `PUT /v1/data/:collection/:id` + `euclid.data.set` (create-or-replace with a caller-chosen id) | Setting the same id twice leaves one document |
 

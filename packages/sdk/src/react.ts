@@ -34,7 +34,8 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
   const run = useCallback(async () => {
     if (!ready || key === null) return;
     const ticket = ++latest.current;
-    setState((s) => ({ ...s, loading: true }));
+    // Keep showing what's there while refreshing; only the first load counts as loading.
+    setState((s) => ({ ...s, loading: s.data === undefined }));
     try {
       const page = await euclid.data.query<T>(collection, JSON.parse(key) as Query);
       if (ticket === latest.current) setState({ data: page.items, nextCursor: page.nextCursor, loading: false, error: null });
@@ -45,7 +46,15 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
 
   useEffect(() => {
     run();
-    return euclid.data.subscribe(collection, run);
+    // Coming back to the app: data may have changed elsewhere (another device, someone you share with, a reminder's
+    // lock-screen action).
+    const onShow = () => document.visibilityState === "visible" && run();
+    document.addEventListener("visibilitychange", onShow);
+    const unsubscribe = euclid.data.subscribe(collection, run);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      unsubscribe();
+    };
   }, [collection, run]);
 
   return { ...state, error: state.error ?? readyError, loading: state.loading && !readyError, refetch: run };
