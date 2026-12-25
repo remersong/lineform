@@ -80,7 +80,7 @@ try {
   await page.goto(base);
   await page.getByRole("link", { name: /^Studio\s*1$/ }).waitFor(); // the Studio's count: a version to try
   await shot("2-library-new-version");
-  await page.getByRole("link", { name: /Groceries/ }).first().click();
+  await page.getByRole("button", { name: /Groceries/ }).first().click(); // phone width: the row opens the app
   await page.getByText(/is ready to try/).waitFor();
   await shot("3-ready-to-try");
   await page.getByRole("button", { name: "Build and try" }).click();

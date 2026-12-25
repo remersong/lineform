@@ -30,10 +30,10 @@ an accent on neutral surfaces (light and dark), and the Euclid tile. `src/shell.
 **Library** (using apps) and the **Studio** (making them; everyone has it), search, and Account. It also loads what
 every page shares (apps, versions, errors, open requests) and hosts the ⌘K palette (`src/palette.tsx`).
 
-- **Library** (`/`, `src/pages/Library.tsx`): Today (each app's live card, ADR-029), then a shelf of big icons, or the
-  **Desk** (`src/pages/Desk.tsx`: cards where you put them, named groups; kept in this browser). Each app's menu has
-  Request a change (anyone in the app), and App page / Edit code for its makers. A maker's note for the live version
-  shows under the app ("New: …") unless turned off in Account.
+- **Library** (`/`, `src/pages/Library.tsx`): every app once. A list on the left (big icons, and the maker's note
+  "New: …" when there is one); the selected app's home on the right: Open, its live card (ADR-029) large, what's new,
+  what it connects to, and its requests (anyone in the app can ask for a change). It opens on the app used last. On
+  phones the list opens apps directly. What's new can be turned off in Account.
 - **Studio** (`/studio`): requests people made (Done, Dismiss, Copy for Claude), versions to try (`/drafts`),
   problems (`/problems`), the apps you make, and how to make a new one.
 
