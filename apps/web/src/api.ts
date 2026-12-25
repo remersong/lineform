@@ -97,6 +97,9 @@ export const api = {
   logout: () => req<void>("POST", "/v1/auth/logout"),
   me: () => req<Account>("GET", "/v1/me"),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
+  createApp: (name: string) => req<App>("POST", "/v1/apps", { name }),
+  /** The template a new app starts from, with the CLAUDE.md guide. */
+  template: () => req<{ files: Record<string, string> }>("GET", "/v1/template"),
   app: (id: string) => req<App>("GET", `/v1/apps/${id}`),
   /** Changes people asked for, across your apps (open by default). */
   requests: (status: AppRequest["status"] = "open") => req<{ requests: AppRequest[] }>("GET", `/v1/requests?status=${status}`),

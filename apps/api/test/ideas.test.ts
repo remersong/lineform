@@ -26,4 +26,11 @@ describe("ideas", () => {
     const shared = (await call("GET", "/v1/apps", { token: friend.token })).json.shared;
     expect(shared[0].ownerName).toBe(owner.email.split("@")[0]);
   });
+
+  it("serves the template with its guide", async () => {
+    const me = await signIn("starter");
+    const { files } = (await call("GET", "/v1/template", { token: me.token })).json;
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["euclid.json", "index.html", "src/App.tsx", "CLAUDE.md"]));
+    expect((await call("GET", "/v1/template")).status).toBe(401);
+  });
 });

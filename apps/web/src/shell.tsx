@@ -5,6 +5,7 @@ import { localDate } from "@euclid/shell-kit/card";
 import { House, LayoutGrid, MessageCircle, Plus, Search } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type RecordedError } from "./api";
+import { NewAppDialog } from "./pages/NewApp";
 import { CommandPalette } from "./palette";
 import { AppIcon, tilePath } from "./icon";
 import { Link, usePath } from "./router";
@@ -217,42 +218,6 @@ export function Workspace({ children }: { children: ReactNode }) {
       <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-canvas md:my-2.5 md:mr-2.5 md:rounded-[22px] md:ring-1 md:ring-line">
         {children}
       </main>
-    </div>
-  );
-}
-
-/** How to make a new app: Euclid apps are built by Claude (as a connector) or from the template on a computer. */
-export function NewAppDialog({ onClose }: { onClose: () => void }) {
-  const mcp = `${location.origin}/mcp`;
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => {
-    setCopied(text);
-    setTimeout(() => setCopied(null), 1400);
-  });
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", esc);
-    return () => removeEventListener("keydown", esc);
-  }, [onClose]);
-  const Row = ({ title, text, value }: { title: string; text: string; value: string }) => (
-    <div className="space-y-2 border-t border-line pt-4 first:border-0 first:pt-0">
-      <p className="font-bold">{title}</p>
-      <p className="text-sm text-muted">{text}</p>
-      <button onClick={() => copy(value)} className="block w-full rounded-xl bg-surface px-3 py-2.5 text-left font-mono text-[13px] break-all transition hover:ring-1 hover:ring-line">
-        {copied === value ? "Copied" : value}
-      </button>
-    </div>
-  );
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onClick={onClose}>
-      <div className="w-full max-w-md space-y-4 rounded-3xl bg-menu p-6 shadow-2xl ring-1 ring-line" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-extrabold tracking-tight">Make a new app</h2>
-        <Row title="With Claude" text="Add Euclid as a connector in Claude, then describe the app. Claude builds it, puts it live and can share it." value={mcp} />
-        <Row title="On your computer" text="Start from the template, then edit with Claude Code, the desktop app or any editor." value={`euclid create "My App"`} />
-        <button onClick={onClose} className="w-full rounded-xl py-2 text-sm font-semibold text-muted hover:text-ink">
-          Close
-        </button>
-      </div>
     </div>
   );
 }

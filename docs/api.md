@@ -37,6 +37,7 @@ allows only the shell origins in config.
 |---|---|
 | `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `ownerName` (the owning person's name, or null for an org; "From Alex"), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
+| `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus its `CLAUDE.md`, for the web's "Download the template" |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign? }` → `App` (admin+). `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |

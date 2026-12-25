@@ -16,6 +16,7 @@ import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
 import { appMemberRoutes, inviteRoutes, memberRoutes } from "./members";
+import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -44,6 +45,9 @@ app.route("/v1/exports", exportRoutes);
 app.route("/v1/services", serviceRoutes);
 
 app.get("/v1/me", requireAccount, (c) => c.json(c.get("account")));
+
+// The template a new app starts from, plus the guide Claude reads (CLAUDE.md): for "Download the template" on the web.
+app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "CLAUDE.md": AGENT_GUIDE } }));
 
 // Connected tools and devices (CLI, desktop app, AI assistants via MCP): list and disconnect.
 app.get("/v1/tokens", requireAccount, async (c) => {

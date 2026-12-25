@@ -39,6 +39,9 @@ full-window, like a native app, never inside the site.
   name, sort by recent or name. Admins get a corner button to the app page.
 - **Requests** (`/requests`; `/studio` is its old address): ask for a change in any app, open requests (Done, Dismiss,
   Withdraw), and recently done ones. Versions to try (`/drafts`) and problems (`/problems`) link from Activity and ⌘K.
+- **New app** (`src/pages/NewApp.tsx`, from the nav or ⌘K): with Claude (the connector URL), or download the template
+  (`/v1/template`, with its CLAUDE.md), change it on your computer and upload the folder or zip. The upload becomes
+  version 1, a draft the app page builds and makes live.
 
 Designed icons are drawn by `src/icon.tsx` (ADR-030, the same drawing as the hub's `Icons.swift`). The runner and the
 code editor are full-window. Fonts and glyph data are copied into `public/hub/` at build time.

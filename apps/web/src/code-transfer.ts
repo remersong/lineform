@@ -10,11 +10,19 @@ const ORIGIN_FILE = ".euclid/download.json";
 export async function downloadVersion(app: App, dep: Pick<Deployment, "id" | "number">) {
   const { files } = await api.source(dep.id);
   const origin: DownloadOrigin = { appId: app.id, deploymentId: dep.id, number: dep.number };
-  const entries = { ...files, [ORIGIN_FILE]: JSON.stringify(origin, null, 2) };
-  const zip = zipSync(Object.fromEntries(Object.entries(entries).map(([p, text]) => [`${app.slug}/${p}`, strToU8(text)])));
+  saveZip({ ...files, [ORIGIN_FILE]: JSON.stringify(origin, null, 2) }, app.slug, `${app.slug}-version-${dep.number}.zip`);
+}
+
+/** The template as a zip, to start a new app on your computer and upload it when it's ready. */
+export async function downloadTemplate() {
+  const { files } = await api.template();
+  saveZip(files, "my-app", "euclid-template.zip");
+}
+
+function saveZip(files: Record<string, string>, folder: string, name: string) {
+  const zip = zipSync(Object.fromEntries(Object.entries(files).map(([p, text]) => [`${folder}/${p}`, strToU8(text)])));
   const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `${app.slug}-version-${dep.number}.zip` });
-  a.click();
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
