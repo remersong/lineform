@@ -67,8 +67,9 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   <SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>…row…</SwipeRow>
   ```
   With `Navigator`, set `body { padding-top: 0 }` (its bar handles the top safe area).
-- The builder adds base styles (no tap flashes, no selection on buttons, no zoom on focus) and prints warnings
-  for webby patterns. Fix the warnings.
+- The builder adds base styles (no tap flashes, text not selectable except in fields, no zoom on focus) and prints
+  warnings for webby patterns. Fix the warnings. Add `select-text` to text people may want to copy (an address,
+  a code).
 
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they

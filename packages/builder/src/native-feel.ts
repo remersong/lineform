@@ -10,15 +10,20 @@ export const BASE_CSS = `@layer euclid-base {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
+    /* Like native apps, text isn't selectable and long-press shows no Copy/Look Up menu. Fields still are; apps can
+       opt text back in with Tailwind's select-text. */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   body {
     overscroll-behavior: none;
     -webkit-font-smoothing: antialiased;
   }
-  button, a, label, summary, [role="button"], [role="tab"], [role="link"], img, svg {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
+  input, textarea, [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
   }
   button, a, label, summary, input, select, textarea, [role="button"], [role="tab"], [role="link"] {
     touch-action: manipulation;

@@ -1,6 +1,7 @@
 // A list row with actions behind it, like Mail: swipe left to reveal them, swipe all the way to run the first one.
 import { euclid } from "@euclid/sdk";
 import { useRef, type ReactNode } from "react";
+import { useHorizontalDrag } from "./drag";
 import { spring, velocityTracker, type Stop } from "./spring";
 
 export type SwipeAction = { label: ReactNode; onAction: () => void; tone?: "destructive" | "neutral" | "accent" };
@@ -29,46 +30,42 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
     a.onAction();
   };
 
-  const drag = useRef<{ id: number; x0: number; y0: number; base: number; horizontal?: boolean; tracker: ReturnType<typeof velocityTracker> } | null>(null);
-  const onPointerDown = (e: React.PointerEvent) => {
-    anim.current?.();
-    swiped.current = false;
-    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, base: x.current, tracker: velocityTracker() };
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x0;
-    if (d.horizontal === undefined) {
-      if (Math.hypot(dx, e.clientY - d.y0) < 8) return;
-      d.horizontal = Math.abs(dx) > Math.abs(e.clientY - d.y0);
-      if (d.horizontal) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    }
-    if (!d.horizontal) return;
-    d.tracker.add(e.clientX);
-    const width = front.current?.offsetWidth ?? 320;
-    const v = Math.min(0, d.base + dx);
-    apply(v);
-    const nowArmed = -v > width * 0.6;
-    if (nowArmed !== armed.current) {
-      armed.current = nowArmed;
-      euclid.haptics.impact("medium"); // the tick you feel in Mail as a full swipe arms
-    }
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d?.horizontal || d.id !== e.pointerId) return;
-    swiped.current = true;
-    if (armed.current) {
-      armed.current = false;
+  const drag = useRef<{ base: number; tracker: ReturnType<typeof velocityTracker> } | null>(null);
+  useHorizontalDrag(front, {
+    start: () => {
+      anim.current?.();
+      swiped.current = false;
+      drag.current = { base: x.current, tracker: velocityTracker() };
+      return true;
+    },
+    move: (dx, px) => {
+      const d = drag.current;
+      if (!d) return;
+      swiped.current = true;
+      d.tracker.add(px);
       const width = front.current?.offsetWidth ?? 320;
-      anim.current = spring(x.current, -width, apply, { onDone: () => run(actions[0]!) });
-      return;
-    }
-    const speed = d.tracker.speed();
-    settle(x.current < -revealed / 2 || speed < -500 ? -revealed : 0, speed);
-  };
+      const v = Math.min(0, d.base + dx);
+      apply(v);
+      const nowArmed = -v > width * 0.6;
+      if (nowArmed !== armed.current) {
+        armed.current = nowArmed;
+        euclid.haptics.impact("medium"); // the tick you feel in Mail as a full swipe arms
+      }
+    },
+    end: () => {
+      const d = drag.current;
+      drag.current = null;
+      if (!d) return;
+      if (armed.current) {
+        armed.current = false;
+        const width = front.current?.offsetWidth ?? 320;
+        anim.current = spring(x.current, -width, apply, { onDone: () => run(actions[0]!) });
+        return;
+      }
+      const speed = d.tracker.speed();
+      settle(x.current < -revealed / 2 || speed < -500 ? -revealed : 0, speed);
+    },
+  });
 
   return (
     <div style={{ position: "relative", overflow: "hidden" }}>
@@ -91,10 +88,6 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
       </div>
       <div
         ref={front}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
         onClickCapture={(e) => {
           if (swiped.current) {
             swiped.current = false;

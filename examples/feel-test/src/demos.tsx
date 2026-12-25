@@ -315,16 +315,15 @@ function UpdateDemo() {
 }
 
 function PressDemo() {
-  const text = "Long-press me. Mobile websites usually select this text and pop up a Copy / Look Up menu.";
   return (
     <div className="space-y-3">
       <div className={card}>
-        <p className="mb-1 text-xs font-medium tracking-wide text-slate-400 uppercase">Default web behavior</p>
-        <p>{text}</p>
+        <p className="mb-1 text-sm font-medium text-slate-500">Euclid's default</p>
+        <p>Long-press me. Like a native app, nothing gets selected and no Copy / Look Up menu appears.</p>
       </div>
-      <div className={`${card} tuned`}>
-        <p className="mb-1 text-xs font-medium tracking-wide text-slate-400 uppercase">Tuned with CSS</p>
-        <p>{text}</p>
+      <div className={`${card} select-text`}>
+        <p className="mb-1 text-sm font-medium text-slate-500">Opted in with select-text</p>
+        <p>An app can make text like this copyable on purpose: 1600 Lavaca St, Austin.</p>
       </div>
     </div>
   );

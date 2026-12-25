@@ -83,9 +83,9 @@ export const TESTS: Test[] = [
   {
     id: "press",
     title: "Long-press and selection",
-    try: "Long-press the text in both boxes.",
-    kind: "mixed",
-    why: "By default web text selects and shows a callout menu, which feels like a web page. One line of CSS turns that off; apps have to remember to do it.",
+    try: "Long-press text anywhere in this app, then the address in the second box.",
+    kind: "bridge",
+    why: "Web pages let you select any text, which feels like a website. The builder now turns that off for every app, like native apps, and apps opt specific text back in.",
   },
   {
     id: "dark",

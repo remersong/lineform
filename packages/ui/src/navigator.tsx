@@ -1,6 +1,7 @@
 // A navigation stack like UINavigationController: screens slide in from the right, the one below shifts and dims, and
 // you can drag back from the left edge (interactive: the screen follows your finger, and the release speed decides).
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useHorizontalDrag } from "./drag";
 import { spring, velocityTracker, type Stop } from "./spring";
 
 type Entry = { key: number; element: ReactNode; title?: string };
@@ -92,36 +93,43 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
   }, [stack.length, finishPop]);
 
   // Edge swipe back, on the top screen.
-  const drag = useRef<{ id: number; x0: number; tracker: ReturnType<typeof velocityTracker>; progress: number } | null>(null);
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (stack.length < 2 || e.clientX > EDGE || busy.current) return;
-    anim.current?.();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, x0: e.clientX, tracker: velocityTracker(), progress: 0 };
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    d.progress = Math.max(0, Math.min(1, (e.clientX - d.x0) / window.innerWidth));
-    d.tracker.add(e.clientX);
-    place(stack[stack.length - 1]!.key, stack[stack.length - 2]?.key, d.progress);
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
-    const speed = d.tracker.speed() / window.innerWidth; // screen widths per second
-    const top = stack[stack.length - 1]!.key;
-    const below = stack[stack.length - 2]?.key;
-    if (d.progress > 0.4 || speed > 0.6) finishPop(d.progress, Math.max(0, speed));
-    else anim.current = spring(d.progress, 0, (p) => place(top, below, p), { velocity: Math.min(0, speed) });
-  };
+  const container = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ tracker: ReturnType<typeof velocityTracker>; progress: number } | null>(null);
+  const latest = useRef({ stack, place, finishPop });
+  latest.current = { stack, place, finishPop };
+  useHorizontalDrag(container, {
+    start: (x) => {
+      if (latest.current.stack.length < 2 || x > EDGE || busy.current) return false;
+      anim.current?.();
+      drag.current = { tracker: velocityTracker(), progress: 0 };
+      return true;
+    },
+    move: (dx, x) => {
+      const d = drag.current;
+      if (!d) return;
+      const { stack: s, place: p } = latest.current;
+      d.progress = Math.max(0, Math.min(1, dx / window.innerWidth));
+      d.tracker.add(x);
+      p(s[s.length - 1]!.key, s[s.length - 2]?.key, d.progress);
+    },
+    end: () => {
+      const d = drag.current;
+      drag.current = null;
+      if (!d) return;
+      const { stack: s, place: p, finishPop: pop } = latest.current;
+      const speed = d.tracker.speed() / window.innerWidth; // screen widths per second
+      const top = s[s.length - 1]!.key;
+      const below = s[s.length - 2]?.key;
+      if (d.progress > 0.4 || speed > 0.6) pop(d.progress, Math.max(0, speed));
+      else anim.current = spring(d.progress, 0, (v) => p(top, below, v), { velocity: Math.min(0, speed) });
+    },
+  });
 
   const nav = useMemo<Nav>(() => ({ push, pop, canGoBack: stack.length > 1 }), [push, pop, stack.length]);
 
   return (
     <NavContext.Provider value={nav}>
-      <div style={{ position: "relative", height: "100%", overflow: "hidden", isolation: "isolate" }}>
+      <div ref={container} style={{ position: "relative", height: "100%", overflow: "hidden", isolation: "isolate" }}>
         {entries.map((entry, i) => {
           const isTop = i === entries.length - 1;
           return (
@@ -145,13 +153,9 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
                 willChange: "transform",
                 touchAction: "pan-y",
               }}
-              onPointerDown={isTop ? onPointerDown : undefined}
-              onPointerMove={isTop ? onPointerMove : undefined}
-              onPointerUp={isTop ? onPointerUp : undefined}
-              onPointerCancel={isTop ? onPointerUp : undefined}
             >
               {bar && <Bar title={entry.title} back={i > 0 ? (entries[i - 1]!.title ?? "Back") : undefined} onBack={pop} />}
-              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>{entry.element}</div>
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", touchAction: "pan-y" }}>{entry.element}</div>
               <div
                 ref={(el) => {
                   if (el) shades.current.set(entry.key, el);
