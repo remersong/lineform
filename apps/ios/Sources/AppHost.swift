@@ -36,12 +36,18 @@ final class AppHost: ObservableObject {
     static let keepAlive = 3
     static let startTimeout: TimeInterval = 10
 
-    @Published var presented: RunningApp?
+    /// The app on screen. Leaving one keeps a snapshot of it for the library.
+    @Published var presented: RunningApp? {
+        didSet { if let old = oldValue, old !== presented { snapshots.capture(old) } }
+    }
     @Published private(set) var running: [String: RunningApp] = [:]
     @Published var openError: String?
     @Published var opening: String?
 
     let cache = BundleCache()
+    let snapshots = SnapshotStore()
+    let cards = CardStore()
+    let state = HubState()
     private lazy var schemeHandler = SchemeHandler(cache: cache)
     private var spare: WKWebView?
 
@@ -74,6 +80,7 @@ final class AppHost: ObservableObject {
 
     func open(_ app: AppSummary, session: Session) async {
         openError = nil
+        state.opened(app.id)
         if let existing = running[app.id] {
             existing.lastUsed = Date()
             // Reopening from the library: if a newer version went live since, start fresh on it (nobody is mid-task

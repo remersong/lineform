@@ -13,6 +13,9 @@ targets:
       - path: ../../packages/runtime/dist
         type: folder
         buildPhase: resources
+      # Lucide glyphs as path data for drawing app icons (ADR-030), built by `pnpm --filter @euclid/glyphs build`.
+      - path: ../../packages/glyphs/dist/glyphs.json
+        buildPhase: resources
     info:
       path: Sources/Info.plist
       properties:

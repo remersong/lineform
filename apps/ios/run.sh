@@ -10,7 +10,7 @@ BUNDLE_ID=dev.euclid.hub
 SHOTS=${SHOTS:-shots}
 mkdir -p "$SHOTS"
 
-(cd ../.. && pnpm --filter @euclid/runtime build >/dev/null) # the shared runtime ships in the app (ADR-028)
+(cd ../.. && pnpm --filter @euclid/runtime build >/dev/null && pnpm --filter @euclid/glyphs build >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
 xcodegen generate --quiet
 UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
   const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;
@@ -35,6 +35,7 @@ ARGS=(-EuclidAPI "${API:-http://localhost:8787}")
 [ -n "${QUIET_NOTIFICATIONS:-}" ] && ARGS+=(-EuclidProvisionalNotifications YES)  # notification permission without a prompt
 [ -n "${LOG_SAFE_AREA:-}" ] && ARGS+=(-EuclidLogSafeArea YES)  # log the bottom safe area the page sees
 [ -n "${PRESS_TAKEN:-}" ] && ARGS+=(-EuclidTestReminderDone YES)  # press a reminder's Taken action
+[ -n "${SCREEN:-}" ] && ARGS+=(-EuclidScreen "$SCREEN")  # show a library screen: unwrap:<slug>, icon:<slug> or bottom
 [ -n "${HOME_AFTER:-}" ] && ARGS+=(-EuclidAutoHome YES)  # then go back to the library
 [ -n "${REOPEN:-}" ] && ARGS+=(-EuclidAutoReopenAfter "$REOPEN")  # …and reopen the app after this many seconds
 xcrun simctl launch --terminate-running-process --console-pty "$UDID" "$BUNDLE_ID" "${ARGS[@]}" > "$SHOTS/console.log" 2>&1 &

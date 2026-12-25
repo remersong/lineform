@@ -35,6 +35,10 @@ struct EuclidApp: App {
                 .environmentObject(session)
                 .environmentObject(host)
                 .environmentObject(reminders)
+                .environmentObject(host.cards)
+                .environmentObject(host.snapshots)
+                .environmentObject(host.state)
+                .environment(\.serverURL, session.serverURL)
                 .task {
                     Reminders.shared.session = session
                     await session.restore()
@@ -47,6 +51,7 @@ struct RootView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @Environment(\.scenePhase) private var scenePhase
+    @Namespace private var zoom
 
     var body: some View {
         Group {
@@ -56,19 +61,21 @@ struct RootView: View {
             case .signedOut:
                 SignInView()
             case .signedIn:
-                TabView {
-                    LibraryView().tabItem { Label("Library", systemImage: "square.grid.2x2") }
-                    AccountView().tabItem { Label("Account", systemImage: "person.crop.circle") }
-                }
-                .onAppear { host.prewarm() }
+                LibraryView()
+                    .environment(\.zoomNamespace, zoom)
+                    .onAppear { host.prewarm() }
             }
         }
+        // Opening an app grows its icon into the app (and swiping down shrinks it back), iOS 18+.
         .fullScreenCover(item: $host.presented) { app in
-            RunnerView(app: app)
+            RunnerView(app: app).modifier(ZoomDestination(id: app.summary.id, ns: zoom))
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await Reminders.shared.refresh() } }
-            if phase == .background { EuclidApp.scheduleRefresh() }
+            if phase == .background {
+                EuclidApp.scheduleRefresh()
+                if let app = host.presented { host.snapshots.capture(app) }
+            }
             guard phase == .active, let app = host.presented else { return }
             Task { await host.checkForUpdate(app, session: session) }
         }

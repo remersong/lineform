@@ -1,0 +1,11 @@
+{
+  "name": "@euclid/glyphs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/make-glyphs.mjs"
+  },
+  "devDependencies": {
+    "lucide-react": "1.96.0"
+  }
+}

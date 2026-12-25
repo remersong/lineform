@@ -7,8 +7,10 @@ struct AppCapsule: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
+    @ObservedObject var wheel: WheelModel
     @State private var about = false
     @State private var sharing = false
+    @State private var capsuleFrame: CGRect = .zero
 
     static let size = CGSize(width: 80, height: 32)
     /// What apps reserve on the right of their top row: the capsule plus its margins.
@@ -53,6 +55,24 @@ struct AppCapsule: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .modifier(Glass())
         .disabled(sharing)
+        // Hold for the switcher wheel, then slide to an app.
+        .background(GeometryReader { g in Color.clear.onAppear { capsuleFrame = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { _, f in capsuleFrame = f } })
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.35)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                .onChanged { value in
+                    switch value {
+                    case .second(true, let drag):
+                        if !wheel.showing { wheel.begin(items: wheelApps, pivot: CGPoint(x: capsuleFrame.midX, y: capsuleFrame.midY)) }
+                        if let drag { wheel.move(to: drag.location) }
+                    default: break
+                    }
+                }
+                .onEnded { _ in
+                    guard wheel.showing, let target = wheel.end() else { return }
+                    Task { await host.open(target, session: session) }
+                }
+        )
         .sheet(isPresented: $about) {
             AboutView(app: app.summary, names: [:]).presentationDetents([.medium])
         }
@@ -68,6 +88,13 @@ struct AppCapsule: View {
         } catch {
             app.lastError = error.localizedDescription
         }
+    }
+
+    /// The wheel: your favorites (Add to the wheel in the library), else the same recent apps as the menu.
+    private var wheelApps: [AppSummary] {
+        let library = host.cache.savedLibrary()
+        let favorites = host.state.favorites.compactMap { id in library.first { $0.id == id } }.filter { $0.id != app.summary.id && $0.liveDeploymentId != nil }
+        return favorites.isEmpty ? switchTargets : favorites
     }
 
     /// Other apps to jump to: the ones still running first (instant), then recent ones from the library.

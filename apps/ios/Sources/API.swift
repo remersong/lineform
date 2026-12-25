@@ -32,6 +32,10 @@ struct AppSummary: Codable, Identifiable, Hashable {
     let capabilities: Capabilities?
     /// Your live-preview build from the desktop app or web editor, if any.
     let devBuild: DevBuildInfo?
+    /// The icon maker's design (ADR-030); nil draws the manifest icon and color.
+    var iconDesign: IconDesign?
+    /// The live version has a library card (ADR-029).
+    var hasCard: Bool?
 }
 
 struct DevBuildInfo: Codable, Hashable { let build: Int; let updatedAt: String }
@@ -85,7 +89,9 @@ final class API {
     }
 
     func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, bearer: String? = nil, timeout: TimeInterval = 15) async throws -> T {
-        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+        // appendingPathComponent would escape a query string's "?".
+        let url = path.contains("?") ? URL(string: baseURL.absoluteString.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + path)! : baseURL.appendingPathComponent(path)
+        var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
         if let auth = bearer ?? token { req.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization") }
@@ -142,6 +148,29 @@ final class API {
     func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
     func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
     func refreshToken(appId: String) async throws -> TokenResponse { try await send("POST", "/v1/apps/\(appId)/token", body: [:]) }
+
+    /// Saves the icon maker's design (nil goes back to the manifest's icon and color). Owners and admins.
+    func setIconDesign(appId: String, design: IconDesign?) async throws -> AppSummary {
+        let json: Any = try design.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
+        return try await send("PATCH", "/v1/apps/\(appId)", body: ["iconDesign": json])
+    }
+
+    // MARK: Library cards (ADR-029)
+
+    struct CardsResponse: Decodable {
+        struct Entry: Decodable { let appId: String; let deploymentId: String; let data: JSONValue }
+        let cards: [Entry]
+    }
+    func cards(date: String) async throws -> CardsResponse { try await send("GET", "/v1/cards?date=\(date)", timeout: 10) }
+    func cardScript(deploymentId: String) async throws -> String {
+        var req = URLRequest(url: baseURL.appendingPathComponent("/v1/cards/\(deploymentId)/card.js"))
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, res) = try await URLSession.shared.data(for: req)
+        guard (res as? HTTPURLResponse)?.statusCode == 200, let text = String(data: data, encoding: .utf8) else {
+            throw APIError(status: (res as? HTTPURLResponse)?.statusCode ?? 0, code: "card", message: "Couldn't load the card")
+        }
+        return text
+    }
 
     // MARK: Live preview
     func devBuild(appId: String) async throws -> DevBuildResponse { try await send("GET", "/v1/apps/\(appId)/dev-build", timeout: 30) }

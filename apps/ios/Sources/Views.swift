@@ -69,151 +69,7 @@ struct SignInView: View {
     }
 }
 
-// MARK: - Library
-
-struct LibraryView: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var host: AppHost
-    @State private var apps: AppsResponse?
-    @State private var error: String?
-    @State private var offline = false
-    @State private var about: AppSummary?
-    @State private var deleting: AppSummary?
-    @Environment(\.scenePhase) private var scenePhase
-
-    private let columns = [GridItem(.adaptive(minimum: 76, maximum: 96), spacing: 18)]
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    if offline {
-                        Text("You're offline. Apps open from the versions saved on this phone.").font(.footnote).padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    if let message = host.openError ?? error {
-                        Text(message).font(.footnote).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.red)
-                    }
-                    if let apps {
-                        let previews = (apps.owned + apps.shared).filter { Self.recentPreview($0.devBuild) }
-                        if !previews.isEmpty { previewSection(previews) }
-                        section("Your apps", apps.owned, empty: "No apps yet. Make one with the desktop app, the web, or `euclid create`.")
-                        if !apps.shared.isEmpty { section("Shared with you", apps.shared, empty: nil) }
-                    } else if error == nil {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
-                    }
-                }
-                .padding(20)
-            }
-            .navigationTitle("Euclid")
-            .refreshable { await load() }
-            .task { await load() }
-            // Stay current without pulling down: when you come back from an app, and when the hub comes back.
-            .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
-            .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
-            .alert("Delete \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { app in
-                Button("Delete", role: .destructive) {
-                    Task {
-                        if let running = host.running[app.id] { host.close(running) }
-                        await Reminders.shared.removeAll(appId: app.id)
-                        try? await session.api.deleteApp(id: app.id)
-                        await load()
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("This deletes the app, every version and all of its data, for everyone. It can't be undone.")
-            }
-            .sheet(item: $about) { app in
-                AboutView(app: app, names: Dictionary(((apps?.owned ?? []) + (apps?.shared ?? [])).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
-                    .presentationDetents([.medium])
-            }
-        }
-    }
-
-    /// A preview build sent in the last hour (Show on iPhone in the desktop app or web editor).
-    static func recentPreview(_ info: DevBuildInfo?) -> Bool {
-        guard let info else { return false }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let date = iso.date(from: info.updatedAt) else { return false }
-        return date.timeIntervalSinceNow > -3600
-    }
-
-    private func previewSection(_ list: [AppSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Live preview").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            ForEach(list) { app in
-                Button { Task { await host.openPreview(app, session: session) } } label: {
-                    HStack(spacing: 12) {
-                        AppIcon(app: app, size: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name).font(.body.weight(.medium))
-                            Text("Build \(app.devBuild?.build ?? 0) from your editor · test data").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if host.opening == app.id { ProgressView() } else { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint) }
-                    }
-                    .padding(12)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open the live preview of \(app.name)")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ list: [AppSummary], empty: String?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            if list.isEmpty, let empty {
-                Text(empty).font(.footnote).foregroundStyle(.secondary)
-            } else {
-                LazyVGrid(columns: columns, spacing: 22) {
-                    ForEach(list) { app in
-                        Button { Task { await host.open(app, session: session) } } label: { AppTile(app: app) }
-                            .buttonStyle(.plain)
-                            .disabled(app.liveDeploymentId == nil || host.opening != nil)
-                            .accessibilityLabel(app.name)
-                            .contextMenu {
-                                Button { about = app } label: { Label("About \(app.name)", systemImage: "info.circle") }
-                                if let running = host.running[app.id] {
-                                    Button { host.close(running) } label: { Label("Restart", systemImage: "arrow.clockwise") }
-                                }
-                                if app.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-                                    Link(destination: url) { Label("App page", systemImage: "slider.horizontal.3") }
-                                }
-                                if app.role == "owner" {
-                                    Button(role: .destructive) { deleting = app } label: { Label("Delete…", systemImage: "trash") }
-                                }
-                            }
-                    }
-                }
-            }
-        }
-    }
-
-    private func load() async {
-        do {
-            let fresh = try await session.api.apps()
-            apps = fresh
-            host.cache.saveLibrary(fresh.owned + fresh.shared)
-            error = nil
-            offline = false
-        } catch let e as APIError where e.isOffline {
-            // Offline: show what was saved, limited to apps that have a copy on this phone.
-            let saved = host.cache.savedLibrary().filter { host.cache.cached(appId: $0.id) != nil }
-            apps = AppsResponse(owned: saved.filter { $0.role == "owner" }, shared: saved.filter { $0.role != "owner" })
-            offline = true
-        } catch is CancellationError {
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-}
+// MARK: - About an app (the library is in Library.swift)
 
 /// What an app connects to. There are no permission prompts for these (ADR-025); this is how people know.
 struct AboutView: View {
@@ -225,7 +81,7 @@ struct AboutView: View {
             List {
                 Section {
                     HStack(spacing: 14) {
-                        AppIcon(app: app, size: 48)
+                        IconView(design: app.design, size: 48)
                         VStack(alignment: .leading) {
                             Text(app.name).font(.headline)
                             Text(app.role == "owner" ? "Yours" : "Shared with you").font(.subheadline).foregroundStyle(.secondary)
@@ -255,42 +111,6 @@ struct AboutView: View {
     }
 }
 
-struct AppTile: View {
-    @EnvironmentObject private var host: AppHost
-    let app: AppSummary
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                AppIcon(app: app, size: 64)
-                if host.opening == app.id { ProgressView().tint(.white) }
-            }
-            Text(app.name).font(.caption).lineLimit(1)
-            Text(app.liveDeploymentId == nil ? "Not live yet" : host.running[app.id] != nil ? "Open" : " ")
-                .font(.caption2).foregroundStyle(.secondary)
-        }
-        .opacity(app.liveDeploymentId == nil ? 0.5 : 1)
-    }
-}
-
-struct AppIcon: View {
-    let app: AppSummary
-    let size: CGFloat
-
-    var body: some View {
-        let emoji = app.icon.flatMap { $0.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) ? $0 : nil }
-        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-            .fill(Color(hex: app.color) ?? Color(.systemGray))
-            .frame(width: size, height: size)
-            .overlay {
-                Text(emoji ?? String(app.name.prefix(1)).uppercased())
-                    .font(.system(size: size * (emoji == nil ? 0.42 : 0.5), weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-    }
-}
-
 extension Color {
     init?(hex: String?) {
         guard let hex, hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return nil }
@@ -304,6 +124,7 @@ struct RunnerView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
+    @StateObject private var wheel = WheelModel()
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -344,8 +165,9 @@ struct RunnerView: View {
             .padding(.bottom, 8)
         }
         // The hub's control: top-right, centered in the row under the status bar (docs/ios.md).
+        .overlay { WheelOverlay(model: wheel) }
         .overlay(alignment: .topTrailing) {
-            AppCapsule(app: app).padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2).padding(.trailing, 10)
+            AppCapsule(app: app, wheel: wheel).padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2).padding(.trailing, 10)
         }
         .statusBarHidden(false)
     }
@@ -410,6 +232,7 @@ struct WebViewContainer: UIViewRepresentable {
 struct AccountView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
+    @EnvironmentObject private var state: HubState
     @State private var inviteLink = ""
 
     var body: some View {
@@ -418,6 +241,11 @@ struct AccountView: View {
                 Section("Signed in as") {
                     Text(session.me?.email ?? "…")
                     LabeledContent("Server", value: session.serverURL)
+                }
+                Section {
+                    Toggle("Open the last app when Euclid starts", isOn: $state.reopenLast)
+                } footer: {
+                    Text("Hold the ••• ✕ capsule in any app to switch with the wheel. Add apps to it from the library (touch and hold an app).")
                 }
                 Section {
                     TextField("Paste an invite link", text: $inviteLink).textInputAutocapitalization(.never).autocorrectionDisabled()
