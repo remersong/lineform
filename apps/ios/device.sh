@@ -17,7 +17,8 @@ TEAM=${TEAM:-$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 
 # Free teams need an app id nobody else has registered, so it includes the team.
 BUNDLE_ID=${BUNDLE_ID:-dev.euclid.hub.$(echo "$TEAM" | tr 'A-Z' 'a-z')}
 API=${API:-http://$(ipconfig getifaddr en0 || ipconfig getifaddr en1):8787}
-EMAIL=${EMAIL:-rob@example.com}
+# Dev sign-in only exists on a local server; for the live one you sign in with Google on the phone.
+case "$API" in https://*) EMAIL=${EMAIL-} ;; *) EMAIL=${EMAIL-rob@example.com} ;; esac
 
 # Prints "<udid> <coredevice id> <pairing state> <name>" for each iPhone this Mac can see.
 phones() {
@@ -52,6 +53,6 @@ xcodebuild -project Euclid.xcodeproj -scheme Euclid -configuration Debug -destin
 
 xcrun devicectl device install app --device "$COREDEVICE" build-device/Build/Products/Debug-iphoneos/Euclid.app >/dev/null
 echo "Installed. Launching…"
-xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -EuclidAPI "$API" -EuclidDevEmail "$EMAIL" >/dev/null \
+xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -EuclidAPI "$API" ${EMAIL:+-EuclidDevEmail "$EMAIL"} >/dev/null \
   || echo "Couldn't launch it from here (usually: trust the developer first in Settings → General → VPN & Device Management). Then open Euclid on the phone."
-echo "On the phone: sign in with $EMAIL and server $API if asked."
+if [ -n "$EMAIL" ]; then echo "On the phone: sign in with $EMAIL and server $API if asked."; else echo "On the phone: tap Continue with Google (server $API)."; fi
