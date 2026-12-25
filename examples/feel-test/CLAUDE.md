@@ -52,6 +52,10 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   buttons: [{ id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })`,
   which resolves to the tapped button's id (null if dismissed). It's a real iOS alert or action sheet on iPhone.
 - **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
+- **Photos:** `const files = await euclid.photos.pick({ camera?: true, multiple?: true })` (from a tap) gives `File`s:
+  the native picker or camera on iPhone, resized; a file picker on the web. Don't use `<input type="file">`.
+- **Bottom space:** `env(safe-area-inset-bottom)` includes the hub's handle as well as the home indicator; pad fixed
+  footers and the end of scrolling content with it.
 - Prefer optimistic updates: change the screen first, save in the background, and put it back if saving fails.
 - **Building blocks (`@euclid/ui`):** use these instead of hand-building gestures. They have iOS physics and
   haptics built in. Style your own content with Tailwind; theme the kit with CSS variables `--euclid-screen`,

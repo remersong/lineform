@@ -104,6 +104,10 @@ export function hostBridge(opts: BridgeHostOptions) {
       case "ui.dialog":
         reply(msg.id, { buttonId: await showDialog(msg.payload) });
         break;
+      case "photos.pick":
+        // The SDK uses a file input on the web; only the iPhone hub answers this.
+        replyError(msg.id, "unsupported", "Use a file input on the web");
+        break;
       case "ui.share": {
         const { text, url } = msg.payload;
         try {

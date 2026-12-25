@@ -21,3 +21,18 @@ extension WKWebView {
         object_setClass(content, subclass)
     }
 }
+
+/// The web view apps run in. It adds the hub's own bottom chrome (the back-to-library handle) to the safe area, so
+/// pages that respect `env(safe-area-inset-bottom)` keep their content clear of it, the same way they do for the home
+/// indicator.
+final class AppWebView: WKWebView {
+    var extraBottom: CGFloat = 0 {
+        didSet { if extraBottom != oldValue { safeAreaInsetsDidChange() } }
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        var insets = super.safeAreaInsets
+        insets.bottom += extraBottom
+        return insets
+    }
+}

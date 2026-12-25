@@ -8,6 +8,7 @@ import type {
   HapticNotification,
   InitPayload,
   LocationReply,
+  PhotosReply,
   Msg,
   ReminderRule,
   RemindersListReply,
@@ -312,6 +313,32 @@ export function createEuclid(opts: CreateOptions = {}) {
     share: async (content: { text?: string; url?: string }) => (await request<ShareReply>("ui.share", content, LONG_WAIT_MS)).completed,
   };
 
+  const photos = {
+    /**
+     * Photos from the library or the camera, as Files. On iPhone it's the native picker (photos come resized, longest
+     * side `maxDimension`, default 2048 px, as JPEG); on the web, the browser's file picker. Call it from a tap.
+     * Resolves to [] if cancelled.
+     */
+    pick(options: { camera?: boolean; multiple?: boolean; maxDimension?: number } = {}): Promise<File[]> {
+      if (init?.surface === "ios") {
+        return request<PhotosReply>("photos.pick", { source: options.camera ? "camera" : "library", multiple: options.multiple, maxDimension: options.maxDimension }, LONG_WAIT_MS).then(
+          (r) => r.photos.map((p) => new File([Uint8Array.from(atob(p.base64), (ch) => ch.charCodeAt(0))], p.name, { type: p.type })),
+        );
+      }
+      // Web: a file input, clicked synchronously so the tap still counts as the person's action.
+      return new Promise((resolve) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.multiple = !!options.multiple;
+        if (options.camera) input.setAttribute("capture", "environment");
+        input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+        input.addEventListener("cancel", () => resolve([]));
+        input.click();
+      });
+    },
+  };
+
   // Installed right away rather than after init, so first-render crashes are caught too.
   installErrorHandlers();
 
@@ -349,6 +376,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     location: geo,
     haptics,
     ui,
+    photos,
     shell: {
       home: () => void send("shell.home"),
       setTitle: (title: string) => void send("shell.setTitle", { title: title.slice(0, 80) }),

@@ -149,6 +149,12 @@ struct RootView: View {
             _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
             log("tapped \(label)")
         }
+        if defaults.bool(forKey: "EuclidLogSafeArea") {
+            try? await Task.sleep(for: .seconds(1))
+            let js = "(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding-bottom:env(safe-area-inset-bottom)'; document.body.append(d); const v = getComputedStyle(d).paddingBottom; d.remove(); return v; })()"
+            let css = (try? await running.webView.evaluateJavaScript(js)) as? String ?? "?"
+            log("safe area bottom: page sees \(css), web view reports \(running.webView.safeAreaInsets.bottom)")
+        }
         if defaults.bool(forKey: "EuclidTestReminderDone") {
             // Press "Taken" on today's reminder, as if from the lock screen, after the app has set it up.
             try? await Task.sleep(for: .seconds(4))

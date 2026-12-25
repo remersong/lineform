@@ -34,6 +34,8 @@ final class RunningApp: ObservableObject, Identifiable {
 @MainActor
 final class AppHost: ObservableObject {
     static let keepAlive = 3
+    /// Height of the back-to-library handle above the home indicator; apps get it as extra bottom safe area.
+    static let handleHeight: CGFloat = 28
     static let startTimeout: TimeInterval = 10
 
     @Published var presented: RunningApp?
@@ -57,7 +59,8 @@ final class AppHost: ObservableObject {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(schemeHandler, forURLScheme: SchemeHandler.scheme)
         config.websiteDataStore = .default()
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = AppWebView(frame: .zero, configuration: config)
+        view.extraBottom = AppHost.handleHeight
         view.isOpaque = false
         view.backgroundColor = .systemBackground
         view.scrollView.contentInsetAdjustmentBehavior = .never // apps lay out under the safe areas themselves

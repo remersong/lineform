@@ -54,6 +54,8 @@ export type AppToShell = {
   "ui.dialog": DialogOptions;
   /** The system share sheet. Reply: `{ completed }`. */
   "ui.share": { text?: string; url?: string };
+  /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
+  "photos.pick": { source: "library" | "camera"; multiple?: boolean; maxDimension?: number };
 };
 
 export type HapticImpact = "light" | "medium" | "heavy" | "soft" | "rigid";
@@ -62,6 +64,8 @@ export type DialogButton = { id: string; label: string; style?: "default" | "can
 export type DialogOptions = { kind?: "alert" | "sheet"; title?: string; message?: string; buttons: DialogButton[] };
 export type DialogReply = { buttonId: string | null };
 export type ShareReply = { completed: boolean };
+export type PickedPhoto = { name: string; type: string; width: number; height: number; base64: string };
+export type PhotosReply = { photos: PickedPhoto[] };
 
 /** Shell → app messages (replies carry `replyTo`). */
 export type ShellToApp = {

@@ -50,6 +50,10 @@ export const AppMessage = z.discriminatedUnion("type", [
     }),
   }),
   Envelope.extend({
+    type: z.literal("photos.pick"),
+    payload: z.object({ source: z.enum(["library", "camera"]), multiple: z.boolean().optional(), maxDimension: z.number().int().min(256).max(4096).optional() }),
+  }),
+  Envelope.extend({
     type: z.literal("ui.share"),
     payload: z.object({ text: z.string().max(4000).optional(), url: z.url({ protocol: /^https?$/ }).max(2000).optional() }).refine((p) => p.text || p.url, "Share text or a URL"),
   }),

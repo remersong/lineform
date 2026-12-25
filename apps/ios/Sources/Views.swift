@@ -53,6 +53,7 @@ struct LibraryView: View {
     @State private var error: String?
     @State private var offline = false
     @State private var about: AppSummary?
+    @State private var deleting: AppSummary?
     @Environment(\.scenePhase) private var scenePhase
 
     private let columns = [GridItem(.adaptive(minimum: 76, maximum: 96), spacing: 18)]
@@ -87,6 +88,19 @@ struct LibraryView: View {
             // Stay current without pulling down: when you come back from an app, and when the hub comes back.
             .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
             .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
+            .alert("Delete \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { app in
+                Button("Delete", role: .destructive) {
+                    Task {
+                        if let running = host.running[app.id] { host.close(running) }
+                        await Reminders.shared.removeAll(appId: app.id)
+                        try? await session.api.deleteApp(id: app.id)
+                        await load()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This deletes the app, every version and all of its data, for everyone. It can't be undone.")
+            }
             .sheet(item: $about) { app in
                 AboutView(app: app, names: Dictionary(((apps?.owned ?? []) + (apps?.shared ?? [])).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
                     .presentationDetents([.medium])
@@ -141,6 +155,15 @@ struct LibraryView: View {
                             .accessibilityLabel(app.name)
                             .contextMenu {
                                 Button { about = app } label: { Label("About \(app.name)", systemImage: "info.circle") }
+                                if let running = host.running[app.id] {
+                                    Button { host.close(running) } label: { Label("Restart", systemImage: "arrow.clockwise") }
+                                }
+                                if app.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
+                                    Link(destination: url) { Label("App page", systemImage: "slider.horizontal.3") }
+                                }
+                                if app.role == "owner" {
+                                    Button(role: .destructive) { deleting = app } label: { Label("Delete…", systemImage: "trash") }
+                                }
                             }
                     }
                 }
@@ -304,8 +327,14 @@ struct RunnerView: View {
             .padding(.horizontal, 16)
         }
         .statusBarHidden(false)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardUp = true
+            (app.webView as? AppWebView)?.extraBottom = 0 // the handle hides while typing
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardUp = false
+            (app.webView as? AppWebView)?.extraBottom = AppHost.handleHeight
+        }
     }
 
     private func notice(title: String, detail: String) -> some View {

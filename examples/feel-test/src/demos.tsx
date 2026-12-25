@@ -173,27 +173,26 @@ function HapticsDemo() {
 function CameraDemo() {
   const [url, setUrl] = useState<string | null>(null);
   const [info, setInfo] = useState("");
+  async function pick(camera: boolean) {
+    const [file] = await euclid.photos.pick({ camera });
+    if (!file) return;
+    setUrl(URL.createObjectURL(file));
+    setInfo(`${file.type}, ${(file.size / 1024).toFixed(0)} KB. Resized on the phone before the app got it.`);
+  }
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
-        <label className={`${button} text-center`}>
+        <button className={button} onClick={() => pick(true)}>
           Take photo
-          <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-        </label>
-        <label className={`${subtle} text-center`}>
+        </button>
+        <button className={subtle} onClick={() => pick(false)}>
           Choose photo
-          <input type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-        </label>
+        </button>
       </div>
       {url && <img src={url} alt="" className="w-full rounded-2xl" />}
       {info && <p className="text-sm text-slate-500">{info}</p>}
     </div>
   );
-  function pick(file: File | undefined) {
-    if (!file) return;
-    setUrl(URL.createObjectURL(file));
-    setInfo(`${file.type || "image"}, ${(file.size / 1024 / 1024).toFixed(1)} MB. The app got the file; it could upload or resize it.`);
-  }
 }
 
 function LocationDemo() {

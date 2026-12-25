@@ -49,8 +49,8 @@ export const TESTS: Test[] = [
     id: "camera",
     title: "Camera and photos",
     try: "Take a photo or pick one.",
-    kind: "web-strength",
-    why: "The system camera and photo picker open from a plain file input. Live camera previews, barcode scanning and editing are harder.",
+    kind: "bridge",
+    why: "The hub opens the native camera or photo picker (no web file menu) and resizes the photo before the app gets it. Live camera previews and scanning are still harder for web apps.",
   },
   {
     id: "location",

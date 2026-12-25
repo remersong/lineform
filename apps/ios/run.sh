@@ -31,6 +31,7 @@ ARGS=(-EuclidAPI "${API:-http://localhost:8787}")
 [ -n "${TAP:-}" ] && ARGS+=(-EuclidAutoTap "$TAP")        # tap the app's button with this label (TAP2 for a second one)
 [ -n "${TAP2:-}" ] && ARGS+=(-EuclidAutoTap2 "$TAP2")
 [ -n "${QUIET_NOTIFICATIONS:-}" ] && ARGS+=(-EuclidProvisionalNotifications YES)  # notification permission without a prompt
+[ -n "${LOG_SAFE_AREA:-}" ] && ARGS+=(-EuclidLogSafeArea YES)  # log the bottom safe area the page sees
 [ -n "${PRESS_TAKEN:-}" ] && ARGS+=(-EuclidTestReminderDone YES)  # press a reminder's Taken action
 [ -n "${HOME_AFTER:-}" ] && ARGS+=(-EuclidAutoHome YES)  # then go back to the library
 [ -n "${REOPEN:-}" ] && ARGS+=(-EuclidAutoReopenAfter "$REOPEN")  # …and reopen the app after this many seconds

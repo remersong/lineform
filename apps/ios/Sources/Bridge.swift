@@ -115,6 +115,12 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                             message: (payload?["message"] as? String).map { String($0.prefix(1000)) }, buttons: Array(buttons)) { [weak self] tapped in
                 self?.reply(to: id, ["buttonId": tapped as Any])
             }
+        case "photos.pick":
+            let camera = payload?["source"] as? String == "camera"
+            let size = min(4096, max(256, payload?["maxDimension"] as? Int ?? 2048))
+            PhotoPicker.pick(camera: camera, multiple: payload?["multiple"] as? Bool ?? false, maxDimension: size) { [weak self] photos in
+                self?.reply(to: id, ["photos": photos.map { ["name": $0.name, "type": "image/jpeg", "width": $0.width, "height": $0.height, "base64": $0.base64] }])
+            }
         case "ui.share":
             let text = (payload?["text"] as? String).map { String($0.prefix(4000)) }
             let url = (payload?["url"] as? String).flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme ?? "") ? $0 : nil }
@@ -160,7 +166,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func initPayload() -> [String: Any] {
-        let insets = webView?.window?.safeAreaInsets ?? .zero
+        let insets = webView?.safeAreaInsets ?? .zero // includes the hub's handle (AppWebView)
         let dark = webView?.traitCollection.userInterfaceStyle == .dark
         return [
             "token": appToken,

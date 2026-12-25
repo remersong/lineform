@@ -120,6 +120,7 @@ final class API {
     // MARK: Apps
 
     func apps() async throws -> AppsResponse { try await send("GET", "/v1/apps") }
+    func deleteApp(id: String) async throws { let _: AnyCodable? = try? await send("DELETE", "/v1/apps/\(id)") }
     /// Quick look at one app (its live version), for deciding whether a running copy is out of date.
     func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
     func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
