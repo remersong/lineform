@@ -25,14 +25,18 @@ typing (a self-contained page in a sandboxed iframe, using a dev session: test d
 While it's open, Problems follow its builds.
 
 ## Look and layout
-A website, kin to the iPhone hub but not a copy: Onest, one brand color (`--brand` in `src/index.css`), surfaces tinted
-with it (`--surface`, `--tile`, `--menu`; light and dark), and the Euclid tile. `src/shell.tsx` is the Workspace frame
-(a sidebar with Library, Drafts and Problems; a top bar on narrow screens) and loads the apps, their versions and their
-recorded errors once for every page. The Library (`/`) shows a greeting, drafts waiting to be tried, each app's live
-card (ADR-029) with its icon in the corner notch (clicking the icon opens the app page), an activity feed, and how to
-build with Claude. `/drafts` and `/problems` list those across apps. Designed icons are drawn by `src/icon.tsx`
-(ADR-030, the same drawing as the hub's `Icons.swift`). The runner and the code editor are full-window, without the
-sidebar. Fonts and glyph data are copied into `public/hub/` at build time.
+A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`) as an accent
+for what's live, waiting or primary, on neutral surfaces (white and a cool off-white; light and dark), and the
+Euclid tile. `src/shell.tsx` is the frame: a slim top bar (Desk, Drafts, Problems, New app, Account) and the data
+every page shares (apps, their versions, their recorded errors).
+
+The home page is the **Desk** (`src/pages/Library.tsx`): each app's live card (ADR-029) with its icon in the corner
+notch, on a dotted surface, where you put it. Drag a card to move it (it snaps to the dots); groups are labeled areas
+you add, rename (double-click), move (drag the label, with what's inside) and resize (drag the corner). Drafts and
+problems wait in a tray. The **List** view shows the same apps as a table. The arrangement is kept in this browser
+(per account). `/drafts` and `/problems` list those across apps. Designed icons are drawn by `src/icon.tsx` (ADR-030,
+the same drawing as the hub's `Icons.swift`). The runner and the code editor are full-window. Fonts and glyph data are
+copied into `public/hub/` at build time.
 
 ## Notes
 - App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or

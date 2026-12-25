@@ -1,5 +1,5 @@
-// The website's frame (the Workspace): a sidebar with the places the web has (Library, Drafts, Problems, Account) and
-// the content beside it. Kin to the iPhone hub (the brand color, Onest, the Euclid tile) but laid out as a site.
+// The website's frame (the Workspace): a slim top bar with the places the web has (Desk, Drafts, Problems, a New app
+// guide, Account) over the page. Kin to the iPhone hub (the brand color, Onest, the Euclid tile) but laid out as a site.
 // The apps, their drafts and their recorded errors load once here and are shared by the pages.
 import { Bug, FlaskConical, LayoutGrid, Plus } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -76,75 +76,90 @@ export function Mark({ size = 28 }: { size?: number }) {
   );
 }
 
-/** The site's frame: sidebar on wide screens, a top bar on narrow ones. */
-export function Workspace({ children }: { children: ReactNode }) {
+/** The site's frame: a slim bar with the places the web has, then the page. */
+export function Workspace({ children, bleed = false }: { children: ReactNode; bleed?: boolean }) {
   const path = usePath();
   const { account } = useWorkspace();
   const drafts = useDrafts().length;
   const problems = useProblemCount();
+  const [building, setBuilding] = useState(false);
   const nav = [
-    { to: "/", label: "Library", icon: LayoutGrid, active: path === "/" },
-    { to: "/drafts", label: "Drafts", icon: FlaskConical, active: path === "/drafts", badge: drafts ? <span className="ml-auto rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white">{drafts}</span> : null },
-    { to: "/problems", label: "Problems", icon: Bug, active: path === "/problems", badge: problems ? <span className="ml-auto text-[12px] font-bold text-red-600">{problems}</span> : null },
+    { to: "/", label: "Desk", icon: LayoutGrid, active: path === "/", count: 0 },
+    { to: "/drafts", label: "Drafts", icon: FlaskConical, active: path === "/drafts", count: drafts },
+    { to: "/problems", label: "Problems", icon: Bug, active: path === "/problems", count: problems },
   ];
   const initial = (account.displayName ?? account.email).trim().charAt(0).toUpperCase();
 
   return (
-    <div className="flex min-h-full">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r border-line bg-menu px-4 py-5 lg:flex">
-        <Mark />
-        <nav className="flex flex-col gap-0.5">
-          {nav.map(({ to, label, icon: Icon, active, badge }) => (
+    <div className={`flex flex-col ${bleed ? "h-full" : "min-h-full"}`}>
+      <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-menu px-4 sm:gap-6 sm:px-6">
+        <Mark size={24} />
+        <nav className="flex gap-1">
+          {nav.map(({ to, label, icon: Icon, active, count }) => (
             <Link
               key={to}
               to={to}
-              className={`flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] transition ${active ? "bg-brand/10 font-bold text-brand" : "font-medium text-ink hover:bg-surface"}`}
+              aria-label={label}
+              className={`flex h-9 items-center gap-2 rounded-[10px] px-2.5 text-sm transition sm:px-3 ${active ? "bg-surface font-bold" : "font-medium text-muted hover:text-ink"}`}
             >
-              <Icon className={`size-[17px] ${active ? "text-brand" : "text-muted"}`} />
-              {label}
-              {badge}
+              <Icon className="size-4 sm:hidden" />
+              <span className="hidden sm:inline">{label}</span>
+              {count > 0 && (
+                <span className={`rounded-md px-1.5 text-[11px] leading-[18px] font-bold text-white ${label === "Problems" ? "bg-red-600" : "bg-brand"}`}>{count}</span>
+              )}
             </Link>
           ))}
         </nav>
-        <div className="mt-auto space-y-4">
-          <NewAppCard />
-          <Link to="/account" className={`flex items-center gap-2.5 rounded-xl p-1.5 transition hover:bg-surface ${path === "/account" ? "bg-surface" : ""}`}>
-            <span className="grid size-8 place-items-center rounded-full bg-brand text-[13px] font-bold text-white">{initial}</span>
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[13px] font-semibold">{account.displayName ?? "Account"}</span>
-              <span className="block truncate text-xs text-muted">{account.email}</span>
-            </span>
-          </Link>
-        </div>
-      </aside>
-      <div className="min-w-0 flex-1">
-        <header className="flex h-14 items-center gap-4 border-b border-line bg-menu px-4 lg:hidden">
-          <Mark size={24} />
-          <nav className="flex flex-1 justify-end gap-1">
-            {nav.map(({ to, label, icon: Icon, active }) => (
-              <Link key={to} to={to} aria-label={label} className={`grid size-9 place-items-center rounded-xl ${active ? "bg-brand/10 text-brand" : "text-muted"}`}>
-                <Icon className="size-[18px]" />
-              </Link>
-            ))}
-            <Link to="/account" aria-label="Account" className="ml-1 grid size-9 place-items-center rounded-full bg-brand text-[13px] font-bold text-white">
-              {initial}
-            </Link>
-          </nav>
-        </header>
-        {children}
-      </div>
+        <span className="flex-1" />
+        <button
+          onClick={() => setBuilding(true)}
+          className="flex h-9 items-center gap-1.5 rounded-[10px] bg-brand px-3 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.97]"
+        >
+          <Plus className="size-4" strokeWidth={2.6} />
+          <span className="hidden sm:inline">New app</span>
+        </button>
+        <Link to="/account" aria-label="Account" className="grid size-9 place-items-center rounded-full bg-ink text-[13px] font-bold text-surface transition hover:scale-105">
+          {initial}
+        </Link>
+      </header>
+      <div className={bleed ? "relative min-h-0 flex-1" : "flex-1"}>{children}</div>
+      {building && <NewAppDialog onClose={() => setBuilding(false)} />}
     </div>
   );
 }
 
-function NewAppCard() {
+/** How to make a new app: Euclid apps are built by Claude (as a connector) or from the template on a computer. */
+function NewAppDialog({ onClose }: { onClose: () => void }) {
+  const mcp = `${location.origin}/mcp`;
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => {
+    setCopied(text);
+    setTimeout(() => setCopied(null), 1400);
+  });
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [onClose]);
+  const Row = ({ title, text, value }: { title: string; text: string; value: string }) => (
+    <div className="space-y-2 border-t border-line pt-4 first:border-0 first:pt-0">
+      <p className="font-bold">{title}</p>
+      <p className="text-sm text-muted">{text}</p>
+      <button onClick={() => copy(value)} className="block w-full rounded-xl bg-surface px-3 py-2.5 text-left font-mono text-[13px] break-all transition hover:ring-1 hover:ring-line">
+        {copied === value ? "Copied" : value}
+      </button>
+    </div>
+  );
   return (
-    <div className="rounded-2xl bg-tile p-3.5 ring-1 ring-line">
-      <p className="text-[13px] font-bold">New app</p>
-      <p className="mt-1 mb-3 text-[12.5px] leading-snug text-muted">Ask Claude to build one, or start from the template on your computer.</p>
-      <a href="/#build" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-brand px-3 text-[13px] font-semibold text-white shadow-[0_3px_10px_-4px_var(--brand)] transition hover:brightness-110">
-        <Plus className="size-3.5" strokeWidth={2.6} /> How to start
-      </a>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onClick={onClose}>
+      <div className="w-full max-w-md space-y-4 rounded-3xl bg-menu p-6 shadow-2xl ring-1 ring-line" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-xl font-extrabold tracking-tight">Make a new app</h2>
+        <Row title="With Claude" text="Add Euclid as a connector in Claude, then describe the app. Claude builds it, puts it live and can share it." value={mcp} />
+        <Row title="On your computer" text="Start from the template, then edit with Claude Code, the desktop app or any editor." value={`euclid create "My App"`} />
+        <button onClick={onClose} className="w-full rounded-xl py-2 text-sm font-semibold text-muted hover:text-ink">
+          Close
+        </button>
+      </div>
     </div>
   );
 }

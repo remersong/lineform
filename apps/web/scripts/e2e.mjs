@@ -48,8 +48,8 @@ try {
   await page.goto(base);
   await page.getByLabel("Email").fill(`e2e-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // Exact match: the login page's tagline also contains "Your apps".
-  await page.getByRole("heading", { name: "Your apps", exact: true }).waitFor();
+  // The Desk: apps sit in groups; a new account starts with an empty desk and the top bar.
+  await page.getByRole("link", { name: "Drafts" }).waitFor();
   errors.length = 0; // the signed-out /v1/me check before sign-in is an expected 401
   step("signed in");
 
@@ -78,7 +78,7 @@ try {
   // Version 2 arrives (e.g. Claude changed the heading). The owner sees it without visiting the app page.
   await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">My App<", ">Version Two<") }, "Rename the heading");
   await page.goto(base);
-  await page.getByText("New version").waitFor();
+  await page.getByText(/Version \d+ to try/).waitFor();
   await shot("2-library-new-version");
   await page.getByRole("link", { name: /Groceries/ }).first().click();
   await page.getByText(/is ready to try/).waitFor();

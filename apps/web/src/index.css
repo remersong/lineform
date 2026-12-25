@@ -13,23 +13,27 @@
 @font-face { font-family: "Syne"; src: url("/hub/fonts/syne.ttf") format("truetype"); font-weight: 400 800; font-display: swap; }
 
 :root {
+  /* The website's surfaces are neutral (crisp white and a cool off-white); the brand color is an accent for what's
+     live, waiting or primary, not a wash. The iPhone hub tints its surfaces; the site deliberately doesn't. */
   --brand: #bd4e0d;
-  --surface: color-mix(in srgb, var(--brand) 7%, white);
-  --tile: color-mix(in srgb, var(--brand) 1.5%, white);
-  --menu: color-mix(in srgb, var(--brand) 2.5%, white);
-  --line: color-mix(in srgb, #17171c 8%, transparent);
-  --ink: #17171c;
-  --muted: #6e6b69;
+  --surface: #f5f5f3;
+  --tile: #ffffff;
+  --menu: #ffffff;
+  --line: color-mix(in srgb, #141416 9%, transparent);
+  --ink: #141416;
+  --muted: #6c6c72;
+  --dots: #d6d6d1;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: color-mix(in srgb, var(--brand) 6%, #111);
-    --tile: color-mix(in srgb, var(--brand) 10%, #111);
-    --menu: color-mix(in srgb, var(--brand) 9%, #111);
+    --surface: #111113;
+    --tile: #1b1b1e;
+    --menu: #1d1d20;
     --line: color-mix(in srgb, white 9%, transparent);
-    --ink: #f3f1ef;
-    --muted: #a19c98;
+    --ink: #f2f2f0;
+    --muted: #9a9a9f;
+    --dots: #2c2c30;
   }
 }
 
