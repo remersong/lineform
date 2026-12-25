@@ -24,11 +24,15 @@ saved a newer one meanwhile). Autocomplete types come from `public/editor/types.
 typing (a self-contained page in a sandboxed iframe, using a dev session: test data and the editor's euclid.json).
 While it's open, Problems follow its builds.
 
-## Look
-The same identity as the iPhone hub: Onest, one brand color (`--brand` in `src/index.css`) and surfaces tinted with
-it (`--surface`, `--tile`, `--menu`; light and dark). Designed icons are drawn by `src/icon.tsx` (ADR-030, the same
-drawing as the hub's `Icons.swift`). The library shows each app's card (ADR-029) with its icon in the corner notch;
-clicking the icon opens the app page. Fonts and glyph data are copied into `public/hub/` at build time.
+## Look and layout
+A website, kin to the iPhone hub but not a copy: Onest, one brand color (`--brand` in `src/index.css`), surfaces tinted
+with it (`--surface`, `--tile`, `--menu`; light and dark), and the Euclid tile. `src/shell.tsx` is the Workspace frame
+(a sidebar with Library, Drafts and Problems; a top bar on narrow screens) and loads the apps, their versions and their
+recorded errors once for every page. The Library (`/`) shows a greeting, drafts waiting to be tried, each app's live
+card (ADR-029) with its icon in the corner notch (clicking the icon opens the app page), an activity feed, and how to
+build with Claude. `/drafts` and `/problems` list those across apps. Designed icons are drawn by `src/icon.tsx`
+(ADR-030, the same drawing as the hub's `Icons.swift`). The runner and the code editor are full-window, without the
+sidebar. Fonts and glyph data are copied into `public/hub/` at build time.
 
 ## Notes
 - App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or

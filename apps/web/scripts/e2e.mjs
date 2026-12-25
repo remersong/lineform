@@ -116,7 +116,8 @@ try {
   if (exported.liveVersion?.number !== 2) throw new Error(`export should describe live version 2, got ${exported.liveVersion?.number}`);
   await page.goto(`${base}/apps/${app.id}/manage`);
   await page.getByText("Previous versions").waitFor();
-  if (await page.getByText("Drafts").count()) throw new Error("the rolled-back version 3 shouldn't be offered as a draft");
+  // The app page's "Drafts" group (the sidebar always has a Drafts link).
+  if (await page.getByRole("heading", { name: "Drafts", exact: true }).count()) throw new Error("the rolled-back version 3 shouldn't be offered as a draft");
   await shot("7-app-page");
   step("export has the data and the live version's source");
 

@@ -7,6 +7,8 @@ import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
+import { Drafts, Problems } from "./pages/Workbench";
+import { Workspace, WorkspaceProvider } from "./shell";
 import { match, navigate, usePath } from "./router";
 
 // The editor pulls in Monaco (several MB), so it loads only when opened.
@@ -36,6 +38,17 @@ export function App() {
   if (account === undefined) return <Spinner />;
   if (account === null) return <Login onSignedIn={loadAccount} />;
 
+  return (
+    <WorkspaceProvider account={account}>
+      <Routes path={path} account={account} onSignedOut={() => {
+        setAccount(null);
+        navigate("/", { replace: true });
+      }} />
+    </WorkspaceProvider>
+  );
+}
+
+function Routes({ path, account, onSignedOut }: { path: string; account: AccountType; onSignedOut: () => void }) {
   let m: Record<string, string> | null;
   if ((m = match("/apps/:id/code", path))) {
     const version = Number(new URLSearchParams(location.search).get("version")) || undefined;
@@ -46,19 +59,22 @@ export function App() {
     );
   }
   // /develop is the page's old address.
-  if ((m = match("/apps/:id/manage", path) ?? match("/apps/:id/develop", path))) return <Manage appId={m.id!} />;
+  if ((m = match("/apps/:id/manage", path) ?? match("/apps/:id/develop", path)))
+    return (
+      <Workspace>
+        <Manage appId={m.id!} />
+      </Workspace>
+    );
   if ((m = match("/invite/:token", path))) return <Invite token={m.token!} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;
   if ((m = match("/apps/:id", path))) return <Runner key={path} appId={m.id!} account={account} />;
   if (path === "/account")
     return (
-      <Account
-        account={account}
-        onSignedOut={() => {
-          setAccount(null);
-          navigate("/", { replace: true });
-        }}
-      />
+      <Workspace>
+        <Account account={account} onSignedOut={onSignedOut} />
+      </Workspace>
     );
-  return <Library account={account} />;
+  if (path === "/drafts") return <Drafts />;
+  if (path === "/problems") return <Problems />;
+  return <Library />;
 }
