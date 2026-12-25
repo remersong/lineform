@@ -17,8 +17,22 @@ body {
   }
 }
 
+/* The navigator's bar handles the top safe area; screens pad the bottom themselves. */
 body {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+:root {
+  --euclid-screen: white;
+  --euclid-sheet: white;
+  --euclid-row: white;
+  --euclid-accent: #0f766e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --euclid-screen: #0b0f14;
+    --euclid-sheet: #161b22;
+    --euclid-row: #0b0f14;
+  }
 }
 
 /* Screen transitions (CSS imitating a native push; there is no system navigation controller here). */

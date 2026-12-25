@@ -103,6 +103,19 @@ import { useQuery, useMutation } from "@euclid/sdk/react";
 - **Dev mode:** if no shell responds to `hello` within 500 ms and the page is on `localhost`, the SDK connects to
   the CLI's dev harness (see `cli-mcp.md`).
 
+## UI kit: `@euclid/ui` (ADR-026)
+Native-feeling building blocks, allowed in every app and tree-shaken (apps that don't use it pay nothing):
+`Navigator`/`useNavigator` (screen stack with interactive edge-swipe back), `Sheet` (detents, flick to close) and
+`SwipeRow` (swipe actions, full swipe runs the first). Gestures are pointer events; springs come from Motion's core
+`animate()` (about 30 KB gzipped when used; Motion's React components would be 62 KB, so they aren't used). Inline
+styles only (library code isn't scanned for Tailwind classes), themed with `--euclid-screen`, `--euclid-sheet`,
+`--euclid-row` and `--euclid-accent`.
+
+The builder also injects a base stylesheet (in the lowest cascade layer), sets the viewport
+(`maximum-scale=1` stops zoom on focus), and returns warnings for webby patterns (`alert`/`confirm`,
+`navigator.vibrate`, `localStorage`, links that open other pages, hover styles without active styles), which the
+CLI prints.
+
 ## Bridge protocol (v1)
 Envelope (both directions):
 ```ts

@@ -4,6 +4,7 @@ import { contentTypeFor, sha256Hex, validateSource, type FileEntry, type Manifes
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { ALLOWED_IMPORTS, DEFINE, TARGET } from "./config";
+import { BASE_CSS, nativeFeelWarnings, VIEWPORT } from "./native-feel";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
 
@@ -67,7 +68,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  return { ok: true, files, filesJson, manifest: checked.manifest, warnings: result.warnings.map(formatMessage) };
+  return { ok: true, files, filesJson, manifest: checked.manifest, warnings: [...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
 }
 
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
@@ -151,11 +152,15 @@ function renderIndexHtml(source: string | undefined, js: string | undefined, css
   const html =
     source ??
     `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /></head><body><div id="root"></div></body></html>`;
-  // Relative URLs: bundles are served under a per-launch path prefix.
-  const tags = [css && `<link rel="stylesheet" href="${css}">`, js && `<script type="module" src="${js}"></script>`]
+  // Relative URLs: bundles are served under a per-launch path prefix. The base styles come first (lowest priority).
+  const tags = [`<style>${BASE_CSS}</style>`, css && `<link rel="stylesheet" href="${css}">`, js && `<script type="module" src="${js}"></script>`]
     .filter(Boolean)
     .join("\n    ");
-  return html.replace(/<script\b[^>]*\bsrc=["']\/?src\/[^"']*["'][^>]*>\s*<\/script>\s*/g, "").replace("</head>", `  ${tags}\n  </head>`);
+  const viewport = `<meta name="viewport" content="${VIEWPORT}" />`;
+  const withViewport = /<meta\s+name=["']viewport["'][^>]*>/i.test(html)
+    ? html.replace(/<meta\s+name=["']viewport["'][^>]*>/i, viewport)
+    : html.replace("<head>", `<head>\n    ${viewport}`);
+  return withViewport.replace(/<script\b[^>]*\bsrc=["']\/?src\/[^"']*["'][^>]*>\s*<\/script>\s*/g, "").replace("</head>", `  ${tags}\n  </head>`);
 }
 
 type Message = { text: string; location?: { file: string; line: number; column: number } | null };

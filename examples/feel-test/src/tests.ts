@@ -6,9 +6,9 @@ export const TESTS: Test[] = [
   {
     id: "nav",
     title: "Moving between screens",
-    try: "Open a test, then come back. Try swiping in from the left edge to go back, like in Settings.",
-    kind: "gap",
-    why: "The slide animation is CSS imitating UIKit. There's no system navigation stack, so the edge swipe-back gesture (and its interactive drag) doesn't exist unless the app rebuilds it in JavaScript.",
+    try: "Open a test, then come back by dragging in from the left edge, slowly and then quickly, like in Settings.",
+    kind: "bridge",
+    why: "This is @euclid/ui's navigation stack: the screen follows your finger and your release speed decides whether it goes back. It's rebuilt in JavaScript once, by the platform, so every app gets it.",
   },
   {
     id: "scroll",
@@ -20,16 +20,16 @@ export const TESTS: Test[] = [
   {
     id: "swipe",
     title: "Swipe and drag",
-    try: "Swipe a row left to reveal Delete. Drag the ≡ handle to reorder.",
-    kind: "mixed",
-    why: "Touch gestures are built by hand from pointer events. They can feel great, but the physics, haptic ticks and edge cases that UITableView gives for free are on the app.",
+    try: "Swipe a row left to reveal Delete and Flag. Swipe all the way to delete (feel the tick when it arms).",
+    kind: "bridge",
+    why: "@euclid/ui's SwipeRow, with Motion springs and a native haptic when a full swipe arms, like Mail.",
   },
   {
     id: "sheet",
     title: "Bottom sheet",
-    try: "Open the sheet and drag it between its stops. Flick it down to close.",
-    kind: "mixed",
-    why: "Also hand-built. iOS sheets have spring physics, background dimming and scroll handoff that take real effort to match in CSS.",
+    try: "Open the sheet, drag it between its two stops, scroll inside it, and flick it down to close.",
+    kind: "bridge",
+    why: "@euclid/ui's Sheet: detents, dimming that follows your finger, and springs that keep your flick's speed. Compare with a sheet in Maps.",
   },
   {
     id: "keyboard",

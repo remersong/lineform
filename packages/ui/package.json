@@ -1,0 +1,27 @@
+{
+  "name": "@euclid/ui",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@euclid/sdk": "workspace:*",
+    "motion": "15.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "19.3.1",
+    "typescript": "^7.1.2",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "19.3.1"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  }
+}

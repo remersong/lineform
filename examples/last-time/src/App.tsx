@@ -1,11 +1,11 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid } from "@euclid/sdk/react";
 import { format } from "date-fns";
+import { Sheet } from "@euclid/ui";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Details } from "./Details";
 import { MAX_HISTORY, status, today, type Thing } from "./model";
-import { Sheet } from "./Sheet";
 import { ThingForm } from "./ThingForm";
 import { Tile } from "./Tile";
 
@@ -158,31 +158,37 @@ export function App() {
       )}
 
       {panel?.kind === "add" && (
-        <Sheet title="Track something" onClose={() => setPanel(null)}>
-          <ThingForm onSave={add} onCancel={() => setPanel(null)} />
+        <Sheet open label="Track something" onClose={() => setPanel(null)}>
+          <div className="px-5 pb-14">
+            <ThingForm onSave={add} onCancel={() => setPanel(null)} />
+          </div>
         </Sheet>
       )}
       {panel?.kind === "details" && open && (
-        <Sheet title={open.name} onClose={() => setPanel(null)}>
-          <Details
-            thing={open}
-            onLog={(date) => markDone(open, date)}
-            onRemoveDate={(date) => change(open.id, { history: (open.history ?? []).filter((d) => d !== date) })}
-            onEdit={() => setPanel({ kind: "edit", id: open.id })}
-            onDelete={() => remove(open)}
-          />
+        <Sheet open label={open.name} onClose={() => setPanel(null)}>
+          <div className="px-5 pb-14">
+            <Details
+              thing={open}
+              onLog={(date) => markDone(open, date)}
+              onRemoveDate={(date) => change(open.id, { history: (open.history ?? []).filter((d) => d !== date) })}
+              onEdit={() => setPanel({ kind: "edit", id: open.id })}
+              onDelete={() => remove(open)}
+            />
+          </div>
         </Sheet>
       )}
       {panel?.kind === "edit" && open && (
-        <Sheet title={`Edit ${open.name}`} onClose={() => setPanel({ kind: "details", id: open.id })}>
-          <ThingForm
-            initial={open}
-            onSave={(t) => {
-              change(open.id, { name: t.name, emoji: t.emoji, everyDays: t.everyDays ?? null });
-              setPanel({ kind: "details", id: open.id });
-            }}
-            onCancel={() => setPanel({ kind: "details", id: open.id })}
-          />
+        <Sheet open label={`Edit ${open.name}`} onClose={() => setPanel({ kind: "details", id: open.id })}>
+          <div className="px-5 pb-14">
+            <ThingForm
+              initial={open}
+              onSave={(t) => {
+                change(open.id, { name: t.name, emoji: t.emoji, everyDays: t.everyDays ?? null });
+                setPanel({ kind: "details", id: open.id });
+              }}
+              onCancel={() => setPanel({ kind: "details", id: open.id })}
+            />
+          </div>
         </Sheet>
       )}
 

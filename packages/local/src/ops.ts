@@ -54,8 +54,8 @@ export function loadSnapshot(): Snapshot {
   const file = path.join(builderDir, "dist/snapshot.json");
   const read = () => JSON.parse(readFileSync(file, "utf8")) as Snapshot;
   let snapshot: Snapshot | null = existsSync(file) ? read() : null;
-  // The snapshot embeds the SDK's source. If the SDK changed since it was made, apps would ship the old SDK (and crash
-  // calling anything new), so rebuild it first.
+  // The snapshot embeds the SDK's and UI kit's source. If either changed since it was made, apps would ship the old
+  // one (and crash calling anything new), so rebuild it first.
   if (!snapshot || sdkChanged(snapshot, builderDir)) {
     try {
       execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { cwd: builderDir, stdio: "ignore" });
@@ -68,12 +68,15 @@ export function loadSnapshot(): Snapshot {
 }
 
 function sdkChanged(snapshot: Snapshot, builderDir: string) {
-  const sdkSrc = path.resolve(builderDir, "../sdk/src");
-  if (!existsSync(sdkSrc)) return false; // not in the monorepo
-  const onDisk = readdirSync(sdkSrc).filter((f) => f.endsWith(".ts"));
-  const inSnapshot = Object.keys(snapshot.files).filter((k) => k.startsWith("../sdk/src/"));
-  if (onDisk.length !== inSnapshot.length) return true;
-  return onDisk.some((f) => snapshot.files[`../sdk/src/${f}`] !== readFileSync(path.join(sdkSrc, f), "utf8"));
+  return ["sdk", "ui"].some((pkg) => {
+    const src = path.resolve(builderDir, `../${pkg}/src`);
+    if (!existsSync(src)) return false; // not in the monorepo
+    const prefix = `../${pkg}/src/`;
+    const onDisk = readdirSync(src).filter((f) => /\.tsx?$/.test(f));
+    const inSnapshot = Object.keys(snapshot.files).filter((k) => k.startsWith(prefix));
+    if (onDisk.length !== inSnapshot.length) return true;
+    return onDisk.some((f) => snapshot.files[prefix + f] !== readFileSync(path.join(src, f), "utf8"));
+  });
 }
 
 /** Reads deployments and sources, caching sources (they never change: deployments are immutable). */
@@ -124,7 +127,7 @@ export async function status(project: Project, remote: Remote): Promise<Status> 
 
 export type PushResult =
   | { pushed: false; base: Deployment }
-  | { pushed: true; deployment: Deployment; changed: number; buildMs: number; bytes: number; promoted: boolean };
+  | { pushed: true; deployment: Deployment; changed: number; buildMs: number; bytes: number; promoted: boolean; warnings: string[] };
 
 export async function push(
   project: Project,
@@ -181,6 +184,7 @@ export async function push(
     buildMs,
     bytes: result.filesJson.reduce((n, f) => n + f.size, 0),
     promoted: !!opts.promote,
+    warnings: result.warnings,
   };
 }
 

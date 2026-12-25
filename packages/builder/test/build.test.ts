@@ -82,3 +82,39 @@ describe("build (esbuild-wasm)", () => {
     expect(w.filesJson).toEqual(n.filesJson);
   });
 });
+
+describe("native feel (ADR-026)", () => {
+  it("injects the base styles first and sets the viewport", async () => {
+    const r = await build(native, snapshot, meds);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    const html = text(r.files["index.html"]!);
+    expect(html).toContain('content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"');
+    expect(html.match(/name="viewport"/g)).toHaveLength(1);
+    const style = html.indexOf("@layer euclid-base");
+    expect(style).toBeGreaterThan(0);
+    expect(style).toBeLessThan(html.indexOf('rel="stylesheet"'));
+  });
+
+  it("warns about webby patterns with file and line, ignoring comments", async () => {
+    const files: Record<string, string> = {
+      ...meds,
+      "src/Bad.tsx": [
+        "// alert('in a comment is fine')",
+        "export function Bad() {",
+        "  if (confirm('Delete?')) localStorage.setItem('x', '1');",
+        "  navigator.vibrate(10);",
+        '  return <a href="https://x.com" target="_blank" className="hover:underline">x</a>;',
+        "}",
+      ].join("\n"),
+    };
+    files["src/main.tsx"] += '\nimport { Bad } from "./Bad";\nconsole.log(Bad);';
+    const r = await build(native, snapshot, files);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    const w = r.warnings.join("\n");
+    expect(w).toMatch(/src\/Bad\.tsx:3: confirm\(\) is blocked/);
+    expect(w).toMatch(/src\/Bad\.tsx:3: localStorage doesn't sync/);
+    expect(w).toMatch(/src\/Bad\.tsx:4: navigator\.vibrate/);
+    expect(w).toMatch(/src\/Bad\.tsx:5: Links that open other pages/);
+    expect(w).not.toMatch(/:1: alert/);
+  });
+});

@@ -7,6 +7,7 @@ export const ALLOWED_IMPORTS = [
   "react-dom/client",
   "@euclid/sdk",
   "@euclid/sdk/react",
+  "@euclid/ui",
   "lucide-react",
   "date-fns",
   "clsx",

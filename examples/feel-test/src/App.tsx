@@ -1,6 +1,7 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Navigator, useNavigator } from "@euclid/ui";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Demo } from "./demos";
 import { NEVER, TESTS, type Test } from "./tests";
@@ -26,37 +27,35 @@ const KIND_LABEL: Record<Test["kind"], string> = {
 
 export function App() {
   const { ready, error } = useEuclid();
-  const { data: ratings } = useQuery<Rating>("ratings", { limit: 100 });
-  const [open, setOpen] = useState<string | null>(null);
-  const [back, setBack] = useState(false);
-
-  // The hub's title follows the screen.
   useEffect(() => {
-    if (ready) euclid.shell.setTitle(open ? TESTS.find((t) => t.id === open)!.title : "Feel Test");
-  }, [ready, open]);
+    if (ready) euclid.shell.setTitle("Feel Test");
+  }, [ready]);
 
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
   if (!ready) return <p className="p-6 text-slate-500">Loading…</p>;
 
-  const byId = Object.fromEntries((ratings ?? []).map((r) => [r.id, r]));
-  const test = TESTS.find((t) => t.id === open);
-  if (test) {
-    return (
-      <Detail
-        key={test.id}
-        test={test}
-        rating={byId[test.id]}
-        onBack={() => {
-          setBack(true);
-          setOpen(null);
-        }}
-      />
-    );
-  }
+  // A real navigation stack from @euclid/ui: tests slide in, and you can drag back from the left edge.
+  return (
+    <div style={{ height: "100dvh" }}>
+      <Navigator title="Feel Test">
+        <Home />
+      </Navigator>
+    </div>
+  );
+}
 
+/** Ratings live here, shared by the list and each test screen. */
+function useRatings() {
+  const { data } = useQuery<Rating>("ratings", { limit: 100 });
+  return Object.fromEntries((data ?? []).map((r) => [r.id, r]));
+}
+
+function Home() {
+  const nav = useNavigator();
+  const byId = useRatings();
   const rated = TESTS.filter((t) => byId[t.id]).length;
   return (
-    <main className={`mx-auto max-w-md space-y-6 p-4 pb-16 ${back ? "pop-in" : ""}`}>
+    <main className="mx-auto max-w-md space-y-6 p-4 pb-16">
       <header className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Feel Test</h1>
         <p className="text-slate-500">
@@ -72,7 +71,7 @@ export function App() {
           const v = byId[t.id]?.verdict;
           return (
             <li key={t.id}>
-              <button className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-slate-100 dark:active:bg-slate-900" onClick={() => setOpen(t.id)}>
+              <button className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-slate-100 dark:active:bg-slate-900" onClick={() => nav.push(<Detail test={t} />, { title: t.title })}>
                 <span className="flex-1">{t.title}</span>
                 {v && <span className={`rounded-full px-2 py-0.5 text-xs ${VERDICTS.find((x) => x.value === v)!.tone}`}>{VERDICTS.find((x) => x.value === v)!.label}</span>}
                 <ChevronRight className="size-4 text-slate-400" />
@@ -97,7 +96,8 @@ export function App() {
   );
 }
 
-function Detail({ test, rating, onBack }: { test: Test; rating?: Rating & { id: string }; onBack: () => void }) {
+function Detail({ test }: { test: Test }) {
+  const rating = useRatings()[test.id];
   const [note, setNote] = useState(rating?.note ?? "");
   const [saving, setSaving] = useState<Verdict | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -115,10 +115,7 @@ function Detail({ test, rating, onBack }: { test: Test; rating?: Rating & { id: 
   }
 
   return (
-    <main className="push-in mx-auto max-w-md space-y-5 p-4 pb-16">
-      <button onClick={onBack} className="-ml-2 flex items-center rounded-lg px-1 py-1 text-brand active:opacity-60">
-        <ChevronLeft className="size-5" /> All tests
-      </button>
+    <main className="mx-auto max-w-md space-y-5 p-4 pb-16">
       <header className="space-y-2">
         <h1 className="text-2xl font-bold tracking-tight">{test.title}</h1>
         <p className="text-slate-600 dark:text-slate-300">{test.try}</p>

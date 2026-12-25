@@ -53,6 +53,22 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   which resolves to the tapped button's id (null if dismissed). It's a real iOS alert or action sheet on iPhone.
 - **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
 - Prefer optimistic updates: change the screen first, save in the background, and put it back if saving fails.
+- **Building blocks (`@euclid/ui`):** use these instead of hand-building gestures. They have iOS physics and
+  haptics built in. Style your own content with Tailwind; theme the kit with CSS variables `--euclid-screen`,
+  `--euclid-sheet`, `--euclid-row` (backgrounds) and `--euclid-accent`.
+  ```tsx
+  import { Navigator, useNavigator, Sheet, SwipeRow } from "@euclid/ui";
+  // Screens: the root fills the screen; push() slides a screen in, with a back button and edge-swipe back.
+  <div style={{ height: "100dvh" }}><Navigator title="Home"><Home /></Navigator></div>
+  const nav = useNavigator(); nav.push(<Detail id={id} />, { title: "Detail" }); nav.pop();
+  // Bottom sheet with stops (fractions of the screen); drag or flick down to close.
+  <Sheet open={open} onClose={() => setOpen(false)} detents={[0.5, 0.9]} label="Edit">…</Sheet>
+  // Swipe left for actions; a full swipe runs the first one.
+  <SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>…row…</SwipeRow>
+  ```
+  With `Navigator`, set `body { padding-top: 0 }` (its bar handles the top safe area).
+- The builder adds base styles (no tap flashes, no selection on buttons, no zoom on focus) and prints warnings
+  for webby patterns. Fix the warnings.
 
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
@@ -85,7 +101,7 @@ const { data, loading, error } = useQuery<{ text: string }>("items", { orderBy: 
 - Dates as keys: use the user's local date (`date-fns` `format(new Date(), "yyyy-MM-dd")`).
 
 ## Allowed imports
-`react`, `react-dom`, `@euclid/sdk`, `@euclid/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
+`react`, `react-dom`, `@euclid/sdk`, `@euclid/sdk/react`, `@euclid/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
 `zod/mini`. Anything else fails the build. Prefer `zod/mini` over `zod` (the full `z` namespace adds ~440 KB), and
 call `z.config({ jitless: true })` if you use zod. `recharts` adds ~240 KB, so only use it for real charts.
 
