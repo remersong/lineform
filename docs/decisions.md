@@ -33,6 +33,7 @@
 | 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
 | 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
+| 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Proposed (2026-12-25) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -379,3 +380,33 @@ and an angle, `dark` with the color as glow, `light` as a pale wash) and `patter
 match: Mark, Background, Pattern. Gradients are picked from curated pairs, with From/To wells and four direction
 buttons; no stops or angle sliders. The API accepts only v3; shells still read stored v2 designs and convert them
 (flat → solid, bleed → gradient + bleed, ink → dark, tint → light).
+
+### ADR-031: App backends
+**Context.** Apps run entirely on the device; the only server-side pieces are the document API and the key-adding
+service proxy (ADR-025). Robert wants apps to have a full custom backend: logic the app calls, webhooks from other
+services, and scheduled jobs. Running many people's server code safely needs one sandbox per app.
+**Decision.**
+- **Where it runs.** An app may have `server/index.ts`. It's built on the device with the rest of the app (ADR-017
+  still holds for building) and stored with the deployment, so it's immutable and versioned with the app. The API
+  Worker loads it into its own isolate with Cloudflare's Worker Loader (Dynamic Workers), passing no bindings except a
+  scoped Euclid object, and routing all outbound traffic through the API so `connects` and `services` still apply.
+  This needs Workers Paid ($5/month for the whole account, approved 2026-12-25). Staying free was considered: one
+  deployed Worker per app on our account (100-script cap, and an account-wide deploy key inside the API) or each
+  maker's own Cloudflare account (free and isolated, but every maker needs one). Leaving Cloudflare was considered
+  and rejected: everything is built here and nothing else isolates untrusted code as cheaply.
+- **What it can do** (docs/backends.md): handle requests from its app with the caller verified; receive webhooks at a
+  public URL; run scheduled jobs declared in euclid.json. Drafts run against test data, like the app.
+- **One data model: documents.** The server gets the same `euclid.data` API as the app, acting as the app (it can read
+  and write every document in its app and env, which is why only admins can deploy server code, as today). The model
+  grows where people would otherwise want SQL: totals and group-by, batches of writes that succeed or fail together,
+  and indexes when needed. A hosted MongoDB was considered: it would add a second vendor, a network hop and a bill,
+  and it wouldn't remove our layer, because that layer is mostly Euclid's own rules (access modes, prod/preview,
+  cards, app-to-app reads). The storage under it stays replaceable (ADR-005).
+- **People own their data, and only theirs.** Owners and admins can download all of an app's data (as today). Anyone
+  else can download only documents they wrote themselves, never anyone else's, even in shared collections. Leaving an
+  app deletes your private and collect documents in it; deleting your account deletes everything you wrote.
+**Consequences.** The platform gains a paid dependency and a new attack surface (untrusted server code), contained by
+the isolate, the scoped Euclid object, outbound filtering and per-app limits. Builds and the bundle checks don't
+change. Lifting the 10 ms CPU limit also lets the server do work that had to happen on devices, though builds stay on
+devices for now. Local, on-device storage for an app's data is a later option (roadmap "Later").
+

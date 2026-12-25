@@ -162,7 +162,7 @@ privacy nutrition labels · onboarding · App Store submission.
 
 ## Later
 Purchased domain → per-app subdomains (ADR-008) · file uploads · push notifications · haptics and camera bridge
-capabilities · offline writes (ADR-010) · server code for apps (webhooks, scheduled jobs) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
+capabilities · offline writes (ADR-010) · local data storage: an option for an app's data to live on the person's own device instead of (or before) Euclid's servers (asked for 2026-12-25; related to ADR-010) · server code for apps (webhooks, scheduled jobs; being designed 2026-12-25, moving up) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
 code viewer · Git sync · Android shell.
 
 Open hub questions (to revisit):
