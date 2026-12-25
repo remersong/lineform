@@ -27,6 +27,7 @@
 | 023 | The desktop app is account-centric: it lists every app on the account; each is on this Mac (a tracked folder) or not (download, or locate an existing folder) | Accepted |
 | 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
 | 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
+| 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -220,3 +221,22 @@ to", "Through Euclid", "Reads data from", "Uses your location") in the app's inf
 **Consequences.** The things to see live in one place (euclid.json → capabilities). Server code (webhooks, scheduled
 jobs) and per-person account links (OAuth to someone's Google or Spotify) are later; the latter needs that service's
 own consent screen. The proxy costs only waiting time on Workers, which the free plan allows.
+
+### ADR-026: Native feel is the platform's job
+**Context.** On a real iPhone, Euclid apps feel close to native, but the tells are clear (Feel Test): hand-built
+gestures, no edge-swipe back, no haptics, the form bar above the keyboard. Asking every app (mostly written by Claude)
+to rebuild what UIKit gives native apps would be a grind, and a custom framework compiled to React wouldn't help: feel
+comes from runtime behavior, and a new language would cost AI fluency, tooling and upkeep. React Native is ruled out
+by Guideline 4.7 (mini apps must be web content in WebKit; see Expo Go).
+**Decision.** Apps stay plain React. The platform provides the feel, in layers:
+- **Hub fixes** that apply to every app: no form accessory bar, apps resize above the keyboard, handle hidden while typing (done).
+- **Builder:** injects a base stylesheet (tap highlight, selection on controls, overscroll, 16 px inputs), reports
+  webby patterns as build warnings Claude sees, routes `alert`/`confirm` to native dialogs, and wires
+  `src/screens/` into a navigation stack with an interactive edge-swipe back (like Expo Router; native navigation
+  around web content like Hotwire Native).
+- **`@euclid/ui`:** sheets, swipe rows, lists, tab bars and toasts with iOS timing.
+- **Bridge-native UI:** alerts and action sheets, share sheet, haptics, later a native navigation bar.
+The agent guide tells Claude to use them. Precedents: WeChat Mini Programs (host plus bridge), Hotwire Native,
+Ionic/Capacitor, Expo Router. Build order follows the Feel Test ratings.
+**Consequences.** Lower ceiling than native for heavy animation and deep device features; much lower floor. Each
+bridge feature is iOS work, done once for all apps.

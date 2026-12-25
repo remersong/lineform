@@ -56,6 +56,7 @@ final class AppHost: ObservableObject {
         view.isOpaque = false
         view.backgroundColor = .systemBackground
         view.scrollView.contentInsetAdjustmentBehavior = .never // apps lay out under the safe areas themselves
+        view.hideFormAccessoryBar()
         #if DEBUG
         view.isInspectable = true
         #endif
