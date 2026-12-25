@@ -17,7 +17,7 @@ export default function Card({ data, size }: CardProps<{ latest: Doc<Nudge>[] | 
       <div className="flex h-full flex-col justify-end bg-gradient-to-br from-rose-400 to-rose-600 p-4 text-white">
         <span className="text-4xl">👋</span>
         <p className="mt-2 font-display text-lg font-bold leading-tight">Poke someone</p>
-        <p className="text-[13px] opacity-85">Share Nudge, then nudge each other.</p>
+        <p className="pr-[var(--euclid-card-notch)] text-[13px] opacity-85">Share Nudge, then nudge each other.</p>
       </div>
     );
   }

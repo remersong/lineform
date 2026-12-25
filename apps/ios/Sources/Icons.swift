@@ -246,13 +246,15 @@ enum IconFonts {
         ("geist", "Geist"), ("sora", "Sora"), ("instrument-serif", "Instrument"), ("geist-mono", "Geist Mono"),
         ("bricolage", "Bricolage"), ("unbounded", "Unbounded"), ("fraunces", "Fraunces"), ("syne", "Syne"), ("system", "System"),
     ]
+    /// Bundled for the hub's own text (Font.hub), not offered for icons.
+    private static let extra = ["onest"]
     private static var families: [String: String] = [:]
     private static var registered = false
 
     static func registerAll() {
         guard !registered else { return }
         registered = true
-        for (key, _) in options where key != "system" {
+        for key in options.map(\.key).filter({ $0 != "system" }) + extra {
             guard let url = Bundle.main.url(forResource: key, withExtension: "ttf") else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             if let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
@@ -266,6 +268,15 @@ enum IconFonts {
         registerAll()
         guard let family = families[key] else { return .system(size: size, weight: weight, design: key == "rounded" ? .rounded : key == "serif" ? .serif : key == "mono" ? .monospaced : .default) }
         return .custom(family, fixedSize: size).weight(weight)
+    }
+}
+
+extension Font {
+    /// The hub's typeface (Onest), for its own screens; apps bring their own.
+    static func hub(size: CGFloat, weight: Font.Weight = .regular) -> Font { IconFonts.font("onest", size: size, weight: weight) }
+    static func hub(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        let sizes: [Font.TextStyle: CGFloat] = [.largeTitle: 34, .title: 28, .title2: 22, .title3: 20, .headline: 17, .body: 17, .callout: 16, .subheadline: 15, .footnote: 13, .caption: 12, .caption2: 11]
+        return hub(size: sizes[style] ?? 17, weight: style == .headline ? .semibold : weight)
     }
 }
 

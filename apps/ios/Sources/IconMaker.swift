@@ -63,7 +63,7 @@ struct IconMakerView: View {
                         .padding(.bottom, 30)
                     }
                 }
-                if let error { Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal) }
+                if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).padding(.horizontal) }
             }
             .background(Color.library.ignoresSafeArea())
             .interactiveDismissDisabled(drawing)
@@ -72,7 +72,7 @@ struct IconMakerView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : "Done") { Task { await save(design) } }.bold().disabled(saving) }
                 if app.iconDesign != nil {
-                    ToolbarItem(placement: .bottomBar) { Button("Back to the default icon") { Task { await save(nil) } }.font(.footnote).disabled(saving) }
+                    ToolbarItem(placement: .bottomBar) { Button("Back to the default icon") { Task { await save(nil) } }.font(.hub(.footnote)).disabled(saving) }
                 }
             }
         }
@@ -125,7 +125,7 @@ private struct TitledGroup<Content: View>: View {
     init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.hub(.subheadline).weight(.semibold)).foregroundStyle(.secondary)
             content
         }
     }
@@ -144,7 +144,7 @@ private struct OptionCard<Preview: View>: View {
         } label: {
             VStack(spacing: 6) {
                 preview
-                Text(label).font(.system(size: 12, weight: selected ? .bold : .medium)).foregroundStyle(selected ? .primary : .secondary)
+                Text(label).font(.hub(size: 12, weight: selected ? .bold : .medium)).foregroundStyle(selected ? .primary : .secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
@@ -217,7 +217,7 @@ private struct BackgroundTab: View {
             // Light: you pick the mark's color, and the background is a faint tint of it.
             TitledGroup("Mark color") {
                 Swatches(hex: Binding(get: { design.fill.main }, set: { design.fill = .light($0); design.markColorHex = nil }))
-                Text("The background is a light tint of the mark's color.").font(.footnote).foregroundStyle(.secondary)
+                Text("The background is a light tint of the mark's color.").font(.hub(.footnote)).foregroundStyle(.secondary)
             }
         default:
             TitledGroup(design.fill.kind == .dark ? "Glow color" : "Color") {
@@ -249,7 +249,7 @@ private struct ColorWell: View {
     var body: some View {
         HStack(spacing: 6) {
             ColorPicker(label, selection: Binding(get: { Color(hex: hex) ?? .gray }, set: { hex = $0.hexString }), supportsOpacity: false).labelsHidden()
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            Text(label).font(.hub(.footnote).weight(.medium)).foregroundStyle(.secondary)
         }
     }
 }
@@ -280,7 +280,7 @@ private struct MarkColorRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Button { design.markColorHex = nil } label: {
-                Text("Auto").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 14).frame(height: 32)
+                Text("Auto").font(.hub(size: 13, weight: .semibold)).padding(.horizontal, 14).frame(height: 32)
                     .background(design.markColorHex == nil ? Color.primary : Color.tile, in: Capsule())
                     .foregroundStyle(design.markColorHex == nil ? Color.library : .primary)
             }
@@ -318,7 +318,7 @@ private struct PatternTab: View {
                     } action: { design.pattern = pattern }
                 }
             }
-            Text(about[design.pattern] ?? "").font(.footnote).foregroundStyle(.secondary)
+            Text(about[design.pattern] ?? "").font(.hub(.footnote)).foregroundStyle(.secondary)
         }
     }
 }
@@ -366,14 +366,14 @@ private struct LettersEditor: View {
     var body: some View {
         VStack(spacing: 12) {
             TextField("Up to 3 letters", text: $text)
-                .font(.system(size: 28, weight: .semibold)).multilineTextAlignment(.center)
+                .font(.hub(size: 28, weight: .semibold)).multilineTextAlignment(.center)
                 .padding(12).background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(IconFonts.options, id: \.key) { option in
                     Button { font = option.key; UISelectionFeedbackGenerator().selectionChanged() } label: {
                         VStack(spacing: 2) {
                             Text(text.isEmpty ? "Aa" : String(text.prefix(2))).font(IconFonts.font(option.key, size: 26, weight: .semibold))
-                            Text(option.label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                            Text(option.label).font(.hub(size: 11, weight: .medium)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity).frame(height: 64)
                         .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -438,7 +438,7 @@ private struct DrawingPad: View {
                 .onEnded { _ in commit() })
 
             HStack(spacing: 10) {
-                Toggle(isOn: $smooth) { Text("Smooth").font(.subheadline.weight(.semibold)) }
+                Toggle(isOn: $smooth) { Text("Smooth").font(.hub(.subheadline).weight(.semibold)) }
                     .toggleStyle(.button).buttonStyle(.bordered).tint(smooth ? .primary : .secondary)
                 Spacer()
                 Button { undo() } label: { GlyphView(name: "undo-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Undo")

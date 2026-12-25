@@ -5,6 +5,10 @@ import { z } from "zod";
 // data declared below. Sizes in points/CSS pixels:
 export const CARD_SIZES = { wide: { width: 350, height: 236 }, small: { width: 167, height: 196 } } as const;
 export type CardSize = keyof typeof CARD_SIZES;
+/** The library tucks the app's icon into a rounded notch cut from each card's bottom-right corner: this many points
+ * square (the icon plus a 7-point gap). Cards keep that corner free of anything important; card.html sets
+ * --euclid-card-notch to it. */
+export const CARD_NOTCH = { wide: 52, small: 42 } as const;
 
 // --- What a card reads (euclid.json "card": { "data": { ... } }) ---
 // Declared up front so one request can fetch every card's data for the library, with the normal access rules.

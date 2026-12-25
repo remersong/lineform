@@ -9,7 +9,8 @@
 /** A document as the card receives it: your fields plus id, ownerId, createdAt and updatedAt. */
 export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string };
 
-/** "wide" is 350×236 (the app used last, at the top of the library); "small" is 167×196 (the rest). */
+/** "wide" is 350×236 (the app used last, at the top of the library); "small" is 167×196 (the rest). Both have
+ * the icon notch in the bottom-right corner (CARD_NOTCH). */
 export type CardSize = "wide" | "small";
 
 /** What your card component gets. */
@@ -24,3 +25,6 @@ export type CardProps<D = Record<string, unknown>> = {
 };
 
 export const CARD_SIZES = { wide: { width: 350, height: 236 }, small: { width: 167, height: 196 } } as const;
+/** The square notch in the bottom-right corner where the library puts your app's icon. Keep it free of anything
+ * important; in CSS it's var(--euclid-card-notch), e.g. `pr-[var(--euclid-card-notch)]` on a bottom row. */
+export const CARD_NOTCH = { wide: 52, small: 42 } as const;

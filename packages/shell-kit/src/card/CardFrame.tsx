@@ -1,10 +1,11 @@
-import { CARD_SIZES, type CardSize } from "@euclid/contracts";
+import { CARD_NOTCH, CARD_SIZES, type CardSize } from "@euclid/contracts";
 import { useEffect, useMemo, useRef } from "react";
 import { cardDocument } from "./document";
 
 /**
  * One card, rendered: the app's card.html in a sandboxed frame (opaque origin, scripts only) at the library's size,
- * with nothing to tap, framed like the hub frames it. Reports errors the card hits.
+ * with nothing to tap, framed like the hub frames it: rounded, with the notch where the library puts the app's icon
+ * (a placeholder here). Reports errors the card hits.
  */
 export function CardFrame(props: {
   html: string;
@@ -37,16 +38,33 @@ export function CardFrame(props: {
     return () => removeEventListener("message", listen);
   }, []);
 
+  const radius = size === "wide" ? 28 : 24;
+  const notch = CARD_NOTCH[size];
   return (
-    <div style={{ width, height, borderRadius: size === "wide" ? 28 : 24, overflow: "hidden", background: "#fff", boxShadow: "0 0 0 1px rgba(0,0,0,0.05), 0 10px 24px -12px rgba(0,0,0,0.35)" }}>
-      <iframe
-        ref={frame}
-        key={src ? html.length : undefined}
-        title="Card"
-        {...(src ? { src, onLoad: send } : { srcDoc: doc })}
-        sandbox="allow-scripts"
-        style={{ width, height, border: 0, display: "block", pointerEvents: "none" }}
+    <div style={{ position: "relative", width, height }}>
+      <div style={{ width, height, clipPath: `path('${notchedCard(width, height, radius, notch)}')`, background: "#fff" }}>
+        <iframe
+          ref={frame}
+          key={src ? html.length : undefined}
+          title="Card"
+          {...(src ? { src, onLoad: send } : { srcDoc: doc })}
+          sandbox="allow-scripts"
+          style={{ width, height, border: 0, display: "block", pointerEvents: "none" }}
+        />
+      </div>
+      <div
+        title="Your app's icon goes here"
+        style={{ position: "absolute", right: 0, bottom: 0, width: notch - 7, height: notch - 7, borderRadius: (notch - 7) * 0.27, background: "rgba(120,120,130,0.35)" }}
       />
     </div>
   );
+}
+
+/** SVG path of a card with a rounded bite out of its bottom-right corner (NotchedCard in the iOS hub). */
+function notchedCard(w: number, h: number, r: number, n: number, q = 11) {
+  return [
+    `M${r} 0 H${w - r} A${r} ${r} 0 0 1 ${w} ${r} V${h - n - q} A${q} ${q} 0 0 1 ${w - q} ${h - n}`,
+    `H${w - n + q} A${q} ${q} 0 0 0 ${w - n} ${h - n + q} V${h - q} A${q} ${q} 0 0 1 ${w - n - q} ${h}`,
+    `H${r} A${r} ${r} 0 0 1 0 ${h - r} V${r} A${r} ${r} 0 0 1 ${r} 0 Z`,
+  ].join(" ");
 }

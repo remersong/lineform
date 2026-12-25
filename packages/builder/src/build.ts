@@ -177,7 +177,9 @@ class Boundary extends Component<{ children: any }, { error: string | null }> {
 }
 
 const root = createRoot(document.getElementById("card")!);
+const NOTCH: Record<string, number> = { wide: 52, small: 42 }; // CARD_NOTCH in @euclid/contracts
 function draw(input: any) {
+  document.documentElement.style.setProperty("--euclid-card-notch", \`\${NOTCH[input.size] ?? 52}px\`);
   root.render(<Boundary><Card {...input} now={new Date(input.now ?? Date.now())} /></Boundary>);
   // Ready once images and fonts have loaded (or after 1.5 s), so the capture isn't half-drawn.
   requestAnimationFrame(() => requestAnimationFrame(async () => {

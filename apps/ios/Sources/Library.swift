@@ -6,6 +6,8 @@ import SwiftUI
 
 extension Color {
     static let library = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1) : UIColor(red: 0.925, green: 0.925, blue: 0.933, alpha: 1) })
+    /// The hub's brand color (for now): the library's header.
+    static let brand = Color(red: 0xbd / 255, green: 0x4e / 255, blue: 0x0d / 255)
     static let tile = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.13, green: 0.13, blue: 0.15, alpha: 1) : .white })
 }
 
@@ -69,26 +71,34 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                notices
-                if let apps {
-                    let previews = all.filter { Self.recentPreview($0.devBuild) }
-                    if !previews.isEmpty { previewStrip(previews) }
-                    gallery(apps)
-                } else if error == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                VStack(alignment: .leading, spacing: 0) {
+                    notices
+                    if let apps {
+                        let previews = all.filter { Self.recentPreview($0.devBuild) }
+                        if !previews.isEmpty { previewStrip(previews) }
+                        gallery(apps)
+                    } else if error == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 22)
+                .padding(.bottom, 40)
+                .frame(maxWidth: .infinity, minHeight: 700, alignment: .top)
+                .background(Color.library, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 40)
             Color.clear.frame(height: 1).id("bottom")
         }
         .onChange(of: scrollToBottom) { _, go in if go { withAnimation { proxy.scrollTo("bottom") } } }
         }
-        .background(Color.library.ignoresSafeArea())
-        // Content scrolls under the status bar onto the library's own color, not over the clock.
+        // The brand color behind the header (and when pulling down to refresh), the library's color below.
+        .background(VStack(spacing: 0) { Color.brand; Color.library }.ignoresSafeArea())
+        // Scrolled content passes under a strip of the brand color, not under the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
-            Color.library.frame(height: 0).background(Color.library.ignoresSafeArea(edges: .top))
+            Color.brand.frame(height: 0).background(Color.brand.ignoresSafeArea(edges: .top))
         }
+        .onAppear { StatusBar.set(.lightContent) }
+        .onChange(of: host.presented == nil) { _, inLibrary in StatusBar.set(inLibrary ? .lightContent : .default) }
         .refreshable { await load() }
         .task { await load() }
         .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
@@ -125,21 +135,23 @@ struct LibraryView: View {
 
     // MARK: Pieces
 
+    /// The brand header: short, the title and your account. More navigation comes here later.
     private var header: some View {
         HStack {
-            Text("Library").font(.system(size: 32, weight: .heavy)).kerning(-0.6)
+            Text("Library").font(.hub(size: 30, weight: .heavy)).kerning(-0.8).foregroundStyle(.white)
             Spacer()
             Button { showAccount = true } label: {
                 Text(String((session.me?.displayName ?? session.me?.email ?? "?").prefix(1)).uppercased())
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.library)
+                    .font(.hub(size: 15, weight: .bold))
+                    .foregroundStyle(Color.brand)
                     .frame(width: 36, height: 36)
-                    .background(Color.primary, in: Circle())
+                    .background(.white, in: Circle())
             }
             .accessibilityLabel("Account")
         }
-        .padding(.top, 8)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
     }
 
     @ViewBuilder private var notices: some View {
@@ -152,7 +164,7 @@ struct LibraryView: View {
     }
 
     private func notice(_ text: String, tint: Color) -> some View {
-        Text(text).font(.footnote).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.hub(.footnote)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .foregroundStyle(tint == .red ? .red : .primary)
             .padding(.bottom, 16)
@@ -166,9 +178,9 @@ struct LibraryView: View {
 
         if all.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("No apps yet").font(.title3.bold())
+                Text("No apps yet").font(.hub(.title3).bold())
                 Text("Make one with the desktop app, the web editor, or `euclid create`. Apps people share with you show up here too.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.hub(.subheadline)).foregroundStyle(.secondary)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -178,7 +190,7 @@ struct LibraryView: View {
         }
         if !own.isEmpty { grid(own) }
         if !shared.isEmpty {
-            Text("From others").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 12)
+            Text("From others").font(.hub(.subheadline).weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 12)
             grid(shared)
         }
     }
@@ -226,12 +238,12 @@ struct LibraryView: View {
                     HStack(spacing: 12) {
                         IconView(design: app.design, size: 38, depth: false)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(app.name), live from your editor").font(.subheadline.weight(.semibold))
-                            Text("Build \(app.devBuild?.build ?? 0) with test data").font(.caption).foregroundStyle(.secondary)
+                            Text("\(app.name), live from your editor").font(.hub(.subheadline).weight(.semibold))
+                            Text("Build \(app.devBuild?.build ?? 0) with test data").font(.hub(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if host.opening == app.id { ProgressView() } else {
-                            Text("Try it").font(.footnote.weight(.bold)).padding(.horizontal, 14).padding(.vertical, 8)
+                            Text("Try it").font(.hub(.footnote).weight(.bold)).padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(Color.primary, in: Capsule()).foregroundStyle(Color.library)
                         }
                     }
@@ -298,6 +310,37 @@ struct LibraryView: View {
     }
 }
 
+/// The status bar's style for the whole hub (see UIViewControllerBasedStatusBarAppearance in project.yml).
+enum StatusBar {
+    static func set(_ style: UIStatusBarStyle) { UIApplication.shared.setStatusBarStyle(style, animated: true) }
+}
+
+/// A card with a rounded bite out of its bottom-right corner, where the app's icon sits (ADR-029: the notch).
+struct NotchedCard: Shape {
+    var radius: CGFloat
+    var notch: CGFloat
+    var inner: CGFloat = 11
+    func path(in r: CGRect) -> Path {
+        let w = r.width, h = r.height, n = notch, q = inner
+        var p = Path()
+        p.move(to: CGPoint(x: radius, y: 0))
+        p.addLine(to: CGPoint(x: w - radius, y: 0))
+        p.addArc(tangent1End: CGPoint(x: w, y: 0), tangent2End: CGPoint(x: w, y: radius), radius: radius)
+        p.addLine(to: CGPoint(x: w, y: h - n - q))
+        p.addArc(tangent1End: CGPoint(x: w, y: h - n), tangent2End: CGPoint(x: w - q, y: h - n), radius: q)
+        p.addLine(to: CGPoint(x: w - n + q, y: h - n))
+        p.addArc(tangent1End: CGPoint(x: w - n, y: h - n), tangent2End: CGPoint(x: w - n, y: h - n + q), radius: q)
+        p.addLine(to: CGPoint(x: w - n, y: h - q))
+        p.addArc(tangent1End: CGPoint(x: w - n, y: h), tangent2End: CGPoint(x: w - n - q, y: h), radius: q)
+        p.addLine(to: CGPoint(x: radius, y: h))
+        p.addArc(tangent1End: CGPoint(x: 0, y: h), tangent2End: CGPoint(x: 0, y: h - radius), radius: radius)
+        p.addLine(to: CGPoint(x: 0, y: radius))
+        p.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: radius, y: 0), radius: radius)
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// One app in the library.
 struct AppTileView: View {
     let app: AppSummary
@@ -310,35 +353,36 @@ struct AppTileView: View {
     @EnvironmentObject private var state: HubState
 
     private var height: CGFloat { size == .wide ? 236 : 196 }
-    private var iconSize: CGFloat { size == .wide ? 40 : 32 }
+    /// The notch: the icon plus a 7-point gap (CARD_NOTCH in packages/contracts/src/card.ts).
+    private var notch: CGFloat { size == .wide ? 52 : 42 }
+    private var shape: NotchedCard { NotchedCard(radius: size == .wide ? 28 : 24, notch: notch) }
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                preview
-                    .frame(maxWidth: .infinity)
-                    .frame(height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: size == .wide ? 28 : 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: size == .wide ? 28 : 24, style: .continuous).strokeBorder(Color.primary.opacity(0.05)))
-                    .shadow(color: .black.opacity(0.12), radius: 16, y: 10)
-                HStack(alignment: .center, spacing: size == .wide ? 12 : 9) {
+                ZStack(alignment: .bottomTrailing) {
+                    preview
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height)
+                        .clipShape(shape)
+                        .overlay(shape.stroke(Color.primary.opacity(0.06), lineWidth: 1))
+                    // The icon sits in the card's cut corner, so card and icon read as one thing.
                     ZStack {
                         if wrapped {
-                            WrappedIcon(design: app.design, size: iconSize)
+                            WrappedIcon(design: app.design, size: notch - 7)
                         } else {
-                            IconView(design: app.design, size: iconSize).modifier(ZoomSource(id: app.id))
+                            IconView(design: app.design, size: notch - 7, depth: false).modifier(ZoomSource(id: app.id))
                         }
                         if opening { ProgressView().tint(.white) }
                     }
-                    // Below the card, not over it: the card is the app creator's picture, edge to edge.
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(app.name).font(.system(size: size == .wide ? 18 : 15, weight: .bold)).lineLimit(1)
-                        if let meta { Text(meta).font(.system(size: 12, weight: wrapped ? .semibold : .regular)).foregroundStyle(wrapped ? Color(hex: app.color) ?? .accentColor : .secondary).lineLimit(1) }
-                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(app.name).font(.hub(size: size == .wide ? 18 : 15, weight: .bold)).lineLimit(1)
+                    if let meta { Text(meta).font(.hub(size: 12, weight: wrapped ? .semibold : .regular)).foregroundStyle(wrapped ? Color(hex: app.color) ?? .accentColor : .secondary).lineLimit(1) }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 2)
-                .padding(.top, 10)
+                .padding(.top, 9)
             }
         }
         .buttonStyle(TilePress())
@@ -369,7 +413,7 @@ struct AppTileView: View {
     }
 }
 
-/// For apps with neither a card nor a snapshot: the icon, big, on a wash of its own colors.
+/// For apps with neither a card nor a snapshot: the icon's mark, big, on a wash of its own colors.
 private struct Poster: View {
     let design: IconDesign
     let size: CardStore.Size
@@ -377,7 +421,8 @@ private struct Poster: View {
         ZStack {
             Color.tile
             LinearGradient(colors: [design.baseColor.opacity(0.28), design.baseColor.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            IconView(design: design, size: size == .wide ? 110 : 84).opacity(0.95)
+            // Just the mark, in the app's color: the icon itself sits in the card's corner.
+            SymbolView(design: { var d = design; d.markColorHex = d.fill.main; d.layout = .center; return d }(), box: size == .wide ? 84 : 64).opacity(0.85)
         }
     }
 }
@@ -407,7 +452,7 @@ private struct PreviewCard: View {
                     .frame(width: 167, height: 196)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .overlay(alignment: .topTrailing) {
-                        Text("Preview").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3)
+                        Text("Preview").font(.hub(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3)
                             .background(Color.orange.opacity(0.9), in: Capsule()).foregroundStyle(.white).padding(8)
                     }
                     .shadow(color: .black.opacity(0.12), radius: 12, y: 8)

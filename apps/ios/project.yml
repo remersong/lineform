@@ -24,6 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: Euclid
         UILaunchScreen: {}
+        # The hub sets the status bar's style itself: light over the library's brand header, the system's in apps.
+        UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # The local development API runs on http://localhost.
         NSAppTransportSecurity:

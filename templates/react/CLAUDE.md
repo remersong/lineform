@@ -118,6 +118,9 @@ and declare the data it reads in euclid.json (at most 5 queries; `{date}` is tod
 ```
 - Sizes: `size` is `"wide"` (350×236, the app used last) or `"small"` (167×196). Fill the whole frame
   (`h-full`, your own background); the library rounds the corners. Design for both.
+- **Keep the bottom-right corner clear.** The library cuts a rounded notch there and puts your app's icon in it:
+  52×52 on wide cards, 42×42 on small ones. In CSS it's `var(--euclid-card-notch)`; for a bottom row or caption, add
+  `pr-[var(--euclid-card-notch)]` (or `CARD_NOTCH[size]` from `@euclid/card`). The Card tab shows the notch.
 - It's a picture: nothing can be tapped, no state, no effects. It gets its data passed in; it can't call the SDK or
   fetch. Images (photos, map tiles) only from hosts in `connects`.
 - Imports: `react`, `@euclid/card` (types), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.

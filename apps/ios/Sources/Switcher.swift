@@ -129,11 +129,11 @@ struct WheelOverlay: View {
             // The readout, just below the dial (its face is busy with the apps and the pointer).
             VStack(alignment: .center, spacing: 2) {
                 Text(model.selected.map { model.items[$0].name } ?? "Switch to…")
-                    .font(.system(size: 30, weight: .heavy)).kerning(-0.5)
+                    .font(.hub(size: 30, weight: .heavy)).kerning(-0.5)
                     .foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(model.selected == nil ? "Slide along the dial" : "Let go to open")
-                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                    .font(.hub(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.6))
             }
             .frame(width: 300)
             .position(x: UIScreen.main.bounds.width / 2, y: model.pivot.y + WheelModel.radius + 56)

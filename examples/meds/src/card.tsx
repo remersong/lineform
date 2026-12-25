@@ -38,7 +38,7 @@ export default function Card({ data, now, size }: CardProps<Data>) {
         <p className="mt-1 truncate text-[13px] text-muted">
           {data.today ? `at ${format(parseISO(data.today.takenAt), "h:mm a")}` : (data.settings?.name ?? "Today's dose")}
         </p>
-        <div className={`mt-3 flex ${wide ? "gap-1.5" : "justify-between"}`}>
+        <div className={`mt-3 flex ${wide ? "gap-1.5" : "justify-between pr-[calc(var(--euclid-card-notch)-12px)]"}`}>
           {week.map((d) => {
             const isToday = day(d) === day(now);
             return (

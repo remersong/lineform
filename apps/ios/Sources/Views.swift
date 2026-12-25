@@ -16,7 +16,7 @@ struct SignInView: View {
         VStack(spacing: 24) {
             Spacer()
             VStack(spacing: 6) {
-                Text("Euclid").font(.largeTitle.bold())
+                Text("Euclid").font(.hub(.largeTitle).bold())
                 Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
             }
             if methods?.google == true {
@@ -51,12 +51,12 @@ struct SignInView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(busy || email.isEmpty)
-            Text("Development sign-in, for a local server.").font(.caption).foregroundStyle(.tertiary)
+            Text("Development sign-in, for a local server.").font(.hub(.caption)).foregroundStyle(.tertiary)
             } else {
                 TextField("Server", text: $server)
                     .textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+            if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer()
         }
         .padding(28)
@@ -83,8 +83,8 @@ struct AboutView: View {
                     HStack(spacing: 14) {
                         IconView(design: app.design, size: 48)
                         VStack(alignment: .leading) {
-                            Text(app.name).font(.headline)
-                            Text(app.role == "owner" ? "Yours" : "Shared with you").font(.subheadline).foregroundStyle(.secondary)
+                            Text(app.name).font(.hub(.headline))
+                            Text(app.role == "owner" ? "Yours" : "Shared with you").font(.hub(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -105,7 +105,7 @@ struct AboutView: View {
 
     private func row(_ label: String, _ values: [String]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.hub(.caption)).foregroundStyle(.secondary)
             Text(values.joined(separator: ", "))
         }
     }
@@ -144,7 +144,7 @@ struct RunnerView: View {
                     banner("You're offline. Showing the version saved on this phone; changes won't save.", tint: .orange)
                 }
                 if let build = app.previewBuild {
-                    Text("Live preview · build \(build) · test data").font(.caption2.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 5)
+                    Text("Live preview · build \(build) · test data").font(.hub(.caption2).weight(.medium)).padding(.horizontal, 10).padding(.vertical, 5)
                         .background(.ultraThinMaterial, in: Capsule())
                 }
                 if let version = app.updateAvailable {
@@ -153,7 +153,7 @@ struct RunnerView: View {
                             Image(systemName: "arrow.clockwise")
                             Text("Version \(version) is ready. Tap to update.")
                         }
-                        .font(.footnote.weight(.medium)).padding(12).frame(maxWidth: .infinity)
+                        .font(.hub(.footnote).weight(.medium)).padding(12).frame(maxWidth: .infinity)
                         .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
@@ -197,8 +197,8 @@ struct RunnerView: View {
 
     private func notice(title: String, detail: String) -> some View {
         VStack(spacing: 12) {
-            Text(title).font(.headline)
-            Text(detail).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(title).font(.hub(.headline))
+            Text(detail).font(.hub(.footnote)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack {
                 Button("Reload") { Task { await host.reload(app, session: session) } }.buttonStyle(.borderedProminent)
                 Button("Library") { host.presented = nil }.buttonStyle(.bordered)
@@ -213,9 +213,9 @@ struct RunnerView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Something went wrong in this app.").font(.footnote.weight(.medium))
-                Text(message).font(.caption2).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
-                Button("Reload") { Task { await host.reload(app, session: session) } }.font(.footnote.weight(.semibold))
+                Text("Something went wrong in this app.").font(.hub(.footnote).weight(.medium))
+                Text(message).font(.hub(.caption2)).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
+                Button("Reload") { Task { await host.reload(app, session: session) } }.font(.hub(.footnote).weight(.semibold))
             }
             Spacer()
             Button { app.lastError = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
@@ -226,7 +226,7 @@ struct RunnerView: View {
     }
 
     private func banner(_ text: String, tint: Color) -> some View {
-        Text(text).font(.caption).padding(10).frame(maxWidth: .infinity)
+        Text(text).font(.hub(.caption)).padding(10).frame(maxWidth: .infinity)
             .background(tint.opacity(0.9), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
     }
 }
@@ -290,7 +290,7 @@ struct AccountView: View {
                     }
                 }
                 Section {
-                    Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.").font(.hub(.footnote)).foregroundStyle(.secondary)
                 }
                 Section {
                     if let url = URL(string: session.serverURL + "/third-party-notices.txt") {

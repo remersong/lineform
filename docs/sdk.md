@@ -141,7 +141,9 @@ Shells inject `window.__euclidCardInput = { data, size, me, now }` (or send `{ e
 it at 350×236 (`wide`) or 167×196 (`small`) with pointer events off, and wait for it to report
 `{ ok: true }` (after images and fonts load) or an error (via `webkit.messageHandlers.card` on iPhone,
 `parent.postMessage({ euclidCard })` elsewhere). The hub renders cards in one hidden web view and shows snapshots;
-the web and desktop show them in sandboxed frames. A card that fails falls back to the app's snapshot.
+the web and desktop show them in sandboxed frames. A card that fails falls back to the app's snapshot. The library cuts a rounded notch from each card's bottom-right
+corner for the app's icon (`CARD_NOTCH`: 52 points square on wide cards, 42 on small); card.html sets
+`--euclid-card-notch` to it, and the Card tab draws it.
 
 **Working on a card:** the web editor and desktop app have a **Card** tab next to the app preview, showing both sizes
 from **test data** or **no data**, updated on every build, with errors. With Show on iPhone on, the library's preview

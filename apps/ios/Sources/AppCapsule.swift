@@ -91,7 +91,7 @@ struct AppPanel: View {
                     } label: {
                         HStack(spacing: 12) {
                             GlyphView(name: "layout-grid", size: 22, color: app.summary.design.markColor)
-                            Text("Back to library").font(.system(size: 18, weight: .bold))
+                            Text("Back to library").font(.hub(size: 18, weight: .bold))
                             Spacer()
                             GlyphView(name: "arrow-up-left", size: 18, color: app.summary.design.markColor.opacity(0.7))
                         }
@@ -106,8 +106,8 @@ struct AppPanel: View {
                     HStack(spacing: 10) {
                         IconView(design: app.summary.design, size: 34, depth: false)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(app.summary.name).font(.system(size: 16, weight: .heavy))
-                            Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text(app.summary.name).font(.hub(size: 16, weight: .heavy))
+                            Text(subtitle).font(.hub(size: 12)).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.bottom, 8)
@@ -143,7 +143,7 @@ struct AppPanel: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 GlyphView(name: glyph, size: 21, color: .primary.opacity(0.8))
-                Text(label).font(.system(size: 16, weight: .semibold))
+                Text(label).font(.hub(size: 16, weight: .semibold))
                 Spacer()
             }
             .padding(.vertical, 13).padding(.horizontal, 4)

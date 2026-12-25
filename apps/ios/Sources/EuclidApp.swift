@@ -32,6 +32,7 @@ struct EuclidApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .font(.hub(.body))
                 .environmentObject(session)
                 .environmentObject(host)
                 .environmentObject(reminders)

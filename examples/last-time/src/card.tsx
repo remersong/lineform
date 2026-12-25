@@ -16,7 +16,7 @@ function Glass({ thing, big }: { thing: Thing; big: boolean }) {
         <span className="flex-1" />
         <span className={`font-count font-bold leading-none ${big ? "text-5xl" : "text-3xl"} ${late ? "text-late" : "text-ink"}`}>{count}</span>
         <span className={`text-[12px] font-semibold ${late ? "text-late" : "text-muted"}`}>{unit || "today"}</span>
-        <span className="mt-1 truncate text-[12px] text-ink">{thing.name}</span>
+        <span className={`mt-1 truncate text-[12px] text-ink ${big ? "pr-[calc(var(--euclid-card-notch)-22px)]" : ""}`}>{thing.name}</span>
       </div>
     </div>
   );
@@ -29,12 +29,12 @@ export default function Card({ data, now, size }: CardProps<{ things: Doc<Thing>
       <div className="flex h-full flex-col justify-end bg-base p-4 text-ink">
         <span className="text-4xl">⏳</span>
         <p className="mt-2 font-count text-xl font-bold">When did you last…?</p>
-        <p className="text-[13px] text-muted">Add the things you do now and then.</p>
+        <p className="pr-[var(--euclid-card-notch)] text-[13px] text-muted">Add the things you do now and then.</p>
       </div>
     );
   }
   return (
-    <div className="flex h-full gap-2 bg-base p-2.5">
+    <div className={`flex h-full gap-2 bg-base p-2.5 ${size === "wide" ? "pr-[var(--euclid-card-notch)]" : ""}`}>
       {things.slice(0, size === "wide" ? 3 : 1).map((t) => (
         <Glass key={t.id} thing={t} big={size === "small"} />
       ))}

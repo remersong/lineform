@@ -22,7 +22,7 @@ export default function Card({ data, size }: CardProps<{ last: Doc<Search> | nul
       <div className="flex h-full flex-col justify-end bg-gradient-to-br from-violet-500 to-violet-800 p-4 text-white">
         <span className="text-4xl">🍷</span>
         <p className="mt-2 text-lg font-bold leading-tight">Find a bottle shop</p>
-        <p className="text-[13px] opacity-85">Near you, or anywhere.</p>
+        <p className="pr-[var(--euclid-card-notch)] text-[13px] opacity-85">Near you, or anywhere.</p>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export default function Card({ data, size }: CardProps<{ last: Doc<Search> | nul
         );
       })}
       {last.where === "you" && <span className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-500 shadow" style={{ left: w / 2, top: h / 2 }} />}
-      <div className="absolute inset-x-2 bottom-2 rounded-2xl bg-white/95 px-3 py-2 shadow-lg">
+      <div className="absolute bottom-2 left-2 right-[var(--euclid-card-notch)] rounded-2xl bg-white/95 px-3 py-2 shadow-lg">
         <p className="truncate text-[13px] font-bold text-zinc-900">{nearest.name}</p>
         <p className="text-[11px] text-zinc-500">
           {distance(nearest.km)} · {last.nearest.length} nearby

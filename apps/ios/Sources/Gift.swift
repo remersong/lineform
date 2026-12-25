@@ -113,14 +113,14 @@ struct UnwrapView: View {
 
                 VStack(spacing: 8) {
                     Text(revealed ? app.name : "\(app.name) was shared with you")
-                        .font(.system(size: 26, weight: .heavy)).multilineTextAlignment(.center)
+                        .font(.hub(size: 26, weight: .heavy)).multilineTextAlignment(.center)
                     Text(revealed ? "It's in your library now." : "Pull the ribbon to open it.")
-                        .font(.body).foregroundStyle(.secondary)
+                        .font(.hub(.body)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 32)
                 .animation(.easeOut(duration: 0.2), value: revealed)
                 Spacer()
-                Button("Not now", action: onLater).font(.body.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 24).opacity(revealed ? 0 : 1)
+                Button("Not now", action: onLater).font(.hub(.body).weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 24).opacity(revealed ? 0 : 1)
             }
         }
     }
