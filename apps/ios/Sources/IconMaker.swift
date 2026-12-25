@@ -34,13 +34,49 @@ struct IconMakerView: View {
     private var drawing: Bool { tab == .mark && markKind == .draw }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            // The stage: the icon, big, on a wash of its own color.
             VStack(spacing: 0) {
-                IconView(design: design, size: drawing ? 84 : 120)
-                    .padding(.vertical, drawing ? 10 : 20)
+                HStack {
+                    Button("Cancel") { dismiss() }.font(.hub(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(app.name).font(.hub(size: 16, weight: .bold))
+                    Spacer()
+                    Button { Task { await save(design) } } label: {
+                        Text(saving ? "Saving…" : "Done").font(.hub(size: 15, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 16).frame(height: 34)
+                            .background(Color.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .disabled(saving)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 56)
+                IconView(design: design, size: drawing ? 84 : 150)
+                    .shadow(color: design.baseColor.opacity(0.35), radius: 24, y: 14)
+                    .padding(.top, drawing ? 2 : 14)
+                    .padding(.bottom, drawing ? 18 : 34)
                     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: design)
-                Picker("Part", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 14)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: drawing)
+            }
+            .frame(maxWidth: .infinity)
+
+            // The tray: one tab per question.
+            VStack(spacing: 0) {
+                HStack(spacing: 26) {
+                    ForEach(Tab.allCases, id: \.self) { t in
+                        Button { withAnimation(.easeOut(duration: 0.15)) { tab = t } } label: {
+                            Text(t.rawValue).font(.hub(size: 15, weight: tab == t ? .bold : .medium))
+                                .foregroundStyle(tab == t ? Color.primary : .secondary)
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .bottom) { Rectangle().fill(tab == t ? Color.brand : .clear).frame(height: 3) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 22)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) }
+
                 if drawing {
                     // Not in a scroll view: drawing strokes must reach the pad.
                     VStack(spacing: 14) {
@@ -48,7 +84,7 @@ struct IconMakerView: View {
                         DrawingPad(design: $design)
                         WeightPicker(weight: $design.weight)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 22).padding(.top, 16)
                     Spacer(minLength: 0)
                 } else {
                     ScrollView {
@@ -58,28 +94,36 @@ struct IconMakerView: View {
                             case .background: BackgroundTab(design: $design)
                             case .pattern: PatternTab(design: $design)
                             }
+                            if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
+                            if app.iconDesign != nil {
+                                Button("Back to the default icon") { Task { await save(nil) } }
+                                    .font(.hub(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity).padding(.top, 4)
+                                    .disabled(saving)
+                            }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 18)
                         .padding(.bottom, 30)
                     }
                 }
-                if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).padding(.horizontal) }
             }
-            .background(Color.library.ignoresSafeArea())
-            .interactiveDismissDisabled(drawing)
-            .navigationTitle(app.name).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : "Done") { Task { await save(design) } }.bold().disabled(saving) }
-                if app.iconDesign != nil {
-                    ToolbarItem(placement: .bottomBar) { Button("Back to the default icon") { Task { await save(nil) } }.font(.hub(.footnote)).disabled(saving) }
-                }
-            }
+            .background(Color.menu, in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
+            .background(Color.menu.padding(.top, 60).ignoresSafeArea(edges: .bottom))
         }
+        // The stage's wash runs behind the tray too, so its rounded corners sit on it.
+        .background(alignment: .top) {
+            ZStack {
+                Color.library
+                RadialGradient(colors: [design.baseColor.opacity(0.22), design.baseColor.opacity(0.07)], center: UnitPoint(x: 0.5, y: 0.2), startRadius: 0, endRadius: 320)
+            }
+            .ignoresSafeArea()
+        }
+        .interactiveDismissDisabled(drawing)
     }
 
     private var markKindPicker: some View {
-        Picker("Mark", selection: $markKind) { ForEach(MarkKind.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+        Chips(options: MarkKind.allCases.map { ($0, $0.rawValue) }, selection: $markKind)
     }
 
     @ViewBuilder private var markTab: some View {
@@ -149,7 +193,7 @@ private struct OptionCard<Preview: View>: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Color.primary : Color.primary.opacity(0.08), lineWidth: selected ? 2 : 1))
         }
         .buttonStyle(.plain)
     }
@@ -158,10 +202,31 @@ private struct OptionCard<Preview: View>: View {
 private struct WeightPicker: View {
     @Binding var weight: IconDesign.Weight
     var body: some View {
-        Picker("Weight", selection: $weight) {
-            Text("Thin").tag(IconDesign.Weight.thin); Text("Regular").tag(IconDesign.Weight.regular); Text("Bold").tag(IconDesign.Weight.bold)
+        Chips(options: [(.thin, "Thin"), (.regular, "Regular"), (.bold, "Bold")], selection: $weight)
+    }
+}
+
+/// A row of choices, the chosen one filled: the hub's stand-in for a segmented control.
+private struct Chips<Value: Hashable>: View {
+    let options: [(Value, String)]
+    @Binding var selection: Value
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options, id: \.0) { value, label in
+                let on = selection == value
+                Button {
+                    selection = value
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(label).font(.hub(size: 14, weight: on ? .bold : .medium))
+                        .foregroundStyle(on ? Color.menu : .primary)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .background(on ? Color.primary : Color.tile, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(on ? .clear : Color.primary.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .pickerStyle(.segmented)
     }
 }
 
@@ -337,6 +402,7 @@ private struct GlyphPicker: View {
                 TextField("Search 2,000 icons", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(12).background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
             let q = search.lowercased().trimmingCharacters(in: .whitespaces)
             let names = q.isEmpty ? Self.starters.filter { Glyphs.shared.path($0) != nil } : Array(Glyphs.shared.names.filter { $0.contains(q) }.prefix(120))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
@@ -349,6 +415,7 @@ private struct GlyphPicker: View {
                         GlyphView(name: name, size: 24, color: on ? .white : .primary)
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .background(on ? design.baseColor : Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(on ? 0 : 0.08)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(name)
@@ -368,6 +435,7 @@ private struct LettersEditor: View {
             TextField("Up to 3 letters", text: $text)
                 .font(.hub(size: 28, weight: .semibold)).multilineTextAlignment(.center)
                 .padding(12).background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(IconFonts.options, id: \.key) { option in
                     Button { font = option.key; UISelectionFeedbackGenerator().selectionChanged() } label: {
@@ -377,7 +445,7 @@ private struct LettersEditor: View {
                         }
                         .frame(maxWidth: .infinity).frame(height: 64)
                         .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(font == option.key ? Color.primary : .clear, lineWidth: 2))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(font == option.key ? Color.primary : Color.primary.opacity(0.08), lineWidth: font == option.key ? 2 : 1))
                     }
                     .buttonStyle(.plain)
                 }
