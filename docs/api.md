@@ -90,6 +90,10 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `GET /v1/apps/:appId/dev-build` | admin+ → `{ build, files: [{ path, contentType, sha256, base64 }], csp, capabilities, role, env: "preview", appToken, appTokenExpiresAt }` |
 | `DELETE /v1/apps/:appId/dev-build` | → `204` |
 
+| `POST /v1/apps/:appId/dev-build/console` | admin+ `{ lines: [{ level, text, at }] }` (≤ 100) → `{ seq }`; the last 200 lines are kept |
+| `GET /v1/apps/:appId/dev-build/console?after=N` | admin+ → `{ seq, lines: [{ seq, level, text, at }] }` |
+| `GET /v1/apps/:appId/errors` | admin+ → `{ errors: [{ message, count, people, firstSeen, lastSeen, versions, surface, stack }] }` (last 30 days, grouped by message) |
+
 Apps carry `devBuild: { build, updatedAt } | null` for admins.
 
 ## Integrations (ADR-025)

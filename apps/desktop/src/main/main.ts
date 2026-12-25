@@ -360,6 +360,10 @@ const handlers: DesktopApi = {
       return null;
     }),
 
+  devConsole: (appId, after) => wrap(() => signedIn().get(`/v1/apps/${appId}/dev-build/console?after=${after}`)),
+
+  appErrors: (appId) => wrap(() => signedIn().get(`/v1/apps/${appId}/errors`)),
+
   previewPhone: (appId, on) =>
     wrap(async () => {
       if (!on) {

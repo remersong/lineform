@@ -392,6 +392,70 @@ deploymentRoutes.get("/apps/:appId/dev-build", async (c) => {
   });
 });
 
+// Console lines from a preview on the phone (the hub sends them in batches; the desktop app and editor poll).
+const MAX_CONSOLE_LINES = 200;
+const ConsoleLines = z.object({
+  lines: z.array(z.object({ level: z.enum(["log", "info", "warn", "error"]), text: z.string().max(2000), at: z.string().max(40) })).min(1).max(100),
+});
+
+deploymentRoutes.post("/apps/:appId/dev-build/console", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const { lines } = await parseJson(c.req.raw, ConsoleLines);
+  const row = await c.env.DB.prepare("select console, console_seq from dev_builds where app_id = ? and account_id = ?")
+    .bind(app.id, account.id)
+    .first<{ console: string; console_seq: number }>();
+  if (!row) throw notFound("No preview build");
+  let seq = row.console_seq;
+  const all = [...(JSON.parse(row.console) as unknown[]), ...lines.map((l) => ({ ...l, seq: ++seq }))].slice(-MAX_CONSOLE_LINES);
+  await c.env.DB.prepare("update dev_builds set console = ?, console_seq = ? where app_id = ? and account_id = ?")
+    .bind(JSON.stringify(all), seq, app.id, account.id)
+    .run();
+  return c.json({ seq });
+});
+
+deploymentRoutes.get("/apps/:appId/dev-build/console", async (c) => {
+  const account = c.get("account");
+  const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
+  requireAdmin(app);
+  const after = Number(c.req.query("after") ?? 0) || 0;
+  const row = await c.env.DB.prepare("select console, console_seq from dev_builds where app_id = ? and account_id = ?")
+    .bind(app.id, account.id)
+    .first<{ console: string; console_seq: number }>();
+  if (!row) return c.json({ seq: 0, lines: [] });
+  return c.json({ seq: row.console_seq, lines: (JSON.parse(row.console) as { seq: number }[]).filter((l) => l.seq > after) });
+});
+
+// Recorded runtime errors (from live apps and previews of versions), grouped by message.
+deploymentRoutes.get("/apps/:appId/errors", async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  requireAdmin(app);
+  const { results } = await c.env.DB.prepare(
+    `select e.message, count(*) as n, max(e.created_at) as last_seen, min(e.created_at) as first_seen,
+       (select stack from runtime_errors s where s.app_id = e.app_id and s.message = e.message order by s.id desc limit 1) as stack,
+       (select json_extract(context, '$.surface') from runtime_errors s where s.app_id = e.app_id and s.message = e.message order by s.id desc limit 1) as surface,
+       group_concat(distinct d.number) as versions, count(distinct e.account_id) as people
+     from runtime_errors e join deployments d on d.id = e.deployment_id
+     where e.app_id = ? and e.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')
+     group by e.message order by last_seen desc limit 50`,
+  )
+    .bind(app.id)
+    .all<{ message: string; n: number; last_seen: string; first_seen: string; stack: string | null; surface: string | null; versions: string; people: number }>();
+  return c.json({
+    errors: results.map((r) => ({
+      message: r.message,
+      count: r.n,
+      people: r.people,
+      firstSeen: r.first_seen,
+      lastSeen: r.last_seen,
+      versions: r.versions.split(",").map(Number).sort((a, b) => a - b),
+      surface: r.surface,
+      stack: r.stack,
+    })),
+  });
+});
+
 deploymentRoutes.delete("/apps/:appId/dev-build", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);

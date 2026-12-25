@@ -56,3 +56,33 @@ describe("live preview builds (phone)", () => {
     expect(noIndex.status).toBe(400);
   });
 });
+
+describe("preview console and recorded errors", () => {
+  it("keeps the phone's console lines and returns what's new", async () => {
+    const owner = await signIn("owner");
+    const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Console" } })).json;
+    await call("PUT", `/v1/apps/${app.id}/dev-build`, { token: owner.token, body: { manifest: MANIFEST, files: files("a") } });
+    const at = new Date().toISOString();
+    await call("POST", `/v1/apps/${app.id}/dev-build/console`, { token: owner.token, body: { lines: [{ level: "log", text: "one", at }, { level: "warn", text: "two", at }] } });
+    const all = await call("GET", `/v1/apps/${app.id}/dev-build/console`, { token: owner.token });
+    expect(all.json.lines.map((l: { text: string }) => l.text)).toEqual(["one", "two"]);
+    await call("POST", `/v1/apps/${app.id}/dev-build/console`, { token: owner.token, body: { lines: [{ level: "error", text: "three", at }] } });
+    const newer = await call("GET", `/v1/apps/${app.id}/dev-build/console?after=${all.json.seq}`, { token: owner.token });
+    expect(newer.json.lines).toEqual([expect.objectContaining({ text: "three", level: "error", seq: 3 })]);
+  });
+
+  it("groups recorded errors by message", async () => {
+    const { fakeBundle, uploadBundle } = await import("./helpers");
+    const owner = await signIn("owner");
+    const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Errors" } })).json;
+    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": JSON.stringify(MANIFEST), "src/main.tsx": "" } } })).json;
+    await uploadBundle(owner.token, dep.id, await fakeBundle());
+    await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
+    const token = (await call("POST", `/v1/apps/${app.id}/launch`, { token: owner.token, body: {} })).json.appToken;
+    for (const m of ["boom", "boom", "other"]) await call("POST", "/v1/errors", { token, body: { message: m, stack: "at x", context: { surface: "ios" } } });
+    const errors = (await call("GET", `/v1/apps/${app.id}/errors`, { token: owner.token })).json.errors;
+    const boom = errors.find((e: { message: string }) => e.message === "boom");
+    expect(boom).toMatchObject({ count: 2, people: 1, versions: [1], surface: "ios", stack: "at x" });
+    expect(errors).toHaveLength(2);
+  });
+});

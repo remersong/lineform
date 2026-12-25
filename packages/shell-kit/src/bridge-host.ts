@@ -19,6 +19,8 @@ export type BridgeHostOptions = {
   onTitle?: (title: string) => void;
   onStarted?: () => void;
   onAppError?: (message: string) => void;
+  /** Console output from a preview. */
+  onConsole?: (level: "log" | "info" | "warn" | "error", text: string) => void;
   /** A short message for the person, e.g. "Copied to the clipboard". */
   onNotice?: (message: string) => void;
   /** Device features the app declared in euclid.json; undeclared ones are refused. */
@@ -103,6 +105,9 @@ export function hostBridge(opts: BridgeHostOptions) {
         break;
       case "ui.dialog":
         reply(msg.id, { buttonId: await showDialog(msg.payload) });
+        break;
+      case "console":
+        opts.onConsole?.(msg.payload.level, msg.payload.text);
         break;
       case "photos.pick":
         // The SDK uses a file input on the web; only the iPhone hub answers this.

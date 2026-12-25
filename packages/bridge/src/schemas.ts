@@ -37,6 +37,7 @@ export const AppMessage = z.discriminatedUnion("type", [
   Envelope.extend({ type: z.literal("haptics.impact"), payload: z.object({ style: z.enum(["light", "medium", "heavy", "soft", "rigid"]) }) }),
   Envelope.extend({ type: z.literal("haptics.notification"), payload: z.object({ type: z.enum(["success", "warning", "error"]) }) }),
   Envelope.extend({ type: z.literal("haptics.selection") }),
+  Envelope.extend({ type: z.literal("console"), payload: z.object({ level: z.enum(["log", "info", "warn", "error"]), text: z.string().max(2000) }) }),
   Envelope.extend({
     type: z.literal("ui.dialog"),
     payload: z.object({

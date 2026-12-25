@@ -29,6 +29,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var onTitle: (String) -> Void = { _ in }
     var onStarted: () -> Void = {}
     var onAppError: (String) -> Void = { _ in }
+    var onConsole: (_ level: String, _ text: String) -> Void = { _, _ in }
 
     init(appId: String, appName: String, role: String, deploymentNumber: Int, user: Me?, apiUrl: String, device: [String], api: API, token: String, expiresAt: String) {
         self.appId = appId
@@ -91,6 +92,10 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 } catch {
                     reply(to: id, ["error": ["code": "location_unavailable", "message": error.localizedDescription]])
                 }
+            }
+        case "console":
+            if env == "preview", let level = payload?["level"] as? String, let text = payload?["text"] as? String {
+                onConsole(level, String(text.prefix(2000)))
             }
         case "haptics.impact":
             log("bridge \(type) \(payload?["style"] ?? "")")

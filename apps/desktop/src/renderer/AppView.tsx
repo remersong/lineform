@@ -1,6 +1,6 @@
 import { ArrowDownToLine, CircleCheck, Code, Download, Eye, ExternalLink, FolderOpen, FolderSearch, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Account, AppStatus, ErrorInfo, LibraryApp } from "../shared";
+import type { Account, AppStatus, ErrorInfo, LibraryApp, RecordedError } from "../shared";
 import { desktop } from "./api";
 import { Button, Dialog, ErrorNotice, relativeTime, VIA } from "./components";
 import { PreviewPanel } from "./PreviewPanel";
@@ -334,6 +334,7 @@ function OnThisMac({ app, account, status, onRefresh, onLibraryChanged }: { app:
           </div>
         </Dialog>
       )}
+      <Problems appId={app.id} />
     </Shell>
   );
 }
@@ -362,5 +363,37 @@ function Shell(props: { title: string; subtitle?: string; actions?: React.ReactN
         {props.side && <div className="w-[420px] shrink-0 border-l border-slate-200 dark:border-slate-800">{props.side}</div>}
       </div>
     </div>
+  );
+}
+
+/** Errors people hit in the live app in the last 30 days (recorded automatically). */
+function Problems({ appId }: { appId: string }) {
+  const [errors, setErrors] = useState<RecordedError[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    desktop.appErrors(appId).then((r) => setErrors(r.ok ? r.value.errors : []));
+  }, [appId]);
+  if (!errors?.length) return null;
+  return (
+    <section className="mt-8 space-y-2">
+      <h2 className="text-xs font-medium tracking-wide text-slate-500">Problems in the last 30 days</h2>
+      <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+        {errors.map((e) => (
+          <li key={e.message} className="px-3 py-2">
+            <button className="flex w-full items-start gap-2 text-left" onClick={() => setOpen(open === e.message ? null : e.message)}>
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{e.message}</span>
+                <span className="text-xs text-slate-500">
+                  {e.count}× · version{e.versions.length > 1 ? "s" : ""} {e.versions.join(", ")}
+                  {e.surface ? ` · ${e.surface === "ios" ? "iPhone" : e.surface}` : ""} · {relativeTime(e.lastSeen)}
+                </span>
+              </span>
+            </button>
+            {open === e.message && e.stack && <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-950 p-2 text-xs whitespace-pre-wrap text-slate-100">{e.stack}</pre>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

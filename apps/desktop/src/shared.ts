@@ -38,6 +38,10 @@ export interface DesktopApi {
   buildVersion(appId: string, number: number): Promise<Result<{ number: number }>>;
   previewStart(appId: string): Promise<Result<PreviewBuilt>>;
   previewStop(appId: string): Promise<Result<null>>;
+  /** Console lines from the preview on your iPhone after `after` (sequence numbers). */
+  devConsole(appId: string, after: number): Promise<Result<{ seq: number; lines: { seq: number; level: "log" | "info" | "warn" | "error"; text: string }[] }>>;
+  /** Errors people hit in the last 30 days, grouped by message. */
+  appErrors(appId: string): Promise<Result<{ errors: RecordedError[] }>>;
   /** Also send each preview build to the hub on your iPhone (or stop). */
   previewPhone(appId: string, on: boolean): Promise<Result<{ build: number } | null>>;
   devToken(appId: string, manifest: unknown): Promise<Result<{ token: string; expiresAt: string }>>;
@@ -53,5 +57,7 @@ export type Events = {
   /** A preview build reached the phone (or failed to). */
   onPreviewPhone(listener: (event: PreviewPhone) => void): () => void;
 };
+
+export type RecordedError = { message: string; count: number; people: number; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 
 export type PreviewPhone = { appId: string; ok: true; build: number } | { appId: string; ok: false; error: string };

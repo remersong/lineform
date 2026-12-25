@@ -54,6 +54,8 @@ export type AppToShell = {
   "ui.dialog": DialogOptions;
   /** The system share sheet. Reply: `{ completed }`. */
   "ui.share": { text?: string; url?: string };
+  /** A console line from a preview (live data apps don't send these). No reply. */
+  console: { level: "log" | "info" | "warn" | "error"; text: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
   "photos.pick": { source: "library" | "camera"; multiple?: boolean; maxDimension?: number };
 };

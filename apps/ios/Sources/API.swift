@@ -128,6 +128,10 @@ final class API {
 
     // MARK: Live preview
     func devBuild(appId: String) async throws -> DevBuildResponse { try await send("GET", "/v1/apps/\(appId)/dev-build", timeout: 30) }
+    /// Sends a preview's console lines so the desktop app and web editor can show them.
+    func sendConsole(appId: String, lines: [[String: String]]) async throws {
+        let _: AnyCodable = try await send("POST", "/v1/apps/\(appId)/dev-build/console", body: ["lines": lines], timeout: 5)
+    }
     func devBuildStatus(appId: String, token: Bool = false) async throws -> DevBuildStatus {
         try await send("GET", "/v1/apps/\(appId)/dev-build/status\(token ? "?token=1" : "")", timeout: 5)
     }

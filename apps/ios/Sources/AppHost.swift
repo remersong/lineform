@@ -148,6 +148,7 @@ final class AppHost: ObservableObject {
     // MARK: Live preview (builds sent from the desktop app or web editor; preview data only)
 
     private var watchers: [String: Task<Void, Never>] = [:]
+    private var consoleBuffers: [String: [[String: String]]] = [:]
 
     func openPreview(_ app: AppSummary, session: Session) async {
         openError = nil
@@ -170,6 +171,12 @@ final class AppHost: ObservableObject {
                 let s = try await api.devBuildStatus(appId: app.id, token: true)
                 return TokenResponse(appToken: s.appToken ?? "", appTokenExpiresAt: s.appTokenExpiresAt ?? "")
             }
+            bridge.onConsole = { [weak self] level, text in
+                guard let self else { return }
+                var lines = self.consoleBuffers[app.id, default: []]
+                if lines.count < 100 { lines.append(["level": level, "text": text, "at": ISO8601DateFormatter().string(from: Date())]) }
+                self.consoleBuffers[app.id] = lines
+            }
             let r = start(app, key: key, bridge: bridge, offline: false)
             r.previewBuild = build.build
             watch(r, appId: app.id, session: session)
@@ -187,6 +194,9 @@ final class AppHost: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1500))
                 guard let self, let r else { return }
+                if let lines = self.consoleBuffers.removeValue(forKey: appId), !lines.isEmpty {
+                    try? await session.api.sendConsole(appId: appId, lines: lines)
+                }
                 guard self.presented?.id == r.id, let current = r.previewBuild,
                       let status = try? await session.api.devBuildStatus(appId: appId), status.build > current,
                       let build = try? await session.api.devBuild(appId: appId),

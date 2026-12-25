@@ -105,12 +105,29 @@ export function createEuclid(opts: CreateOptions = {}) {
       tokenExpiresAt = Date.parse(init.tokenExpiresAt);
       resolveReady();
       for (const [message, stack] of earlyErrors.splice(0)) report(message, stack);
+      if (init.app.env === "preview") forwardConsole();
     } else if (msg.type === "theme.changed" && init) {
       const theme = (msg.payload as { theme: Theme }).theme;
       init = { ...init, theme };
       themeListeners.forEach((l) => l(theme));
     }
   });
+
+  /** In previews, console output also goes to the shell, so the editor (or desktop app) shows it, even from a phone. */
+  function forwardConsole() {
+    if (typeof console === "undefined") return;
+    let sent = 0;
+    setInterval(() => (sent = 0), 1000);
+    for (const level of ["log", "info", "warn", "error"] as const) {
+      const original = console[level].bind(console);
+      console[level] = (...args: unknown[]) => {
+        original(...args);
+        if (++sent > 50) return; // a runaway loop shouldn't flood the bridge
+        const text = args.map((a) => (typeof a === "string" ? a : safeStringify(a))).join(" ").slice(0, 2000);
+        send("console", { level, text });
+      };
+    }
+  }
 
   // Errors from before the shell's init arrives (apps often crash on first render), reported once connected.
   const earlyErrors: [string, string | undefined][] = [];
@@ -390,3 +407,12 @@ export function createEuclid(opts: CreateOptions = {}) {
 }
 
 export type Euclid = ReturnType<typeof createEuclid>;
+
+function safeStringify(value: unknown) {
+  if (value instanceof Error) return `${value.name}: ${value.message}`;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}

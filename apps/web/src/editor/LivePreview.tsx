@@ -4,6 +4,7 @@ import { Monitor, Smartphone, TabletSmartphone, TriangleAlert } from "lucide-rea
 import { useEffect, useRef, useState } from "react";
 import { api, type Account, type App } from "../api";
 import { buildInWorker } from "../build/client";
+import { ConsolePanel, type ConsoleLine } from "./ConsolePanel";
 
 const DEBOUNCE_MS = 500;
 
@@ -39,6 +40,23 @@ export function LivePreview(props: {
   const latest = useRef(0);
   // Show on iPhone: each build also becomes your preview build, which the hub reloads.
   const [phone, setPhone] = useState<{ on: boolean; build?: number; error?: string }>({ on: false });
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const lineKey = useRef(0);
+  const addLine = (l: Omit<ConsoleLine, "key">) => setConsoleLines((all) => [...all.slice(-299), { ...l, key: String(++lineKey.current) }]);
+
+  // With Show on iPhone on, also show what the app logs on the phone.
+  useEffect(() => {
+    if (!phone.on) return;
+    let after = -1;
+    const timer = setInterval(async () => {
+      try {
+        const r = await api.devConsole(app.id, Math.max(after, 0));
+        if (after >= 0) for (const l of r.lines) addLine({ level: l.level, text: l.text, source: "iPhone" });
+        after = r.seq; // the first poll only finds where we are
+      } catch {}
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [phone.on, app.id]);
   const phoneOn = useRef(false);
   const lastBuild = useRef<{ files: Record<string, Uint8Array>; manifest: unknown } | null>(null);
   const sendToPhone = async () => {
@@ -97,6 +115,7 @@ export function LivePreview(props: {
       user: { id: me.id, displayName: me.displayName, email: me.email },
       app: { id: app.id, name: app.name, role: app.role, env: "preview", deploymentNumber: 0 },
       device: (JSON.parse(manifest!) as Manifest).device,
+      onConsole: (level, text) => addLine({ level, text, source: "preview" }),
     });
   }, [doc, token, me, app, manifest]);
 
@@ -144,6 +163,7 @@ export function LivePreview(props: {
           </div>
         )}
       </div>
+      <ConsolePanel lines={consoleLines} onClear={() => setConsoleLines([])} />
     </div>
   );
 }

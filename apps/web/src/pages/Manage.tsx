@@ -7,6 +7,7 @@ import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButt
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { DataViewer } from "./DataViewer";
+import { Problems } from "./Problems";
 import { UploadDialog } from "./UploadDialog";
 
 const COLORS = ["#2563eb", "#0f766e", "#16a34a", "#ca8a04", "#ea580c", "#dc2626", "#db2777", "#7c3aed", "#475569"];
@@ -188,6 +189,8 @@ export function Manage({ appId }: { appId: string }) {
             }}
           />
         )}
+
+        <Problems app={app} />
 
         <Details app={app} onSaved={setApp} onError={setError} />
 

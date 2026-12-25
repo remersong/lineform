@@ -138,6 +138,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `haptics.notification` | app → shell | `{ type: 'success'|'warning'|'error' }` | No reply |
 | `haptics.selection` | app → shell | none | No reply |
 | `ui.dialog` | app → shell | `{ kind?: 'alert'|'sheet', title?, message?, buttons: [{ id, label, style?: 'default'|'cancel'|'destructive' }] }` (1–6 buttons) | Reply: `{ buttonId }` (null if dismissed). iPhone: UIAlertController. Web: a dialog drawn by the shell |
+| `console` | app → shell | `{ level: 'log'|'info'|'warn'|'error', text }` | No reply. Sent only in previews (the SDK wraps console.*, ≤ 50 lines/s); shells show it in a console drawer, and the hub forwards phone previews' lines to `dev-build/console` |
 | `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `euclid.photos.pick()` uses a file input on the web |
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |

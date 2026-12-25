@@ -4,6 +4,7 @@ import { Monitor, Smartphone, TabletSmartphone, TriangleAlert, X } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import type { Account, LibraryApp } from "../shared";
 import { desktop } from "./api";
+import { ConsolePanel, type ConsoleLine } from "./ConsolePanel";
 
 type Built = { buildId: number; ms: number; at: number };
 
@@ -22,6 +23,22 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [, tick] = useState(0);
   const [phone, setPhone] = useState<{ on: boolean; build?: number; error?: string }>({ on: false });
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const lineKey = useRef(0);
+  const addLine = (l: Omit<ConsoleLine, "key">) => setConsoleLines((all) => [...all.slice(-299), { ...l, key: String(++lineKey.current) }]);
+
+  // With Show on iPhone on, also show what the app logs on the phone.
+  useEffect(() => {
+    if (!phone.on) return;
+    let after = -1;
+    const timer = setInterval(async () => {
+      const r = await desktop.devConsole(app.id, Math.max(after, 0));
+      if (!r.ok) return;
+      if (after >= 0) for (const l of r.value.lines) addLine({ level: l.level, text: l.text, source: "iPhone" });
+      after = r.value.seq; // the first poll only finds where we are
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [phone.on, app.id]);
 
   useEffect(
     () =>
@@ -81,6 +98,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
       app: { id: app.id, name: app.name, role: app.role as "owner" | "admin", env: "preview", deploymentNumber: 0 },
       device: (JSON.parse(manifest!) as Manifest).device,
       onAppError: setAppError,
+      onConsole: (level, text) => addLine({ level, text, source: "preview" }),
     });
   }, [built, token, account, app, manifest]);
 
@@ -141,6 +159,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
           </div>
         )}
       </div>
+      <ConsolePanel lines={consoleLines} onClear={() => setConsoleLines([])} />
     </div>
   );
 }

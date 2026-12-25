@@ -63,6 +63,8 @@ export type Launch = {
 };
 
 export type DataEnv = "prod" | "preview";
+export type ConsoleLevel = "log" | "info" | "warn" | "error";
+export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
 
 export const isAdmin = (role: Role) => role === "owner" || role === "admin";
@@ -103,6 +105,9 @@ export const api = {
     req<ViewerDoc>("PUT", `/v1/apps/${appId}/data/${collection}/${encodeURIComponent(id)}?env=preview`, data),
   deleteTestDoc: (appId: string, collection: string, id: string) => req<void>("DELETE", `/v1/apps/${appId}/data/${collection}/${encodeURIComponent(id)}?env=preview`),
   resetTestData: (appId: string) => req<{ deleted: number }>("DELETE", `/v1/apps/${appId}/data?env=preview`),
+  devConsole: (appId: string, after: number) =>
+    req<{ seq: number; lines: { seq: number; level: ConsoleLevel; text: string; at: string }[] }>("GET", `/v1/apps/${appId}/dev-build/console?after=${after}`),
+  errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
   setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
   removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),
