@@ -120,6 +120,7 @@ struct IconMakerView: View {
             .ignoresSafeArea()
         }
         .interactiveDismissDisabled(drawing)
+        .hubPage()
     }
 
     private var markKindPicker: some View {

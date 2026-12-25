@@ -75,39 +75,28 @@ struct SignInView: View {
 struct AboutView: View {
     let app: AppSummary
     let names: [String: String]
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
+        VStack(spacing: 0) {
+            PageBar(title: "About") { dismiss() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 14) {
-                        IconView(design: app.design, size: 48)
-                        VStack(alignment: .leading) {
-                            Text(app.name).font(.hub(.headline))
-                            Text(app.role == "owner" ? "Yours" : "Shared with you").font(.hub(.subheadline)).foregroundStyle(.secondary)
+                        IconView(design: app.design, size: 56, depth: false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(app.name).font(.hub(size: 22, weight: .heavy))
+                            Text(app.role == "owner" ? "Yours" : "Shared with you").font(.hub(size: 14)).foregroundStyle(.secondary)
                         }
                     }
+                    SettingsGroup("Connections") { ConnectionRows(app: app, names: names) }
                 }
-                let c = app.capabilities ?? Capabilities(connects: [], services: [], reads: [], device: [])
-                Section("Connections") {
-                    if c.connects.isEmpty && c.services.isEmpty && c.reads.isEmpty && c.device.isEmpty {
-                        Text("Doesn't connect to anything outside Euclid.").foregroundStyle(.secondary)
-                    }
-                    if !c.connects.isEmpty { row("Connects to", c.connects.map { $0.replacingOccurrences(of: "*.", with: "") }) }
-                    if !c.services.isEmpty { row("Through Euclid", c.services) }
-                    if !c.reads.isEmpty { row("Reads data from", c.reads.map { names[$0] ?? "another app" }) }
-                    if c.device.contains("location") { row("Uses", ["your location"]) }
-                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
             }
-            .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
         }
-    }
-
-    private func row(_ label: String, _ values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.hub(.caption)).foregroundStyle(.secondary)
-            Text(values.joined(separator: ", "))
-        }
+        .background(Color.library.ignoresSafeArea())
+        .hubPage()
     }
 }
 

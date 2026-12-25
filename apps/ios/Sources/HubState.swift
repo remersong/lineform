@@ -41,8 +41,8 @@ final class HubState: ObservableObject {
         if let i = favorites.firstIndex(of: appId) { favorites.remove(at: i) } else if favorites.count < Self.maxFavorites { favorites.append(appId) }
         defaults.set(favorites, forKey: "hub.favorites")
     }
-    func moveFavorites(from: IndexSet, to: Int) {
-        favorites.move(fromOffsets: from, toOffset: to)
+    func setFavorites(_ ids: [String]) {
+        favorites = Array(ids.prefix(Self.maxFavorites))
         defaults.set(favorites, forKey: "hub.favorites")
     }
 }

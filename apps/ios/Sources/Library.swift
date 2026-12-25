@@ -171,7 +171,7 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showAccount) { AccountView() }
-        .sheet(item: $settingsFor) { app in
+        .fullScreenCover(item: $settingsFor) { app in
             AppSettingsView(app: app) {
                 settingsFor = nil
                 Task { try? await Task.sleep(for: .milliseconds(450)); editingIcon = app }
@@ -180,11 +180,11 @@ struct LibraryView: View {
                 Task { try? await Task.sleep(for: .milliseconds(450)); deleting = app }
             }
         }
-        .sheet(isPresented: $showFavorites) { FavoritesView(apps: all.filter { $0.liveDeploymentId != nil }) }
-        .sheet(item: $about) { app in
-            AboutView(app: app, names: Dictionary(all.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })).presentationDetents([.medium])
+        .fullScreenCover(isPresented: $showFavorites) { FavoritesView(apps: all.filter { $0.liveDeploymentId != nil }) }
+        .fullScreenCover(item: $about) { app in
+            AboutView(app: app, names: Dictionary(all.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
         }
-        .sheet(item: $editingIcon) { app in
+        .fullScreenCover(item: $editingIcon) { app in
             IconMakerView(app: app) { updated in replace(updated) }
         }
         .fullScreenCover(item: $unwrapping) { app in
@@ -400,7 +400,7 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites, bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
@@ -408,7 +408,10 @@ struct LibraryView: View {
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
             if parts[0] == "settings", let app { settingsFor = app }
-            if parts[0] == "favorites" { showFavorites = true }
+            if parts[0] == "favorites" {
+                if parts.count > 1, parts[1] == "seed" { state.setFavorites(all.filter { $0.liveDeploymentId != nil }.prefix(3).map(\.id)) }
+                showFavorites = true
+            }
             if parts[0] == "hold", let app {
                 try? await Task.sleep(for: .seconds(2))
                 let small = app.id != recent(apps?.owned ?? []).first?.id

@@ -3,6 +3,23 @@ import SwiftUI
 // The hub's own pages for an app's settings and for choosing your favorites: brand-tinted surfaces, Onest, grouped
 // rows, an orange Done. Opened from the library (tap an app's corner icon, or hold its card).
 
+/// A full-screen hub page: the status bar reads on its light background while it's up, and goes back to what it was.
+private struct HubPage: ViewModifier {
+    @State private var before: UIStatusBarStyle?
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                before = UIApplication.shared.statusBarStyle
+                StatusBar.set(.default)
+            }
+            .onDisappear { if let before { StatusBar.set(before) } }
+    }
+}
+
+extension View {
+    func hubPage() -> some View { modifier(HubPage()) }
+}
+
 /// A titled group of rows on a card.
 struct SettingsGroup<Content: View>: View {
     let title: String
@@ -20,7 +37,7 @@ struct SettingsGroup<Content: View>: View {
 }
 
 /// A page's top bar: a title on the left (optional) and Done in the brand color.
-private struct PageBar: View {
+struct PageBar: View {
     var title: String?
     let done: () -> Void
     var body: some View {
@@ -45,7 +62,6 @@ struct AppSettingsView: View {
     @EnvironmentObject private var state: HubState
     @Environment(\.dismiss) private var dismiss
     @State private var sharing = false
-    @State private var details = false
     @State private var error: String?
 
     private var canEdit: Bool { app.role != "member" }
@@ -79,10 +95,11 @@ struct AppSettingsView: View {
                     .padding(.top, 4)
 
                     SettingsGroup("Favorites") {
-                        Toggle(isOn: Binding(get: { state.isFavorite(app.id) }, set: { _ in state.toggleFavorite(app.id) })) {
+                        HStack {
                             Text("In Favorites").font(.hub(size: 16, weight: .medium))
+                            Spacer()
+                            HubToggle(isOn: Binding(get: { state.isFavorite(app.id) }, set: { _ in state.toggleFavorite(app.id) }))
                         }
-                        .tint(.brand)
                         .frame(height: 50)
                         .disabled(!state.isFavorite(app.id) && state.favorites.count >= HubState.maxFavorites)
                     }
@@ -94,13 +111,14 @@ struct AppSettingsView: View {
                         }
                     }
 
+                    SettingsGroup("Connections") { ConnectionRows(app: app, names: [:]) }
+
                     SettingsGroup("More") {
-                        MenuRow(glyph: "info", label: "Details", first: true) { details = true }
                         if canEdit, let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-                            MenuRow(glyph: "external-link", label: "App page on the web") { UIApplication.shared.open(url) }
+                            MenuRow(glyph: "external-link", label: "App page on the web", first: true) { UIApplication.shared.open(url) }
                         }
                         if let running = host.running[app.id] {
-                            MenuRow(glyph: "rotate-cw", label: "Restart app") {
+                            MenuRow(glyph: "rotate-cw", label: "Restart app", first: !canEdit) {
                                 host.close(running)
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                             }
@@ -121,7 +139,7 @@ struct AppSettingsView: View {
             }
         }
         .background(Color.library.ignoresSafeArea())
-        .sheet(isPresented: $details) { AboutView(app: app, names: [:]).presentationDetents([.medium]) }
+        .hubPage()
     }
 
     private var subtitle: String {
@@ -141,8 +159,8 @@ struct AppSettingsView: View {
     }
 }
 
-/// Choosing your favorites: the apps you switch between by holding an app's corner icon. Tap to add or remove, drag
-/// to reorder.
+/// Choosing your favorites: the apps you switch between by holding an app's corner icon. The dial on top is the real
+/// arrangement: drag an icon along it to reorder, or off it to remove; add apps from the list.
 struct FavoritesView: View {
     let apps: [AppSummary]
     @EnvironmentObject private var state: HubState
@@ -150,96 +168,206 @@ struct FavoritesView: View {
 
     var body: some View {
         let favorites = state.favorites.compactMap { id in apps.first { $0.id == id } }
-        let others = apps.filter { !state.isFavorite($0.id) }
         VStack(spacing: 0) {
             PageBar(title: "Favorites") { dismiss() }
-            FavoritesDial(apps: favorites)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    FavoritesDial(apps: favorites)
+                    SettingsGroup("Your apps") {
+                        ForEach(Array(apps.enumerated()), id: \.element.id) { i, app in row(app, first: i == 0) }
+                    }
+                }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-            List {
-                Section {
-                    ForEach(favorites) { app in row(app, on: true) }
-                        .onMove { state.moveFavorites(from: $0, to: $1) }
-                } header: {
-                    header("Favorites \(favorites.count) of \(HubState.maxFavorites)")
-                }
-                if !others.isEmpty {
-                    Section { ForEach(others) { app in row(app, on: false) } } header: { header("Other apps") }
-                }
+                .padding(.bottom, 30)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(.active))
         }
         .background(Color.library.ignoresSafeArea())
+        .hubPage()
     }
 
-    private func header(_ text: String) -> some View {
-        Text(text).font(.hub(size: 13, weight: .semibold)).foregroundStyle(.secondary).textCase(nil)
-    }
-
-    private func row(_ app: AppSummary, on: Bool) -> some View {
+    private func row(_ app: AppSummary, first: Bool) -> some View {
+        let on = state.isFavorite(app.id)
         let full = !on && state.favorites.count >= HubState.maxFavorites
-        return Button { state.toggleFavorite(app.id); UISelectionFeedbackGenerator().selectionChanged() } label: {
-            HStack(spacing: 12) {
-                IconView(design: app.design, size: 34, depth: false)
-                Text(app.name).font(.hub(size: 16, weight: .medium)).foregroundStyle(.primary)
-                Spacer()
-                ZStack {
-                    Circle().fill(on ? Color.brand : .clear)
-                    Circle().strokeBorder(on ? .clear : Color.primary.opacity(0.22), lineWidth: 1.5)
-                    if on { GlyphView(name: "check", size: 14, color: .white) }
+        return HStack(spacing: 12) {
+            IconView(design: app.design, size: 34, depth: false)
+            Text(app.name).font(.hub(size: 16, weight: .medium))
+            Spacer()
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { state.toggleFavorite(app.id) }
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                HStack(spacing: 5) {
+                    GlyphView(name: on ? "star" : "plus", size: 14, color: on ? .white : .brand)
+                    Text(on ? "Added" : "Add").font(.hub(size: 14, weight: .semibold))
                 }
-                .frame(width: 26, height: 26)
+                .foregroundStyle(on ? Color.white : Color.brand)
+                .padding(.horizontal, 12).frame(height: 32)
+                .background(on ? Color.brand : Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            .buttonStyle(.plain)
+            .disabled(full)
             .opacity(full ? 0.4 : 1)
-            .contentShape(Rectangle())
+            .accessibilityLabel(on ? "Remove \(app.name) from Favorites" : "Add \(app.name) to Favorites")
         }
-        .buttonStyle(.plain)
-        .disabled(full)
-        .listRowBackground(Color.tile)
+        .frame(height: 56)
+        .overlay(alignment: .top) { if !first { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) } }
     }
 }
 
-/// A picture of the switcher you get by holding an app's corner icon: a dark quarter-dial with your favorites where
-/// they'll sit, empty slots for the rest, and how to use it.
+/// The switcher you get by holding an app's corner icon, drawn as it will appear: a dark quarter-dial with your
+/// favorites in their slots. Pick one up and drag it: the others make room where it would land; let go to place it,
+/// or drag it off the dial to take it out of your favorites.
 private struct FavoritesDial: View {
     let apps: [AppSummary]
+    @EnvironmentObject private var state: HubState
+    @State private var dragging: String?
+    @State private var point: CGPoint = .zero
+    @State private var target: Int?
+
+    private static let track: CGFloat = 170
+    private var count: Int { HubState.maxFavorites }
 
     var body: some View {
         GeometryReader { g in
             let pivot = CGPoint(x: g.size.width - 24, y: 26)
+            let order = previewOrder
             ZStack(alignment: .topLeading) {
                 Color(red: 0.11, green: 0.1, blue: 0.1)
                 Circle()
                     .fill(RadialGradient(colors: [Color(white: 0.21), Color(white: 0.1)], center: UnitPoint(x: 0.25, y: 0.75), startRadius: 0, endRadius: 280))
                     .frame(width: 472, height: 472)
                     .position(pivot)
-                ForEach(0..<HubState.maxFavorites, id: \.self) { i in slot(i).position(spot(i, pivot: pivot)) }
-                Text("In any app, hold its icon in the corner and slide to one of these to switch.")
+                ForEach(0..<count, id: \.self) { i in
+                    EuclidTile().strokeBorder(.white.opacity(i == target ? 0.7 : 0.28), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                        .frame(width: 44, height: 44)
+                        .position(spot(i, pivot: pivot))
+                }
+                ForEach(apps) { app in
+                    let lifted = dragging == app.id
+                    IconView(design: app.design, size: 44)
+                        .scaleEffect(lifted ? 1.25 : 1)
+                        .shadow(color: .black.opacity(lifted ? 0.5 : 0), radius: 12, y: 8)
+                        .opacity(lifted && target == nil ? 0.55 : 1)
+                        .position(lifted ? point : spot(order.firstIndex(of: app.id) ?? 0, pivot: pivot))
+                        .zIndex(lifted ? 1 : 0)
+                        .highPriorityGesture(drag(app.id, pivot: pivot)) // over the page's scrolling
+                        .animation(lifted ? nil : .spring(response: 0.32, dampingFraction: 0.78), value: order)
+                }
+                Text(hint)
                     .font(.hub(size: 13)).foregroundStyle(.white.opacity(0.72))
                     .frame(width: 170, alignment: .leading)
                     .padding(18)
                     .frame(maxHeight: .infinity, alignment: .bottomLeading)
+                    .allowsHitTesting(false)
             }
+            .coordinateSpace(name: "dial")
         }
-        .frame(height: 230)
+        .frame(height: 240)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: apps.map(\.id))
     }
 
-    /// Where slot `i` sits on the dial (the same arc as the real one: from below the corner round to its left).
+    private var hint: String {
+        if dragging != nil { return target == nil ? "Let go to remove it from Favorites." : "Let go to put it here." }
+        if apps.isEmpty { return "Add apps below. Then, in any app, hold its icon in the corner and slide to one to switch." }
+        return "In any app, hold its icon in the corner and slide to one of these to switch. Drag to rearrange."
+    }
+
+    /// The favorites in order, with the one being dragged moved to where it would land.
+    private var previewOrder: [String] {
+        var ids = apps.map(\.id)
+        guard let dragging, let from = ids.firstIndex(of: dragging) else { return ids }
+        ids.remove(at: from)
+        if let target { ids.insert(dragging, at: min(target, ids.count)) } else { ids.append(dragging) }
+        return ids
+    }
+
     private func spot(_ i: Int, pivot: CGPoint) -> CGPoint {
-        let degrees = 97 + 76 * Double(i) / Double(HubState.maxFavorites - 1)
+        let degrees = 97 + 76 * Double(i) / Double(count - 1)
         let a = degrees * .pi / 180
-        return CGPoint(x: pivot.x + 170 * cos(a), y: pivot.y + 170 * sin(a))
+        return CGPoint(x: pivot.x + Self.track * CGFloat(Foundation.cos(a)), y: pivot.y + Self.track * CGFloat(Foundation.sin(a)))
     }
 
-    @ViewBuilder private func slot(_ i: Int) -> some View {
-        if i < apps.count {
-            IconView(design: apps[i].design, size: 44)
+    private func drag(_ id: String, pivot: CGPoint) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("dial"))
+            .onChanged { v in
+                if dragging == nil {
+                    dragging = id
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+                point = v.location
+                let dx = v.location.x - pivot.x, dy = v.location.y - pivot.y
+                let distance = hypot(dx, dy)
+                var next: Int?
+                if distance > Self.track - 70, distance < Self.track + 70 {
+                    let degrees = atan2(dy, dx) * 180 / .pi
+                    let slot = Int(((degrees - 97) / (76 / Double(count - 1))).rounded())
+                    next = min(max(0, slot), apps.count - 1)
+                }
+                if next != target {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { target = next }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+            }
+            .onEnded { _ in
+                let order = previewOrder
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    if target == nil { state.setFavorites(order.filter { $0 != id }) } else { state.setFavorites(order) }
+                    dragging = nil
+                    target = nil
+                }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+    }
+}
+
+/// The hub's on/off switch: a brand-colored track with the Euclid tile as its knob.
+struct HubToggle: View {
+    @Binding var isOn: Bool
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) { isOn.toggle() }
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule().fill(isOn ? Color.brand : Color.primary.opacity(0.14))
+                EuclidTile().fill(.white).frame(width: 22, height: 22).padding(3)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            }
+            .frame(width: 48, height: 28)
+            .opacity(enabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// What an app connects to, as rows (no permission prompts for these, ADR-025; this is how people know).
+struct ConnectionRows: View {
+    let app: AppSummary
+    let names: [String: String]
+    var body: some View {
+        let c = app.capabilities ?? Capabilities(connects: [], services: [], reads: [], device: [])
+        let rows: [(String, String)] = [
+            c.connects.isEmpty ? nil : ("Connects to", c.connects.map { $0.replacingOccurrences(of: "*.", with: "") }.joined(separator: ", ")),
+            c.services.isEmpty ? nil : ("Through Euclid", c.services.joined(separator: ", ")),
+            c.reads.isEmpty ? nil : ("Reads data from", c.reads.map { names[$0] ?? "another app" }.joined(separator: ", ")),
+            c.device.contains("location") ? ("Uses", "your location") : nil,
+        ].compactMap { $0 }
+        if rows.isEmpty {
+            Text("Doesn't connect to anything outside Euclid.").font(.hub(size: 15)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
         } else {
-            EuclidTile().strokeBorder(.white.opacity(0.32), style: StrokeStyle(lineWidth: 2, dash: [5, 4])).frame(width: 44, height: 44)
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.0).font(.hub(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    Text(row.1).font(.hub(size: 15))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 11)
+                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) } }
+            }
         }
     }
 }

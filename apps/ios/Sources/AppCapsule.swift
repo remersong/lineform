@@ -121,7 +121,7 @@ struct AppPanel: View {
                 .transition(.scale(scale: 0.3, anchor: .topTrailing).combined(with: .opacity))
             }
         }
-        .sheet(isPresented: $about) { AboutView(app: app.summary, names: [:]).presentationDetents([.medium]) }
+        .fullScreenCover(isPresented: $about) { AboutView(app: app.summary, names: [:]) }
     }
 
     /// The library's orange, with the way back and your recent apps.
