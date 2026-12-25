@@ -65,6 +65,9 @@ struct LibraryView: View {
     @State private var editingIcon: AppSummary?
     @State private var unwrapping: AppSummary?
     @State private var showAccount = false
+    /// The tile being held, with the hub's menu open beside it.
+    @State private var held: Held?
+    struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
     @State private var scrollToBottom = false
     @Environment(\.scenePhase) private var scenePhase
     private static var reopened = false
@@ -143,6 +146,13 @@ struct LibraryView: View {
         .task { await load() }
         .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
         .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
+        .overlay {
+            if let held {
+                TileMenu(held: held, wrapped: state.isWrapped(held.app), items: menuItems(held.app)) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { self.held = nil }
+                }
+            }
+        }
         .sheet(isPresented: $showAccount) { AccountView() }
         .sheet(item: $about) { app in
             AboutView(app: app, names: Dictionary(all.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })).presentationDetents([.medium])
@@ -245,31 +255,30 @@ struct LibraryView: View {
     }
 
     private func tile(_ app: AppSummary, size: CardStore.Size) -> some View {
-        AppTileView(app: app, size: size, wrapped: state.isWrapped(app), opening: host.opening == app.id) {
+        AppTileView(app: app, size: size, wrapped: state.isWrapped(app), opening: host.opening == app.id, onHold: { frame in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { held = Held(app: app, size: size, frame: frame) }
+        }) {
+            guard app.liveDeploymentId != nil, host.opening == nil else { return }
             if state.isWrapped(app) { unwrapping = app } else { Task { await host.open(app, session: session) } }
         }
-        .disabled(app.liveDeploymentId == nil || host.opening != nil)
-        .contextMenu { menu(app) }
+        .opacity(held?.app.id == app.id ? 0 : 1) // lifted into the menu while held
     }
 
-    @ViewBuilder private func menu(_ app: AppSummary) -> some View {
-        Button { about = app } label: { Label("About \(app.name)", systemImage: "info.circle") }
-        Button { state.toggleFavorite(app.id) } label: {
-            state.isFavorite(app.id) ? Label("Remove from the wheel", systemImage: "circle.dashed") : Label("Add to the wheel", systemImage: "circle.circle")
+    /// What holding a tile offers, in the hub's own menu (TileMenu).
+    private func menuItems(_ app: AppSummary) -> [TileMenu.Item] {
+        var items: [TileMenu.Item] = []
+        if app.role != "member" { items.append(.init(glyph: "pencil", label: "Edit icon") { editingIcon = app }) }
+        let favorite = state.isFavorite(app.id)
+        if favorite || state.favorites.count < HubState.maxFavorites {
+            items.append(.init(glyph: "star", label: favorite ? "Remove from the wheel" : "Add to the wheel") { state.toggleFavorite(app.id) })
         }
-        .disabled(!state.isFavorite(app.id) && state.favorites.count >= HubState.maxFavorites)
-        if app.role != "member" {
-            Button { editingIcon = app } label: { Label("Edit icon…", systemImage: "paintbrush.pointed") }
-        }
-        if let running = host.running[app.id] {
-            Button { host.close(running) } label: { Label("Restart", systemImage: "arrow.clockwise") }
-        }
+        items.append(.init(glyph: "info", label: "About \(app.name)") { about = app })
         if app.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-            Link(destination: url) { Label("App page", systemImage: "slider.horizontal.3") }
+            items.append(.init(glyph: "sliders-horizontal", label: "App page") { UIApplication.shared.open(url) })
         }
-        if app.role == "owner" {
-            Button(role: .destructive) { deleting = app } label: { Label("Delete…", systemImage: "trash") }
-        }
+        if let running = host.running[app.id] { items.append(.init(glyph: "rotate-cw", label: "Restart") { host.close(running) }) }
+        if app.role == "owner" { items.append(.init(glyph: "trash", label: "Delete", destructive: true) { deleting = app }) }
+        return items
     }
 
     private func previewStrip(_ list: [AppSummary]) -> some View {
@@ -335,13 +344,18 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
             if parts[0] == "unwrap", let app { unwrapping = app }
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
+            if parts[0] == "hold", let app {
+                try? await Task.sleep(for: .seconds(2))
+                let small = app.id != recent(apps?.owned ?? []).first?.id
+                held = Held(app: app, size: small ? .small : .wide, frame: CGRect(x: 20, y: small ? 440 : 170, width: small ? 167 : 350, height: small ? 225 : 265))
+            }
         }
         // Optionally go straight back into the last app, once per launch (Account → Open the last app).
         if state.reopenLast, !Self.reopened, host.presented == nil, let id = state.lastAppId, let app = all.first(where: { $0.id == id && $0.liveDeploymentId != nil }) {
@@ -386,13 +400,37 @@ struct NotchedCard: Shape {
     }
 }
 
+/// A menu card: rounded, with the bottom-right corner cut like the Euclid tile.
+struct CutCard: Shape {
+    var radius: CGFloat = 22
+    var cut: CGFloat = 26
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: radius, y: 0))
+        p.addLine(to: CGPoint(x: r.width - radius, y: 0))
+        p.addArc(tangent1End: CGPoint(x: r.width, y: 0), tangent2End: CGPoint(x: r.width, y: radius), radius: radius)
+        p.addLine(to: CGPoint(x: r.width, y: r.height - cut))
+        p.addLine(to: CGPoint(x: r.width - cut, y: r.height))
+        p.addLine(to: CGPoint(x: radius, y: r.height))
+        p.addArc(tangent1End: CGPoint(x: 0, y: r.height), tangent2End: CGPoint(x: 0, y: r.height - radius), radius: radius)
+        p.addLine(to: CGPoint(x: 0, y: radius))
+        p.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: radius, y: 0), radius: radius)
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// One app in the library.
 struct AppTileView: View {
     let app: AppSummary
     let size: CardStore.Size
     let wrapped: Bool
     let opening: Bool
+    /// Holding the tile: its frame on screen, for the menu to open beside it.
+    var onHold: ((CGRect) -> Void)? = nil
     let action: () -> Void
+    @State private var pressed = false
+    @State private var frame: CGRect = .zero
     @EnvironmentObject private var cards: CardStore
     @EnvironmentObject private var snapshots: SnapshotStore
     @EnvironmentObject private var state: HubState
@@ -403,7 +441,24 @@ struct AppTileView: View {
     private var shape: NotchedCard { NotchedCard(radius: size == .wide ? 28 : 24, notch: notch) }
 
     var body: some View {
-        Button(action: action) {
+        content
+            .scaleEffect(pressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: pressed)
+            .contentShape(Rectangle())
+            .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { _, f in frame = f } })
+            .onTapGesture { action() }
+            .onLongPressGesture(minimumDuration: 0.4) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onHold?(frame)
+            } onPressingChanged: { pressed = $0 }
+            .opacity(app.liveDeploymentId == nil ? 0.5 : 1)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(wrapped ? "\(app.name), shared with you. Unwrap" : app.name)
+            .accessibilityAction(named: "More") { onHold?(frame) }
+    }
+
+    var content: some View {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomTrailing) {
                     preview
@@ -429,10 +484,6 @@ struct AppTileView: View {
                 .padding(.horizontal, 2)
                 .padding(.top, 9)
             }
-        }
-        .buttonStyle(TilePress())
-        .opacity(app.liveDeploymentId == nil ? 0.5 : 1)
-        .accessibilityLabel(wrapped ? "\(app.name), shared with you. Unwrap" : app.name)
     }
 
     private var meta: String? {
@@ -531,5 +582,59 @@ private struct TestScrollTo: ViewModifier {
             try? await Task.sleep(for: .seconds(4))
             position.scrollTo(y: y)
         }
+    }
+}
+
+/// Holding a library tile: the tile lifts out of a dimmed library and the hub's menu opens beside it (below if there's
+/// room, else above), in the same style as the in-app panel.
+struct TileMenu: View {
+    struct Item: Identifiable {
+        let id = UUID()
+        let glyph: String
+        let label: String
+        var destructive = false
+        let action: () -> Void
+    }
+    let held: LibraryView.Held
+    let wrapped: Bool
+    let items: [Item]
+    let dismiss: () -> Void
+    @State private var shown = false
+    private let width: CGFloat = 256
+
+    var body: some View {
+        GeometryReader { g in
+            let height = CGFloat(items.count) * 48 + 12
+            let below = held.frame.maxY + 12 + height < g.size.height - 30
+            let x = min(max(16, held.frame.minX), g.size.width - width - 16)
+            let y = below ? held.frame.maxY + 12 : held.frame.minY - 12 - height
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(shown ? 0.38 : 0).onTapGesture(perform: dismiss)
+                AppTileView(app: held.app, size: held.size, wrapped: wrapped, opening: false) {}
+                    .allowsHitTesting(false)
+                    .frame(width: held.frame.width, height: held.frame.height)
+                    .scaleEffect(shown ? 1.04 : 1)
+                    .shadow(color: .black.opacity(shown ? 0.3 : 0), radius: 24, y: 14)
+                    .offset(x: held.frame.minX, y: held.frame.minY)
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        MenuRow(glyph: item.glyph, label: item.label, destructive: item.destructive, first: i == 0) {
+                            dismiss()
+                            item.action()
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 6)
+                .frame(width: width)
+                .background(Color.menu, in: CutCard())
+                .shadow(color: .black.opacity(0.25), radius: 26, y: 14)
+                .scaleEffect(shown ? 1 : 0.6, anchor: below ? .topLeading : .bottomLeading)
+                .opacity(shown ? 1 : 0)
+                .offset(x: x, y: y)
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { shown = true } }
     }
 }

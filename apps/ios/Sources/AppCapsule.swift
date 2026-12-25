@@ -68,7 +68,9 @@ struct AppCapsule: View {
     }
 }
 
-/// The app's panel: drops out below the handle. Who it is, a few actions, and the way back.
+/// The app's panel: grows out of the handle, which sits in a notch at its top-right corner. On top, an orange band
+/// like the library's header with the way back (a Library button) and your recent apps; then the app and a few actions.
+/// Hub colors throughout (never the app's), so it reads the same over any app.
 struct AppPanel: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
@@ -77,59 +79,97 @@ struct AppPanel: View {
     @State private var about = false
     @State private var sharing = false
 
+    static let width: CGFloat = 316
+    /// The handle plus a margin around it.
+    private static let notch = AppCapsule.size.width + 10
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.opacity(open ? 0.28 : 0).ignoresSafeArea()
-                .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { open = false } }
+                .onTapGesture { close() }
                 .allowsHitTesting(open)
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    // The way back comes first and biggest: it's what people open this for most.
-                    Button {
-                        close()
-                        host.presented = nil
-                    } label: {
-                        HStack(spacing: 12) {
-                            GlyphView(name: "layout-grid", size: 22, color: app.summary.design.markColor)
-                            Text("Back to library").font(.hub(size: 18, weight: .bold))
-                            Spacer()
-                            GlyphView(name: "arrow-up-left", size: 18, color: app.summary.design.markColor.opacity(0.7))
-                        }
-                        .foregroundStyle(app.summary.design.markColor)
-                        .padding(.horizontal, 18)
-                        .frame(maxWidth: .infinity).frame(height: 60)
-                        .background(app.summary.design.baseColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    }
-                    .buttonStyle(TilePress())
-                    .padding(.bottom, 14)
-
-                    HStack(spacing: 10) {
-                        IconView(design: app.summary.design, size: 34, depth: false)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(app.summary.name).font(.hub(size: 16, weight: .heavy))
-                            Text(subtitle).font(.hub(size: 12)).foregroundStyle(.secondary)
+                    band
+                    HStack(spacing: 11) {
+                        IconView(design: app.summary.design, size: 36, depth: false)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(app.summary.name).font(.hub(size: 17, weight: .bold))
+                            Text(subtitle).font(.hub(size: 13)).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.bottom, 8)
+                    .padding(.top, 14).padding(.bottom, 6)
                     if app.summary.role != "member" {
-                        row("user-plus", sharing ? "Making a link…" : "Share with someone") { Task { await share() } }
+                        MenuRow(glyph: "user-plus", label: sharing ? "Making a link…" : "Share \(app.summary.name)", first: true) { Task { await share() } }
+                            .disabled(sharing)
                     }
-                    row("info", "About \(app.summary.name)") { about = true }
-                    row("rotate-cw", "Reload") { close(); Task { await host.reload(app, session: session) } }
+                    MenuRow(glyph: "info", label: "About \(app.summary.name)", first: app.summary.role == "member") { about = true }
+                    MenuRow(glyph: "rotate-cw", label: "Reload") { close(); Task { await host.reload(app, session: session) } }
                     if app.summary.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)/manage") {
-                        row("sliders-horizontal", "App page") { close(); UIApplication.shared.open(url) }
+                        MenuRow(glyph: "sliders-horizontal", label: "App page") { close(); UIApplication.shared.open(url) }
                     }
                 }
-                .padding(16)
-                .frame(width: 300)
-                .background(Color.tile, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .shadow(color: .black.opacity(0.28), radius: 30, y: 18)
-                .padding(.top, AppCapsule.rowHeight + 4)
-                .padding(.trailing, 12)
-                .transition(.scale(scale: 0.4, anchor: .topTrailing).combined(with: .opacity))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+                .frame(width: Self.width, alignment: .leading)
+                .background(Color.menu)
+                .clipShape(NotchedCard(radius: 22, notch: Self.notch).scale(x: 1, y: -1))
+                .shadow(color: .black.opacity(0.28), radius: 28, y: 16)
+                // The handle's top-right corner, less the margin: it sits in the notch.
+                .padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2 - 5)
+                .padding(.trailing, 7)
+                .transition(.scale(scale: 0.3, anchor: .topTrailing).combined(with: .opacity))
             }
         }
         .sheet(isPresented: $about) { AboutView(app: app.summary, names: [:]).presentationDetents([.medium]) }
+    }
+
+    /// The library's orange, with the way back and your recent apps.
+    private var band: some View {
+        HStack(spacing: 8) {
+            Button {
+                close()
+                host.presented = nil
+            } label: {
+                HStack(spacing: 4) {
+                    GlyphView(name: "chevron-left", size: 17, color: .brand)
+                    Text("Library").font(.hub(size: 15.5, weight: .bold)).foregroundStyle(Color.brand)
+                }
+                .padding(.leading, 9).padding(.trailing, 14)
+                .frame(height: 38)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+            }
+            .buttonStyle(TilePress())
+            .accessibilityLabel("Back to the library")
+            ForEach(recents) { other in
+                IconView(design: other.design, size: 32, depth: false)
+                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.3), lineWidth: 1.5).padding(-1.5))
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .global) { at in
+                        close()
+                        Task { await host.switchTo(other, from: at, session: session) }
+                    }
+                    .accessibilityLabel("Switch to \(other.name)")
+                    .accessibilityAddTraits(.isButton)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, Self.notch + 8)
+        .frame(height: 62)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.brand)
+        .padding(.horizontal, -20)
+    }
+
+    /// Up to three other apps: the ones running, then the ones opened most recently.
+    private var recents: [AppSummary] {
+        let library = host.cache.savedLibrary()
+        let running = host.running.values.filter { $0.id != app.id && $0.previewBuild == nil }.sorted { $0.lastUsed > $1.lastUsed }.map(\.summary)
+        let rest = library.filter { a in a.id != app.summary.id && a.liveDeploymentId != nil && !running.contains { $0.id == a.id } }
+            .sorted { (host.state.lastOpened[$0.id] ?? .distantPast) > (host.state.lastOpened[$1.id] ?? .distantPast) }
+        return Array((running + rest).prefix(3))
     }
 
     private var subtitle: String {
@@ -138,21 +178,6 @@ struct AppPanel: View {
     }
 
     private func close() { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { open = false } }
-
-    private func row(_ glyph: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                GlyphView(name: glyph, size: 21, color: .primary.opacity(0.8))
-                Text(label).font(.hub(size: 16, weight: .semibold))
-                Spacer()
-            }
-            .padding(.vertical, 13).padding(.horizontal, 4)
-            .contentShape(Rectangle())
-            .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1) }
-        }
-        .buttonStyle(.plain)
-        .disabled(sharing)
-    }
 
     /// Share = invite: a fresh invite link (as a member) in the share sheet. Roles are changed on the app page.
     private func share() async {
@@ -166,6 +191,33 @@ struct AppPanel: View {
             app.lastError = error.localizedDescription
         }
     }
+}
+
+/// A row in the hub's menus: the label on the left, a quiet glyph on the right, a hairline between rows.
+struct MenuRow: View {
+    let glyph: String
+    let label: String
+    var destructive = false
+    var first = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(label).font(.hub(size: 16, weight: .medium)).foregroundStyle(destructive ? Color.red : .primary)
+                Spacer(minLength: 0)
+                GlyphView(name: glyph, size: 18, color: destructive ? .red : .secondary)
+            }
+            .frame(height: 48)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) { if !first { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) } }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension Color {
+    /// The hub's menus: warm off-white, or a soft charcoal in dark mode.
+    static let menu = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.14, green: 0.14, blue: 0.155, alpha: 1) : UIColor(red: 0.973, green: 0.969, blue: 0.953, alpha: 1) })
 }
 
 /// A Lucide glyph, stroked, from the bundled path data: the hub's own icons instead of SF Symbols.
