@@ -85,20 +85,20 @@ struct AppPanel: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.opacity(open ? 0.28 : 0).ignoresSafeArea()
+            Color.black.opacity(open ? 0.2 : 0).ignoresSafeArea()
                 .onTapGesture { close() }
                 .allowsHitTesting(open)
             if open {
                 VStack(alignment: .leading, spacing: 0) {
                     band
-                    HStack(spacing: 11) {
-                        IconView(design: app.summary.design, size: 36, depth: false)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(app.summary.name).font(.hub(size: 17, weight: .bold))
-                            Text(subtitle).font(.hub(size: 13)).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        IconView(design: app.summary.design, size: 34, depth: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(app.summary.name).font(.hub(size: 16, weight: .bold))
+                            Text(subtitle).font(.hub(size: 12.5)).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.top, 14).padding(.bottom, 6)
+                    .padding(.top, 14).padding(.bottom, 4)
                     if app.summary.role != "member" {
                         MenuRow(glyph: "user-plus", label: sharing ? "Making a link…" : "Share \(app.summary.name)", first: true) { Task { await share() } }
                             .disabled(sharing)
@@ -109,18 +109,20 @@ struct AppPanel: View {
                         MenuRow(glyph: "sliders-horizontal", label: "App page") { close(); UIApplication.shared.open(url) }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 6)
                 .frame(width: Self.width, alignment: .leading)
                 .background(Color.menu)
-                .clipShape(NotchedCard(radius: 22, notch: Self.notch).scale(x: 1, y: -1))
-                // Flattened before the shadow, so the shadow is drawn once rather than for every view, every frame.
+                .clipShape(NotchedCard(radius: 24, notch: Self.notch, inner: 12).scale(x: 1, y: -1))
+                // Flattened before the shadows, so they're drawn once rather than for every view, every frame. A soft,
+                // wide one for lift and a close, crisp one for the edge.
                 .compositingGroup()
-                .shadow(color: .black.opacity(0.26), radius: 20, y: 12)
+                .shadow(color: .black.opacity(0.18), radius: 24, y: 14)
+                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
                 // The handle's top-right corner, less the margin: it sits in the notch.
                 .padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2 - 5)
                 .padding(.trailing, 7)
-                .transition(.scale(scale: 0.3, anchor: .topTrailing).combined(with: .opacity))
+                .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
             }
         }
         .fullScreenCover(isPresented: $about) { AboutView(app: app.summary, names: [:]) }
@@ -133,20 +135,20 @@ struct AppPanel: View {
                 close()
                 host.presented = nil
             } label: {
-                HStack(spacing: 4) {
-                    GlyphView(name: "chevron-left", size: 17, color: .brand)
-                    Text("Library").font(.hub(size: 15.5, weight: .bold)).foregroundStyle(Color.brand)
+                HStack(spacing: 3) {
+                    GlyphView(name: "chevron-left", size: 16, color: .brand)
+                    Text("Library").font(.hub(size: 15, weight: .bold)).foregroundStyle(Color.brand)
                 }
-                .padding(.leading, 9).padding(.trailing, 14)
-                .frame(height: 38)
-                .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+                .padding(.leading, 8).padding(.trailing, 13)
+                .frame(height: 36)
+                .background(.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
             }
             .buttonStyle(TilePress())
             .accessibilityLabel("Back to the library")
             ForEach(recents) { other in
-                IconView(design: other.design, size: 32, depth: false)
-                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.3), lineWidth: 1.5).padding(-1.5))
+                IconView(design: other.design, size: 30, depth: false)
+                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.25), lineWidth: 1).padding(-1))
                     .contentShape(Rectangle())
                     .onTapGesture(coordinateSpace: .global) { at in
                         close()
@@ -157,12 +159,13 @@ struct AppPanel: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.leading, 14)
+        .padding(.leading, 13)
         .padding(.trailing, Self.notch + 8)
-        .frame(height: 62)
+        .frame(height: 60)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.brand)
-        .padding(.horizontal, -20)
+        // A faint shade top to bottom, for depth.
+        .background(LinearGradient(colors: [Color.brand, Color.brand.mix(darker: 0.12)], startPoint: .top, endPoint: .bottom))
+        .padding(.horizontal, -18)
     }
 
     /// Up to three other apps: the ones running, then the ones opened most recently.
@@ -205,15 +208,15 @@ struct MenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(label).font(.hub(size: 16, weight: .medium)).foregroundStyle(destructive ? Color.red : .primary)
+                Text(label).font(.hub(size: 15.5, weight: .medium)).foregroundStyle(destructive ? Color.red : .primary)
                 Spacer(minLength: 0)
-                GlyphView(name: glyph, size: 18, color: destructive ? .red : .secondary)
+                GlyphView(name: glyph, size: 17, color: destructive ? .red : .secondary.opacity(0.8))
             }
-            .frame(height: 48)
+            .frame(height: 46)
             .contentShape(Rectangle())
-            .overlay(alignment: .top) { if !first { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) } }
+            .overlay(alignment: .top) { if !first { Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 1) } }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPress())
     }
 }
 
@@ -228,5 +231,28 @@ struct GlyphView: View {
             .applying(CGAffineTransform(scaleX: size / 24, y: size / 24))
             .stroke(color, style: StrokeStyle(lineWidth: max(1.5, size / 12), lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
+    }
+}
+
+/// A row's press: a soft highlight behind it, a little wider than the row.
+struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.06 : 0))
+                    .padding(.horizontal, -8)
+            )
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.2), value: configuration.isPressed)
+    }
+}
+
+extension Color {
+    /// This color, darkened by `amount` (0–1).
+    func mix(darker amount: Double) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let k = 1 - amount
+        return Color(red: r * k, green: g * k, blue: b * k, opacity: a)
     }
 }
