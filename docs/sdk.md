@@ -17,7 +17,7 @@ CLAUDE.md          agent instructions for building on Euclid (shipped with the t
 ```jsonc
 {
   "name": "Gym Tracker",
-  "icon": "dumbbell",            // lucide icon name, or a single emoji
+  "icon": "dumbbell",            // a lucide icon name (an emoji works but shows as a monogram)
   "color": "#2563eb",
   "collections": {
     "machines": { "access": "private" },

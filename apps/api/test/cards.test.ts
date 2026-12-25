@@ -76,17 +76,11 @@ describe("cards", () => {
 
   it("stores a designed icon on the app", async () => {
     const { owner, app } = await appWithCard();
-    const iconDesign = {
-      v: 1,
-      symbol: { kind: "drawing", color: "#ffffff", width: 8, paths: ["M10 10 C 20 20, 30 30, 40 40"] },
-      background: { kind: "radial", stops: [{ color: "#3fa06f", at: 0 }, { color: "#123f2c", at: 1 }], angle: 160, center: { x: 0.25, y: 0.15 }, grain: 0.2 },
-      finish: "gloss",
-      scale: 0.6,
-    };
+    const iconDesign = { v: 2, style: "bleed", symbol: { kind: "drawing", paths: ["M10 10 C 20 20, 30 30, 40 40"] }, color: "#3fa06f", weight: "thin", scale: 0.6 };
     const res = await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign } });
     expect(res.status).toBe(200);
     expect(res.json.iconDesign).toEqual(iconDesign);
-    const bad = await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign: { ...iconDesign, finish: "velvet" } } });
+    const bad = await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign: { ...iconDesign, style: "velvet" } } });
     expect(bad.status).toBe(400);
     expect((await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign: null } })).json.iconDesign).toBeNull();
   });

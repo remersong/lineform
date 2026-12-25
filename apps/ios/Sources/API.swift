@@ -36,6 +36,24 @@ struct AppSummary: Codable, Identifiable, Hashable {
     var iconDesign: IconDesign?
     /// The live version has a library card (ADR-029).
     var hasCard: Bool?
+
+    private enum CodingKeys: String, CodingKey { case id, slug, name, icon, color, role, liveDeploymentId, liveDeploymentNumber, capabilities, devBuild, iconDesign, hasCard }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        slug = try c.decode(String.self, forKey: .slug)
+        name = try c.decode(String.self, forKey: .name)
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        color = try c.decodeIfPresent(String.self, forKey: .color)
+        role = try c.decode(String.self, forKey: .role)
+        liveDeploymentId = try c.decodeIfPresent(String.self, forKey: .liveDeploymentId)
+        liveDeploymentNumber = try c.decodeIfPresent(Int.self, forKey: .liveDeploymentNumber)
+        capabilities = try c.decodeIfPresent(Capabilities.self, forKey: .capabilities)
+        devBuild = try c.decodeIfPresent(DevBuildInfo.self, forKey: .devBuild)
+        // A design this hub doesn't understand (an older or newer format) falls back to icon + color.
+        iconDesign = try? c.decodeIfPresent(IconDesign.self, forKey: .iconDesign)
+        hasCard = try c.decodeIfPresent(Bool.self, forKey: .hasCard)
+    }
 }
 
 struct DevBuildInfo: Codable, Hashable { let build: Int; let updatedAt: String }

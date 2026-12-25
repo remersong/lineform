@@ -1,6 +1,6 @@
 {
   "name": "Meds",
-  "icon": "💊",
+  "icon": "pill",
   "color": "#3d5afe",
   "collections": {
     "doses": {

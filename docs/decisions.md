@@ -31,7 +31,7 @@
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
 | 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
-| 030 | Designed icons: a stored spec (symbol: glyph, emoji, letters, smoothed drawing or photo; background: solid, linear, radial, angular or mesh; finish: gloss, matte, rubber, metal or sticker) on the app, drawn by each shell; the manifest's icon and color are the starting point | Accepted, building 2026-12-24 |
+| 030 | Designed icons: a stored spec on the app, drawn by each shell: a mark (Lucide glyph, monogram, smoothed drawing or photo), one color, a weight and a style (flat, bleed, ink, tint). Default: a flat mark from the manifest's icon and color; emoji become a monogram | Accepted (v2, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -349,3 +349,11 @@ as smoothed SVG paths in a 0–100 box, or an uploaded photo), a background (sol
 with stops, angle, center and grain) and a finish (gloss, matte, rubber, metal, sticker). Not part of a deployment,
 so changing an icon never needs a version. Apps without one are drawn from the manifest's `icon` and `color` with
 the same renderer (`defaultIconDesign`), so every app looks finished.
+
+**Amended (2026-12-24), v2: sleek, not skeuomorphic.** The first icon maker (emoji, five backgrounds including mesh
+and angular, and gloss/rubber/metal/sticker finishes with extruded edges) produced toy-like icons. Robert asked for
+"sleek, minimal, yet cool and expressive". v2 keeps one mark and one color and lets a style decide the composition:
+**flat** (solid, white mark; the default), **bleed** (two-tone gradient, the mark oversized and thin, breaking out of
+the corner), **ink** (near-black, the mark glowing in the color) and **tint** (pale wash, the mark in full color), plus
+thin/regular/bold and a size. No emoji: apps whose manifest icon is an emoji get a monogram. v1 designs aren't
+accepted; shells that can't read a design fall back to the default.

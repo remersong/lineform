@@ -14,7 +14,7 @@ Only these are deployed: `euclid.json`, `index.html`, and `src/**/*.{tsx,ts,jsx,
 ```jsonc
 {
   "name": "My App",          // ≤ 40 chars
-  "icon": "sparkles",        // lucide icon name or one emoji
+  "icon": "sparkles",        // a lucide icon name (pill, book-open, dumbbell…); the hub draws it as the app icon
   "color": "#2563eb",
   "collections": {            // every collection the app reads or writes must be declared
     "items": { "access": "private" }
