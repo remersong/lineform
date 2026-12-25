@@ -1,6 +1,6 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env from the verified app token, never from the request.
-import type { AccessMode } from "@euclid/contracts";
+import type { AccessMode, Manifest } from "@euclid/contracts";
 import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import type { Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
 import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
 
-type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
+export type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
 
 export const MAX_DOC_BYTES = 64 * 1024;
 export const MAX_DOCS_PER_APP_ENV = 10_000;
@@ -33,7 +33,7 @@ function canModify(mode: AccessMode, role: Role, isOwner: boolean) {
 
 // --- Auth: app tokens only ---
 
-const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
+export const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
   const header = c.req.header("Authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
   if (!token) throw unauthorized("App token required");
@@ -43,6 +43,15 @@ const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
   c.set("claims", claims);
   await next();
 };
+
+/** The euclid.json that governs a token: the deployment's, or for live-preview sessions the person's working copy. */
+export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promise<Manifest | null> {
+  const row =
+    claims.dep === DEV_DEPLOYMENT
+      ? await db.prepare("select manifest from dev_manifests where app_id = ? and account_id = ?").bind(claims.app, claims.sub).first<{ manifest: string }>()
+      : await db.prepare("select manifest from deployments where id = ? and app_id = ?").bind(claims.dep, claims.app).first<{ manifest: string | null }>();
+  return row?.manifest ? JSON.parse(row.manifest) : null;
+}
 
 async function accessMode(db: D1Database, claims: AppTokenClaims, collection: string): Promise<AccessMode> {
   // Live-preview sessions use the manifest from the person's working copy; everything else, the deployment's.
@@ -213,6 +222,34 @@ function decodeCursor(cursor: string | undefined) {
   throw invalid("Invalid cursor");
 }
 
+type Scope = { app: string; env: string };
+
+/** One page of a collection. `ownerId` limits it to that person's documents (private and collect modes). */
+async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.infer<typeof Query>, ownerId?: string) {
+  const { clauses, params } = buildWhere(q.where);
+  if (ownerId) {
+    clauses.push("owner_id = ?");
+    params.push(ownerId);
+  }
+  const orderBy = q.orderBy ?? "-createdAt";
+  const desc = orderBy.startsWith("-");
+  const sortSql = fieldSql(desc ? orderBy.slice(1) : orderBy);
+  const limit = q.limit ?? DEFAULT_LIMIT;
+  const offset = decodeCursor(q.cursor);
+
+  const { results } = await db
+    .prepare(
+      `select id, owner_id, data, created_at, updated_at from documents
+       where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}
+       order by ${sortSql} ${desc ? "desc" : "asc"}, id ${desc ? "desc" : "asc"}
+       limit ? offset ?`,
+    )
+    .bind(scope.app, scope.env, collection, ...params, limit + 1, offset)
+    .all<DocRow>();
+  const more = results.length > limit;
+  return { items: results.slice(0, limit), ...(more && { nextCursor: encodeCursor(offset + limit) }) };
+}
+
 // --- Routes ---
 
 export const dataRoutes = new Hono<DataEnv>();
@@ -226,28 +263,8 @@ dataRoutes.post("/:collection/query", async (c) => {
   const collection = collectionName(c.req.param("collection"));
   const mode = await accessMode(c.env.DB, claims, collection);
   const q = await parseJson(c.req.raw, Query);
-
-  const { clauses, params } = buildWhere(q.where);
-  if (!canReadAll(mode, claims.role)) {
-    clauses.push("owner_id = ?");
-    params.push(claims.sub);
-  }
-  const orderBy = q.orderBy ?? "-createdAt";
-  const desc = orderBy.startsWith("-");
-  const sortSql = fieldSql(desc ? orderBy.slice(1) : orderBy);
-  const limit = q.limit ?? DEFAULT_LIMIT;
-  const offset = decodeCursor(q.cursor);
-
-  const { results } = await c.env.DB.prepare(
-    `select id, owner_id, data, created_at, updated_at from documents
-     where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}
-     order by ${sortSql} ${desc ? "desc" : "asc"}, id ${desc ? "desc" : "asc"}
-     limit ? offset ?`,
-  )
-    .bind(claims.app, claims.env, collection, ...params, limit + 1, offset)
-    .all<DocRow>();
-  const more = results.length > limit;
-  return c.json({ items: results.slice(0, limit).map(toDoc), ...(more && { nextCursor: encodeCursor(offset + limit) }) });
+  const page = await runQuery(c.env.DB, claims, collection, q, canReadAll(mode, claims.role) ? undefined : claims.sub);
+  return c.json({ ...page, items: page.items.map(toDoc) });
 });
 
 dataRoutes.post("/:collection", async (c) => {
@@ -304,6 +321,49 @@ dataRoutes.delete("/:collection/:id", async (c) => {
     .bind(claims.app, claims.env, collection, row.id)
     .run();
   return c.body(null, 204);
+});
+
+// --- Reading another app's exported collections (ADR-025) ---
+// Allowed when: this app's euclid.json lists the other app in `reads`; the other app's live euclid.json exports the
+// collection (only shared/readonly ones can be); and both apps have the same owner, or the other app's owner granted
+// this app. Always the other app's production data, read-only, without who wrote each document.
+
+export const exportRoutes = new Hono<DataEnv>();
+exportRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["POST"], maxAge: 86400 }));
+exportRoutes.use("*", requireAppToken);
+
+exportRoutes.post("/:appId/:collection/query", async (c) => {
+  const claims = c.get("claims");
+  const providerId = c.req.param("appId");
+  const collection = collectionName(c.req.param("collection"));
+  const q = await parseJson(c.req.raw, Query);
+
+  const own = await manifestFor(c.env.DB, claims);
+  if (!own?.reads?.includes(providerId)) throw forbidden(`Add "${providerId}" to "reads" in euclid.json to read that app's data`);
+
+  const provider = await c.env.DB.prepare(
+    `select a.owner_id, d.manifest, (select owner_id from apps where id = ?) as consumer_owner,
+       exists(select 1 from app_grants where provider_app_id = a.id and consumer_app_id = ?) as granted
+     from apps a left join deployments d on d.id = a.live_deployment_id where a.id = ?`,
+  )
+    .bind(claims.app, claims.app, providerId)
+    .first<{ owner_id: string; manifest: string | null; consumer_owner: string; granted: number }>();
+  if (!provider) throw notFound("No such app");
+  const manifest = provider.manifest ? (JSON.parse(provider.manifest) as Manifest) : null;
+  const access = manifest?.collections[collection]?.access;
+  if (manifest?.exports?.[collection] !== "read" || (access !== "shared" && access !== "readonly")) {
+    throw notFound(`That app doesn't export "${collection}"`);
+  }
+  if (provider.owner_id !== provider.consumer_owner && !provider.granted) {
+    throw forbidden("That app's owner hasn't allowed this app to read its data yet");
+  }
+
+  const page = await runQuery(c.env.DB, { app: providerId, env: "prod" }, collection, q);
+  const items = page.items.map((r) => {
+    const { ownerId: _, ...doc } = toDoc(r);
+    return doc;
+  });
+  return c.json({ ...page, items });
 });
 
 // --- Export (account route, admin-checked by the caller) ---

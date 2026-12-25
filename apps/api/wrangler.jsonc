@@ -19,5 +19,5 @@
     // "1" enables POST /v1/auth/dev-login. Never set it on a deployed Worker.
     "DEV_AUTH": "0"
   }
-  // Secrets (set with `wrangler secret put`, or in .dev.vars locally): APP_TOKEN_SECRET
+  // Secrets (set with `wrangler secret put`, or in .dev.vars locally): APP_TOKEN_SECRET, SECRETS_KEY
 }

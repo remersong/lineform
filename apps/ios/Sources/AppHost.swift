@@ -78,7 +78,7 @@ final class AppHost: ObservableObject {
             let launch = try await session.api.launch(appId: app.id)
             let cached = try await cache.install(appId: app.id, launch: launch, apiUrl: apiUrl, api: session.api)
             bridge = AppBridge(appId: app.id, appName: app.name, role: launch.role, deploymentNumber: cached.number, user: session.me,
-                               apiUrl: apiUrl, api: session.api, token: launch.appToken, expiresAt: launch.appTokenExpiresAt)
+                               apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: launch.appToken, expiresAt: launch.appTokenExpiresAt)
         } catch is CancellationError {
             return
         } catch let e as APIError where e.isOffline {
@@ -89,7 +89,7 @@ final class AppHost: ObservableObject {
             }
             offline = true
             bridge = AppBridge(appId: app.id, appName: app.name, role: app.role, deploymentNumber: cached.number, user: session.me,
-                               apiUrl: apiUrl, api: session.api, token: "", expiresAt: "1970-01-01T00:00:00Z")
+                               apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: "", expiresAt: "1970-01-01T00:00:00Z")
         } catch {
             openError = error.localizedDescription
             return

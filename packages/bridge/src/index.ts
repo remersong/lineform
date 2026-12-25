@@ -44,6 +44,8 @@ export type AppToShell = {
   "reminders.markDone": { id: string; date?: string };
   "reminders.remove": { id: string };
   "reminders.list": undefined;
+  /** The device's location; the app must declare `"device": ["location"]` in euclid.json. */
+  "device.location": undefined;
 };
 
 /** Shell → app messages (replies carry `replyTo`). */
@@ -54,4 +56,5 @@ export type ShellToApp = {
 
 export type TokenRefreshReply = { token: string; tokenExpiresAt: string };
 export type RemindersListReply = { supported: boolean; permission: "granted" | "denied" | "undetermined"; reminders: ReminderRule[] };
+export type LocationReply = { latitude: number; longitude: number; accuracy: number };
 export type ErrorReply = { error: { code: string; message: string } };

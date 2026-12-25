@@ -3,10 +3,11 @@ import { z } from "zod";
 import { appRoutes } from "./apps";
 import { authRoutes, requireAccount } from "./auth";
 import { bundleRoutes } from "./bundles";
-import { dataRoutes, errorRoutes } from "./data";
+import { dataRoutes, errorRoutes, exportRoutes } from "./data";
 import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
+import { integrationRoutes, serviceRoutes } from "./integrations";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -16,10 +17,13 @@ app.notFound(onNotFound);
 
 app.route("/v1/auth", authRoutes);
 app.route("/v1/apps", appRoutes);
+app.route("/v1/apps", integrationRoutes);
 app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);
 app.route("/v1/errors", errorRoutes);
+app.route("/v1/exports", exportRoutes);
+app.route("/v1/services", serviceRoutes);
 
 app.get("/v1/me", requireAccount, (c) => c.json(c.get("account")));
 

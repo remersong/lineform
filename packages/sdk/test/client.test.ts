@@ -194,3 +194,40 @@ describe("reminders and errors", () => {
     expect(shell.sent.at(-1)).toMatchObject({ type: "error.report", payload: { message: "boom", recorded: true } });
   });
 });
+
+describe("integrations", () => {
+  it("calls services through Euclid with the app token, returning the service's response", async () => {
+    const shell = fakeShell();
+    const fetch = fakeFetch({ "GET /v1/services/maps/place/search": new Response("[1,2]", { status: 200 }) });
+    const euclid = createEuclid({ transport: shell.transport, fetch: fetch.fn, errorTarget: null });
+    await euclid.ready();
+    const res = await euclid.services.fetch("maps", "/place/search?q=pizza");
+    expect(await res.json()).toEqual([1, 2]);
+    expect(fetch.calls[0]).toMatchObject({ url: "https://api.test/v1/services/maps/place/search?q=pizza", method: "GET", auth: "Bearer tok-1" });
+  });
+
+  it("reads another app's exported collection", async () => {
+    const shell = fakeShell();
+    const fetch = fakeFetch({ "POST /v1/exports/app-2/events/query": { items: [{ id: "e1", title: "Rooftop" }] } });
+    const euclid = createEuclid({ transport: shell.transport, fetch: fetch.fn, errorTarget: null });
+    await euclid.ready();
+    const page = await euclid.apps.read<{ title: string }>("app-2", "events", { limit: 5 });
+    expect(page.items[0]!.title).toBe("Rooftop");
+    expect(fetch.calls[0]!.body).toEqual({ limit: 5 });
+  });
+
+  it("asks the shell for the location and surfaces refusals", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await euclid.ready();
+    const first = euclid.location.get();
+    const ask = shell.sent.find((m) => m.type === "device.location")!;
+    shell.deliver({ v: 1, id: "l1", type: "reply", replyTo: ask.id, payload: { latitude: 30.27, longitude: -97.74, accuracy: 20 } });
+    expect(await first).toEqual({ latitude: 30.27, longitude: -97.74, accuracy: 20 });
+
+    const second = euclid.location.get();
+    const ask2 = shell.sent.filter((m) => m.type === "device.location")[1]!;
+    shell.deliver({ v: 1, id: "l2", type: "reply", replyTo: ask2.id, payload: { error: { code: "not_declared", message: "declare it" } } });
+    await expect(second).rejects.toMatchObject({ code: "not_declared" });
+  });
+});

@@ -85,6 +85,12 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(2))
             log("added \(text)")
         }
+        if let label = defaults.string(forKey: "EuclidAutoTap") {
+            try? await Task.sleep(for: .seconds(1))
+            let literal = (try? JSONSerialization.data(withJSONObject: label, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+            _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
+            log("tapped \(label)")
+        }
         if defaults.bool(forKey: "EuclidAutoHome") {
             host.presented = nil
             log("back to library")

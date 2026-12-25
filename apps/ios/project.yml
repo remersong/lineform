@@ -18,6 +18,8 @@ targets:
         # The local development API runs on http://localhost.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Asked the first time an app that declares "device": ["location"] wants it (ADR-025).
+        NSLocationWhenInUseUsageDescription: Apps you open in Euclid can use your location while you're using them, like finding what's nearby.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.euclid.hub

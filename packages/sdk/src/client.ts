@@ -2,6 +2,7 @@ import type {
   AppToShell,
   ErrorReply,
   InitPayload,
+  LocationReply,
   Msg,
   ReminderRule,
   RemindersListReply,
@@ -69,14 +70,14 @@ export function createEuclid(opts: CreateOptions = {}) {
     return id;
   };
 
-  function request<R>(type: keyof AppToShell, payload?: unknown): Promise<R> {
+  function request<R>(type: keyof AppToShell, payload?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<R> {
     if (!transport) return Promise.reject(new EuclidError("not_in_shell", "Not running inside Euclid"));
     return new Promise<R>((resolve, reject) => {
       const id = send(type, payload as never);
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new EuclidError("timeout", `The shell didn't answer ${type}`));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     });
   }
@@ -251,6 +252,39 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
+  // Integrations (ADR-025). Hosts listed in euclid.json "connects" are just fetch()ed directly.
+  const services = {
+    /**
+     * Call one of the app's `services` through Euclid, which adds the owner's key: `services.fetch("maps",
+     * "/place/search?q=pizza")`. Returns the service's own response; Euclid's errors (missing key, rate limit) come
+     * back as JSON `{ error: { code, message } }` with a 4xx status.
+     */
+    async fetch(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
+      const { apiUrl } = requireInit();
+      try {
+        return await doFetch(`${apiUrl}/v1/services/${enc(name)}${path.startsWith("/") ? path : `/${path}`}`, {
+          ...init,
+          method: init.method ?? "GET",
+          headers: { ...init.headers, Authorization: `Bearer ${await authToken()}` },
+        });
+      } catch (e) {
+        throw new EuclidError("network", String(e));
+      }
+    },
+  };
+
+  const apps = {
+    /** Read a collection another app exports (list that app's id in euclid.json "reads"). */
+    read<T = Record<string, unknown>>(appId: string, collection: string, query: Query = {}) {
+      return api<{ items: Omit<Doc<T>, "ownerId">[]; nextCursor?: string }>("POST", `/v1/exports/${enc(appId)}/${enc(collection)}/query`, query, true);
+    },
+  };
+
+  const geo = {
+    /** Where the device is. Declare `"device": ["location"]` in euclid.json; the system may ask the person first. */
+    get: () => request<LocationReply>("device.location", undefined, 60_000),
+  };
+
   // Installed right away rather than after init, so first-render crashes are caught too.
   installErrorHandlers();
 
@@ -283,6 +317,9 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
     data,
     reminders,
+    services,
+    apps,
+    location: geo,
     shell: {
       home: () => void send("shell.home"),
       setTitle: (title: string) => void send("shell.setTitle", { title: title.slice(0, 80) }),

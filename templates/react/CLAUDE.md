@@ -27,6 +27,23 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
 - `collect`: members create and see their own; admins see and change everything (forms, submissions).
 - `readonly`: everyone reads; only admins write.
 
+## Talking to the outside world (no permission prompts; people see the list in the app's info)
+- **Public APIs without a secret key** (OpenStreetMap, open weather/transit data): list the hostnames in
+  `"connects": ["api.example.com"]` and call them with plain `fetch`. Anything not listed is blocked by the app's
+  security policy. Add `"*.example.com"` for subdomains (map tiles). Images from those hosts work too.
+- **APIs that need a secret key** (Google Maps, most paid APIs): never put keys in code. Declare
+  `"services": { "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } } }` (or
+  `"key": { "header": "Authorization", "prefix": "Bearer " }`) and call
+  `await euclid.services.fetch("maps", "/place/nearbysearch/json?location=...")`. It returns the API's own
+  `Response`. The owner pastes the key once on the app page (Connections). Until then calls fail with a 409
+  `missing_key` JSON error: show a friendly message.
+- **Another Euclid app's data**: that app must list the collection in `"exports": { "events": "read" }` (only
+  `shared` or `readonly` collections). This app lists its id in `"reads": ["<app id>"]` and calls
+  `euclid.apps.read(appId, "events", { orderBy: "-createdAt" })`. Apps with the same owner just work; otherwise that
+  app's owner allows this one on their app page.
+- **Location**: add `"device": ["location"]`, then `const { latitude, longitude } = await euclid.location.get()`.
+  It can throw (`permission_denied`, `location_unavailable`); offer a way to type a place instead.
+
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
 don't persist at all. `fetch` to other sites is blocked by the app's security policy.

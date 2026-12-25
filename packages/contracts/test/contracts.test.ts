@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bundlePathError, contentTypeFor, diffSource, mergeSource, parseManifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
+import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
 const good = { "euclid.json": manifest, "src/main.tsx": "export {}" };
@@ -70,5 +70,47 @@ describe("bundle", () => {
     expect(validateFilesJson([entry("assets/a.js")])).toContain("Bundle is missing index.html");
     expect(validateFilesJson([entry("index.html"), entry("assets/a.js", 6 * 1024 * 1024)]).length).toBe(1);
     expect(validateFilesJson([entry("index.html"), entry("index.html")])).toContain('Duplicate bundle path "index.html"');
+  });
+});
+
+describe("integrations in the manifest", () => {
+  const base = { name: "X", collections: { events: { access: "shared" }, notes: { access: "private" } } };
+  const parse = (extra: object) => parseManifest(JSON.stringify({ ...base, ...extra }));
+
+  it("accepts declared hosts, services, exports, reads and device features", () => {
+    const r = parse({
+      connects: ["api.mapbox.com", "*.tile.openstreetmap.org"],
+      services: { maps: { url: "https://maps.googleapis.com/maps/api", key: { query: "key" } } },
+      exports: { events: "read" },
+      reads: ["970493d1-2b21-4081-bb7f-69cca8aa56f5"],
+      device: ["location"],
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(capabilitiesOf(r.manifest)).toEqual({
+      connects: ["api.mapbox.com", "*.tile.openstreetmap.org"],
+      services: ["maps.googleapis.com"],
+      reads: ["970493d1-2b21-4081-bb7f-69cca8aa56f5"],
+      device: ["location"],
+    });
+  });
+
+  it("rejects hosts that aren't public hostnames", () => {
+    for (const h of ["10.0.0.1", "localhost", "printer.local", "https://a.com", "a.com/x", "a.com:443", "*.com"]) expect(parse({ connects: [h] }).ok, h).toBe(false);
+  });
+
+  it("rejects service URLs that aren't plain public https", () => {
+    for (const url of ["http://a.example-api.com", "https://localhost", "https://1.2.3.4", "https://a.example-api.com:8443", "https://u:p@a.example-api.com", "https://a.example-api.com?x=1"])
+      expect(parse({ services: { s: { url } } }).ok, url).toBe(false);
+  });
+
+  it("only exports shared or readonly collections that exist", () => {
+    expect(parse({ exports: { notes: "read" } }).ok).toBe(false);
+    expect(parse({ exports: { missing: "read" } }).ok).toBe(false);
+  });
+
+  it("puts declared hosts in the CSP", () => {
+    expect(appCsp("https://api.test", ["api.mapbox.com"])).toContain("connect-src https://api.test https://api.mapbox.com");
+    expect(appCsp("https://api.test")).toContain("connect-src https://api.test;");
+    expect(appCsp("https://api.test", [], "inline")).toContain("script-src 'unsafe-inline'");
   });
 });

@@ -1,9 +1,9 @@
-import { Code, Download, Hammer, Play, RotateCcw, Rocket, Trash2, Upload } from "lucide-react";
+import { Code, Download, Hammer, KeyRound, Play, RotateCcw, Rocket, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
 import { downloadVersion } from "../code-transfer";
-import { AppIcon, buttonClass, Notice, Page, Spinner, subtleButtonClass } from "../components";
+import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { UploadDialog } from "./UploadDialog";
@@ -190,6 +190,8 @@ export function Manage({ appId }: { appId: string }) {
 
         <Details app={app} onSaved={setApp} onError={setError} />
 
+        <Connections app={app} newest={deployments.find((d) => d.manifest) ?? null} onError={setError} />
+
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-slate-500">Data</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -267,6 +269,131 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
           {saved ? "Saved" : "Save"}
         </button>
       </form>
+    </section>
+  );
+}
+
+const inputClass = "w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700";
+
+/**
+ * What the app connects to (ADR-025), the keys its services need, and which other apps may read its exported data.
+ * Keys and exports follow the newest version, so they can be set up before it goes live.
+ */
+function Connections({ app, newest, onError }: { app: App; newest: Deployment | null; onError: (m: string) => void }) {
+  const manifest = newest?.manifest;
+  const services = Object.entries(manifest?.services ?? {});
+  const exported = Object.keys(manifest?.exports ?? {});
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [grants, setGrants] = useState<{ appId: string; name: string }[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  const [grantInput, setGrantInput] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [s, g, lib] = await Promise.all([api.secrets(app.id), api.grants(app.id), api.apps()]);
+      setKeys(Object.fromEntries(s.keys.map((k) => [k.service, k.updatedAt])));
+      setGrants(g.grants);
+      setNames(Object.fromEntries([...lib.owned, ...lib.shared].map((a) => [a.id, a.name])));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }, [app.id, onError]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const act = (fn: () => Promise<unknown>) => fn().then(load, (e: Error) => onError(e.message));
+
+  async function saveKey(service: string) {
+    await act(() => api.setSecret(app.id, service, value));
+    setEditing(null);
+    setValue("");
+  }
+
+  async function allow(e: React.FormEvent) {
+    e.preventDefault();
+    // Accepts an app link (…/apps/<id>…) or a bare id.
+    const id = grantInput.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
+    if (!id) return onError("Paste the other app's link or its app ID");
+    await act(() => api.addGrant(app.id, id.toLowerCase()));
+    setGrantInput("");
+  }
+
+  return (
+    <section className="space-y-4">
+      <h2 className="text-sm font-medium text-slate-500">Connections</h2>
+      <div className="space-y-1">
+        <p className="text-xs text-slate-400">What people see in the live version's info</p>
+        <CapabilityList capabilities={app.capabilities} appName={(id) => names[id]} />
+      </div>
+
+      {services.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">Keys</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Calls to these services go through Euclid, which adds your key. It never reaches anyone's device, and nobody can read it back,
+            including you.
+          </p>
+          <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {services.map(([name, s]) => (
+              <li key={name} className="space-y-2 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <KeyRound className="size-4 text-slate-400" />
+                  <span className="font-medium">{name}</span>
+                  <span className="flex-1 truncate text-sm text-slate-500">{new URL(s.url).hostname}</span>
+                  {!s.key ? (
+                    <span className="text-xs text-slate-400">No key needed</span>
+                  ) : keys[name] ? (
+                    <>
+                      <span className="text-xs text-emerald-700 dark:text-emerald-400">Key added</span>
+                      <button className={subtleButtonClass} onClick={() => setEditing(name)}>Replace</button>
+                      <button className={subtleButtonClass} aria-label={`Remove ${name} key`} onClick={() => act(() => api.removeSecret(app.id, name))}>
+                        <X className="size-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <button className={buttonClass} onClick={() => setEditing(name)}>Add key</button>
+                  )}
+                </div>
+                {editing === name && (
+                  <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), saveKey(name))}>
+                    <input type="password" autoComplete="off" autoFocus placeholder={`${name} key`} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
+                    <button className={buttonClass} disabled={!value.trim()}>Save</button>
+                    <button type="button" className={subtleButtonClass} onClick={() => (setEditing(null), setValue(""))}>Cancel</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {exported.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">Other apps reading your data</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            This app shares <strong>{exported.join(", ")}</strong> with other apps, read-only. Your own apps can read it already; allow
+            someone else's app by pasting its link.
+          </p>
+          {grants.length > 0 && (
+            <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              {grants.map((g) => (
+                <li key={g.appId} className="flex items-center gap-2 px-4 py-2">
+                  <span className="flex-1 truncate">{g.name}</span>
+                  <button className={subtleButtonClass} onClick={() => act(() => api.removeGrant(app.id, g.appId))}>Stop sharing</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={allow} className="flex gap-2">
+            <input placeholder="Link to the other app" value={grantInput} onChange={(e) => setGrantInput(e.target.value)} className={inputClass} />
+            <button className={buttonClass} disabled={!grantInput.trim()}>Allow</button>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

@@ -22,12 +22,12 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
         guard let entry, let data = try? Data(contentsOf: cache.blobURL(entry.sha256)) else {
             return respond(task, url: url, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
         }
-        respond(task, url: url, status: 200, data: data, type: entry.contentType, csp: Self.csp(apiUrl: app.apiUrl))
+        respond(task, url: url, status: 200, data: data, type: entry.contentType, csp: app.csp ?? Self.csp(apiUrl: app.apiUrl))
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 
-    /// docs/security.md: apps may only talk to the Euclid API.
+    /// docs/security.md: the policy for caches saved before the server sent one (only the Euclid API).
     static func csp(apiUrl: String) -> String {
         [
             "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",

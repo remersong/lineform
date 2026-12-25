@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Capabilities } from "@euclid/contracts";
 import type { App } from "./api";
 import { Link } from "./router";
 
@@ -60,3 +61,28 @@ export const buttonClass =
 export const subtleButtonClass =
   "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 " +
   "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800";
+
+const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.length + c.reads.length + c.device.length > 0;
+
+/**
+ * What an app connects to, shown to everyone who uses it (ADR-025): there are no permission prompts, so this is how
+ * people know. `appName` turns app ids into names where the viewer can see them.
+ */
+export function CapabilityList({ capabilities: c, appName }: { capabilities: Capabilities; appName?: (id: string) => string | undefined }) {
+  if (!hasCapabilities(c)) return <p className="text-sm text-slate-500">Doesn't connect to anything outside Euclid.</p>;
+  const rows: [string, string][] = [];
+  if (c.connects.length) rows.push(["Connects to", c.connects.map((h) => h.replace(/^\*\./, "")).join(", ")]);
+  if (c.services.length) rows.push(["Through Euclid", c.services.join(", ")]);
+  if (c.reads.length) rows.push(["Reads data from", c.reads.map((id) => appName?.(id) ?? `another app (${id.slice(0, 8)})`).join(", ")]);
+  if (c.device.includes("location")) rows.push(["Uses", "your location"]);
+  return (
+    <dl className="space-y-1 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex gap-2">
+          <dt className="shrink-0 text-slate-500">{k}:</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

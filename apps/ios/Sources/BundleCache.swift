@@ -11,6 +11,9 @@ final class BundleCache {
         let number: Int
         let apiUrl: String
         let files: [FileEntry]
+        /// The app's security policy from the server (its declared hosts included); nil in caches from before ADR-025.
+        let csp: String?
+        let capabilities: Capabilities?
     }
 
     private let root: URL
@@ -45,7 +48,8 @@ final class BundleCache {
             guard sha == file.sha256 else { throw APIError(status: 500, code: "integrity", message: "A downloaded file didn't match. Try again.") }
             try data.write(to: blobURL(file.sha256), options: .atomic)
         }
-        let cached = CachedApp(appId: appId, deploymentId: launch.deployment.id, number: launch.deployment.number, apiUrl: apiUrl, files: launch.bundle.files)
+        let cached = CachedApp(appId: appId, deploymentId: launch.deployment.id, number: launch.deployment.number, apiUrl: apiUrl,
+                               files: launch.bundle.files, csp: launch.csp, capabilities: launch.capabilities)
         try JSONEncoder().encode(cached).write(to: manifestURL(appId), options: .atomic)
         return cached
     }

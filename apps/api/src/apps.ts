@@ -1,3 +1,4 @@
+import { capabilitiesOf } from "@euclid/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Role } from "./env";
@@ -18,6 +19,7 @@ type AppRow = {
   created_at: string;
   role: Role;
   live_number: number | null;
+  live_manifest: string | null;
   pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
 };
 
@@ -33,6 +35,8 @@ const toApp = (r: AppRow) => ({
   ownerId: r.owner_id,
   liveDeploymentId: r.live_deployment_id,
   liveDeploymentNumber: r.live_number,
+  // What the live version connects to, shown to everyone who uses the app (ADR-025).
+  capabilities: capabilitiesOf(r.live_manifest ? JSON.parse(r.live_manifest) : null),
   // Only people who can change the app see unreleased versions (drives "new version ready").
   pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
   createdAt: r.created_at,
@@ -42,6 +46,7 @@ const toApp = (r: AppRow) => ({
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.owner_type, a.owner_id, a.live_deployment_id,
   a.created_at, m.role,
   (select number from deployments where id = a.live_deployment_id) as live_number,
+  (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
   (select json_object('id', d.id, 'number', d.number, 'status', d.status, 'message', d.message, 'createdVia', d.created_via,
      'createdAt', d.created_at) from deployments d
    where d.app_id = a.id and d.status != 'failed'

@@ -1,4 +1,4 @@
-import { contentTypeFor } from "@euclid/contracts";
+import { appCsp, contentTypeFor, type Manifest } from "@euclid/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { forbidden, notFound } from "./errors";
@@ -41,23 +41,6 @@ async function verifyBundleSegment(secret: string, segment: string, deploymentId
   }
 }
 
-/** docs/security.md: apps may only talk to the Euclid API. */
-export function bundleCsp(apiOrigin: string) {
-  return [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "font-src 'self' data:",
-    `connect-src ${apiOrigin}`,
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'self'",
-  ].join("; ");
-}
-
 export const bundleKey = (deploymentId: string, path: string) => `bundle:${deploymentId}:${path}`;
 
 export const bundleRoutes = new Hono<AppEnv>();
@@ -75,11 +58,16 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
     body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   }
   if (!body) throw notFound();
+  // docs/security.md: apps talk to the Euclid API and the hosts their euclid.json declares, nothing else.
+  const row = await c.env.DB.prepare("select json_extract(manifest, '$.connects') as connects from deployments where id = ?")
+    .bind(deploymentId)
+    .first<{ connects: string | null }>();
+  const connects: Manifest["connects"] = row?.connects ? JSON.parse(row.connects) : [];
 
   return new Response(body, {
     headers: {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
-      "Content-Security-Policy": bundleCsp(new URL(c.req.url).origin),
+      "Content-Security-Policy": `${appCsp(new URL(c.req.url).origin, connects)}; frame-ancestors 'self'`,
       "X-Content-Type-Options": "nosniff",
       // Sandboxed app iframes have an opaque origin, so their module scripts and stylesheets load as CORS
       // requests. The signed, expiring URL is the access check; "*" never sends cookies.

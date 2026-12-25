@@ -18,6 +18,8 @@ export type BridgeHostOptions = {
   onTitle?: (title: string) => void;
   onStarted?: () => void;
   onAppError?: (message: string) => void;
+  /** Device features the app declared in euclid.json; undeclared ones are refused. */
+  device?: readonly string[];
 };
 
 export const currentTheme = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -78,6 +80,17 @@ export function hostBridge(opts: BridgeHostOptions) {
             body: JSON.stringify({ message: msg.payload.message, stack: msg.payload.stack, context: { surface: "web", via: "bridge" } }),
           }).catch(() => {});
         }
+        break;
+      case "device.location":
+        if (!opts.device?.includes("location")) {
+          replyError(msg.id, "not_declared", 'Add "device": ["location"] to euclid.json to use location');
+          break;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (p) => reply(msg.id, { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+          (err) => replyError(msg.id, err.code === err.PERMISSION_DENIED ? "permission_denied" : "location_unavailable", err.message),
+          { timeout: 30_000, maximumAge: 60_000 },
+        );
         break;
       case "reminders.list":
         reply(msg.id, { supported: false, permission: "denied", reminders: [] });

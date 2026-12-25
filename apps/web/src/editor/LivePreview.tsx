@@ -1,3 +1,4 @@
+import type { Manifest } from "@euclid/contracts";
 import { hostBridge, previewDocument, type Token } from "@euclid/shell-kit";
 import { Monitor, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +49,7 @@ export function LivePreview(props: {
       if (!result.ok) return setErrors(result.errors);
       setErrors(null);
       setManifest(JSON.stringify(result.manifest));
-      setDoc((d) => ({ html: previewDocument(result.files, location.origin), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
+      setDoc((d) => ({ html: previewDocument(result.files, location.origin, result.manifest.connects), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [rev, files]);
@@ -73,6 +74,7 @@ export function LivePreview(props: {
       },
       user: { id: me.id, displayName: me.displayName, email: me.email },
       app: { id: app.id, name: app.name, role: app.role, env: "preview", deploymentNumber: 0 },
+      device: (JSON.parse(manifest!) as Manifest).device,
     });
   }, [doc, token, me, app, manifest]);
 

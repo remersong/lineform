@@ -11,7 +11,7 @@
 | 006 | Builds happen on the server from source; one template, dependency allowlist | One template and allowlist still apply. Where builds run is superseded by 017 for the $0 phase |
 | 007 | No service workers; the iOS hub caches bundles and serves them through `WKURLSchemeHandler` | Accepted (S1 passed on simulator; device check pending) |
 | 008 | Web app isolation: opaque-origin sandboxed iframes now, per-app subdomains on our own domain later | Accepted |
-| 009 | Apps can't call external APIs (CSP `connect-src` = API only) | Accepted (revisit after M3) |
+| 009 | Apps can't call external APIs (CSP `connect-src` = API only) | Superseded by 025 |
 | 010 | No offline writes; apps launch offline, writes need a connection | Accepted (revisit after M3) |
 | 011 | Mini apps can't be monetized | Accepted |
 | 012 | Organizations in the schema now, UI in M3 | Accepted |
@@ -26,6 +26,7 @@
 | 022 | Syncing is overwrite-only: on a conflict, the person picks which snapshot wins (upload mine, or discard mine and get theirs). Merging belongs to Git (GitHub integration) | Accepted |
 | 023 | The desktop app is account-centric: it lists every app on the account; each is on this Mac (a tracked folder) or not (download, or locate an existing folder) | Accepted |
 | 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
+| 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -196,3 +197,26 @@ for such tokens. Errors from dev sessions aren't filed under a deployment.
 **Consequences.** No new power: an admin could deploy any manifest anyway, and dev sessions only reach preview
 data. The web preview allows inline script, but only within its own self-contained page. A full reload on each change
 loses in-app state (no hot module replacement).
+
+### ADR-025: Integrations without permission prompts
+**Context.** Useful apps talk to other things: maps, weather, a friend's app. ADR-009 blocked every outside call to
+stop apps leaking data. But your own apps are written by you, and the owner of a shared app can already see what you
+save in it, so prompts would add friction without protecting much. What's actually new is data reaching a third party
+or tracking, and API keys being stolen from app code. Those call for transparency and keeping keys on the server.
+**Decision.** Apps declare their connections in euclid.json. People aren't asked; they can see the list ("Connects
+to", "Through Euclid", "Reads data from", "Uses your location") in the app's info on the web and iPhone.
+- **`connects`**: public hostnames (no IPs, localhost, ports or paths; `*.` for subdomains) added to the app's CSP
+  `connect-src` and `img-src`. Undeclared hosts stay blocked, so a stray dependency can't phone home.
+- **`services`**: `{ name: { url, key? } }`. Apps call `/v1/services/<name>/<path>` with their app token. The server
+  adds the owner's key as a header or query parameter and forwards only to the declared https URL, under its path,
+  without following redirects, with a few safe headers each way and best-effort rate limits. Keys are stored
+  AES-GCM-encrypted (`SECRETS_KEY`, bound to app and service) and can't be read back through the API.
+- **`exports` / `reads`**: an app exports `shared` or `readonly` collections (whatever every member can already
+  read; never `private` or `collect`). Another app lists it in `reads` and queries `/v1/exports/<appId>/<collection>`.
+  It's allowed when both apps have the same owner, or the provider's owner granted that app. Results are read-only,
+  from production, without who wrote each document.
+- **`device: ["location"]`**: a bridge request answered by the shell (CoreLocation on iPhone, the browser's
+  geolocation on web). The system asks once for the hub; undeclared apps are refused.
+**Consequences.** The things to see live in one place (euclid.json → capabilities). Server code (webhooks, scheduled
+jobs) and per-person account links (OAuth to someone's Google or Spotify) are later; the latter needs that service's
+own consent screen. The proxy costs only waiting time on Workers, which the free plan allows.

@@ -1,5 +1,5 @@
 // The shell's client for the Euclid API. Same origin, so the session cookie authenticates every call.
-import type { FileEntry } from "@euclid/contracts";
+import type { Capabilities, FileEntry, Manifest } from "@euclid/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -36,6 +36,8 @@ export type App = {
   role: Role;
   liveDeploymentId: string | null;
   liveDeploymentNumber: number | null;
+  /** What the live version connects to (shown to everyone who uses it). */
+  capabilities: Capabilities;
   /** A never-live version newer than every version that was ever live (the API decides); null for members. */
   pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string } | null;
 };
@@ -48,13 +50,14 @@ export type Deployment = {
   createdAt: string;
   live: boolean;
   wasLive: boolean;
-  manifest: { name: string } | null;
+  manifest: Manifest | null;
 };
 export type Launch = {
   deployment: { id: string; number: number };
   env: "prod" | "preview";
   role: Role;
   bundle: { baseUrl: string; files: FileEntry[] };
+  capabilities: Capabilities;
   appToken: string;
   appTokenExpiresAt: string;
 };
@@ -86,5 +89,11 @@ export const api = {
   uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
     req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),
   complete: (deploymentId: string, files: FileEntry[]) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files }),
+  secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
+  setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
+  removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),
+  grants: (appId: string) => req<{ grants: { appId: string; name: string; icon: string | null; color: string | null }[] }>("GET", `/v1/apps/${appId}/grants`),
+  addGrant: (appId: string, consumerId: string) => req<{ appId: string; name: string }>("POST", `/v1/apps/${appId}/grants`, { appId: consumerId }),
+  removeGrant: (appId: string, consumerId: string) => req<void>("DELETE", `/v1/apps/${appId}/grants/${consumerId}`),
   fail: (deploymentId: string, buildLog: string) => req<void>("POST", `/v1/deployments/${deploymentId}/bundle/fail`, { buildLog }),
 };

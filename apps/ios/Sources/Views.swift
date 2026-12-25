@@ -52,6 +52,7 @@ struct LibraryView: View {
     @State private var apps: AppsResponse?
     @State private var error: String?
     @State private var offline = false
+    @State private var about: AppSummary?
 
     private let columns = [GridItem(.adaptive(minimum: 76, maximum: 96), spacing: 18)]
 
@@ -80,6 +81,10 @@ struct LibraryView: View {
             .navigationTitle("Euclid")
             .refreshable { await load() }
             .task { await load() }
+            .sheet(item: $about) { app in
+                AboutView(app: app, names: Dictionary(((apps?.owned ?? []) + (apps?.shared ?? [])).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
+                    .presentationDetents([.medium])
+            }
         }
     }
 
@@ -96,6 +101,9 @@ struct LibraryView: View {
                             .buttonStyle(.plain)
                             .disabled(app.liveDeploymentId == nil || host.opening != nil)
                             .accessibilityLabel(app.name)
+                            .contextMenu {
+                                Button { about = app } label: { Label("About \(app.name)", systemImage: "info.circle") }
+                            }
                     }
                 }
             }
@@ -117,6 +125,46 @@ struct LibraryView: View {
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// What an app connects to. There are no permission prompts for these (ADR-025); this is how people know.
+struct AboutView: View {
+    let app: AppSummary
+    let names: [String: String]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        AppIcon(app: app, size: 48)
+                        VStack(alignment: .leading) {
+                            Text(app.name).font(.headline)
+                            Text(app.role == "owner" ? "Yours" : "Shared with you").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                let c = app.capabilities ?? Capabilities(connects: [], services: [], reads: [], device: [])
+                Section("Connections") {
+                    if c.connects.isEmpty && c.services.isEmpty && c.reads.isEmpty && c.device.isEmpty {
+                        Text("Doesn't connect to anything outside Euclid.").foregroundStyle(.secondary)
+                    }
+                    if !c.connects.isEmpty { row("Connects to", c.connects.map { $0.replacingOccurrences(of: "*.", with: "") }) }
+                    if !c.services.isEmpty { row("Through Euclid", c.services) }
+                    if !c.reads.isEmpty { row("Reads data from", c.reads.map { names[$0] ?? "another app" }) }
+                    if c.device.contains("location") { row("Uses", ["your location"]) }
+                }
+            }
+            .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func row(_ label: String, _ values: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(values.joined(separator: ", "))
         }
     }
 }

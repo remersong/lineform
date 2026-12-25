@@ -25,6 +25,21 @@ CLAUDE.md          agent instructions for building on Euclid (shipped with the t
   }
 }
 ```
+Integrations (ADR-025), all optional:
+```jsonc
+  "connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"], // fetch() these directly
+  "services": {                                  // called through Euclid, which adds the owner's key
+    "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
+    "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
+  },
+  "exports": { "events": "read" },               // shared/readonly collections other apps may read
+  "reads": ["<app id>"],                         // apps whose exports this app reads
+  "device": ["location"]
+```
+SDK: `euclid.services.fetch(name, path, init?)` → `Response`; `euclid.apps.read(appId, collection, query?)` →
+`{ items, nextCursor? }` (no `ownerId`); `euclid.location.get()` → `{ latitude, longitude, accuracy }` (bridge
+message `device.location`; errors `not_declared`, `permission_denied`, `location_unavailable`).
+
 Validated with Zod by the builder. `name` is at most 40 chars. Collection names match `^[a-z][a-z0-9_]{0,39}$`.
 Access is one of `private | shared | collect | readonly` (see `data-model.md`).
 

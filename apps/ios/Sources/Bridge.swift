@@ -1,3 +1,4 @@
+import CoreLocation
 import UIKit
 import WebKit
 
@@ -13,7 +14,10 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     let deploymentNumber: Int
     let user: Me?
     let apiUrl: String
+    /// Device features the app declared in euclid.json; anything else is refused.
+    let device: [String]
     private let api: API
+    private lazy var locator = Locator()
     private(set) var appToken: String
     private var tokenExpiresAt: String
 
@@ -22,13 +26,14 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var onStarted: () -> Void = {}
     var onAppError: (String) -> Void = { _ in }
 
-    init(appId: String, appName: String, role: String, deploymentNumber: Int, user: Me?, apiUrl: String, api: API, token: String, expiresAt: String) {
+    init(appId: String, appName: String, role: String, deploymentNumber: Int, user: Me?, apiUrl: String, device: [String], api: API, token: String, expiresAt: String) {
         self.appId = appId
         self.appName = appName
         self.role = role
         self.deploymentNumber = deploymentNumber
         self.user = user
         self.apiUrl = apiUrl
+        self.device = device
         self.api = api
         appToken = token
         tokenExpiresAt = expiresAt
@@ -67,6 +72,21 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             if payload?["recorded"] as? Bool != true, !appToken.isEmpty {
                 let stack = payload?["stack"] as? String
                 Task { await api.reportError(appToken: appToken, message: message, stack: stack) }
+            }
+        case "device.location":
+            guard device.contains("location") else {
+                reply(to: id, ["error": ["code": "not_declared", "message": "Add \"device\": [\"location\"] to euclid.json to use location"]])
+                return
+            }
+            Task {
+                do {
+                    let l = try await locator.current()
+                    reply(to: id, ["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
+                } catch let e as Locator.Failure {
+                    reply(to: id, ["error": ["code": e.code, "message": e.message]])
+                } catch {
+                    reply(to: id, ["error": ["code": "location_unavailable", "message": error.localizedDescription]])
+                }
             }
         case "reminders.list":
             reply(to: id, ["supported": false, "permission": "undetermined", "reminders": []])
@@ -107,6 +127,58 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
         msg["id"] = "h\(nextId)"
         guard let data = try? JSONSerialization.data(withJSONObject: msg), let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript("window.__euclidReceive && window.__euclidReceive(\(json))")
+    }
+}
+
+/// One-shot location for apps that declare it. iOS asks once for the whole hub ("while using"); after that, the app's
+/// declaration (shown in its info) is what decides.
+@MainActor
+final class Locator: NSObject, CLLocationManagerDelegate {
+    struct Failure: Error { let code: String; let message: String }
+
+    private let manager = CLLocationManager()
+    private var waiting: [CheckedContinuation<CLLocation, Error>] = []
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func current() async throws -> CLLocation {
+        if let recent = manager.location, recent.timestamp.timeIntervalSinceNow > -60 { return recent }
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting.append(continuation)
+            if waiting.count == 1 { request() }
+        }
+    }
+
+    private func request() {
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization() // continues in locationManagerDidChangeAuthorization
+        case .denied, .restricted: finish(.failure(Failure(code: "permission_denied", message: "Location is off for Euclid. Turn it on in Settings.")))
+        default: manager.requestLocation()
+        }
+    }
+
+    private func finish(_ result: Result<CLLocation, Error>) {
+        let all = waiting
+        waiting = []
+        all.forEach { $0.resume(with: result) }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in if !self.waiting.isEmpty, manager.authorizationStatus != .notDetermined { self.request() } }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let last = locations.last else { return }
+        Task { @MainActor in self.finish(.success(last)) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let message = error.localizedDescription
+        Task { @MainActor in self.finish(.failure(Failure(code: "location_unavailable", message: message))) }
     }
 }
 

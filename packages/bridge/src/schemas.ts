@@ -33,5 +33,6 @@ export const AppMessage = z.discriminatedUnion("type", [
   Envelope.extend({ type: z.literal("reminders.markDone"), payload: z.object({ id: z.string().max(40), date: z.string().max(10).optional() }) }),
   Envelope.extend({ type: z.literal("reminders.remove"), payload: z.object({ id: z.string().max(40) }) }),
   Envelope.extend({ type: z.literal("reminders.list") }),
+  Envelope.extend({ type: z.literal("device.location") }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

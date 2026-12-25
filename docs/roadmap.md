@@ -29,8 +29,10 @@ the relevant ADR if needed.
 ---
 
 ## Current order (2026-12-24)
-1. ~~Web core experience (W1–W4)~~, 2. **Coder tools** (C-series below), 3. **iPhone hub** (D4–D6),
-4. **Sharing** (G2/G3), 5. Meds and Feedback, 6. going online (deploy + Google sign-in), 7. M2 (MCP).
+1. ~~Web core experience (W1–W4)~~, 2. ~~Coder tools~~ (C-series below), 3. **iPhone hub** (~~D4, D5~~, D6),
+3½. ~~**Integrations** (ADR-025)~~: done 2026-12-24 (declared hosts, key-safe service proxy, app-to-app reads with
+grants, location on web and iPhone; example `examples/liquor-finder`), 4. **Sharing** (G2/G3), 5. Meds and Feedback,
+6. going online (deploy + Google sign-in), 7. M2 (MCP).
 
 | # | Ticket | Acceptance |
 |---|---|---|
@@ -158,5 +160,5 @@ privacy nutrition labels · onboarding · App Store submission.
 
 ## Later
 Purchased domain → per-app subdomains (ADR-008) · file uploads · push notifications · haptics and camera bridge
-capabilities · offline writes (ADR-010) · external API allowlist (ADR-009) · built-in conversational builder ·
+capabilities · offline writes (ADR-010) · server code for apps (webhooks, scheduled jobs) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
 code viewer · Git sync · Android shell.

@@ -13,7 +13,10 @@ export type ErrorCode =
   | "quota_exceeded"
   | "rate_limited"
   | "build_failed"
-  | "conflict";
+  | "conflict"
+  | "missing_key"
+  | "too_large"
+  | "service_unreachable";
 
 export class ApiError extends Error {
   constructor(

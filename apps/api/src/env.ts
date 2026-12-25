@@ -3,6 +3,8 @@ export interface Env {
   FILES: KVNamespace;
   DEV_AUTH: string;
   APP_TOKEN_SECRET: string;
+  /** Encrypts owners' service keys (app_secrets). Separate from APP_TOKEN_SECRET so rotating one doesn't lose the other. */
+  SECRETS_KEY: string;
 }
 
 export type Role = "owner" | "admin" | "member";

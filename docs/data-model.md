@@ -136,6 +136,12 @@ create table invites (
 );
 ```
 
+### Integrations (ADR-025; D1 migration 0005)
+- `app_secrets (app_id, service, ciphertext, updated_at)`: owners' keys for declared `services`, AES-GCM with
+  `SECRETS_KEY`, bound to `app_id:service`. Only the service proxy decrypts them.
+- `app_grants (provider_app_id, consumer_app_id, created_by, created_at)`: the consumer app may read the provider's
+  exported collections. Not needed between apps with the same owner.
+
 ## Rules
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.

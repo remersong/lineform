@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatch
 import { homedir } from "node:os";
 import path from "node:path";
 import { build } from "@euclid/builder";
-import { contentTypeFor, findConflictMarkers } from "@euclid/contracts";
+import { appCsp, contentTypeFor, findConflictMarkers } from "@euclid/contracts";
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
 import * as esbuild from "esbuild";
 import {
@@ -145,7 +145,7 @@ const PREVIEW_SCHEME = "euclid-preview";
 // Must happen before the app is ready: a standard, secure origin that can use fetch and CORS like a real app.
 protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
-type PreviewBuild = { files: Record<string, Uint8Array>; apiUrl: string };
+type PreviewBuild = { files: Record<string, Uint8Array>; apiUrl: string; connects: string[] };
 const previews = new Map<string, PreviewBuild>();
 const previewing = new Set<string>();
 let buildCounter = 0;
@@ -159,7 +159,7 @@ async function rebuildPreview(appId: string) {
     ? { ok: false as const, errors: markers.map((m) => `Unresolved merge conflict at ${m}`), warnings: [] }
     : await build(esbuild, loadSnapshot(), files);
   const event = result.ok
-    ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl }),
+    ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest })
     : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
   win?.webContents.send("preview-built", event);
@@ -178,7 +178,7 @@ function servePreview(request: Request) {
     headers: {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
       // The same policy as a deployed app (docs/security.md).
-      "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ${preview.apiUrl}; base-uri 'none'; form-action 'none'`,
+      "Content-Security-Policy": appCsp(preview.apiUrl, preview.connects),
       "Access-Control-Allow-Origin": "*", // the iframe is sandboxed (opaque origin), so its modules load via CORS
       "Cache-Control": "no-store",
     },

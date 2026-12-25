@@ -1,3 +1,4 @@
+import type { Manifest } from "@euclid/contracts";
 import { hostBridge, type Token } from "@euclid/shell-kit";
 import { Monitor, Smartphone, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -62,6 +63,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
       },
       user: { id: account.id, displayName: account.displayName, email: account.email },
       app: { id: app.id, name: app.name, role: app.role as "owner" | "admin", env: "preview", deploymentNumber: 0 },
+      device: (JSON.parse(manifest!) as Manifest).device,
       onAppError: setAppError,
     });
   }, [built, token, account, app, manifest]);

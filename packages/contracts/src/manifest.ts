@@ -5,6 +5,30 @@ export const ACCESS_MODES = ["private", "shared", "collect", "readonly"] as cons
 export type AccessMode = (typeof ACCESS_MODES)[number];
 
 export const COLLECTION_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+export const SERVICE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+export const DEVICE_FEATURES = ["location"] as const;
+
+// Integrations (ADR-025). Hostnames only: no IPs, no localhost, no ports; "*." allows subdomains (map tiles).
+const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+export const isPublicHostname = (host: string) =>
+  HOSTNAME.test(host) && !/(^|\.)(localhost|local|internal|home|lan|test|invalid|example)$/.test(host);
+
+const Host = z.string().refine(isPublicHostname, "connects: use public hostnames like api.example.com (no https://, paths or IPs)");
+
+const ServiceUrl = z.string().refine((raw) => {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.port && !url.username && !url.search && !url.hash && isPublicHostname(url.hostname) && !url.hostname.startsWith("*");
+  } catch {
+    return false;
+  }
+}, "services: url must be https://<public host>[/base/path], without a port, query or credentials");
+
+/** How Euclid's server adds the owner's key to calls: as a header (with an optional prefix like "Bearer ") or a query parameter. */
+const ServiceKey = z.union([
+  z.object({ header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/), prefix: z.string().max(20).optional() }).strict(),
+  z.object({ query: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/) }).strict(),
+]);
 
 export const Manifest = z
   .object({
@@ -18,8 +42,32 @@ export const Manifest = z
       z.string().regex(COLLECTION_NAME, "Collection names must be lowercase letters, digits and _, starting with a letter"),
       z.object({ access: z.enum(ACCESS_MODES) }).strict(),
     ),
+    /** Hosts the app calls directly from the device (added to its security policy). */
+    connects: z.array(Host).max(20).optional(),
+    /** APIs called through Euclid's server, which adds the owner's secret key so it never reaches devices. */
+    services: z
+      .record(z.string().regex(SERVICE_NAME, "Service names are lowercase letters, digits and -"), z.object({ url: ServiceUrl, key: ServiceKey.optional() }).strict())
+      .optional(),
+    /** Collections other apps may read, once this app's owner allows them (or they have the same owner). */
+    exports: z.record(z.string(), z.literal("read")).optional(),
+    /** Apps (by id) whose exported collections this app reads. */
+    reads: z.array(z.uuid()).max(20).optional(),
+    /** Device features the app uses. */
+    device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((m, ctx) => {
+    for (const name of Object.keys(m.exports ?? {})) {
+      const access = m.collections[name]?.access;
+      if (!access) ctx.addIssue({ code: "custom", path: ["exports", name], message: `exports: "${name}" isn't one of your collections` });
+      else if (access !== "shared" && access !== "readonly")
+        ctx.addIssue({
+          code: "custom",
+          path: ["exports", name],
+          message: `exports: "${name}" is ${access}; only shared or readonly collections can be exported (everyone using your app can already read those)`,
+        });
+    }
+  });
 export type Manifest = z.infer<typeof Manifest>;
 
 export type ManifestResult = { ok: true; manifest: Manifest } | { ok: false; error: string };
@@ -36,4 +84,34 @@ export function parseManifest(text: string | undefined): ManifestResult {
   return result.success
     ? { ok: true, manifest: result.data }
     : { ok: false, error: `euclid.json: ${z.prettifyError(result.error)}` };
+}
+
+/** What an app connects to, for showing people before and while they use it. */
+export type Capabilities = { connects: string[]; services: string[]; reads: string[]; device: string[] };
+export const capabilitiesOf = (m: Partial<Manifest> | null | undefined): Capabilities => ({
+  connects: m?.connects ?? [],
+  services: Object.entries(m?.services ?? {}).map(([, s]) => new URL(s.url).hostname),
+  reads: m?.reads ?? [],
+  device: m?.device ?? [],
+});
+
+/**
+ * The security policy for an app's pages (docs/security.md). `self` is how the page refers to its own files: "'self'"
+ * when they're served, or "inline" for single-file previews.
+ */
+export function appCsp(apiOrigin: string, connects: readonly string[] = [], self: "'self'" | "inline" = "'self'") {
+  const hosts = connects.map((h) => `https://${h}`).join(" ");
+  const own = self === "inline" ? "" : "'self' ";
+  return [
+    "default-src 'none'",
+    self === "inline" ? "script-src 'unsafe-inline'" : "script-src 'self'",
+    `style-src ${own}'unsafe-inline'`,
+    `img-src ${own}data: blob:${hosts && ` ${hosts}`}`,
+    `font-src ${own}data:`,
+    `connect-src ${apiOrigin}${hosts && ` ${hosts}`}`,
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
 }

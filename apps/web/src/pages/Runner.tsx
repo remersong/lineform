@@ -1,9 +1,9 @@
-import { ChevronLeft, Settings, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ChevronLeft, Info, Settings, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
 import { hostBridge } from "@euclid/shell-kit";
 import { buildDeployment } from "../build/client";
-import { buttonClass, Notice, Spinner, subtleButtonClass } from "../components";
+import { buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass } from "../components";
 import { Link, navigate } from "../router";
 import { pendingVersion, previousVersion, recordOpened } from "../versions";
 
@@ -21,7 +21,15 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const [appError, setAppError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [showInfo, setShowInfo] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
   const preview = !!previewDeploymentId;
+
+  // Names for "Reads data from", for the apps this person can see.
+  useEffect(() => {
+    if (!showInfo) return;
+    api.apps().then((a) => setNames(Object.fromEntries([...a.owned, ...a.shared].map((x) => [x.id, x.name]))), () => {});
+  }, [showInfo]);
 
   const reload = useCallback(() => {
     setLaunch(null);
@@ -64,6 +72,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       },
       user: { id: account.id, displayName: account.displayName, email: account.email },
       app: { id: app.id, name: app.name, role: launch.role, env: launch.env, deploymentNumber: launch.deployment.number },
+      device: launch.capabilities.device,
       onHome: () => navigate("/"),
       onTitle: setTitle,
       onStarted: () => setStarted(true),
@@ -134,14 +143,27 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
           <ChevronLeft className="size-4" /> Library
         </Link>
         <span className="flex-1 truncate text-center text-sm font-medium">{title ?? app?.name}</span>
+        <button
+          aria-label="About this app"
+          aria-expanded={showInfo}
+          onClick={() => setShowInfo((v) => !v)}
+          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
+          <Info className="size-4" />
+        </button>
         {app && isAdmin(app.role) ? (
           <Link to={`/apps/${app.id}/manage`} aria-label="App settings" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
             <Settings className="size-4" />
           </Link>
         ) : (
-          <span className="w-16" />
+          <span className="w-7" />
         )}
       </header>
+      {showInfo && launch && (
+        <div className="shrink-0 space-y-1 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+          <CapabilityList capabilities={launch.capabilities} appName={(id) => names[id]} />
+        </div>
+      )}
 
       {preview && launch && (
         <Banner tone="draft">

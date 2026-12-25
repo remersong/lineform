@@ -10,6 +10,14 @@ struct APIError: LocalizedError {
     var isOffline: Bool { status == 0 }
 }
 
+/// What an app connects to (ADR-025), shown before and while people use it.
+struct Capabilities: Codable, Hashable {
+    let connects: [String]
+    let services: [String]
+    let reads: [String]
+    let device: [String]
+}
+
 struct Me: Decodable { let id: String; let email: String; let displayName: String? }
 
 struct AppSummary: Codable, Identifiable, Hashable {
@@ -21,6 +29,7 @@ struct AppSummary: Codable, Identifiable, Hashable {
     let role: String
     let liveDeploymentId: String?
     let liveDeploymentNumber: Int?
+    let capabilities: Capabilities?
 }
 
 struct AppsResponse: Codable { let owned: [AppSummary]; let shared: [AppSummary] }
@@ -34,6 +43,8 @@ struct LaunchResponse: Decodable {
     let env: String
     let role: String
     let bundle: Bundle
+    let csp: String?
+    let capabilities: Capabilities?
     let appToken: String
     let appTokenExpiresAt: String
 }

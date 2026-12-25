@@ -73,6 +73,21 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `DELETE /v1/data/:collection/:id` | → `204` |
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
+## Integrations (ADR-025)
+| Method & path | Body → Response |
+|---|---|
+| `ANY /v1/services/:name/*path` | app token. Forwarded to the app's declared service URL + path + query, with the owner's key added. Returns the service's status, body and content type. `404` undeclared, `409 missing_key`, `413` over 1 MB, `429`, `502 service_unreachable` |
+| `POST /v1/exports/:appId/:collection/query` | app token. Query another app's exported collection (see ADR-025 for when it's allowed) → `{ items, nextCursor? }` |
+| `GET /v1/apps/:appId/secrets` | admin+ → `{ keys: [{ service, updatedAt }] }` (never values) |
+| `PUT /v1/apps/:appId/secrets/:service` | admin+ `{ value }` → `204` |
+| `DELETE /v1/apps/:appId/secrets/:service` | admin+ → `204` |
+| `GET /v1/apps/:appId/grants` | admin+ → `{ grants: [{ appId, name, icon, color, createdAt }] }` |
+| `POST /v1/apps/:appId/grants` | admin+ `{ appId }` → `201` (that app may read this app's exports) |
+| `DELETE /v1/apps/:appId/grants/:consumerId` | admin+ → `204` |
+
+Apps carry `capabilities: { connects, services, reads, device }` from their live euclid.json; launch also returns
+`csp` and `capabilities` for that version.
+
 ## Errors (app token)
 `POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
 

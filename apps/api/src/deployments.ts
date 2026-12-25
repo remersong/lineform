@@ -1,4 +1,6 @@
 import {
+  appCsp,
+  capabilitiesOf,
   bundlePathError,
   contentTypeFor,
   FilesJson,
@@ -252,9 +254,9 @@ async function tokenTarget(db: D1Database, app: Awaited<ReturnType<typeof appFor
   }
   if (!depId) throw notFound("This app has no live version yet");
   const dep = await db
-    .prepare("select id, number, status, files_json from deployments where id = ? and app_id = ?")
+    .prepare("select id, number, status, files_json, manifest from deployments where id = ? and app_id = ?")
     .bind(depId, app.id)
-    .first<{ id: string; number: number; status: string; files_json: string | null }>();
+    .first<{ id: string; number: number; status: string; files_json: string | null; manifest: string | null }>();
   if (!dep) throw notFound("No such deployment");
   if (dep.status !== "ready") throw conflict(`This version isn't built yet (${dep.status})`);
   return { env, dep };
@@ -275,11 +277,16 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
   const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
   const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
   const segment = await signBundleSegment(c.env.APP_TOKEN_SECRET, dep.id, account.id);
+  const origin = new URL(c.req.url).origin;
+  const manifest = dep.manifest ? (JSON.parse(dep.manifest) as Manifest) : null;
   return c.json({
     deployment: { id: dep.id, number: dep.number },
     env,
     role: app.role,
-    bundle: { baseUrl: `${new URL(c.req.url).origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
+    bundle: { baseUrl: `${origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
+    // For shells that serve the files themselves (the iPhone hub), and for checking device features.
+    csp: appCsp(origin, manifest?.connects),
+    capabilities: capabilitiesOf(manifest),
     ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)),
   });
 });
