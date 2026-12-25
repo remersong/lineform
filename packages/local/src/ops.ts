@@ -148,7 +148,7 @@ export async function push(
   // Build first: a broken build never becomes a deployment.
   step("Building");
   const started = Date.now();
-  const result = await build(esbuild, loadSnapshot(), local);
+  const result = await build(esbuild, loadSnapshot(), local, { runtime: true });
   if (!result.ok) throw new BuildFailedError(result.errors);
   const buildMs = Date.now() - started;
 
@@ -256,7 +256,7 @@ export async function buildVersion(remote: Remote, number: number) {
   const dep = (await remote.deployments()).find((d) => d.number === number);
   if (!dep) throw new LocalError(`There's no version ${number}`);
   if (dep.status !== "source_only") throw new LocalError(`Version ${number} is already ${dep.status === "ready" ? "built" : "marked as failed"}`);
-  const result = await build(esbuild, loadSnapshot(), await remote.source(dep.id));
+  const result = await build(esbuild, loadSnapshot(), await remote.source(dep.id), { runtime: true });
   if (!result.ok) {
     await remote.api.post(`/v1/deployments/${dep.id}/bundle/fail`, { buildLog: result.errors.join("\n") });
     throw new BuildFailedError(result.errors);

@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   FILES: KVNamespace;
+  /** The web shell's static files (also the shared runtime under /_runtime/). */
+  ASSETS: Fetcher;
   DEV_AUTH: string;
   APP_TOKEN_SECRET: string;
   /** Encrypts owners' service keys (app_secrets). Separate from APP_TOKEN_SECRET so rotating one doesn't lose the other. */

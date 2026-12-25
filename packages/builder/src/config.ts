@@ -16,6 +16,21 @@ export const ALLOWED_IMPORTS = [
   "zod/mini",
 ] as const;
 
+/**
+ * The shared runtime (ADR-028): imports served by the shells from _runtime/<major>/ instead of being bundled into
+ * each app. Keep in sync with packages/runtime/scripts/build.mjs.
+ */
+export const RUNTIME_MAJOR = "1";
+export const RUNTIME_MODULES: Record<string, string> = {
+  react: "react",
+  "react/jsx-runtime": "react-jsx-runtime",
+  "react-dom": "react-dom",
+  "react-dom/client": "react-dom-client",
+  "@euclid/sdk": "euclid-sdk",
+  "@euclid/sdk/react": "euclid-sdk-react",
+  "@euclid/ui": "euclid-ui",
+};
+
 export const DEFINE = { "process.env.NODE_ENV": '"production"' };
 
 // Safari 16.4 is the oldest WebKit we expect in the hub (iOS 16.4+).

@@ -21,6 +21,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@euclid/runtime": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

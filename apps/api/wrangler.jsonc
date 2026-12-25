@@ -16,6 +16,7 @@
   // API and bundle routes always reach the Worker; everything else is a static file or the shell's index.html.
   "assets": {
     "directory": "../web/dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/v1/*", "/b/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*"]
   },

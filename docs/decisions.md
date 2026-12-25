@@ -29,7 +29,7 @@
 | 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
-| 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | **Proposed** (decide before there are many apps) |
+| 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -272,7 +272,16 @@ e.g. Capacitor Swift snippets), or reimplemented from their ideas (Ionic's swipe
 **Consequences.** Regenerate the notices when dependencies change (CI could later fail if they're stale). Copied
 code keeps its original license header.
 
-### ADR-028: A shared runtime for apps (proposed)
+### ADR-028: A shared runtime for apps
+**Built (2026-12-24), differing from the proposal:** no import map (inline import maps would need a CSP change);
+the builder rewrites the runtime imports to relative URLs, `../_runtime/1/<name>.js`, which resolve next to the
+app's own files: the API serves them under the signed bundle URL from the web shell's static assets (`ASSETS`
+binding), and the hub from its app bundle (`packages/runtime/dist`). Libraries in the snapshot (lucide-react,
+recharts) use the runtime's React too. Deployed builds (CLI, desktop, web app page and editor) use it; the editor and
+desktop previews keep bundling everything (they're single self-contained pages). Sizes: Meds 359 → 49 KB, Last Time
+371 → 64 KB, Feel Test 352 → 39 KB, Liquor Finder 235 → 12 KB. The runtime is 326 KB, downloaded once. Apps built
+before keep working. An app built with the runtime needs a hub that ships it (update the hub before redeploying).
+
 **Context.** Every app bundles its own copy of React, the SDK and `@euclid/ui` (with Motion). Measured on Meds
 (359 KB minified): React and react-dom are 218 KB, the kit up to 97 KB, the SDK 7 KB; Meds' own code is about 40 KB.
 So 80–90% of every app is the same code, downloaded, parsed and cached once per app. Worse, fixing the SDK or kit

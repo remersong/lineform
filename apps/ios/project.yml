@@ -9,6 +9,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      # The shared runtime (ADR-028), built by `pnpm --filter @euclid/runtime build`; served to apps at _runtime/.
+      - path: ../../packages/runtime/dist
+        type: folder
+        buildPhase: resources
     info:
       path: Sources/Info.plist
       properties:

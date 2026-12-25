@@ -3,7 +3,7 @@
 import { contentTypeFor, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
-import { ALLOWED_IMPORTS, DEFINE, TARGET } from "./config";
+import { ALLOWED_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, TARGET } from "./config";
 import { BASE_CSS, nativeFeelWarnings, VIEWPORT } from "./native-feel";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
@@ -18,14 +18,22 @@ export type Snapshot = {
 };
 
 export type BuildResult =
-  | { ok: true; files: Record<string, Uint8Array>; filesJson: FileEntry[]; manifest: Manifest; warnings: string[] }
+  | { ok: true; files: Record<string, Uint8Array>; filesJson: FileEntry[]; manifest: Manifest; runtime: string | null; warnings: string[] }
   | { ok: false; errors: string[]; warnings: string[] };
 
 const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
 const allowed = new Set<string>(ALLOWED_IMPORTS);
 const encoder = new TextEncoder();
 
-export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<string, string>): Promise<BuildResult> {
+export type BuildOptions = {
+  /**
+   * Use the shared runtime (ADR-028): React, the SDK and the kit are loaded from the shell's _runtime/<major>/ instead
+   * of being bundled. For deployed versions; previews that pack everything into one page leave it off.
+   */
+  runtime?: boolean;
+};
+
+export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<string, string>, options: BuildOptions = {}): Promise<BuildResult> {
   const checked = validateSource(input);
   if (!checked.ok) return { ok: false, errors: checked.errors, warnings: [] };
 
@@ -50,7 +58,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       legalComments: "eof", // keep libraries' license comments in every app bundle (ADR-027)
       define: DEFINE,
       logLevel: "silent",
-      plugins: [virtualFs(snapshot, sources, candidates)],
+      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false)],
     });
   } catch (e) {
     const failure = e as { errors?: Message[] };
@@ -68,18 +76,22 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  return { ok: true, files, filesJson, manifest: checked.manifest, warnings: [...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
+  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
 }
 
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
-function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[]): Plugin {
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean): Plugin {
   const pure = new Set(snapshot.sideEffectFree);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
     name: "euclid-virtual-fs",
     setup(b) {
       b.onResolve({ filter: /.*/ }, (args) => {
+        // Shared runtime: these come from the shell, for the app and for libraries alike (one React, one SDK). The app's
+        // code lives in assets/, so the runtime is one level up.
+        const shared = runtime ? RUNTIME_MODULES[args.path] : undefined;
+        if (shared) return { path: `../_runtime/${RUNTIME_MAJOR}/${shared}.js`, external: true };
         if (args.namespace === "snap") {
           const hit = snapshot.resolve[`${args.importer}\0${args.kind}\0${args.path}`];
           return hit ? snap(hit) : { errors: [{ text: `Internal: unresolved "${args.path}" in ${args.importer}` }] };

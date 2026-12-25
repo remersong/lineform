@@ -118,3 +118,18 @@ describe("native feel (ADR-026)", () => {
     expect(w).not.toMatch(/:1: alert/);
   });
 });
+
+describe("shared runtime (ADR-028)", () => {
+  it("leaves React, the SDK and the kit to the runtime, for the app and its libraries", async () => {
+    const bundled = await build(native, snapshot, meds);
+    const shared = await build(native, snapshot, meds, { runtime: true });
+    if (!bundled.ok || !shared.ok) throw new Error("build failed");
+    const js = text(Object.entries(shared.files).find(([p]) => p.endsWith(".js"))![1]);
+    expect(js).toContain('"../_runtime/1/react-jsx-runtime.js"');
+    expect(js).toContain('"../_runtime/1/euclid-sdk.js"');
+    expect(js).not.toContain("react.production"); // React itself isn't bundled
+    expect(shared.runtime).toBe("1");
+    const size = (r: typeof shared) => Object.values(r.files).reduce((n, f) => n + f.byteLength, 0);
+    expect(size(shared)).toBeLessThan(size(bundled) / 3);
+  });
+});

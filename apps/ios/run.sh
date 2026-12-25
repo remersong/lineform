@@ -10,6 +10,7 @@ BUNDLE_ID=dev.euclid.hub
 SHOTS=${SHOTS:-shots}
 mkdir -p "$SHOTS"
 
+(cd ../.. && pnpm --filter @euclid/runtime build >/dev/null) # the shared runtime ships in the app (ADR-028)
 xcodegen generate --quiet
 UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
   const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;

@@ -16,6 +16,14 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
         }
         var path = String(url.path.dropFirst())
         if path.isEmpty { path = "index.html" }
+        // The shared runtime (ADR-028) ships inside the hub, so apps built with it open offline too.
+        if path.hasPrefix("_runtime/"), !path.contains(".."), let base = Bundle.main.resourceURL {
+            let file = base.appendingPathComponent("dist").appendingPathComponent(String(path.dropFirst("_runtime/".count)))
+            guard file.pathExtension == "js", let data = try? Data(contentsOf: file) else {
+                return respond(task, url: url, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
+            }
+            return respond(task, url: url, status: 200, data: data, type: "text/javascript", csp: "")
+        }
         var entry = app.files.first { $0.path == path }
         let lastSegment = path.split(separator: "/").last.map(String.init) ?? ""
         if entry == nil, !lastSegment.contains(".") { entry = app.files.first { $0.path == "index.html" } }

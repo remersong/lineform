@@ -44,6 +44,7 @@ if [ "$PAIRING" != "paired" ]; then
 fi
 echo "Phone: ${NAME//_/ }   Team: $TEAM   App id: $BUNDLE_ID   API: $API"
 
+(cd ../.. && pnpm --filter @euclid/runtime build >/dev/null) # the shared runtime ships in the app (ADR-028)
 xcodegen generate -q
 xcodebuild -project Euclid.xcodeproj -scheme Euclid -configuration Debug -destination "id=$UDID" -derivedDataPath build-device \
   DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CODE_SIGN_STYLE=Automatic \

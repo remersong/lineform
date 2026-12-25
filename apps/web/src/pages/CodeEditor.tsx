@@ -198,7 +198,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
       const [path, line] = m.split(":");
       return { path: path!, line: Number(line), column: 1, text: "Unresolved merge conflict", severity: "error" as const };
     });
-    const result = await buildInWorker(snapshot);
+    const result = await buildInWorker(snapshot, { runtime: true }); // this build is what Save as draft uploads
     const list: Problem[] = [
       ...markers,
       ...(result.ok ? [] : result.errors.map((e) => ({ ...parseProblem(e), severity: "error" as const }))),

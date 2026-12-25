@@ -51,6 +51,23 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
 
   const prefix = `/b/${sig}/${deploymentId}/`;
   let path = decodeURIComponent(c.req.path.slice(prefix.length)) || "index.html";
+
+  // The shared runtime (ADR-028): the same files for every app, from the web shell's static assets. Apps import it
+  // relatively (../_runtime/…), so it's served next to their own files, under the same signed URL.
+  const runtime = path.match(/^_runtime\/(\d+)\/([\w./-]+\.js)$/);
+  if (runtime && !path.includes("..")) {
+    const res = await c.env.ASSETS.fetch(new Request(new URL(`/_runtime/${runtime[1]}/${runtime[2]}`, c.req.url)));
+    if (!res.ok) throw notFound();
+    return new Response(res.body, {
+      headers: {
+        "Content-Type": "text/javascript; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Access-Control-Allow-Origin": "*",
+        // Minor runtime releases replace these files in place, which is how fixes reach every app.
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  }
   let body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   // Client-side routes (no extension) fall back to index.html.
   if (!body && !path.split("/").pop()!.includes(".")) {

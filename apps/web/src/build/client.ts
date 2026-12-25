@@ -1,12 +1,15 @@
-import type { BuildResult } from "@euclid/builder";
+import type { BuildOptions, BuildResult } from "@euclid/builder";
 import { api } from "../api";
 
 let worker: Worker | null = null;
 let nextId = 0;
 const waiting = new Map<number, (r: BuildResult) => void>();
 
-/** Builds source in the background worker without uploading (the editor uses this to check a build). */
-export function buildInWorker(files: Record<string, string>): Promise<BuildResult> {
+/**
+ * Builds source in the background worker without uploading. Builds that get uploaded use the shared runtime
+ * (ADR-028); the live preview packs everything into one page, so it doesn't.
+ */
+export function buildInWorker(files: Record<string, string>, options: BuildOptions = {}): Promise<BuildResult> {
   worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   worker.onmessage = (e: MessageEvent<{ id: number; result: BuildResult }>) => {
     waiting.get(e.data.id)?.(e.data.result);
@@ -15,7 +18,7 @@ export function buildInWorker(files: Record<string, string>): Promise<BuildResul
   const id = ++nextId;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    worker!.postMessage({ id, files });
+    worker!.postMessage({ id, files, options });
   });
 }
 
@@ -24,7 +27,7 @@ export async function buildDeployment(deploymentId: string, onStep: (step: strin
   onStep("Fetching source");
   const { files } = await api.source(deploymentId);
   onStep("Building");
-  const result = await buildInWorker(files);
+  const result = await buildInWorker(files, { runtime: true });
   if (!result.ok) {
     await api.fail(deploymentId, result.errors.join("\n"));
     return { ok: false as const, errors: result.errors };
