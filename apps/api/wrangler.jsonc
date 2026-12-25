@@ -34,6 +34,9 @@
   "env": {
     "production": {
       "name": "euclid",
+      // Workers Paid (2026-12-25): cap each request's CPU so a runaway loop can't run up the bill. Requests take a few
+      // ms; builds happen on devices (ADR-017).
+      "limits": { "cpu_ms": 100 },
       "d1_databases": [
         { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
       ],
