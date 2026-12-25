@@ -4,44 +4,58 @@ import SwiftUI
 // design get one made from their manifest icon and color, so they look finished too.
 
 struct IconDesign: Codable, Hashable {
-    var v = 2
-    var style: Style
-    var symbol: Symbol
-    var color: String
-    /// The mark's color; nil lets the style pick one that reads on the background.
-    var markColorHex: String?
-    var pattern: Pattern = .grid
+    var mark: Symbol
+    var layout: Layout = .center
+    var size: Double = 0.5
     var weight: Weight = .regular
-    var scale: Double = 0.5
+    /// The mark's color; nil picks one that reads on the background.
+    var markColorHex: String?
+    var fill: Fill
+    var pattern: Pattern = .grid
 
+    enum Layout: String, Codable, CaseIterable { case center, bleed }
+    enum Weight: String, Codable, CaseIterable { case thin, regular, bold }
     /// Faint geometry behind the mark. The tile's shape (EuclidTile) is fixed.
     enum Pattern: String, Codable, CaseIterable { case grid, circle, compass, vesica, none }
 
-    private enum Keys: String, CodingKey { case v, style, symbol, color, markColor, pattern, weight, scale }
-    init(style: Style, symbol: Symbol, color: String, markColorHex: String? = nil, pattern: Pattern = .grid, weight: Weight = .regular, scale: Double = 0.5) {
-        self.style = style; self.symbol = symbol; self.color = color; self.markColorHex = markColorHex; self.pattern = pattern; self.weight = weight; self.scale = scale
-    }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        guard try c.decode(Int.self, forKey: .v) == 2 else { throw DecodingError.dataCorruptedError(forKey: .v, in: c, debugDescription: "unknown version") }
-        style = try c.decode(Style.self, forKey: .style)
-        symbol = try c.decode(Symbol.self, forKey: .symbol)
-        color = try c.decode(String.self, forKey: .color)
-        markColorHex = try c.decodeIfPresent(String.self, forKey: .markColor)
-        pattern = try c.decodeIfPresent(Pattern.self, forKey: .pattern) ?? .grid
-        weight = try c.decodeIfPresent(Weight.self, forKey: .weight) ?? .regular
-        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 0.5
-    }
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Keys.self)
-        try c.encode(2, forKey: .v); try c.encode(style, forKey: .style); try c.encode(symbol, forKey: .symbol); try c.encode(color, forKey: .color)
-        try c.encodeIfPresent(markColorHex, forKey: .markColor); try c.encode(pattern, forKey: .pattern); try c.encode(weight, forKey: .weight); try c.encode(scale, forKey: .scale)
-    }
+    /// The background: the color itself (solid, gradient), near-black with the color as glow (dark), or a pale wash
+    /// with the mark in the color (light).
+    enum Fill: Codable, Hashable {
+        case solid(String)
+        case gradient(from: String, to: String, angle: Double)
+        case dark(String)
+        case light(String)
 
-    /// flat: solid color, white mark. bleed: two-tone gradient, the mark oversized and thin, breaking out of the
-    /// corner. ink: near-black, the mark glowing in the color. tint: a pale wash, the mark in the full color.
-    enum Style: String, Codable, CaseIterable { case flat, bleed, ink, tint }
-    enum Weight: String, Codable, CaseIterable { case thin, regular, bold }
+        enum Kind: String, CaseIterable { case solid, gradient, dark, light }
+        var kind: Kind {
+            switch self { case .solid: .solid; case .gradient: .gradient; case .dark: .dark; case .light: .light }
+        }
+        /// The color this fill is "about": what a solid fill would be.
+        var main: String {
+            switch self { case let .solid(c), let .dark(c), let .light(c): c; case let .gradient(_, to, _): to }
+        }
+
+        private enum Keys: String, CodingKey { case kind, color, from, to, angle }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            switch try c.decode(String.self, forKey: .kind) {
+            case "solid": self = .solid(try c.decode(String.self, forKey: .color))
+            case "gradient": self = .gradient(from: try c.decode(String.self, forKey: .from), to: try c.decode(String.self, forKey: .to), angle: try c.decode(Double.self, forKey: .angle))
+            case "dark": self = .dark(try c.decode(String.self, forKey: .color))
+            case "light": self = .light(try c.decode(String.self, forKey: .color))
+            default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown fill")
+            }
+        }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: Keys.self)
+            switch self {
+            case let .solid(color): try c.encode("solid", forKey: .kind); try c.encode(color, forKey: .color)
+            case let .gradient(from, to, angle): try c.encode("gradient", forKey: .kind); try c.encode(from, forKey: .from); try c.encode(to, forKey: .to); try c.encode(angle, forKey: .angle)
+            case let .dark(color): try c.encode("dark", forKey: .kind); try c.encode(color, forKey: .color)
+            case let .light(color): try c.encode("light", forKey: .kind); try c.encode(color, forKey: .color)
+            }
+        }
+    }
 
     enum Symbol: Codable, Hashable {
         case glyph(name: String)
@@ -57,7 +71,7 @@ struct IconDesign: Codable, Hashable {
             case "letters": self = .letters(text: try c.decode(String.self, forKey: .text), font: try c.decode(String.self, forKey: .font))
             case "drawing": self = .drawing(paths: try c.decode([String].self, forKey: .paths))
             case "photo": self = .photo(hash: try c.decode(String.self, forKey: .hash))
-            default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown symbol")
+            default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown mark")
             }
         }
         func encode(to encoder: Encoder) throws {
@@ -71,6 +85,43 @@ struct IconDesign: Codable, Hashable {
         }
     }
 
+    init(mark: Symbol, layout: Layout = .center, size: Double = 0.5, weight: Weight = .regular, markColorHex: String? = nil, fill: Fill, pattern: Pattern = .grid) {
+        self.mark = mark; self.layout = layout; self.size = size; self.weight = weight; self.markColorHex = markColorHex; self.fill = fill; self.pattern = pattern
+    }
+
+    private enum Keys: String, CodingKey { case v, mark, layout, size, weight, markColor, fill, pattern, style, symbol, color, scale }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        let v = try c.decode(Int.self, forKey: .v)
+        markColorHex = try c.decodeIfPresent(String.self, forKey: .markColor)
+        pattern = try c.decodeIfPresent(Pattern.self, forKey: .pattern) ?? .grid
+        weight = try c.decodeIfPresent(Weight.self, forKey: .weight) ?? .regular
+        if v == 3 {
+            mark = try c.decode(Symbol.self, forKey: .mark)
+            layout = try c.decodeIfPresent(Layout.self, forKey: .layout) ?? .center
+            size = try c.decodeIfPresent(Double.self, forKey: .size) ?? 0.5
+            fill = try c.decode(Fill.self, forKey: .fill)
+        } else if v == 2 {
+            // The earlier format: a style instead of separate fill and layout.
+            mark = try c.decode(Symbol.self, forKey: .symbol)
+            let color = try c.decode(String.self, forKey: .color)
+            size = min(0.8, try c.decodeIfPresent(Double.self, forKey: .scale) ?? 0.5)
+            switch try c.decode(String.self, forKey: .style) {
+            case "bleed": fill = .gradient(from: shade(color, 0.28), to: color, angle: 150); layout = .bleed
+            case "ink": fill = .dark(color); layout = .center
+            case "tint": fill = .light(color); layout = .center
+            default: fill = .solid(color); layout = .center
+            }
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .v, in: c, debugDescription: "unknown icon version")
+        }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode(3, forKey: .v); try c.encode(mark, forKey: .mark); try c.encode(layout, forKey: .layout); try c.encode(size, forKey: .size)
+        try c.encode(weight, forKey: .weight); try c.encodeIfPresent(markColorHex, forKey: .markColor); try c.encode(fill, forKey: .fill); try c.encode(pattern, forKey: .pattern)
+    }
+
     static let defaultColors = ["#3d5afe", "#0ea5e9", "#14b8a6", "#1f9e74", "#84cc16", "#f5c542", "#f97316", "#f43f5e", "#ec4899", "#7c3aed", "#475569", "#a7f3d0"]
 
     /// The design for an app that has none: its first letter on a color picked by its id, with the grid. Must match
@@ -79,31 +130,40 @@ struct IconDesign: Codable, Hashable {
         var h: UInt32 = 0
         for unit in appId.utf16 { h = h &* 31 &+ UInt32(unit) }
         let letter = String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
-        return IconDesign(style: .flat, symbol: .letters(text: letter.isEmpty ? "?" : letter, font: "geist"), color: defaultColors[Int(h % UInt32(defaultColors.count))])
+        return IconDesign(mark: .letters(text: letter.isEmpty ? "?" : letter, font: "geist"), fill: .solid(defaultColors[Int(h % UInt32(defaultColors.count))]))
     }
 
-    var baseColor: Color { Color(hex: color) ?? .gray }
-    /// The mark's color: the chosen one, else what reads on this style's background.
+    var baseColor: Color { Color(hex: fill.main) ?? .gray }
+    /// Light backgrounds take a dark mark.
+    private var lightBackground: Bool {
+        switch fill {
+        case let .solid(c): luminance(c) > 0.5
+        case let .gradient(from, to, _): (luminance(from) + luminance(to)) / 2 > 0.5
+        case .dark: false
+        case .light: true
+        }
+    }
+    /// The mark's color: the chosen one, else what reads on the background.
     var markColor: Color {
         if let hex = markColorHex, let c = Color(hex: hex) { return c }
-        switch style {
-        case .flat, .bleed: return luminance(color) > 0.5 ? Color(red: 0.09, green: 0.09, blue: 0.11) : .white
-        case .ink: return Color(hex: shade(color, 0.35)) ?? .white
-        case .tint: return baseColor
+        switch fill {
+        case let .dark(c): return Color(hex: shade(c, 0.35)) ?? .white
+        case let .light(c): return Color(hex: c) ?? .black
+        default: return lightBackground ? Color(red: 0.09, green: 0.09, blue: 0.11) : .white
         }
     }
     /// The pattern's line color (faint).
     var patternColor: Color {
-        switch style {
-        case .flat, .bleed: return (luminance(color) > 0.5 ? Color.black : .white).opacity(0.13)
-        case .ink: return Color.white.opacity(0.08)
-        case .tint: return baseColor.opacity(0.18)
+        switch fill {
+        case .dark: return Color.white.opacity(0.08)
+        case let .light(c): return (Color(hex: c) ?? .gray).opacity(0.18)
+        default: return (lightBackground ? Color.black : .white).opacity(0.13)
         }
     }
     /// Stroke width in Lucide's 24-point box.
     var stroke: CGFloat {
         let w: CGFloat = weight == .thin ? 1.35 : weight == .bold ? 2.6 : 2
-        return style == .bleed ? max(1.1, w * 0.72) : w
+        return layout == .bleed ? max(1.1, w * 0.72) : w
     }
 }
 
@@ -258,33 +318,36 @@ struct IconView: View {
         .frame(width: size, height: size)
         .clipShape(shape)
         .overlay {
-            if design.style == .tint { shape.strokeBorder(design.baseColor.opacity(0.18), lineWidth: max(0.5, size * 0.01)) }
+            if case .light = design.fill { shape.strokeBorder(design.baseColor.opacity(0.18), lineWidth: max(0.5, size * 0.01)) }
         }
         .shadow(color: .black.opacity(depth ? 0.14 : 0), radius: size * 0.09, y: size * 0.05)
     }
 
     @ViewBuilder private var background: some View {
-        switch design.style {
-        case .flat:
-            design.baseColor
-        case .bleed:
-            LinearGradient(colors: [Color(hex: shade(design.color, 0.28)) ?? .gray, design.baseColor], startPoint: .topLeading, endPoint: UnitPoint(x: 0.75, y: 1))
-        case .ink:
+        switch design.fill {
+        case let .solid(c):
+            Color(hex: c) ?? .gray
+        case let .gradient(from, to, angle):
+            let a = angle * .pi / 180
+            let dx = sin(a) / 2, dy = -cos(a) / 2
+            LinearGradient(colors: [Color(hex: from) ?? .gray, Color(hex: to) ?? .gray], startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
+        case .dark:
             RadialGradient(colors: [Color(red: 0.165, green: 0.17, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.09)], center: UnitPoint(x: 0.3, y: 0.2), startRadius: 0, endRadius: size * 1.1)
-        case .tint:
-            Color(hex: shade(design.color, 0.88)) ?? .white
+        case let .light(c):
+            Color(hex: shade(c, 0.88)) ?? .white
         }
     }
 
     @ViewBuilder private var mark: some View {
-        if design.style == .bleed {
+        if design.layout == .bleed {
             // Oversized, breaking out of the bottom-right corner.
             SymbolView(design: design, box: size * 1.13)
                 .opacity(0.92)
                 .offset(x: size * 0.21, y: size * 0.19)
         } else {
-            SymbolView(design: design, box: size * design.scale)
-                .shadow(color: design.style == .ink ? design.baseColor.opacity(0.9) : .clear, radius: size * 0.1)
+            let glow: Color = { if case .dark = design.fill { return design.baseColor.opacity(0.9) }; return .clear }()
+            SymbolView(design: design, box: size * design.size)
+                .shadow(color: glow, radius: size * 0.1)
         }
     }
 }
@@ -296,7 +359,7 @@ struct SymbolView: View {
     @Environment(\.serverURL) private var serverURL
 
     var body: some View {
-        switch design.symbol {
+        switch design.mark {
         case let .glyph(name):
             (Glyphs.shared.path(name) ?? Path())
                 .applying(CGAffineTransform(scaleX: box / 24, y: box / 24))

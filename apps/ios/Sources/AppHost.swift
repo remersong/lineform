@@ -38,8 +38,12 @@ final class AppHost: ObservableObject {
 
     /// The app on screen. Leaving one keeps a snapshot of it for the library.
     @Published var presented: RunningApp? {
-        didSet { if let old = oldValue, old !== presented { snapshots.capture(old) } }
+        didSet {
+            if let old = oldValue, old !== presented { snapshots.capture(old) }
+            if let now = presented { zoomSource = now.summary.id } // the icon to grow from, and shrink back into
+        }
     }
+    @Published var zoomSource: String?
     @Published private(set) var running: [String: RunningApp] = [:]
     @Published var openError: String?
     @Published var opening: String?

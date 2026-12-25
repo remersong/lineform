@@ -1,8 +1,7 @@
 import SwiftUI
 
-// The icon maker (ADR-030 v2): a style, a mark (glyph, monogram or your own drawing), a weight, a size and a color,
-// saved to the app with PATCH /v1/apps/:id { iconDesign }. Owners and admins. Every combination is meant to look good:
-// sleek and minimal, with the expression coming from the mark, the color and the composition.
+// The icon maker (ADR-030 v3). Three questions, one per tab: what's the mark, what's behind it, and which faint figure
+// sits under it. Saved to the app with PATCH /v1/apps/:id { iconDesign }. Owners and admins.
 
 struct IconMakerView: View {
     let app: AppSummary
@@ -10,119 +9,99 @@ struct IconMakerView: View {
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
     @State private var design: IconDesign
-    @State private var kind: Kind
+    @State private var tab = Tab.mark
+    @State private var markKind: MarkKind
     @State private var saving = false
     @State private var error: String?
 
-    enum Kind: String, CaseIterable { case glyph = "Glyph", letters = "Letters", draw = "Draw" }
+    enum Tab: String, CaseIterable { case mark = "Mark", background = "Background", pattern = "Pattern" }
+    enum MarkKind: String, CaseIterable { case glyph = "Icon", letters = "Letters", draw = "Draw" }
 
     init(app: AppSummary, onSaved: @escaping (AppSummary) -> Void) {
         self.app = app
         self.onSaved = onSaved
         let d = app.design
         _design = State(initialValue: d)
-        switch d.symbol {
-        case .letters: _kind = State(initialValue: .letters)
-        case .drawing: _kind = State(initialValue: .draw)
-        default: _kind = State(initialValue: .glyph)
+        let screen = UserDefaults.standard.string(forKey: "EuclidScreen")?.split(separator: ":").last.map { String($0).capitalized }
+        _tab = State(initialValue: Tab(rawValue: screen ?? "") ?? .mark)
+        switch d.mark {
+        case .letters: _markKind = State(initialValue: .letters)
+        case .drawing: _markKind = State(initialValue: .draw)
+        default: _markKind = State(initialValue: .glyph)
         }
     }
+
+    private var drawing: Bool { tab == .mark && markKind == .draw }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                IconView(design: design, size: 128)
-                    .padding(.vertical, 22)
+                IconView(design: design, size: drawing ? 84 : 120)
+                    .padding(.vertical, drawing ? 10 : 20)
                     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: design)
-                styles.padding(.bottom, 14)
-                Picker("Mark", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 12)
-                if kind == .draw {
+                Picker("Part", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 14)
+                if drawing {
                     // Not in a scroll view: drawing strokes must reach the pad.
-                    DrawingPad(design: $design).padding(.horizontal, 20)
-                    controls.padding(.top, 14)
+                    VStack(spacing: 14) {
+                        markKindPicker
+                        DrawingPad(design: $design)
+                        WeightPicker(weight: $design.weight)
+                    }
+                    .padding(.horizontal, 20)
                     Spacer(minLength: 0)
                 } else {
                     ScrollView {
-                        VStack(spacing: 18) {
-                            if kind == .glyph { GlyphPicker(design: $design) } else { LettersEditor(design: $design) }
-                            controls
+                        VStack(alignment: .leading, spacing: 22) {
+                            switch tab {
+                            case .mark: markTab
+                            case .background: BackgroundTab(design: $design)
+                            case .pattern: PatternTab(design: $design)
+                            }
                         }
+                        .padding(.horizontal, 20)
                         .padding(.bottom, 30)
                     }
                 }
                 if let error { Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal) }
             }
             .background(Color.library.ignoresSafeArea())
-            .interactiveDismissDisabled(kind == .draw)
+            .interactiveDismissDisabled(drawing)
             .navigationTitle(app.name).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : "Done") { Task { await save(design) } }.bold().disabled(saving) }
                 if app.iconDesign != nil {
-                    ToolbarItem(placement: .bottomBar) { Button("Use the app's own icon") { Task { await save(nil) } }.font(.footnote).disabled(saving) }
+                    ToolbarItem(placement: .bottomBar) { Button("Back to the default icon") { Task { await save(nil) } }.font(.footnote).disabled(saving) }
                 }
             }
         }
     }
 
-    private var styles: some View {
-        HStack(spacing: 14) {
-            ForEach(IconDesign.Style.allCases, id: \.self) { style in
-                Button {
-                    design.style = style
-                    UISelectionFeedbackGenerator().selectionChanged()
-                } label: {
-                    VStack(spacing: 6) {
-                        IconView(design: { var d = design; d.style = style; return d }(), size: 56, depth: false)
-                            .overlay(EuclidTile().strokeBorder(design.style == style ? Color.primary : .clear, lineWidth: 2).padding(-4))
-                        Text(style.rawValue.capitalized).font(.system(size: 12, weight: design.style == style ? .bold : .medium))
-                            .foregroundStyle(design.style == style ? .primary : .secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
+    private var markKindPicker: some View {
+        Picker("Mark", selection: $markKind) { ForEach(MarkKind.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                ForEach(IconDesign.Pattern.allCases, id: \.self) { pattern in
-                    Button {
-                        design.pattern = pattern
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        VStack(spacing: 5) {
-                            ZStack {
-                                EuclidTile().fill(design.baseColor)
-                                if pattern != .none { PatternView(pattern: pattern, color: .white.opacity(0.45)) }
-                            }
-                            .frame(width: 44, height: 44)
-                            .overlay(EuclidTile().strokeBorder(design.pattern == pattern ? Color.primary : .clear, lineWidth: 2).padding(-3))
-                            Text(pattern.rawValue.capitalized).font(.system(size: 11, weight: design.pattern == pattern ? .bold : .medium))
-                                .foregroundStyle(design.pattern == pattern ? .primary : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.plain)
+    @ViewBuilder private var markTab: some View {
+        markKindPicker
+        if markKind == .glyph { GlyphPicker(design: $design) } else { LettersEditor(design: $design) }
+        TitledGroup("Layout") {
+            HStack(spacing: 12) {
+                ForEach(IconDesign.Layout.allCases, id: \.self) { layout in
+                    OptionCard(selected: design.layout == layout, label: layout == .center ? "Centered" : "Bleed") {
+                        IconView(design: { var d = design; d.layout = layout; return d }(), size: 52, depth: false)
+                    } action: { design.layout = layout }
                 }
             }
-            Picker("Weight", selection: $design.weight) {
-                Text("Thin").tag(IconDesign.Weight.thin); Text("Regular").tag(IconDesign.Weight.regular); Text("Bold").tag(IconDesign.Weight.bold)
-            }
-            .pickerStyle(.segmented)
-            if design.style != .bleed {
+            if design.layout == .center {
                 HStack(spacing: 12) {
                     GlyphView(name: "minimize-2", size: 16, color: .secondary)
-                    Slider(value: $design.scale, in: 0.3...0.8)
+                    Slider(value: $design.size, in: 0.3...0.8)
                     GlyphView(name: "maximize-2", size: 16, color: .secondary)
                 }
             }
-            ColorRow(color: $design.color)
-            MarkColorRow(design: $design)
         }
-        .padding(.horizontal, 20)
+        TitledGroup("Weight") { WeightPicker(weight: $design.weight) }
     }
 
     private func save(_ value: IconDesign?) async {
@@ -138,6 +117,205 @@ struct IconMakerView: View {
         }
     }
 }
+
+/// A titled group in the maker.
+private struct TitledGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            content
+        }
+    }
+}
+
+/// A choice shown as a preview with a label under it.
+private struct OptionCard<Preview: View>: View {
+    let selected: Bool
+    let label: String
+    @ViewBuilder let preview: Preview
+    let action: () -> Void
+    var body: some View {
+        Button {
+            action()
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 6) {
+                preview
+                Text(label).font(.system(size: 12, weight: selected ? .bold : .medium)).foregroundStyle(selected ? .primary : .secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(selected ? Color.primary : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct WeightPicker: View {
+    @Binding var weight: IconDesign.Weight
+    var body: some View {
+        Picker("Weight", selection: $weight) {
+            Text("Thin").tag(IconDesign.Weight.thin); Text("Regular").tag(IconDesign.Weight.regular); Text("Bold").tag(IconDesign.Weight.bold)
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+// MARK: - Background
+
+private struct BackgroundTab: View {
+    @Binding var design: IconDesign
+    private static let gradients: [(String, String)] = [
+        ("#7b8cff", "#3d5afe"), ("#a7f3d0", "#0ea5e9"), ("#fde68a", "#f97316"), ("#fbcfe8", "#f43f5e"),
+        ("#c4b5fd", "#7c3aed"), ("#5fd3a5", "#1f6b4a"), ("#94a3b8", "#1e293b"), ("#fda4af", "#7c3aed"),
+    ]
+    private static let directions: [(Double, String)] = [(90, "arrow-right"), (135, "arrow-down-right"), (180, "arrow-down"), (45, "arrow-up-right")]
+
+    var body: some View {
+        TitledGroup("Background") {
+            HStack(spacing: 10) {
+                ForEach(IconDesign.Fill.Kind.allCases, id: \.self) { kind in
+                    OptionCard(selected: design.fill.kind == kind, label: kind.rawValue.capitalized) {
+                        IconView(design: { var d = design; d.fill = fill(kind); return d }(), size: 46, depth: false)
+                    } action: { design.fill = fill(kind) }
+                }
+            }
+        }
+        switch design.fill {
+        case let .gradient(from, to, angle):
+            TitledGroup("Gradient") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                    ForEach(Array(Self.gradients.enumerated()), id: \.offset) { _, pair in
+                        Button { design.fill = .gradient(from: pair.0, to: pair.1, angle: angle) } label: {
+                            EuclidTile().fill(LinearGradient(colors: [Color(hex: pair.0) ?? .gray, Color(hex: pair.1) ?? .gray], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(height: 52)
+                                .overlay(EuclidTile().strokeBorder(Color.primary, lineWidth: from == pair.0 && to == pair.1 ? 2 : 0).padding(-3))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                HStack(spacing: 14) {
+                    ColorWell(label: "From", hex: Binding(get: { from }, set: { design.fill = .gradient(from: $0, to: to, angle: angle) }))
+                    ColorWell(label: "To", hex: Binding(get: { to }, set: { design.fill = .gradient(from: from, to: $0, angle: angle) }))
+                    Spacer()
+                    ForEach(Self.directions, id: \.0) { dir in
+                        Button { design.fill = .gradient(from: from, to: to, angle: dir.0) } label: {
+                            GlyphView(name: dir.1, size: 18, color: angle == dir.0 ? Color.library : .primary)
+                                .frame(width: 36, height: 36)
+                                .background(angle == dir.0 ? Color.primary : Color.tile, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Direction \(dir.1)")
+                    }
+                }
+            }
+        default:
+            TitledGroup(design.fill.kind == .dark ? "Glow color" : "Color") {
+                Swatches(hex: Binding(get: { design.fill.main }, set: { design.fill = fill(design.fill.kind, color: $0) }))
+            }
+        }
+        TitledGroup("Mark color") { MarkColorRow(design: $design) }
+    }
+
+    /// The same color, as another kind of fill.
+    private func fill(_ kind: IconDesign.Fill.Kind, color: String? = nil) -> IconDesign.Fill {
+        let c = color ?? design.fill.main
+        switch kind {
+        case .solid: return .solid(c)
+        case .gradient:
+            if case let .gradient(f, t, a) = design.fill, color == nil { return .gradient(from: f, to: t, angle: a) }
+            return .gradient(from: shade(c, 0.3), to: c, angle: 135)
+        case .dark: return .dark(c)
+        case .light: return .light(c)
+        }
+    }
+}
+
+private struct ColorWell: View {
+    let label: String
+    @Binding var hex: String
+    var body: some View {
+        HStack(spacing: 6) {
+            ColorPicker(label, selection: Binding(get: { Color(hex: hex) ?? .gray }, set: { hex = $0.hexString }), supportsOpacity: false).labelsHidden()
+            Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Curated colors that look good as a background, plus your own.
+private struct Swatches: View {
+    @Binding var hex: String
+    private let colors = ["#3d5afe", "#0ea5e9", "#14b8a6", "#1f9e74", "#84cc16", "#f5c542", "#f97316", "#f43f5e", "#ec4899", "#7c3aed", "#475569", "#18181b", "#a7f3d0"]
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 10) {
+            ForEach(colors, id: \.self) { c in
+                Button { hex = c; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                    Circle().fill(Color(hex: c) ?? .gray).frame(width: 32, height: 32)
+                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: hex.lowercased() == c ? 2 : 0).padding(-4))
+                }
+                .buttonStyle(.plain)
+            }
+            ColorPicker("", selection: Binding(get: { Color(hex: hex) ?? .gray }, set: { hex = $0.hexString }), supportsOpacity: false)
+                .labelsHidden().frame(width: 32, height: 32)
+        }
+    }
+}
+
+/// The mark's color: Auto (whatever reads on the background) or one you pick.
+private struct MarkColorRow: View {
+    @Binding var design: IconDesign
+    private let options = ["#ffffff", "#17171c", "#fde68a", "#fbcfe8", "#bfdbfe"]
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { design.markColorHex = nil } label: {
+                Text("Auto").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 14).frame(height: 32)
+                    .background(design.markColorHex == nil ? Color.primary : Color.tile, in: Capsule())
+                    .foregroundStyle(design.markColorHex == nil ? Color.library : .primary)
+            }
+            .buttonStyle(.plain)
+            ForEach(options, id: \.self) { hex in
+                Button { design.markColorHex = hex } label: {
+                    Circle().fill(Color(hex: hex) ?? .white).frame(width: 30, height: 30)
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15)))
+                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: design.markColorHex == hex ? 2 : 0).padding(-4))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+// MARK: - Pattern
+
+private struct PatternTab: View {
+    @Binding var design: IconDesign
+    private let about: [IconDesign.Pattern: String] = [
+        .grid: "Ruled lines and a diagonal, like a drafting sheet.",
+        .circle: "One compass circle.",
+        .compass: "An arc swung from the cut corner, with its point.",
+        .vesica: "Two circles through each other's centers.",
+        .none: "Just the mark.",
+    ]
+    var body: some View {
+        TitledGroup("Pattern") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                ForEach(IconDesign.Pattern.allCases, id: \.self) { pattern in
+                    OptionCard(selected: design.pattern == pattern, label: pattern.rawValue.capitalized) {
+                        // Without the mark, so the faint figure itself is what you compare.
+                        IconView(design: { var d = design; d.pattern = pattern; d.mark = .drawing(paths: ["M0 0"]); return d }(), size: 64, depth: false)
+                    } action: { design.pattern = pattern }
+                }
+            }
+            Text(about[design.pattern] ?? "").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - Mark
 
 private struct GlyphPicker: View {
     @Binding var design: IconDesign
@@ -155,9 +333,9 @@ private struct GlyphPicker: View {
             let names = q.isEmpty ? Self.starters.filter { Glyphs.shared.path($0) != nil } : Array(Glyphs.shared.names.filter { $0.contains(q) }.prefix(120))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                 ForEach(names, id: \.self) { name in
-                    let on: Bool = { if case let .glyph(n) = design.symbol { return n == name }; return false }()
+                    let on: Bool = { if case let .glyph(n) = design.mark { return n == name }; return false }()
                     Button {
-                        design.symbol = .glyph(name: name)
+                        design.mark = .glyph(name: name)
                         UISelectionFeedbackGenerator().selectionChanged()
                     } label: {
                         GlyphView(name: name, size: 24, color: on ? .white : .primary)
@@ -169,7 +347,6 @@ private struct GlyphPicker: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
     }
 }
 
@@ -198,9 +375,8 @@ private struct LettersEditor: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
         .onAppear {
-            if case let .letters(t, f) = design.symbol { text = t; font = f } else { text = "" }
+            if case let .letters(t, f) = design.mark { text = t; font = f } else { text = "" }
         }
         .onChange(of: text) { _, _ in apply() }
         .onChange(of: font) { _, _ in apply() }
@@ -209,7 +385,7 @@ private struct LettersEditor: View {
     private func apply() {
         let t = String(text.prefix(3))
         if text != t { text = t }
-        if !t.isEmpty { design.symbol = .letters(text: t, font: font) }
+        if !t.isEmpty { design.mark = .letters(text: t, font: font) }
     }
 }
 
@@ -221,12 +397,12 @@ private struct DrawingPad: View {
     @State private var current: [CGPoint] = []
     private let side: CGFloat = 250
 
-    private var strokes: [String] { if case let .drawing(p) = design.symbol { return p }; return [] }
+    private var strokes: [String] { if case let .drawing(p) = design.mark { return p }; return [] }
 
     var body: some View {
         VStack(spacing: 12) {
             ZStack {
-                IconView(design: { var d = design; d.symbol = .drawing(paths: ["M0 0"]); d.style = design.style == .bleed ? .flat : design.style; return d }(), size: side, depth: false)
+                IconView(design: { var d = design; d.mark = .drawing(paths: ["M0 0"]); d.layout = .center; return d }(), size: side, depth: false)
                 Canvas { ctx, size in
                     let t = CGAffineTransform(scaleX: size.width / 100, y: size.height / 100)
                     let style = StrokeStyle(lineWidth: design.stroke * 2.6 * size.width / 100, lineCap: .round, lineJoin: .round)
@@ -258,7 +434,7 @@ private struct DrawingPad: View {
                     .toggleStyle(.button).buttonStyle(.bordered).tint(smooth ? .primary : .secondary)
                 Spacer()
                 Button { undo() } label: { GlyphView(name: "undo-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Undo")
-                Button { design.symbol = .glyph(name: "pencil") } label: { GlyphView(name: "trash-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Clear")
+                Button { design.mark = .glyph(name: "pencil") } label: { GlyphView(name: "trash-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Clear")
             }
         }
     }
@@ -267,13 +443,14 @@ private struct DrawingPad: View {
         defer { current = [] }
         guard current.count > 1 else { return }
         let d = smooth ? Smoothing.path(current) : Smoothing.polyline(current)
-        design.symbol = .drawing(paths: Array((strokes + [d]).suffix(40)))
-        design.scale = max(design.scale, 0.75)
+        design.mark = .drawing(paths: Array((strokes + [d]).suffix(40)))
+        design.size = max(design.size, 0.75)
+        design.layout = .center
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
     private func undo() {
         let rest = Array(strokes.dropLast())
-        design.symbol = rest.isEmpty ? .glyph(name: "pencil") : .drawing(paths: rest)
+        design.mark = rest.isEmpty ? .glyph(name: "pencil") : .drawing(paths: rest)
     }
 }
 
@@ -318,52 +495,6 @@ enum Smoothing {
     }
 
     private static func f(_ v: CGFloat) -> String { String(format: "%.1f", v) }
-}
-
-/// The mark's color: Auto (white or dark, whichever reads on the background) or one you pick.
-private struct MarkColorRow: View {
-    @Binding var design: IconDesign
-    private let options = ["#ffffff", "#17171c", "#fde68a", "#fbcfe8", "#bfdbfe"]
-    var body: some View {
-        HStack(spacing: 10) {
-            Text("Mark").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Button { design.markColorHex = nil } label: {
-                Text("Auto").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 12).frame(height: 32)
-                    .background(design.markColorHex == nil ? Color.primary : Color.tile, in: Capsule())
-                    .foregroundStyle(design.markColorHex == nil ? Color.library : .primary)
-            }
-            .buttonStyle(.plain)
-            ForEach(options, id: \.self) { hex in
-                Button { design.markColorHex = hex } label: {
-                    Circle().fill(Color(hex: hex) ?? .white).frame(width: 28, height: 28)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15)))
-                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: design.markColorHex == hex ? 2 : 0).padding(-4))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// Curated colors that look good in every style, plus your own.
-private struct ColorRow: View {
-    @Binding var color: String
-    private let swatches = ["#3d5afe", "#0ea5e9", "#14b8a6", "#1f9e74", "#84cc16", "#f59e0b", "#f97316", "#f43f5e", "#ec4899", "#7c3aed", "#475569", "#18181b"]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 10) {
-                ForEach(swatches, id: \.self) { hex in
-                    Button { color = hex; UISelectionFeedbackGenerator().selectionChanged() } label: {
-                        Circle().fill(Color(hex: hex) ?? .gray).frame(width: 32, height: 32)
-                            .overlay(Circle().strokeBorder(Color.primary, lineWidth: color.lowercased() == hex ? 2 : 0).padding(-4))
-                    }
-                    .buttonStyle(.plain)
-                }
-                ColorPicker("", selection: Binding(get: { Color(hex: color) ?? .gray }, set: { color = $0.hexString }), supportsOpacity: false)
-                    .labelsHidden().frame(width: 32, height: 32)
-            }
-        }
-    }
 }
 
 extension Color {

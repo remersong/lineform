@@ -1,18 +1,11 @@
 import { z } from "zod";
 
-// Designed app icons (ADR-030, v2): sleek and minimal. One mark (a Lucide glyph, a monogram, your own drawing, or a
-// photo), one color, and a style that decides the composition. Stored on the app (not in a deployment), so changing
-// an icon never needs a new version. Without one, shells draw the manifest's icon and color as a flat mark.
+// Designed app icons (ADR-030, v3): sleek and minimal, on the fixed Euclid tile. A mark (a Lucide glyph, letters,
+// your own drawing, or a photo) with a layout, a background fill, and a faint pattern. Stored on the app (not in a
+// deployment), so changing an icon never needs a new version. Without one, shells draw defaultIconDesign.
 
 const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colors are #rrggbb");
 
-/**
- * flat: solid color, the mark in white, centered.
- * bleed: a two-tone gradient of the color, the mark oversized and thin, breaking out of the corner.
- * ink: near-black, the mark in the color with a soft glow.
- * tint: a pale wash of the color, the mark in the full color.
- */
-export const ICON_STYLES = ["flat", "bleed", "ink", "tint"] as const;
 export const ICON_WEIGHTS = ["thin", "regular", "bold"] as const;
 /** Faint geometry behind the mark, like a figure in Euclid's Elements. The tile's shape (rounded, bottom-right corner
  * cut) is fixed: it's what makes an icon a Euclid icon. */
@@ -37,18 +30,32 @@ export const IconSymbol = z.discriminatedUnion("kind", [
 ]);
 export type IconSymbol = z.infer<typeof IconSymbol>;
 
+/**
+ * The background. solid and gradient are the color itself; dark is near-black with the color as the mark's glow;
+ * light is a pale wash of the color with the mark in full color.
+ */
+export const IconFill = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("solid"), color: Hex }).strict(),
+  /** angle in degrees, 0 = up (CSS): 90 left to right, 135 top-left to bottom-right, 180 top to bottom. */
+  z.object({ kind: z.literal("gradient"), from: Hex, to: Hex, angle: z.number().min(0).max(360) }).strict(),
+  z.object({ kind: z.literal("dark"), color: Hex }).strict(),
+  z.object({ kind: z.literal("light"), color: Hex }).strict(),
+]);
+export type IconFill = z.infer<typeof IconFill>;
+
 export const IconDesign = z
   .object({
-    v: z.literal(2),
-    style: z.enum(ICON_STYLES),
-    symbol: IconSymbol,
-    color: Hex,
-    /** The mark's color; when absent, the style picks one that reads on the background. */
-    markColor: Hex.optional(),
-    pattern: z.enum(ICON_PATTERNS).default("grid"),
+    v: z.literal(3),
+    mark: IconSymbol,
+    /** center: the mark in the middle at `size`. bleed: oversized and thin, breaking out of the bottom-right corner. */
+    layout: z.enum(["center", "bleed"]).default("center"),
+    /** 0.3–0.8: how much of the icon a centered mark fills. */
+    size: z.number().min(0.3).max(0.8).default(0.5),
     weight: z.enum(ICON_WEIGHTS).default("regular"),
-    /** 0.3–1: how much of the icon the mark fills (bleed ignores it). */
-    scale: z.number().min(0.3).max(1).default(0.5),
+    /** The mark's color; when absent, one that reads on the background. */
+    markColor: Hex.optional(),
+    fill: IconFill,
+    pattern: z.enum(ICON_PATTERNS).default("grid"),
   })
   .strict();
 export type IconDesign = z.infer<typeof IconDesign>;
@@ -64,13 +71,13 @@ export function defaultIconDesign(appId: string, name: string): IconDesign {
   let h = 0;
   for (const ch of appId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return {
-    v: 2,
-    style: "flat",
-    symbol: { kind: "letters", text: name.trim().charAt(0).toUpperCase() || "?", font: "geist" },
-    color: DEFAULT_ICON_COLORS[h % DEFAULT_ICON_COLORS.length]!,
-    pattern: "grid",
+    v: 3,
+    mark: { kind: "letters", text: name.trim().charAt(0).toUpperCase() || "?", font: "geist" },
+    layout: "center",
+    size: 0.5,
     weight: "regular",
-    scale: 0.5,
+    fill: { kind: "solid", color: DEFAULT_ICON_COLORS[h % DEFAULT_ICON_COLORS.length]! },
+    pattern: "grid",
   };
 }
 

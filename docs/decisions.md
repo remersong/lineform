@@ -31,7 +31,7 @@
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
 | 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
-| 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), one color, a mark color, a pattern (grid, circle, compass, vesica, none) and a style (flat, bleed, ink, tint). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v2, 2026-12-24) |
+| 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -364,3 +364,11 @@ circle, a compass arc swung from the cut, the vesica, none). Default icons are t
 color picked from a curated palette by a hash of the app id (identical in every shell), with a mark color chosen by
 luminance. Letters can use 8 bundled OFL typefaces (Geist, Geist Mono, Sora, Instrument Serif, Bricolage Grotesque,
 Unbounded, Fraunces, Syne), listed in the third-party notices.
+
+**Amended (2026-12-24), v3: one question per control.** Robert found the maker confusing, and wanted gradients back
+without the earlier confusion. The v2 "style" bundled three unrelated things (the background, the mark's color and the
+composition). v3 splits them: `mark`, `layout` (center at `size`, or bleed), `fill` (`solid`, `gradient` with from, to
+and an angle, `dark` with the color as glow, `light` as a pale wash) and `pattern`. The maker has three tabs that
+match: Mark, Background, Pattern. Gradients are picked from curated pairs, with From/To wells and four direction
+buttons; no stops or angle sliders. The API accepts only v3; shells still read stored v2 designs and convert them
+(flat → solid, bleed → gradient + bleed, ink → dark, tint → light).

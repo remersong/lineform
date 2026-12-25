@@ -83,14 +83,33 @@ struct AppPanel: View {
                 .allowsHitTesting(open)
             if open {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) {
-                        IconView(design: app.summary.design, size: 46, depth: false)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(app.summary.name).font(.system(size: 19, weight: .heavy))
-                            Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
+                    // The way back comes first and biggest: it's what people open this for most.
+                    Button {
+                        close()
+                        host.presented = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            GlyphView(name: "layout-grid", size: 22, color: app.summary.design.markColor)
+                            Text("Back to library").font(.system(size: 18, weight: .bold))
+                            Spacer()
+                            GlyphView(name: "arrow-up-left", size: 18, color: app.summary.design.markColor.opacity(0.7))
+                        }
+                        .foregroundStyle(app.summary.design.markColor)
+                        .padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity).frame(height: 60)
+                        .background(app.summary.design.baseColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                    .buttonStyle(TilePress())
+                    .padding(.bottom, 14)
+
+                    HStack(spacing: 10) {
+                        IconView(design: app.summary.design, size: 34, depth: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(app.summary.name).font(.system(size: 16, weight: .heavy))
+                            Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 8)
                     if app.summary.role != "member" {
                         row("user-plus", sharing ? "Making a link…" : "Share with someone") { Task { await share() } }
                     }
@@ -99,20 +118,6 @@ struct AppPanel: View {
                     if app.summary.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)/manage") {
                         row("sliders-horizontal", "App page") { close(); UIApplication.shared.open(url) }
                     }
-                    Button {
-                        close()
-                        host.presented = nil
-                    } label: {
-                        HStack(spacing: 10) {
-                            GlyphView(name: "layout-grid", size: 19, color: .white)
-                            Text("Back to library").font(.system(size: 16, weight: .bold))
-                        }
-                        .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Color(red: 0.09, green: 0.09, blue: 0.11), in: Capsule())
-                        .foregroundStyle(.white)
-                    }
-                    .buttonStyle(TilePress())
-                    .padding(.top, 12)
                 }
                 .padding(16)
                 .frame(width: 300)

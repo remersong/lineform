@@ -172,6 +172,10 @@ struct RunnerView: View {
             guard let screen = UserDefaults.standard.string(forKey: "EuclidAppScreen") else { return }
             try? await Task.sleep(for: .seconds(3))
             if screen == "panel" { withAnimation { panelOpen = true } }
+            if screen.hasPrefix("switch:"), let target = host.cache.savedLibrary().first(where: { $0.slug == String(screen.dropFirst(7)) }) {
+                log("switching to \(target.slug)")
+                await host.open(target, session: session)
+            }
             if screen == "dial" {
                 let w = UIScreen.main.bounds.width
                 let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first?.safeAreaInsets.top }.first ?? 59

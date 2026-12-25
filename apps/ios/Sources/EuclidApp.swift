@@ -66,9 +66,10 @@ struct RootView: View {
                     .onAppear { host.prewarm() }
             }
         }
-        // Opening an app grows its icon into the app (and swiping down shrinks it back), iOS 18+.
-        .fullScreenCover(item: $host.presented) { app in
-            RunnerView(app: app).modifier(ZoomDestination(id: app.summary.id, ns: zoom))
+        // Opening an app grows its icon into the app (and swiping down shrinks it back), iOS 18+. The cover stays up
+        // while switching apps with the dial, so one app turns into the next instead of closing and reopening.
+        .fullScreenCover(isPresented: Binding(get: { host.presented != nil }, set: { if !$0 { host.presented = nil } })) {
+            AppStage().modifier(ZoomDestination(id: host.zoomSource ?? "", ns: zoom))
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await Reminders.shared.refresh() } }
@@ -187,5 +188,48 @@ struct RootView: View {
                 log("reopened \(app.slug) (version \(host.presented?.deploymentNumber ?? 0))")
             }
         }
+    }
+}
+
+/// The open app, and the turn from one app to the next when switching with the dial: the current app swings away
+/// around the top-right corner (where the dial is) as the next swings in.
+struct AppStage: View {
+    @EnvironmentObject private var host: AppHost
+    @State private var last: RunningApp?
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let app = host.presented ?? last {
+                RunnerView(app: app)
+                    .id(app.id)
+                    .transition(.dialTurn)
+            }
+        }
+        .animation(.spring(response: 0.55, dampingFraction: 0.86), value: host.presented?.id)
+        .onChange(of: host.presented?.id, initial: true) { _, _ in if let p = host.presented { last = p } }
+    }
+}
+
+private struct DialTurn: ViewModifier {
+    let angle: Double
+    let fade: Double
+    func body(content: Content) -> some View {
+        // No clip: at rest the app must reach under the status bar and home indicator.
+        content
+            .rotationEffect(.degrees(angle), anchor: .topTrailing)
+            .scaleEffect(1 - abs(angle) / 260, anchor: .topTrailing)
+            .opacity(fade)
+            .shadow(color: .black.opacity(angle == 0 ? 0 : 0.4), radius: 30)
+    }
+}
+
+extension AnyTransition {
+    /// Like turning a dial: the next app swings in from one side of the top-right corner, the last one out the other.
+    static var dialTurn: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: DialTurn(angle: -32, fade: 0.2), identity: DialTurn(angle: 0, fade: 1)),
+            removal: .modifier(active: DialTurn(angle: 32, fade: 0), identity: DialTurn(angle: 0, fade: 1))
+        )
     }
 }
