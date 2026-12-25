@@ -153,15 +153,15 @@ struct FavoritesView: View {
         let others = apps.filter { !state.isFavorite($0.id) }
         VStack(spacing: 0) {
             PageBar(title: "Favorites") { dismiss() }
+            FavoritesDial(apps: favorites)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
             List {
                 Section {
                     ForEach(favorites) { app in row(app, on: true) }
                         .onMove { state.moveFavorites(from: $0, to: $1) }
                 } header: {
                     header("Favorites \(favorites.count) of \(HubState.maxFavorites)")
-                } footer: {
-                    Text("In any app, hold its icon in the corner and slide to switch to one of these.")
-                        .font(.hub(size: 13)).foregroundStyle(.secondary)
                 }
                 if !others.isEmpty {
                     Section { ForEach(others) { app in row(app, on: false) } } header: { header("Other apps") }
@@ -198,5 +198,48 @@ struct FavoritesView: View {
         .buttonStyle(.plain)
         .disabled(full)
         .listRowBackground(Color.tile)
+    }
+}
+
+/// A picture of the switcher you get by holding an app's corner icon: a dark quarter-dial with your favorites where
+/// they'll sit, empty slots for the rest, and how to use it.
+private struct FavoritesDial: View {
+    let apps: [AppSummary]
+
+    var body: some View {
+        GeometryReader { g in
+            let pivot = CGPoint(x: g.size.width - 24, y: 26)
+            ZStack(alignment: .topLeading) {
+                Color(red: 0.11, green: 0.1, blue: 0.1)
+                Circle()
+                    .fill(RadialGradient(colors: [Color(white: 0.21), Color(white: 0.1)], center: UnitPoint(x: 0.25, y: 0.75), startRadius: 0, endRadius: 280))
+                    .frame(width: 472, height: 472)
+                    .position(pivot)
+                ForEach(0..<HubState.maxFavorites, id: \.self) { i in slot(i).position(spot(i, pivot: pivot)) }
+                Text("In any app, hold its icon in the corner and slide to one of these to switch.")
+                    .font(.hub(size: 13)).foregroundStyle(.white.opacity(0.72))
+                    .frame(width: 170, alignment: .leading)
+                    .padding(18)
+                    .frame(maxHeight: .infinity, alignment: .bottomLeading)
+            }
+        }
+        .frame(height: 230)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: apps.map(\.id))
+    }
+
+    /// Where slot `i` sits on the dial (the same arc as the real one: from below the corner round to its left).
+    private func spot(_ i: Int, pivot: CGPoint) -> CGPoint {
+        let degrees = 97 + 76 * Double(i) / Double(HubState.maxFavorites - 1)
+        let a = degrees * .pi / 180
+        return CGPoint(x: pivot.x + 170 * cos(a), y: pivot.y + 170 * sin(a))
+    }
+
+    @ViewBuilder private func slot(_ i: Int) -> some View {
+        if i < apps.count {
+            IconView(design: apps[i].design, size: 44)
+        } else {
+            EuclidTile().strokeBorder(.white.opacity(0.32), style: StrokeStyle(lineWidth: 2, dash: [5, 4])).frame(width: 44, height: 44)
+        }
     }
 }
