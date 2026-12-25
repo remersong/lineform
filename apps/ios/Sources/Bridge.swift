@@ -171,7 +171,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func initPayload() -> [String: Any] {
-        let insets = webView?.safeAreaInsets ?? .zero // includes the hub's handle (AppWebView)
+        let insets = webView?.safeAreaInsets ?? .zero
         let dark = webView?.traitCollection.userInterfaceStyle == .dark
         return [
             "token": appToken,

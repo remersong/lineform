@@ -49,9 +49,11 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
 
 ### Running an app
 - Apps run full screen with no hub chrome.
-- **Return to the hub:** a small floating handle at the bottom edge (tap = home, drag up = app switcher).
-  Prototype in M1 and test on real users before committing. Avoid the top-edge and left-edge gestures, which
-  conflict with iOS system gestures and with in-app back navigation.
+- **The capsule (decided 2026-12-24):** a pill in the top-right of the row under the status bar, like WeChat Mini
+  Programs. ◎ returns to the library; ••• opens a native menu: switch to another app (running ones first), About,
+  Share link, Reload, App page. The earlier bottom handle was dropped: it looked like iOS's own home bar. Pages get
+  `--euclid-capsule-width` (108px) and `--euclid-capsule-height` (44px) to keep the corner clear; the kit's Navigator
+  bar lines up with it. Edge gestures stay free for in-app navigation.
 - **App switching:** keep the last 3 `WKWebView`s alive for instant switching. Evict least-recently-used.
 - **Keep one spare warmed `WKWebView`.** Create it at hub launch (load an empty document) and replace it each
   time an app takes it. Spike S1 measured 730–1360 ms to first JS with a fresh web view and 26–38 ms with a

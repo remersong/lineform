@@ -93,7 +93,11 @@ export function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-6" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 64px)" }}>
+    <main
+      className="mx-auto flex min-h-dvh max-w-md flex-col px-5"
+      // Start below the hub's capsule row (iPhone); 24px on the web.
+      style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))", paddingBottom: "calc(env(safe-area-inset-bottom) + 64px)" }}
+    >
       <header className="flex items-start justify-between">
         <div>
           <p className="text-[15px] text-muted">{format(new Date(), "EEEE, MMMM d")}</p>

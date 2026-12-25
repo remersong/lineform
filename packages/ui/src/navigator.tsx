@@ -210,7 +210,8 @@ function Bar({ title, back, onBack }: { title?: string; back?: string; onBack: (
           </button>
         )}
       </div>
-      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", maxWidth: "60vw" }}>{title}</div>
+      {/* Never under the hub's capsule (top right on iPhone). */}
+      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", maxWidth: "calc(100vw - 2 * max(var(--euclid-capsule-width, 0px), 88px))" }}>{title}</div>
       <div />
     </div>
   );

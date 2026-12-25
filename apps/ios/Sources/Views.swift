@@ -304,7 +304,6 @@ struct RunnerView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
-    @State private var keyboardUp = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -340,26 +339,15 @@ struct RunnerView: View {
                 if let error = app.lastError, app.started {
                     errorToast(error)
                 }
-                // Back to the library: a small handle above the home indicator (docs/ios.md). Hidden while typing.
-                if !keyboardUp {
-                    Button { host.presented = nil } label: {
-                        Capsule().fill(Color(.tertiaryLabel)).frame(width: 110, height: 5).frame(width: 160, height: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back to library")
-                }
             }
             .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        // The hub's control: top-right, centered in the row under the status bar (docs/ios.md).
+        .overlay(alignment: .topTrailing) {
+            AppCapsule(app: app).padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2).padding(.trailing, 10)
         }
         .statusBarHidden(false)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            keyboardUp = true
-            (app.webView as? AppWebView)?.extraBottom = 0 // the handle hides while typing
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardUp = false
-            (app.webView as? AppWebView)?.extraBottom = AppHost.handleHeight
-        }
     }
 
     private func notice(title: String, detail: String) -> some View {
