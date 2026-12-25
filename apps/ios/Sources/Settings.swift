@@ -244,10 +244,23 @@ private struct FavoritesDial: View {
                 }
                 ForEach(apps) { app in
                     let lifted = dragging == app.id
+                    let removing = lifted && target == nil
                     IconView(design: app.design, size: 44)
+                        // Off the dial: letting go takes it out of your favorites.
+                        .overlay(alignment: .topLeading) {
+                            if removing {
+                                GlyphView(name: "minus", size: 12, color: .white)
+                                    .frame(width: 20, height: 20)
+                                    .background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Circle())
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                                    .offset(x: -7, y: -7)
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+                        }
+                        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: removing)
                         .scaleEffect(lifted ? 1.25 : 1)
                         .shadow(color: .black.opacity(lifted ? 0.5 : 0), radius: 12, y: 8)
-                        .opacity(lifted && target == nil ? 0.55 : 1)
+                        .opacity(removing ? 0.7 : 1)
                         .position(lifted ? point : spot(order.firstIndex(of: app.id) ?? 0, pivot: pivot))
                         .zIndex(lifted ? 1 : 0)
                         .highPriorityGesture(drag(app.id, pivot: pivot)) // over the page's scrolling
