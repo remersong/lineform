@@ -1,17 +1,18 @@
 import SwiftUI
 
-/// The hub's control while an app is open: a small pill in the top-right corner (like WeChat Mini Programs), clearly
-/// Euclid's and never mistaken for iOS's own home bar. ••• opens a native menu (jump to another app, About, Share,
-/// Reload, App page); ◎ goes back to the library. Apps keep the corner clear using --euclid-capsule-width.
+/// The hub's control while an app is open: a small glass capsule in the top-right corner (like WeChat Mini Programs),
+/// clearly Euclid's and never mistaken for iOS's own home bar. ••• opens a native menu (switch to another app, Share =
+/// invite, About, Reload, App page); ✕ goes back to the library. Apps keep the corner clear with --euclid-capsule-width.
 struct AppCapsule: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
     @State private var about = false
+    @State private var sharing = false
 
-    static let size = CGSize(width: 87, height: 32)
+    static let size = CGSize(width: 80, height: 32)
     /// What apps reserve on the right of their top row: the capsule plus its margins.
-    static let reservedWidth: CGFloat = 108
+    static let reservedWidth: CGFloat = 104
     /// The top row (below the status bar) the capsule sits in the middle of.
     static let rowHeight: CGFloat = 44
 
@@ -29,33 +30,43 @@ struct AppCapsule: View {
                     }
                 }
                 Section {
-                    Button { about = true } label: { Label("About \(app.summary.name)", systemImage: "info.circle") }
-                    if let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)") {
-                        ShareLink(item: url, subject: Text(app.summary.name)) { Label("Share link", systemImage: "square.and.arrow.up") }
+                    if app.summary.role != "member" {
+                        Button { Task { await share() } } label: { Label("Share…", systemImage: "person.crop.circle.badge.plus") }
                     }
+                    Button { about = true } label: { Label("About \(app.summary.name)", systemImage: "info.circle") }
                     Button { Task { await host.reload(app, session: session) } } label: { Label("Reload", systemImage: "arrow.clockwise") }
                     if app.summary.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)/manage") {
                         Link(destination: url) { Label("App page", systemImage: "slider.horizontal.3") }
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
             .accessibilityLabel("App menu")
 
-            Rectangle().fill(.primary.opacity(0.15)).frame(width: 0.5, height: 18)
-
             Button { host.presented = nil } label: {
-                Image(systemName: "smallcircle.circle").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
-            .accessibilityLabel("Back to library")
+            .accessibilityLabel("Close and go back to the library")
         }
         .foregroundStyle(.primary)
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 0.5))
+        .modifier(Glass())
+        .disabled(sharing)
         .sheet(isPresented: $about) {
             AboutView(app: app.summary, names: [:]).presentationDetents([.medium])
+        }
+    }
+
+    /// Share = invite: a fresh invite link (as a member) in the share sheet. Roles are changed on the app page.
+    private func share() async {
+        sharing = true
+        defer { sharing = false }
+        do {
+            let link = try await session.api.createInvite(appId: app.summary.id)
+            NativeUI.share(text: "Join \(app.summary.name) on Euclid", url: link) { _ in }
+        } catch {
+            app.lastError = error.localizedDescription
         }
     }
 
@@ -64,5 +75,16 @@ struct AppCapsule: View {
         let running = host.running.values.filter { $0.id != app.id && $0.previewBuild == nil }.sorted { $0.lastUsed > $1.lastUsed }.map(\.summary)
         let library = host.cache.savedLibrary().filter { a in a.id != app.summary.id && a.liveDeploymentId != nil && !running.contains { $0.id == a.id } }
         return Array((running + library).prefix(6))
+    }
+}
+
+/// iOS 26's Liquid Glass, like the system's own buttons; a blurred capsule on older iOS.
+private struct Glass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
+        }
     }
 }

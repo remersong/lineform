@@ -123,6 +123,14 @@ final class API {
     // MARK: Apps
 
     func apps() async throws -> AppsResponse { try await send("GET", "/v1/apps") }
+    /// A new invite link for an app (owners and admins), to send with the share sheet.
+    func createInvite(appId: String, role: String = "member") async throws -> URL {
+        struct Created: Decodable { let url: String }
+        let r: Created = try await send("POST", "/v1/apps/\(appId)/invites", body: ["role": role])
+        guard let url = URL(string: r.url) else { throw APIError(status: 500, code: "invalid", message: "The server sent a bad invite link") }
+        return url
+    }
+
     /// Joins an app with an invite link's token; returns the app's id.
     func acceptInvite(token: String) async throws -> String {
         struct Accepted: Decodable { let appId: String }
