@@ -15,4 +15,6 @@ execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { stdio: "inhe
 
 copyFileSync(snapshot, path.join(out, "snapshot.json"));
 copyFileSync(require.resolve("esbuild-wasm/esbuild.wasm"), path.join(out, "esbuild.wasm"));
-console.log("copied builder assets to public/builder/");
+// Open-source notices (ADR-027), linked from the hub's Account screen and the web shell's.
+copyFileSync(path.resolve(import.meta.dirname, "../../../THIRD_PARTY_NOTICES.md"), path.resolve(import.meta.dirname, "../public/third-party-notices.txt"));
+console.log("copied builder assets to public/builder/ and the notices to public/");

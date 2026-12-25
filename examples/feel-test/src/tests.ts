@@ -36,14 +36,14 @@ export const TESTS: Test[] = [
     title: "Typing",
     try: "Fill in the fields. Notice the keyboard types, the date picker, the bar above the keyboard, and whether Save stays reachable.",
     kind: "mixed",
-    why: "Native keyboards and wheel pickers come for free (a strength). The ‹ › Done bar above the keyboard, and fixed footers fighting the keyboard, are classic web tells.",
+    why: "Native keyboards and wheel pickers come for free. The hub now removes the ‹ › Done bar web views add above the keyboard and shrinks the app to fit above it, so the footer stays put, like a native screen.",
   },
   {
     id: "haptics",
     title: "Haptics",
-    try: "Tap the buttons. Do you feel anything?",
-    kind: "gap",
-    why: "iOS WebKit has no vibration or haptics API. The hub could add one through the bridge (like location), which is the general fix for missing device features.",
+    try: "Tap the buttons. Do you feel each one?",
+    kind: "bridge",
+    why: "iOS WebKit has no haptics API, so the hub plays them natively when the app asks through the bridge (euclid.haptics). Same fix as location: the hub fills the gap.",
   },
   {
     id: "camera",

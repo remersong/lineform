@@ -120,6 +120,12 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `reminders.markDone` | app → shell | `{ id, date? }` | `date` defaults to today |
 | `reminders.remove` | app → shell | `{ id }` | |
 | `reminders.list` | app → shell | none | Reply: `{ supported, permission, reminders }` |
+| `device.location` | app → shell | none | Reply: `{ latitude, longitude, accuracy }`; needs `"device": ["location"]` |
+| `haptics.impact` | app → shell | `{ style: 'light'|'medium'|'heavy'|'soft'|'rigid' }` | No reply. iPhone: UIKit haptics. Web: Android vibrate, else nothing |
+| `haptics.notification` | app → shell | `{ type: 'success'|'warning'|'error' }` | No reply |
+| `haptics.selection` | app → shell | none | No reply |
+| `ui.dialog` | app → shell | `{ kind?: 'alert'|'sheet', title?, message?, buttons: [{ id, label, style?: 'default'|'cancel'|'destructive' }] }` (1–6 buttons) | Reply: `{ buttonId }` (null if dismissed). iPhone: UIAlertController. Web: a dialog drawn by the shell |
+| `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 
 Transport:

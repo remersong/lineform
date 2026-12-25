@@ -23,6 +23,9 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
         <button className={subtleButtonClass} onClick={signOut}>
           <LogOut className="size-4" /> Sign out
         </button>
+        <a href="/third-party-notices.txt" className="block text-xs text-slate-400 underline">
+          Open-source notices
+        </a>
       </div>
     </Page>
   );

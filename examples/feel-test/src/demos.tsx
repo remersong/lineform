@@ -229,21 +229,27 @@ function KeyboardDemo() {
 }
 
 function HapticsDemo() {
-  const supported = typeof navigator !== "undefined" && "vibrate" in navigator;
-  const [taps, setTaps] = useState(0);
+  const web = typeof navigator !== "undefined" && "vibrate" in navigator;
+  const buttons: [string, () => void][] = [
+    ["Light", () => euclid.haptics.impact("light")],
+    ["Heavy", () => euclid.haptics.impact("heavy")],
+    ["Tick", () => euclid.haptics.selection()],
+    ["Success", () => euclid.haptics.notification("success")],
+    ["Warning", () => euclid.haptics.notification("warning")],
+    ["Error", () => euclid.haptics.notification("error")],
+  ];
   return (
     <div className="space-y-3">
-      <p className={`${card} text-sm`}>
-        <code>navigator.vibrate</code> is <strong>{supported ? "available" : "not available"}</strong> here.
-      </p>
       <div className="grid grid-cols-3 gap-2">
-        {["Light", "Success", "Error"].map((k, i) => (
-          <button key={k} className={subtle} onClick={() => (setTaps((n) => n + 1), navigator.vibrate?.([10, 20, 30][i]!))}>
-            {k}
+        {buttons.map(([label, run]) => (
+          <button key={label} className={subtle} onClick={run}>
+            {label}
           </button>
         ))}
       </div>
-      {taps > 0 && <p className="text-sm text-slate-500">Tapped {taps}×. A native app would have given a small tick each time.</p>}
+      <p className="text-sm text-slate-500">
+        These go through the hub to the iPhone's haptic engine. The web itself has none here (<code>navigator.vibrate</code> is {web ? "available" : "missing"}).
+      </p>
     </div>
   );
 }

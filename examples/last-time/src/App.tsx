@@ -65,6 +65,7 @@ export function App() {
     const previous = t.history ?? [];
     if (previous[0] === date && date === today()) return show(`${t.name} is already done today`);
     change(t.id, { history: withDate(previous, date) });
+    euclid.haptics.impact("medium");
     setJustDone(t.id);
     setTimeout(() => setJustDone((id) => (id === t.id ? null : id)), 1000);
     show(date === today() ? `${t.name}: done today` : `${t.name}: added ${format(new Date(`${date}T12:00`), "MMM d")}`, () =>
@@ -83,6 +84,17 @@ export function App() {
   }
 
   async function remove(t: Doc) {
+    const choice = await euclid.ui.dialog({
+      kind: "sheet",
+      title: `Delete ${t.name}?`,
+      message: "Its history goes too.",
+      buttons: [
+        { id: "delete", label: "Delete", style: "destructive" },
+        { id: "cancel", label: "Cancel", style: "cancel" },
+      ],
+    });
+    if (choice !== "delete") return;
+    euclid.haptics.notification("success");
     setPanel(null);
     setThings((list) => list!.filter((x) => x.id !== t.id));
     try {

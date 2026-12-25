@@ -3,6 +3,7 @@
 // window and validated before use.
 import type { InitPayload, Msg, Theme } from "@euclid/bridge";
 import { AppMessage } from "@euclid/bridge/schemas";
+import { showDialog } from "./dialog";
 
 export type Token = { token: string; expiresAt: string };
 
@@ -18,6 +19,8 @@ export type BridgeHostOptions = {
   onTitle?: (title: string) => void;
   onStarted?: () => void;
   onAppError?: (message: string) => void;
+  /** A short message for the person, e.g. "Copied to the clipboard". */
+  onNotice?: (message: string) => void;
   /** Device features the app declared in euclid.json; undeclared ones are refused. */
   device?: readonly string[];
 };
@@ -92,6 +95,30 @@ export function hostBridge(opts: BridgeHostOptions) {
           { timeout: 30_000, maximumAge: 60_000 },
         );
         break;
+      case "haptics.impact":
+      case "haptics.notification":
+      case "haptics.selection":
+        // Browsers on iPhone have no haptics; Android's vibrate is the closest thing.
+        navigator.vibrate?.(msg.type === "haptics.notification" ? [12, 60, 12] : 10);
+        break;
+      case "ui.dialog":
+        reply(msg.id, { buttonId: await showDialog(msg.payload) });
+        break;
+      case "ui.share": {
+        const { text, url } = msg.payload;
+        try {
+          if (navigator.share) {
+            await navigator.share({ text, url });
+          } else {
+            await navigator.clipboard.writeText([text, url].filter(Boolean).join(" "));
+            opts.onNotice?.("Copied to the clipboard");
+          }
+          reply(msg.id, { completed: true });
+        } catch {
+          reply(msg.id, { completed: false }); // dismissed, or no permission
+        }
+        break;
+      }
       case "reminders.list":
         reply(msg.id, { supported: false, permission: "denied", reminders: [] });
         break;

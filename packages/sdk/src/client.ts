@@ -1,6 +1,11 @@
 import type {
   AppToShell,
   ErrorReply,
+  ShareReply,
+  DialogOptions,
+  DialogReply,
+  HapticImpact,
+  HapticNotification,
   InitPayload,
   LocationReply,
   Msg,
@@ -285,6 +290,28 @@ export function createEuclid(opts: CreateOptions = {}) {
     get: () => request<LocationReply>("device.location", undefined, 60_000),
   };
 
+  // Native feel (ADR-026). On iPhone these are the real thing; on the web the shell does its best (no haptics,
+  // a styled dialog, the browser's share or copying the link).
+  const haptics = {
+    /** A physical tap: "light" for small things, "medium"/"heavy" for bigger ones. */
+    impact: (style: HapticImpact = "light") => void send("haptics.impact", { style }),
+    /** Success, warning or error feedback. */
+    notification: (type: HapticNotification) => void send("haptics.notification", { type }),
+    /** A tick for changing a selection (pickers, segmented controls). */
+    selection: () => void send("haptics.selection"),
+  };
+
+  const LONG_WAIT_MS = 10 * 60_000; // dialogs and share sheets wait for the person
+  const ui = {
+    /**
+     * A native dialog. Resolves with the tapped button's id, or null if dismissed.
+     * `await euclid.ui.dialog({ title: "Delete?", buttons: [{ id: "cancel", label: "Cancel", style: "cancel" }, { id: "delete", label: "Delete", style: "destructive" }] })`
+     */
+    dialog: async (options: DialogOptions) => (await request<DialogReply>("ui.dialog", options, LONG_WAIT_MS)).buttonId,
+    /** The system share sheet with text and/or a link. Resolves true if the person shared (or copied) it. */
+    share: async (content: { text?: string; url?: string }) => (await request<ShareReply>("ui.share", content, LONG_WAIT_MS)).completed,
+  };
+
   // Installed right away rather than after init, so first-render crashes are caught too.
   installErrorHandlers();
 
@@ -320,6 +347,8 @@ export function createEuclid(opts: CreateOptions = {}) {
     services,
     apps,
     location: geo,
+    haptics,
+    ui,
     shell: {
       home: () => void send("shell.home"),
       setTitle: (title: string) => void send("shell.setTitle", { title: title.slice(0, 80) }),

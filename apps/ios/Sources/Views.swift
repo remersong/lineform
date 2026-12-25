@@ -332,6 +332,11 @@ struct AccountView: View {
                 Section {
                     Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.").font(.footnote).foregroundStyle(.secondary)
                 }
+                Section {
+                    if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
+                        Link("Open-source notices", destination: url)
+                    }
+                }
             }
             .navigationTitle("Account")
         }

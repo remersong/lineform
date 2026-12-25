@@ -44,6 +44,16 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
 - **Location**: add `"device": ["location"]`, then `const { latitude, longitude } = await euclid.location.get()`.
   It can throw (`permission_denied`, `location_unavailable`); offer a way to type a place instead.
 
+## Feel native (people use these apps on iPhones)
+- **Haptics:** `euclid.haptics.impact("light" | "medium" | "heavy")` when something physical happens (marking done,
+  snapping into place), `euclid.haptics.notification("success" | "warning" | "error")` for outcomes,
+  `euclid.haptics.selection()` for changing a choice. Use them sparingly.
+- **Dialogs:** never `alert`/`confirm` (blocked). Use `await euclid.ui.dialog({ kind: "sheet", title, message,
+  buttons: [{ id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })`,
+  which resolves to the tapped button's id (null if dismissed). It's a real iOS alert or action sheet on iPhone.
+- **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
+- Prefer optimistic updates: change the screen first, save in the background, and put it back if saving fails.
+
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
 don't persist at all. `fetch` to other sites is blocked unless the host is declared in `connects` (above).

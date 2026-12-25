@@ -28,6 +28,7 @@
 | 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
 | 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
+| 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -240,3 +241,21 @@ The agent guide tells Claude to use them. Precedents: WeChat Mini Programs (host
 Ionic/Capacitor, Expo Router. Build order follows the Feel Test ratings.
 **Consequences.** Lower ceiling than native for heavy animation and deep device features; much lower floor. Each
 bridge feature is iOS work, done once for all apps.
+
+### ADR-027: Borrowing third-party code
+**Context.** Euclid will be published, and the native-feel work (ADR-026) can either rebuild solved problems or
+use existing open-source work (Capacitor, Motion, Ionic, Telegram's mini-app API).
+**Decision.** Own the contracts, borrow the implementations: the bridge protocol, SDK, `@euclid/ui` component API,
+hub, builder and design are ours; gesture physics, sheet mechanics and platform quirks come from proven projects,
+used as a dependency (big and maintained, e.g. Motion), copied into the repo with attribution (small and stable,
+e.g. Capacitor Swift snippets), or reimplemented from their ideas (Ionic's swipe-back, Telegram's API shape).
+- **Licenses:** MIT, MIT-0, ISC, 0BSD, BSD-2/3-Clause, Apache-2.0, CC0, Unlicense, BlueOak only. Anything else needs
+  a justified exception in `scripts/licenses.mjs` (today: MPL-2.0 lightningcss and CC-BY caniuse-lite, build tools
+  used unmodified; LGPL libvips inside miniflare, dev-only). `node scripts/licenses.mjs check` runs in CI.
+- **Notices:** `THIRD_PARTY_NOTICES.md` is generated (`node scripts/licenses.mjs notices`), published by the web
+  shell at `/third-party-notices.txt` and linked from Account on web and iPhone. App bundles keep libraries' license
+  comments (`legalComments: "eof"`).
+- **Pinning:** libraries bundled into apps (the builder's snapshot) use exact versions; the lockfile pins the rest.
+  Every library added to the app allowlist ships in every app, so additions need a size and license check.
+**Consequences.** Regenerate the notices when dependencies change (CI could later fail if they're stale). Copied
+code keeps its original license header.

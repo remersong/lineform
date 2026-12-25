@@ -23,7 +23,6 @@ export function Details({
   const gap = typicalGap(history);
   const { count, unit } = age(s.elapsed);
   const [otherDay, setOtherDay] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -90,8 +89,8 @@ export function Details({
         <button className={`${row} flex-1 justify-center`} onClick={onEdit}>
           Edit
         </button>
-        <button className={`${row} flex-1 justify-center text-late`} onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}>
-          {confirmDelete ? "Tap again to delete" : "Delete"}
+        <button className={`${row} flex-1 justify-center text-late`} onClick={onDelete}>
+          Delete
         </button>
       </div>
     </div>

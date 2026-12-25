@@ -46,7 +46,22 @@ export type AppToShell = {
   "reminders.list": undefined;
   /** The device's location; the app must declare `"device": ["location"]` in euclid.json. */
   "device.location": undefined;
+  // Native feel (ADR-026), modeled on Telegram's mini-app API. Haptics are fire-and-forget (no reply).
+  "haptics.impact": { style: HapticImpact };
+  "haptics.notification": { type: HapticNotification };
+  "haptics.selection": undefined;
+  /** A native alert (`kind: "alert"`) or action sheet (`"sheet"`). Reply: `{ buttonId }`, null if dismissed. */
+  "ui.dialog": DialogOptions;
+  /** The system share sheet. Reply: `{ completed }`. */
+  "ui.share": { text?: string; url?: string };
 };
+
+export type HapticImpact = "light" | "medium" | "heavy" | "soft" | "rigid";
+export type HapticNotification = "success" | "warning" | "error";
+export type DialogButton = { id: string; label: string; style?: "default" | "cancel" | "destructive" };
+export type DialogOptions = { kind?: "alert" | "sheet"; title?: string; message?: string; buttons: DialogButton[] };
+export type DialogReply = { buttonId: string | null };
+export type ShareReply = { completed: boolean };
 
 /** Shell → app messages (replies carry `replyTo`). */
 export type ShellToApp = {

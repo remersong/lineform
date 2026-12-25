@@ -34,5 +34,24 @@ export const AppMessage = z.discriminatedUnion("type", [
   Envelope.extend({ type: z.literal("reminders.remove"), payload: z.object({ id: z.string().max(40) }) }),
   Envelope.extend({ type: z.literal("reminders.list") }),
   Envelope.extend({ type: z.literal("device.location") }),
+  Envelope.extend({ type: z.literal("haptics.impact"), payload: z.object({ style: z.enum(["light", "medium", "heavy", "soft", "rigid"]) }) }),
+  Envelope.extend({ type: z.literal("haptics.notification"), payload: z.object({ type: z.enum(["success", "warning", "error"]) }) }),
+  Envelope.extend({ type: z.literal("haptics.selection") }),
+  Envelope.extend({
+    type: z.literal("ui.dialog"),
+    payload: z.object({
+      kind: z.enum(["alert", "sheet"]).optional(),
+      title: z.string().max(120).optional(),
+      message: z.string().max(1000).optional(),
+      buttons: z
+        .array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(40), style: z.enum(["default", "cancel", "destructive"]).optional() }))
+        .min(1)
+        .max(6),
+    }),
+  }),
+  Envelope.extend({
+    type: z.literal("ui.share"),
+    payload: z.object({ text: z.string().max(4000).optional(), url: z.url({ protocol: /^https?$/ }).max(2000).optional() }).refine((p) => p.text || p.url, "Share text or a URL"),
+  }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

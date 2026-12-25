@@ -46,6 +46,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       target: TARGET,
       jsx: "automatic",
       minify: true,
+      legalComments: "eof", // keep libraries' license comments in every app bundle (ADR-027)
       define: DEFINE,
       logLevel: "silent",
       plugins: [virtualFs(snapshot, sources, candidates)],

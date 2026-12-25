@@ -88,6 +88,34 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                     reply(to: id, ["error": ["code": "location_unavailable", "message": error.localizedDescription]])
                 }
             }
+        case "haptics.impact":
+            NativeUI.impact(payload?["style"] as? String ?? "light")
+        case "haptics.notification":
+            NativeUI.notification(payload?["type"] as? String ?? "success")
+        case "haptics.selection":
+            NativeUI.selection()
+        case "ui.dialog":
+            // Validated like the web shell does (packages/bridge/src/schemas.ts): bounded text, 1–6 buttons.
+            let buttons = ((payload?["buttons"] as? [[String: Any]]) ?? []).prefix(6).compactMap { b -> NativeUI.Button? in
+                guard let id = b["id"] as? String, let label = b["label"] as? String, !id.isEmpty, !label.isEmpty else { return nil }
+                return NativeUI.Button(id: String(id.prefix(40)), label: String(label.prefix(40)), style: b["style"] as? String)
+            }
+            guard !buttons.isEmpty else {
+                reply(to: id, ["error": ["code": "invalid", "message": "A dialog needs at least one button"]])
+                return
+            }
+            NativeUI.dialog(kind: payload?["kind"] as? String, title: (payload?["title"] as? String).map { String($0.prefix(120)) },
+                            message: (payload?["message"] as? String).map { String($0.prefix(1000)) }, buttons: Array(buttons)) { [weak self] tapped in
+                self?.reply(to: id, ["buttonId": tapped as Any])
+            }
+        case "ui.share":
+            let text = (payload?["text"] as? String).map { String($0.prefix(4000)) }
+            let url = (payload?["url"] as? String).flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme ?? "") ? $0 : nil }
+            guard text != nil || url != nil else {
+                reply(to: id, ["error": ["code": "invalid", "message": "Share text or a URL"]])
+                return
+            }
+            NativeUI.share(text: text, url: url) { [weak self] completed in self?.reply(to: id, ["completed": completed]) }
         case "reminders.list":
             reply(to: id, ["supported": false, "permission": "undetermined", "reminders": []])
         case "reminders.set", "reminders.markDone", "reminders.remove":

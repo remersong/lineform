@@ -231,3 +231,34 @@ describe("integrations", () => {
     await expect(second).rejects.toMatchObject({ code: "not_declared" });
   });
 });
+
+describe("native feel", () => {
+  it("sends haptics without waiting for a reply", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await euclid.ready();
+    euclid.haptics.impact("medium");
+    euclid.haptics.notification("success");
+    euclid.haptics.selection();
+    expect(shell.sent.slice(-3).map((m) => [m.type, m.payload])).toEqual([
+      ["haptics.impact", { style: "medium" }],
+      ["haptics.notification", { type: "success" }],
+      ["haptics.selection", undefined],
+    ]);
+  });
+
+  it("resolves a dialog with the tapped button, and share with whether it completed", async () => {
+    const shell = fakeShell();
+    const euclid = createEuclid({ transport: shell.transport, fetch: fakeFetch().fn, errorTarget: null });
+    await euclid.ready();
+    const choice = euclid.ui.dialog({ title: "Delete?", buttons: [{ id: "cancel", label: "Cancel", style: "cancel" }, { id: "delete", label: "Delete", style: "destructive" }] });
+    const ask = shell.sent.find((m) => m.type === "ui.dialog")!;
+    shell.deliver({ v: 1, id: "d1", type: "reply", replyTo: ask.id, payload: { buttonId: "delete" } });
+    expect(await choice).toBe("delete");
+
+    const shared = euclid.ui.share({ url: "https://example.com" });
+    const share = shell.sent.find((m) => m.type === "ui.share")!;
+    shell.deliver({ v: 1, id: "s1", type: "reply", replyTo: share.id, payload: { completed: false } });
+    expect(await shared).toBe(false);
+  });
+});
