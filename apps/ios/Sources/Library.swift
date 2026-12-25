@@ -41,7 +41,12 @@ struct LibraryView: View {
     @State private var sheetTop: CGFloat = 200
     /// How far the list has scrolled, to hold the header in place under the sheet.
     @State private var scrolled: CGFloat = 0
-    private var headerGone: Bool { sheetTop <= StatusBar.height }
+    /// 0 while the header shows, 1 once the sheet fills the screen: over the last stretch the brand color blends into the
+    /// library's, with the scroll, so nothing switches at once.
+    private var docking: Double { min(1, max(0, (StatusBar.height + 48 - sheetTop) / 48)) }
+    private var headerGone: Bool { docking > 0.5 }
+    /// The brand color, blended toward the library's as the sheet docks.
+    private var topColor: some View { ZStack { Color.brand; Color.library.opacity(docking) } }
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
@@ -78,6 +83,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // The header stays where it is while the sheet slides up over it.
                 header
+                    .opacity(1 - docking)
                     .offset(y: max(0, scrolled))
                     .background(GeometryReader { g in
                         Color.clear.onChange(of: g.frame(in: .global).minY, initial: true) { _, y in scrolled = StatusBar.height - y }
@@ -110,11 +116,10 @@ struct LibraryView: View {
         .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "EuclidScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
-        .background(VStack(spacing: 0) { Color.brand; Color.library }.ignoresSafeArea())
-        // Once the sheet fills the screen, its own color sits behind the clock so cards don't scroll under it.
+        .background(VStack(spacing: 0) { topColor; Color.library }.ignoresSafeArea())
+        // Behind the clock: the same blended color, always there (so nothing pops in), and opaque once docked.
         .safeAreaInset(edge: .top, spacing: 0) {
-            let tint = headerGone ? Color.library : Color.clear
-            tint.frame(height: 0).background(tint.ignoresSafeArea(edges: .top))
+            Color.clear.frame(height: 0).background(topColor.ignoresSafeArea(edges: .top))
         }
         .onAppear { StatusBar.set(statusStyle) }
         .onChange(of: headerGone) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
