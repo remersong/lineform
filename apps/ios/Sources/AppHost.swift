@@ -82,14 +82,33 @@ final class AppHost: ObservableObject {
         return view
     }
 
-    /// Switching with the dial: get the next app drawn off-screen first, so the turn never shows a blank page.
-    func switchTo(_ app: AppSummary, session: Session) async {
+    /// Switching with the dial: the chosen icon blooms from where it sat into a full-screen tile in the app's colors
+    /// (AppStage), the app gets drawn underneath, then the tile dissolves into it.
+    struct Bloom: Equatable {
+        let id: String
+        let design: IconDesign
+        let from: CGPoint
+        var ready = false
+    }
+    @Published var bloom: Bloom?
+
+    func switchTo(_ app: AppSummary, from: CGPoint, session: Session) async {
+        let began = Date()
+        bloom = Bloom(id: app.id, design: app.design, from: from)
         if running[app.id] == nil { await open(app, session: session, present: false) }
-        guard let next = running[app.id] else { return }
+        guard let next = running[app.id] else { bloom = nil; return }
         for _ in 0..<40 where !next.started && !next.didntStart { try? await Task.sleep(for: .milliseconds(50)) }
+        let left = 0.42 - Date().timeIntervalSince(began) // let the bloom finish growing
+        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
         state.opened(app.id)
         next.lastUsed = Date()
-        presented = next
+        var swap = Transaction()
+        swap.disablesAnimations = true
+        withTransaction(swap) { presented = next }
+        try? await Task.sleep(for: .milliseconds(120)) // a frame or two for the web view to paint under the tile
+        bloom?.ready = true
+        try? await Task.sleep(for: .milliseconds(380))
+        if bloom?.id == app.id { bloom = nil }
     }
 
     func open(_ app: AppSummary, session: Session, present: Bool = true) async {

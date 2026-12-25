@@ -181,7 +181,7 @@ private struct BackgroundTab: View {
                 ForEach(IconDesign.Fill.Kind.allCases, id: \.self) { kind in
                     OptionCard(selected: design.fill.kind == kind, label: kind.rawValue.capitalized) {
                         IconView(design: { var d = design; d.fill = fill(kind); return d }(), size: 46, depth: false)
-                    } action: { design.fill = fill(kind) }
+                    } action: { design.fill = fill(kind); if kind == .light { design.markColorHex = nil } }
                 }
             }
         }
@@ -213,12 +213,20 @@ private struct BackgroundTab: View {
                     }
                 }
             }
+        case .light:
+            // Light: you pick the mark's color, and the background is a faint tint of it.
+            TitledGroup("Mark color") {
+                Swatches(hex: Binding(get: { design.fill.main }, set: { design.fill = .light($0); design.markColorHex = nil }))
+                Text("The background is a light tint of the mark's color.").font(.footnote).foregroundStyle(.secondary)
+            }
         default:
             TitledGroup(design.fill.kind == .dark ? "Glow color" : "Color") {
                 Swatches(hex: Binding(get: { design.fill.main }, set: { design.fill = fill(design.fill.kind, color: $0) }))
             }
         }
-        TitledGroup("Mark color") { MarkColorRow(design: $design) }
+        if design.fill.kind != .light {
+            TitledGroup("Mark color") { MarkColorRow(design: $design) }
+        }
     }
 
     /// The same color, as another kind of fill.

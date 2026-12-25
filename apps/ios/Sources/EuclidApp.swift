@@ -191,57 +191,47 @@ struct RootView: View {
     }
 }
 
-/// The open app, and the turn from one app to the next when switching with the dial: the next app swings in over the
-/// current one, around the top-right corner (where the dial is), while the current one sinks back underneath.
+/// The open app. Switching with the dial swaps it underneath a bloom (AppHost.switchTo) instead of closing the
+/// screen, so one app becomes the next without a trip through the library.
 struct AppStage: View {
     @EnvironmentObject private var host: AppHost
     @State private var last: RunningApp?
-    /// Stacking: the app shown most recently is on top, so the outgoing one stays underneath until it's covered.
-    @State private var layer: [String: Double] = [:]
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let app = host.presented ?? last {
-                RunnerView(app: app)
-                    .id(app.id)
-                    .zIndex(layer[app.id] ?? 0)
-                    .transition(.dialTurn)
+                RunnerView(app: app).id(app.id)
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.88), value: host.presented?.id)
-        .onChange(of: host.presented?.id, initial: true) { _, id in
-            guard let p = host.presented, let id else { return }
-            last = p
-            layer[id] = (layer.values.max() ?? 0) + 1
+        .overlay {
+            if let bloom = host.bloom { BloomView(bloom: bloom).id(bloom.id).allowsHitTesting(false) }
         }
+        .onChange(of: host.presented?.id, initial: true) { _, _ in if let p = host.presented { last = p } }
     }
 }
 
-private struct SwingIn: ViewModifier {
-    let angle: Double
-    func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(angle), anchor: .topTrailing)
-            .shadow(color: .black.opacity(angle == 0 ? 0 : 0.45), radius: 40)
-    }
-}
+/// The chosen app's icon growing from its spot on the dial to fill the screen, then dissolving into the app.
+private struct BloomView: View {
+    let bloom: AppHost.Bloom
+    @State private var grown = false
+    private let start: CGFloat = 62
 
-private struct SinkBack: ViewModifier {
-    let amount: Double
-    func body(content: Content) -> some View {
-        content
-            .overlay(Color.black.opacity(amount * 0.5).ignoresSafeArea().allowsHitTesting(false))
-            .scaleEffect(1 - amount * 0.08, anchor: .topTrailing)
-    }
-}
-
-extension AnyTransition {
-    /// Like turning a dial: the next app swings in from the side, pivoting on the top-right corner, over the last one.
-    static var dialTurn: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(active: SwingIn(angle: -38), identity: SwingIn(angle: 0)),
-            removal: .modifier(active: SinkBack(amount: 1), identity: SinkBack(amount: 0))
-        )
+    var body: some View {
+        GeometryReader { g in
+            let w = grown ? g.size.width : start, h = grown ? g.size.height : start
+            ZStack {
+                IconFillView(design: bloom.design, size: max(w, h))
+                SymbolView(design: bloom.design, box: (grown ? 170 : start) * bloom.design.size)
+                    .scaleEffect(bloom.ready ? 1.25 : 1)
+            }
+            .frame(width: w, height: h)
+            .clipShape(RoundedRectangle(cornerRadius: grown ? 56 : start * 0.27, style: .continuous))
+            .position(grown ? CGPoint(x: g.size.width / 2, y: g.size.height / 2) : bloom.from)
+            .opacity(bloom.ready ? 0 : 1)
+        }
+        .ignoresSafeArea()
+        .animation(.easeOut(duration: 0.32), value: bloom.ready)
+        .onAppear { withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { grown = true } }
     }
 }

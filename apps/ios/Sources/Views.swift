@@ -174,7 +174,7 @@ struct RunnerView: View {
             if screen == "panel" { withAnimation { panelOpen = true } }
             if screen.hasPrefix("switch:"), let target = host.cache.savedLibrary().first(where: { $0.slug == String(screen.dropFirst(7)) }) {
                 log("switching to \(target.slug)")
-                await host.switchTo(target, session: session)
+                await host.switchTo(target, from: CGPoint(x: 170, y: 330), session: session)
             }
             if screen == "dial" {
                 let w = UIScreen.main.bounds.width

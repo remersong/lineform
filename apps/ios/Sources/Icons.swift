@@ -323,20 +323,7 @@ struct IconView: View {
         .shadow(color: .black.opacity(depth ? 0.14 : 0), radius: size * 0.09, y: size * 0.05)
     }
 
-    @ViewBuilder private var background: some View {
-        switch design.fill {
-        case let .solid(c):
-            Color(hex: c) ?? .gray
-        case let .gradient(from, to, angle):
-            let a = angle * .pi / 180
-            let dx = sin(a) / 2, dy = -cos(a) / 2
-            LinearGradient(colors: [Color(hex: from) ?? .gray, Color(hex: to) ?? .gray], startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
-        case .dark:
-            RadialGradient(colors: [Color(red: 0.165, green: 0.17, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.09)], center: UnitPoint(x: 0.3, y: 0.2), startRadius: 0, endRadius: size * 1.1)
-        case let .light(c):
-            Color(hex: shade(c, 0.88)) ?? .white
-        }
-    }
+    private var background: some View { IconFillView(design: design, size: size) }
 
     @ViewBuilder private var mark: some View {
         if design.layout == .bleed {
@@ -350,6 +337,27 @@ struct IconView: View {
                 .shadow(color: glow, radius: size * 0.1)
         }
     }
+}
+
+/// An icon's background (its fill), at any size: also the splash an app blooms out of when switching.
+struct IconFillView: View {
+    let design: IconDesign
+    let size: CGFloat
+    var body: some View {
+        switch design.fill {
+        case let .solid(c):
+            Color(hex: c) ?? .gray
+        case let .gradient(from, to, angle):
+            let a = angle * .pi / 180
+            let dx = sin(a) / 2, dy = -cos(a) / 2
+            LinearGradient(colors: [Color(hex: from) ?? .gray, Color(hex: to) ?? .gray], startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
+        case .dark:
+            RadialGradient(colors: [Color(red: 0.165, green: 0.17, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.09)], center: UnitPoint(x: 0.3, y: 0.2), startRadius: 0, endRadius: size * 1.1)
+        case let .light(c):
+            Color(hex: shade(c, 0.9)) ?? .white
+        }
+    }
+
 }
 
 /// The mark itself, in a square box.
