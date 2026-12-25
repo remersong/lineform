@@ -1,5 +1,6 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useQuery } from "@euclid/sdk/react";
+import { Screen, Scroll } from "@euclid/ui";
 import { useState } from "react";
 
 type Item = { text: string };
@@ -20,7 +21,8 @@ export function App() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-4 p-4 text-slate-900">
+    // The screen fits the phone; only the list scrolls.
+    <Screen className="mx-auto max-w-md gap-4 p-4 text-slate-900">
       <h1 className="text-2xl font-semibold">My App</h1>
       <form onSubmit={add} className="flex gap-2">
         <input
@@ -31,6 +33,7 @@ export function App() {
         />
         <button className="rounded-xl bg-brand px-4 py-2 font-medium text-white">Add</button>
       </form>
+      <Scroll>
       <ul className="divide-y divide-slate-100">
         {items?.map((item) => (
           <li key={item.id} className="flex items-center justify-between py-2">
@@ -41,6 +44,7 @@ export function App() {
           </li>
         ))}
       </ul>
-    </main>
+      </Scroll>
+    </Screen>
   );
 }

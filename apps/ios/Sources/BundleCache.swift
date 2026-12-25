@@ -29,8 +29,18 @@ final class BundleCache {
 
     // The last library seen online, so apps can still be opened from saved copies without a connection.
     private var libraryURL: URL { root.appendingPathComponent("library.json") }
-    func saveLibrary(_ apps: [AppSummary]) { try? JSONEncoder().encode(apps).write(to: libraryURL, options: .atomic) }
-    func savedLibrary() -> [AppSummary] { (try? JSONDecoder().decode([AppSummary].self, from: Data(contentsOf: libraryURL))) ?? [] }
+    /// Kept in memory after the first read: views ask for it while animating (the panel's recent apps, the dial).
+    private var library: [AppSummary]?
+    func saveLibrary(_ apps: [AppSummary]) {
+        library = apps
+        try? JSONEncoder().encode(apps).write(to: libraryURL, options: .atomic)
+    }
+    func savedLibrary() -> [AppSummary] {
+        if let library { return library }
+        let read = (try? JSONDecoder().decode([AppSummary].self, from: Data(contentsOf: libraryURL))) ?? []
+        library = read
+        return read
+    }
     private func manifestURL(_ appId: String) -> URL { root.appendingPathComponent("apps/\(appId).json") }
 
     func cached(appId: String) -> CachedApp? {

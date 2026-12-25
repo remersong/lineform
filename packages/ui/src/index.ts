@@ -2,6 +2,7 @@
 // inline styles (no Tailwind classes, which aren't generated for library code), themable with CSS variables:
 // --euclid-screen, --euclid-sheet, --euclid-row (backgrounds) and --euclid-accent.
 export { Navigator, useNavigator } from "./navigator";
+export { Screen, Scroll } from "./screen";
 export { Sheet, type SheetProps } from "./sheet";
 export { SwipeRow, type SwipeAction } from "./swipe-row";
 export { Segmented, Stepper, TabBar, TAB_BAR_SPACE, Toggle, type Tab } from "./controls";

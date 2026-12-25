@@ -71,6 +71,7 @@ struct RootView: View {
         // while switching apps with the dial, so one app turns into the next instead of closing and reopening.
         .fullScreenCover(isPresented: Binding(get: { host.presented != nil || host.launching != nil }, set: { if !$0 { host.presented = nil; host.launching = nil } })) {
             AppStage().modifier(ZoomDestination(id: host.zoomSource ?? "", ns: zoom))
+                .interactiveDismissDisabled() // no swiping an app away by accident; the panel has the way back
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await Reminders.shared.refresh() } }

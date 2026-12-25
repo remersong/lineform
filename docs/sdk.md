@@ -114,6 +114,9 @@ import { useQuery, useMutation } from "@euclid/sdk/react";
 
 ## UI kit: `@euclid/ui` (ADR-026)
 Native-feeling building blocks, allowed in every app and tree-shaken (apps that don't use it pay nothing):
+`Screen` (a full-height column that never scrolls) and `Scroll` (the part of a screen that scrolls, taking the
+space that's left). The builder's base styles keep the page itself from scrolling, so screens fit the phone; if an
+app's content still overflows, `@euclid/sdk` lets the page scroll and logs a warning.
 `Navigator`/`useNavigator` (screen stack with interactive edge-swipe back), `Sheet` (detents, flick to close) and
 `SwipeRow` (swipe actions, full swipe runs the first), `Segmented`, `Toggle`, `Stepper`, `TabBar`, `PullToRefresh`
 and `ToastProvider`/`useToast`. Gestures are pointer events; springs come from Motion's core

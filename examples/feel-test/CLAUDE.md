@@ -167,6 +167,12 @@ const { data, loading, error } = useQuery<{ text: string }>("items", { orderBy: 
 call `z.config({ jitless: true })` if you use zod. `recharts` adds ~240 KB, so only use it for real charts.
 
 ## Look and feel
+- **Screens fit the phone; the page never scrolls.** Like a native app, each screen is laid out to fit, and only the
+  parts that are really long (a feed, a history) scroll, inside their own area. The page itself is fixed (the
+  builder's base styles). Build screens with `<Screen>` (a full-height column) and put long lists in `<Scroll>`
+  (takes the space that's left), both from `@euclid/ui`, or use `flex-1 min-h-0 overflow-y-auto` yourself. Make
+  things fit: smaller type, tighter spacing, fewer items shown. If a screen still overflows, the page falls back to
+  scrolling and the console warns; fix it.
 - It runs full screen on a phone: design mobile-first, with large tap targets, and respect safe areas (the
   template's `index.css` pads `body` with `env(safe-area-inset-*)`).
 - Tailwind v4: theme colors go in `@theme` in `src/index.css`.

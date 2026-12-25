@@ -114,7 +114,9 @@ struct AppPanel: View {
                 .frame(width: Self.width, alignment: .leading)
                 .background(Color.menu)
                 .clipShape(NotchedCard(radius: 22, notch: Self.notch).scale(x: 1, y: -1))
-                .shadow(color: .black.opacity(0.28), radius: 28, y: 16)
+                // Flattened before the shadow, so the shadow is drawn once rather than for every view, every frame.
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.26), radius: 20, y: 12)
                 // The handle's top-right corner, less the margin: it sits in the notch.
                 .padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2 - 5)
                 .padding(.trailing, 7)

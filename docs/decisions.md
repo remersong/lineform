@@ -256,6 +256,13 @@ Ionic/Capacitor, Expo Router. Build order follows the Feel Test ratings.
 **Consequences.** Lower ceiling than native for heavy animation and deep device features; much lower floor. Each
 bridge feature is iOS work, done once for all apps.
 
+**Amended (2026-12-25): screens fit the phone.** A page that scrolls as a whole (and rubber-bands even when it
+fits) is the commonest web tell. The builder's base styles now fix the page (`html, body { height: 100%; overflow:
+hidden }`), the hub turns off the web view's bounce, and `@euclid/ui` adds `Screen` and `Scroll` so only the long
+parts of a screen scroll, inside their own area. Apps don't have to opt in. As a safety net, `@euclid/sdk` lets the
+page scroll again (and warns in the console) when an app's content is taller than the screen, so nothing becomes
+unreachable.
+
 ### ADR-027: Borrowing third-party code
 **Context.** Euclid will be published, and the native-feel work (ADR-026) can either rebuild solved problems or
 use existing open-source work (Capacitor, Motion, Ionic, Telegram's mini-app API).

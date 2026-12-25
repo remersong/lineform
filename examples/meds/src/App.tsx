@@ -94,9 +94,9 @@ export function App() {
 
   return (
     <main
-      className="mx-auto flex min-h-dvh max-w-md flex-col px-5"
-      // Start below the hub's capsule row (iPhone); 24px on the web.
-      style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))", paddingBottom: "calc(env(safe-area-inset-bottom) + 64px)" }}
+      className="mx-auto flex h-full max-w-md flex-col px-5"
+      // Fits the screen (no scrolling). Starts below the hub's capsule row (iPhone); 24px on the web.
+      style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))", paddingBottom: 16 }}
     >
       <header className="flex items-start justify-between">
         <div>
@@ -109,11 +109,11 @@ export function App() {
         </button>
       </header>
 
-      <section className="flex flex-1 flex-col items-center justify-center py-10">
+      <section className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
         <button
           onClick={today ? undo : take}
           aria-label={today ? `Taken at ${format(parseISO(today.takenAt), "h:mm a")}. Tap to undo.` : "Mark today's dose as taken"}
-          className={`relative grid size-56 place-items-center rounded-full transition-[background-color,transform] duration-300 active:scale-95 ${
+          className={`relative grid size-48 place-items-center rounded-full transition-[background-color,transform] duration-300 active:scale-95 ${
             today ? "bg-taken text-white shadow-[0_20px_60px_-20px_var(--color-taken)]" : "bg-card text-ink shadow-[0_20px_60px_-25px_rgba(20,33,58,0.35)] ring-1 ring-line"
           }`}
         >
@@ -132,7 +132,7 @@ export function App() {
           )}
         </button>
         {problem && <p className="mt-4 text-center text-sm text-red-600">{problem}</p>}
-        <p className="mt-6 text-center text-[15px] text-muted">
+        <p className="mt-4 text-center text-[15px] text-muted">
           {today
             ? today.via === "notification"
               ? "Logged from the reminder."
@@ -155,14 +155,14 @@ export function App() {
 function History({ byDay, streak }: { byDay: Map<string, Dose & { id: string }>; streak: number }) {
   const days = Array.from({ length: 35 }, (_, i) => subDays(new Date(), 34 - i));
   return (
-    <section className="rounded-3xl bg-card p-5 ring-1 ring-line">
-      <div className="mb-4 flex items-baseline justify-between">
+    <section className="shrink-0 rounded-3xl bg-card p-4 ring-1 ring-line">
+      <div className="mb-3 flex items-baseline justify-between">
         <h2 className="font-medium">Last 5 weeks</h2>
         <p className="text-[15px] text-muted">
           <span className="font-count text-lg font-semibold text-ink">{streak}</span> day streak
         </p>
       </div>
-      <div className="grid grid-cols-7 gap-2" role="img" aria-label={`Taken ${days.filter((d) => byDay.has(day(d))).length} of the last 35 days`}>
+      <div className="mx-auto grid max-w-[300px] grid-cols-7 gap-1.5" role="img" aria-label={`Taken ${days.filter((d) => byDay.has(day(d))).length} of the last 35 days`}>
         {days.map((d) => {
           const taken = byDay.has(day(d));
           const isToday = day(d) === day();

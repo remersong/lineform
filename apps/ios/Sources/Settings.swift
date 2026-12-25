@@ -320,7 +320,7 @@ private struct FavoritesDial: View {
     }
 }
 
-/// The hub's on/off switch: a brand-colored track with the Euclid tile as its knob.
+/// The hub's on/off switch: a softly squared track and knob, in the brand color when on.
 struct HubToggle: View {
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var enabled
@@ -330,8 +330,8 @@ struct HubToggle: View {
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? Color.brand : Color.primary.opacity(0.14))
-                EuclidTile().fill(.white).frame(width: 22, height: 22).padding(3)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isOn ? Color.brand : Color.primary.opacity(0.14))
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white).frame(width: 22, height: 22).padding(3)
                     .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
             }
             .frame(width: 48, height: 28)

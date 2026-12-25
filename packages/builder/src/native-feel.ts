@@ -6,6 +6,19 @@
  * Each rule removes a "this is a website" tell on iPhone.
  */
 export const BASE_CSS = `@layer euclid-base {
+  /* Screens fit the phone: the page itself never scrolls, like a native screen. Lists scroll inside their own area
+     (@euclid/ui's Scroll, or overflow-y-auto). If content still doesn't fit, @euclid/sdk lets the page scroll and
+     warns, so nothing is out of reach. */
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+  body {
+    box-sizing: border-box;
+  }
+  body > #root {
+    height: 100%;
+  }
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
