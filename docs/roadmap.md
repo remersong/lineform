@@ -164,3 +164,8 @@ privacy nutrition labels · onboarding · App Store submission.
 Purchased domain → per-app subdomains (ADR-008) · file uploads · push notifications · haptics and camera bridge
 capabilities · offline writes (ADR-010) · server code for apps (webhooks, scheduled jobs) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
 code viewer · Git sync · Android shell.
+
+Open hub questions (to revisit):
+- Favorites (the apps you pick for the hold-to-switch dial in an app): maybe hide the feature entirely when you have
+  fewer than about 5 apps, since recents already cover it. Decide once the library overhaul (Favorites row, app
+  settings, tappable corner icon) is built.
