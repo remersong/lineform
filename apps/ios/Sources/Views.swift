@@ -125,6 +125,7 @@ struct RunnerView: View {
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
     @StateObject private var wheel = WheelModel()
+    @State private var panelOpen = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -165,9 +166,27 @@ struct RunnerView: View {
             .padding(.bottom, 8)
         }
         // The hub's control: top-right, centered in the row under the status bar (docs/ios.md).
+        .overlay { AppPanel(app: app, open: $panelOpen) }
+        .task {
+            // For automated runs (sim screenshots): EuclidAppScreen = panel | dial.
+            guard let screen = UserDefaults.standard.string(forKey: "EuclidAppScreen") else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if screen == "panel" { withAnimation { panelOpen = true } }
+            if screen == "dial" {
+                let w = UIScreen.main.bounds.width
+                let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first?.safeAreaInsets.top }.first ?? 59
+                let apps = host.cache.savedLibrary().filter { $0.id != app.summary.id && $0.liveDeploymentId != nil }
+                wheel.begin(items: Array(apps.prefix(5)), pivot: CGPoint(x: w - 12 - AppCapsule.size.width / 2, y: top + AppCapsule.rowHeight / 2))
+                let p = wheel.position(min(2, max(0, apps.count - 1)))
+                wheel.move(to: CGPoint(x: wheel.pivot.x + (p.x - wheel.pivot.x) * 1.1, y: wheel.pivot.y + (p.y - wheel.pivot.y) * 1.1))
+            }
+        }
         .overlay { WheelOverlay(model: wheel) }
+        // The hub's control: the app's own icon, top-right in the row under the status bar (docs/ios.md).
         .overlay(alignment: .topTrailing) {
-            AppCapsule(app: app, wheel: wheel).padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2).padding(.trailing, 10)
+            AppCapsule(app: app, wheel: wheel, panelOpen: $panelOpen)
+                .padding(.top, (AppCapsule.rowHeight - AppCapsule.size.height) / 2)
+                .padding(.trailing, 12)
         }
         .statusBarHidden(false)
     }

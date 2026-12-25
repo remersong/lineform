@@ -54,8 +54,8 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
 - **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
 - **Photos:** `const files = await euclid.photos.pick({ camera?: true, multiple?: true })` (from a tap) gives `File`s:
   the native picker or camera on iPhone, resized; a file picker on the web. Don't use `<input type="file">`.
-- **Top-right corner:** on iPhone the hub shows its capsule (menu and back to the library) in the top-right of the
-  row under the status bar. Keep it clear: either start content below that row
+- **Top-right corner:** on iPhone the hub shows your app's icon (tap: menu and back to the library; hold: switch apps) in
+  the top-right of the row under the status bar. Keep it clear: either start content below that row
   (`padding-top: max(24px, var(--euclid-capsule-height, 0px))`) or give your top row
   `padding-right: var(--euclid-capsule-width, 0px)`. Both are 0 on the web. `@euclid/ui`'s Navigator already handles it.
 - Prefer optimistic updates: change the screen first, save in the background, and put it back if saving fails.

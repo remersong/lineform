@@ -1,81 +1,151 @@
 import SwiftUI
 
-/// The hub's control while an app is open: a small glass capsule in the top-right corner (like WeChat Mini Programs),
-/// clearly Euclid's and never mistaken for iOS's own home bar. ••• opens a native menu (switch to another app, Share =
-/// invite, About, Reload, App page); ✕ goes back to the library. Apps keep the corner clear with --euclid-capsule-width.
+/// The hub's control while an app is open: the app's own icon, small, in the top-right corner. You opened the app from
+/// that icon and closing shrinks the app back into it. Tap it for the app's panel (in the hub's style, not an iOS
+/// menu); hold it for the dial (Switcher.swift). Apps keep the corner clear with --euclid-capsule-width/-height.
 struct AppCapsule: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @ObservedObject var app: RunningApp
     @ObservedObject var wheel: WheelModel
-    @State private var about = false
-    @State private var sharing = false
-    @State private var capsuleFrame: CGRect = .zero
+    @Binding var panelOpen: Bool
+    @State private var frame: CGRect = .zero
+    @State private var pressed = false
 
-    static let size = CGSize(width: 80, height: 32)
-    /// What apps reserve on the right of their top row: the capsule plus its margins.
-    static let reservedWidth: CGFloat = 104
-    /// The top row (below the status bar) the capsule sits in the middle of.
-    static let rowHeight: CGFloat = 44
+    static let size = CGSize(width: 40, height: 40)
+    /// What apps reserve on the right of their top row: the handle plus its margins.
+    static let reservedWidth: CGFloat = 64
+    /// The top row (below the status bar) the handle sits in.
+    static let rowHeight: CGFloat = 48
 
     var body: some View {
-        HStack(spacing: 0) {
-            Menu {
-                let others = switchTargets
-                if !others.isEmpty {
-                    Section("Switch to") {
-                        ForEach(others) { other in
-                            Button { Task { await host.open(other, session: session) } } label: {
-                                Label(other.name, systemImage: host.running[other.id] != nil ? "app.fill" : "app")
-                            }
+        IconView(design: app.summary.design, size: Self.size.width - 4)
+            .padding(2)
+            .background(Circle().fill(.white.opacity(0.0)))
+            .overlay(RoundedRectangle(cornerRadius: Self.size.width * 0.32, style: .continuous).strokeBorder(.white.opacity(0.9), lineWidth: 2.5).padding(-1))
+            .scaleEffect(pressed || wheel.showing ? 0.88 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: pressed || wheel.showing)
+            .contentShape(Rectangle().inset(by: -8))
+            .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { _, f in frame = f } })
+            .onTapGesture {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { panelOpen.toggle() }
+            }
+            // Hold for the dial, then slide along it.
+            .gesture(
+                LongPressGesture(minimumDuration: 0.3)
+                    .onChanged { _ in pressed = true }
+                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                    .onChanged { value in
+                        guard case .second(true, let drag) = value else { return }
+                        if !wheel.showing {
+                            panelOpen = false
+                            wheel.begin(items: wheelApps, pivot: CGPoint(x: frame.midX, y: frame.midY))
+                        }
+                        if let drag { wheel.move(to: drag.location) }
+                    }
+                    .onEnded { _ in
+                        pressed = false
+                        guard wheel.showing else { return }
+                        if let target = wheel.end() { Task { await host.open(target, session: session) } }
+                    }
+            )
+            .accessibilityLabel("\(app.summary.name) menu")
+            .accessibilityHint("Hold to switch apps")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    /// The dial: your favorites (Add to the wheel in the library), else recent apps.
+    private var wheelApps: [AppSummary] {
+        let library = host.cache.savedLibrary()
+        let favorites = host.state.favorites.compactMap { id in library.first { $0.id == id } }.filter { $0.id != app.summary.id && $0.liveDeploymentId != nil }
+        if !favorites.isEmpty { return favorites }
+        let running = host.running.values.filter { $0.id != app.id && $0.previewBuild == nil }.sorted { $0.lastUsed > $1.lastUsed }.map(\.summary)
+        let recent = library.filter { a in a.id != app.summary.id && a.liveDeploymentId != nil && !running.contains { $0.id == a.id } }
+            .sorted { (host.state.lastOpened[$0.id] ?? .distantPast) > (host.state.lastOpened[$1.id] ?? .distantPast) }
+        return Array((running + recent).prefix(HubState.maxFavorites))
+    }
+}
+
+/// The app's panel: drops out below the handle. Who it is, a few actions, and the way back.
+struct AppPanel: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+    @ObservedObject var app: RunningApp
+    @Binding var open: Bool
+    @State private var about = false
+    @State private var sharing = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(open ? 0.28 : 0).ignoresSafeArea()
+                .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { open = false } }
+                .allowsHitTesting(open)
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) {
+                        IconView(design: app.summary.design, size: 46, depth: false)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(app.summary.name).font(.system(size: 19, weight: .heavy))
+                            Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
                         }
                     }
-                }
-                Section {
+                    .padding(.bottom, 10)
                     if app.summary.role != "member" {
-                        Button { Task { await share() } } label: { Label("Share…", systemImage: "person.crop.circle.badge.plus") }
+                        row("user-plus", sharing ? "Making a link…" : "Share with someone") { Task { await share() } }
                     }
-                    Button { about = true } label: { Label("About \(app.summary.name)", systemImage: "info.circle") }
-                    Button { Task { await host.reload(app, session: session) } } label: { Label("Reload", systemImage: "arrow.clockwise") }
+                    row("info", "About \(app.summary.name)") { about = true }
+                    row("rotate-cw", "Reload") { close(); Task { await host.reload(app, session: session) } }
                     if app.summary.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)/manage") {
-                        Link(destination: url) { Label("App page", systemImage: "slider.horizontal.3") }
+                        row("sliders-horizontal", "App page") { close(); UIApplication.shared.open(url) }
                     }
+                    Button {
+                        close()
+                        host.presented = nil
+                    } label: {
+                        HStack(spacing: 10) {
+                            GlyphView(name: "layout-grid", size: 19, color: .white)
+                            Text("Back to library").font(.system(size: 16, weight: .bold))
+                        }
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                        .background(Color(red: 0.09, green: 0.09, blue: 0.11), in: Capsule())
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(TilePress())
+                    .padding(.top, 12)
                 }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                .padding(16)
+                .frame(width: 300)
+                .background(Color.tile, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .shadow(color: .black.opacity(0.28), radius: 30, y: 18)
+                .padding(.top, AppCapsule.rowHeight + 4)
+                .padding(.trailing, 12)
+                .transition(.scale(scale: 0.4, anchor: .topTrailing).combined(with: .opacity))
             }
-            .accessibilityLabel("App menu")
+        }
+        .sheet(isPresented: $about) { AboutView(app: app.summary, names: [:]).presentationDetents([.medium]) }
+    }
 
-            Button { host.presented = nil } label: {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+    private var subtitle: String {
+        let version = app.previewBuild.map { "Preview build \($0)" } ?? "Version \(app.deploymentNumber)"
+        return app.summary.role == "owner" ? version : "\(version), shared with you"
+    }
+
+    private func close() { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { open = false } }
+
+    private func row(_ glyph: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                GlyphView(name: glyph, size: 21, color: .primary.opacity(0.8))
+                Text(label).font(.system(size: 16, weight: .semibold))
+                Spacer()
             }
-            .accessibilityLabel("Close and go back to the library")
+            .padding(.vertical, 13).padding(.horizontal, 4)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1) }
         }
-        .foregroundStyle(.primary)
-        .frame(width: Self.size.width, height: Self.size.height)
-        .modifier(Glass())
+        .buttonStyle(.plain)
         .disabled(sharing)
-        // Hold for the switcher wheel, then slide to an app.
-        .background(GeometryReader { g in Color.clear.onAppear { capsuleFrame = g.frame(in: .global) }.onChange(of: g.frame(in: .global)) { _, f in capsuleFrame = f } })
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.35)
-                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-                .onChanged { value in
-                    switch value {
-                    case .second(true, let drag):
-                        if !wheel.showing { wheel.begin(items: wheelApps, pivot: CGPoint(x: capsuleFrame.midX, y: capsuleFrame.midY)) }
-                        if let drag { wheel.move(to: drag.location) }
-                    default: break
-                    }
-                }
-                .onEnded { _ in
-                    guard wheel.showing, let target = wheel.end() else { return }
-                    Task { await host.open(target, session: session) }
-                }
-        )
-        .sheet(isPresented: $about) {
-            AboutView(app: app.summary, names: [:]).presentationDetents([.medium])
-        }
     }
 
     /// Share = invite: a fresh invite link (as a member) in the share sheet. Roles are changed on the app page.
@@ -84,34 +154,23 @@ struct AppCapsule: View {
         defer { sharing = false }
         do {
             let link = try await session.api.createInvite(appId: app.summary.id)
+            close()
             NativeUI.share(text: "Join \(app.summary.name) on Euclid", url: link) { _ in }
         } catch {
             app.lastError = error.localizedDescription
         }
     }
-
-    /// The wheel: your favorites (Add to the wheel in the library), else the same recent apps as the menu.
-    private var wheelApps: [AppSummary] {
-        let library = host.cache.savedLibrary()
-        let favorites = host.state.favorites.compactMap { id in library.first { $0.id == id } }.filter { $0.id != app.summary.id && $0.liveDeploymentId != nil }
-        return favorites.isEmpty ? switchTargets : favorites
-    }
-
-    /// Other apps to jump to: the ones still running first (instant), then recent ones from the library.
-    private var switchTargets: [AppSummary] {
-        let running = host.running.values.filter { $0.id != app.id && $0.previewBuild == nil }.sorted { $0.lastUsed > $1.lastUsed }.map(\.summary)
-        let library = host.cache.savedLibrary().filter { a in a.id != app.summary.id && a.liveDeploymentId != nil && !running.contains { $0.id == a.id } }
-        return Array((running + library).prefix(6))
-    }
 }
 
-/// iOS 26's Liquid Glass, like the system's own buttons; a blurred capsule on older iOS.
-private struct Glass: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: .capsule)
-        } else {
-            content.background(.ultraThinMaterial, in: Capsule())
-        }
+/// A Lucide glyph, stroked, from the bundled path data: the hub's own icons instead of SF Symbols.
+struct GlyphView: View {
+    let name: String
+    var size: CGFloat = 20
+    var color: Color = .primary
+    var body: some View {
+        (Glyphs.shared.path(name) ?? Path())
+            .applying(CGAffineTransform(scaleX: size / 24, y: size / 24))
+            .stroke(color, style: StrokeStyle(lineWidth: max(1.5, size / 12), lineCap: .round, lineJoin: .round))
+            .frame(width: size, height: size)
     }
 }

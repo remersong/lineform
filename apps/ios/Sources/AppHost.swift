@@ -63,7 +63,7 @@ final class AppHost: ObservableObject {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(schemeHandler, forURLScheme: SchemeHandler.scheme)
         config.websiteDataStore = .default()
-        // Tell pages how much of the top-right to keep clear for the capsule (AppCapsule).
+        // Tell pages how much of the top-right to keep clear for the app's handle (AppCapsule).
         let reserve = "document.documentElement.style.setProperty('--euclid-capsule-width', '\(Int(AppCapsule.reservedWidth))px');" +
             "document.documentElement.style.setProperty('--euclid-capsule-height', '\(Int(AppCapsule.rowHeight))px');"
         config.userContentController.addUserScript(WKUserScript(source: reserve, injectionTime: .atDocumentStart, forMainFrameOnly: true))
