@@ -29,6 +29,7 @@
 | 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
+| 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | **Proposed** (decide before there are many apps) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -270,3 +271,29 @@ e.g. Capacitor Swift snippets), or reimplemented from their ideas (Ionic's swipe
   Every library added to the app allowlist ships in every app, so additions need a size and license check.
 **Consequences.** Regenerate the notices when dependencies change (CI could later fail if they're stale). Copied
 code keeps its original license header.
+
+### ADR-028: A shared runtime for apps (proposed)
+**Context.** Every app bundles its own copy of React, the SDK and `@euclid/ui` (with Motion). Measured on Meds
+(359 KB minified): React and react-dom are 218 KB, the kit up to 97 KB, the SDK 7 KB; Meds' own code is about 40 KB.
+So 80–90% of every app is the same code, downloaded, parsed and cached once per app. Worse, fixing the SDK or kit
+means rebuilding every app (done three times on 2026-12-24 alone), and an app built with a buggy SDK keeps the bug
+until someone redeploys it. WeChat Mini Programs solve this with a "base library" the host provides and versions.
+
+**Proposal.**
+- **Runtime packages:** `runtime@<major>.<minor>` bundles React, react-dom, the SDK and the kit as ES modules,
+  published by us (in the web shell's assets and in the hub's app bundle, so it works offline and on the free plan).
+- **Builder:** marks those imports external and writes the runtime version the app was built against into
+  `files.json` (e.g. `"runtime": "1.4"`). App bundles shrink to their own code (Meds: ~40 KB instead of 359 KB).
+- **Shells:** serve the runtime from the app's own origin (`euclid://<appId>/_runtime/1.4/…` in the hub,
+  `/b/…/_runtime/…` on the web) and resolve the app's bare imports with an import map. CSP is unchanged ('self').
+- **Compatibility:** minor runtime releases are additive and bug-fix only; an app built for 1.2 runs on the newest
+  1.x the shell has, which is how fixes reach every app without a redeploy. A major (for example a new React) is
+  opt-in per app on its next build; shells keep the previous major for a year.
+- **Rollout:** apps without a `runtime` field keep bundling everything (today's behavior), so nothing breaks.
+
+**Trade-offs.** Faster opens, much smaller downloads and fixes that reach every app, against owning a compatibility
+promise: a "bug fix" in a minor release can still change behavior an app relied on, so minor releases need a
+changelog and testing against the example apps. React upgrades become a platform event rather than a per-app choice.
+The kit's ~30 KB of Motion would be paid once instead of per app.
+
+**Recommendation.** Accept, and build it before going online, while there are four apps rather than forty.
