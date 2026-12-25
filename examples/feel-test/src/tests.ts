@@ -88,6 +88,13 @@ export const TESTS: Test[] = [
     why: "Web pages let you select any text, which feels like a website. The builder now turns that off for every app, like native apps, and apps opt specific text back in.",
   },
   {
+    id: "controls",
+    title: "Controls",
+    try: "Flip the switch, tap the segments, step the number, pull this screen down, and show a toast.",
+    kind: "bridge",
+    why: "@euclid/ui's Segmented, Toggle, Stepper, PullToRefresh and Toast: iOS sizes, timing and haptic ticks, built once for every app.",
+  },
+  {
     id: "dark",
     title: "Dark mode",
     try: "Switch Dark Mode in Control Center while this app is open.",

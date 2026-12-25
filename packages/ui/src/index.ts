@@ -4,3 +4,5 @@
 export { Navigator, useNavigator } from "./navigator";
 export { Sheet, type SheetProps } from "./sheet";
 export { SwipeRow, type SwipeAction } from "./swipe-row";
+export { Segmented, Stepper, TabBar, TAB_BAR_SPACE, Toggle, type Tab } from "./controls";
+export { PullToRefresh, ToastProvider, useToast } from "./feedback";

@@ -1,6 +1,6 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { Navigator, useNavigator } from "@euclid/ui";
+import { Navigator, ToastProvider, useNavigator } from "@euclid/ui";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Demo } from "./demos";
@@ -37,9 +37,11 @@ export function App() {
   // A real navigation stack from @euclid/ui: tests slide in, and you can drag back from the left edge.
   return (
     <div style={{ height: "100dvh" }}>
-      <Navigator title="Feel Test">
-        <Home />
-      </Navigator>
+      <ToastProvider>
+        <Navigator title="Feel Test">
+          <Home />
+        </Navigator>
+      </ToastProvider>
     </div>
   );
 }

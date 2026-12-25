@@ -1,7 +1,7 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid } from "@euclid/sdk/react";
 import { format } from "date-fns";
-import { Sheet } from "@euclid/ui";
+import { PullToRefresh, Sheet } from "@euclid/ui";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Details } from "./Details";
@@ -147,14 +147,14 @@ export function App() {
       ) : things.length === 0 ? (
         <Empty onAdd={() => setPanel({ kind: "add" })} />
       ) : (
-        <>
+        <PullToRefresh onRefresh={load}>
           <div className="grid grid-cols-2 gap-3">
             {sorted.map((t) => (
               <Tile key={t.id} thing={t} justDone={justDone === t.id} onDone={() => markDone(t)} onOpen={() => setPanel({ kind: "details", id: t.id })} />
             ))}
           </div>
           <p className="mt-5 text-center text-[13px] text-muted">Tap when you do something. Press and hold for history.</p>
-        </>
+        </PullToRefresh>
       )}
 
       {panel?.kind === "add" && (

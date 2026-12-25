@@ -1,6 +1,6 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { Sheet } from "@euclid/ui";
+import { Segmented, Sheet } from "@euclid/ui";
 import { format, parseISO, subDays } from "date-fns";
 import { Bell, Check } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -201,26 +201,17 @@ function SettingsForm({ initial, onSave }: { initial: Settings; onSave: (s: Sett
       </label>
       <fieldset className="space-y-2">
         <legend className="mb-2 text-[15px] font-medium">Then remind me again</legend>
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            [null, "Once"],
-            [15, "15 min"],
-            [30, "30 min"],
-            [60, "Hourly"],
-          ].map(([v, label]) => (
-            <button
-              type="button"
-              key={String(label)}
-              onClick={() => {
-                euclid.haptics.selection();
-                setS({ ...s, nagMinutes: v as number | null });
-              }}
-              className={`rounded-xl py-2.5 text-[15px] font-medium ${s.nagMinutes === v ? "bg-ink text-card" : "bg-base active:bg-line"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Remind again"
+          value={s.nagMinutes ?? 0}
+          onChange={(v) => setS({ ...s, nagMinutes: v || null })}
+          options={[
+            { value: 0, label: "Once" },
+            { value: 15, label: "15 min" },
+            { value: 30, label: "30 min" },
+            { value: 60, label: "Hourly" },
+          ]}
+        />
         <p className="text-sm text-muted">Until you tap Taken, here or on the notification.</p>
       </fieldset>
       <button className="w-full rounded-2xl bg-accent py-4 text-[17px] font-semibold text-white active:opacity-90">Save</button>

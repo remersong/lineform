@@ -106,7 +106,8 @@ import { useQuery, useMutation } from "@euclid/sdk/react";
 ## UI kit: `@euclid/ui` (ADR-026)
 Native-feeling building blocks, allowed in every app and tree-shaken (apps that don't use it pay nothing):
 `Navigator`/`useNavigator` (screen stack with interactive edge-swipe back), `Sheet` (detents, flick to close) and
-`SwipeRow` (swipe actions, full swipe runs the first). Gestures are pointer events; springs come from Motion's core
+`SwipeRow` (swipe actions, full swipe runs the first), `Segmented`, `Toggle`, `Stepper`, `TabBar`, `PullToRefresh`
+and `ToastProvider`/`useToast`. Gestures are pointer events; springs come from Motion's core
 `animate()` (about 30 KB gzipped when used; Motion's React components would be 62 KB, so they aren't used). Inline
 styles only (library code isn't scanned for Tailwind classes), themed with `--euclid-screen`, `--euclid-sheet`,
 `--euclid-row` and `--euclid-accent`.

@@ -238,8 +238,10 @@ by Guideline 4.7 (mini apps must be web content in WebKit; see Expo Go).
 **Decision.** Apps stay plain React. The platform provides the feel, in layers:
 - **Hub fixes** that apply to every app: no form accessory bar, apps resize above the keyboard, handle hidden while typing (done).
 - **Done (2026-12-24):** builder base stylesheet, viewport and warnings; bridge haptics, dialogs and share sheet;
-  `@euclid/ui` with Navigator (edge-swipe back), Sheet and SwipeRow. Still to do: `src/screens/` convention, routing
-  `alert`/`confirm` automatically, a native navigation bar, more kit pieces (tab bar, pull to refresh, toast).
+  `@euclid/ui` with Navigator (edge-swipe back), Sheet, SwipeRow, Segmented, Toggle, Stepper, TabBar, PullToRefresh and
+  Toast. Dropped: the `src/screens/` file convention (`nav.push(<Screen />)` already does it; a file convention pays
+  off with URLs and deep links, which hub apps don't have) and routing `confirm` to native dialogs (it's synchronous;
+  the builder warns instead). Still to do: a native navigation bar.
 - **Builder:** injects a base stylesheet (tap highlight, selection on controls, overscroll, 16 px inputs), reports
   webby patterns as build warnings Claude sees, routes `alert`/`confirm` to native dialogs, and wires
   `src/screens/` into a navigation stack with an interactive edge-swipe back (like Expo Router; native navigation

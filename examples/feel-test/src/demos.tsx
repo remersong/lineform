@@ -1,5 +1,5 @@
 import { euclid } from "@euclid/sdk";
-import { Sheet, SwipeRow } from "@euclid/ui";
+import { PullToRefresh, Segmented, Sheet, Stepper, SwipeRow, Toggle, useToast } from "@euclid/ui";
 import { useEffect, useState } from "react";
 
 // One hands-on demo per test (see tests.ts). Navigation, sheets and swipe rows come from @euclid/ui (ADR-026), the
@@ -37,6 +37,8 @@ export function Demo({ id }: { id: string }) {
       return <PressDemo />;
     case "dark":
       return <DarkDemo />;
+    case "controls":
+      return <ControlsDemo />;
     default:
       return null;
   }
@@ -325,6 +327,36 @@ function PressDemo() {
         <p>An app can make text like this copyable on purpose: 1600 Lavaca St, Austin.</p>
       </div>
     </div>
+  );
+}
+
+function ControlsDemo() {
+  const toast = useToast();
+  const [on, setOn] = useState(true);
+  const [size, setSize] = useState<"s" | "m" | "l">("m");
+  const [count, setCount] = useState(2);
+  const [refreshed, setRefreshed] = useState(0);
+  return (
+    <PullToRefresh onRefresh={() => new Promise((r) => setTimeout(() => (setRefreshed((n) => n + 1), r(null)), 900))}>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+          <span>Notifications</span>
+          <Toggle checked={on} onChange={setOn} label="Notifications" />
+        </div>
+        <div className="space-y-2 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+          <span className="text-sm text-slate-500">Size</span>
+          <Segmented label="Size" value={size} onChange={setSize} options={[{ value: "s", label: "Small" }, { value: "m", label: "Medium" }, { value: "l", label: "Large" }]} />
+        </div>
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+          <span>Coffees today: {count}</span>
+          <Stepper value={count} onChange={setCount} min={0} max={9} label="Coffees" />
+        </div>
+        <button className={subtle} onClick={() => toast("Saved", { action: { label: "Undo", onAction: () => toast("Undone") } })}>
+          Show a toast
+        </button>
+        <p className="text-sm text-slate-500">Pulled to refresh {refreshed}×.</p>
+      </div>
+    </PullToRefresh>
   );
 }
 

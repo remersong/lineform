@@ -69,7 +69,18 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   <Sheet open={open} onClose={() => setOpen(false)} detents={[0.5, 0.9]} label="Edit">…</Sheet>
   // Swipe left for actions; a full swipe runs the first one.
   <SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>…row…</SwipeRow>
+  // Controls (haptics included): use these instead of styled <select>/checkbox/number inputs.
+  <Segmented value={v} onChange={setV} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
+  <Toggle checked={on} onChange={setOn} label="Reminders" />
+  <Stepper value={n} onChange={setN} min={0} max={10} label="Servings" />
+  // Pull down to reload (resolve the promise when done).
+  <PullToRefresh onRefresh={reload}>…list…</PullToRefresh>
+  // Toasts: wrap the app in <ToastProvider>, then
+  const toast = useToast(); toast("Deleted", { action: { label: "Undo", onAction: restore } });
+  // Bottom tabs: <TabBar tabs={[{ id: "home", label: "Home", icon: <House /> }]} value={tab} onChange={setTab} />,
+  // and pad content with TAB_BAR_SPACE.
   ```
+  Theme extras: `--euclid-thumb` (segmented thumb), `--euclid-switch` (switch on color).
   With `Navigator`, set `body { padding-top: 0 }` (its bar handles the top safe area).
 - The builder adds base styles (no tap flashes, text not selectable except in fields, no zoom on focus) and prints
   warnings for webby patterns. Fix the warnings. Add `select-text` to text people may want to copy (an address,
