@@ -113,14 +113,24 @@ struct LibraryView: View {
             Color.clear.frame(height: 1).id("bottom")
         }
         .onChange(of: scrollToBottom) { _, go in if go { withAnimation { proxy.scrollTo("bottom") } } }
+        // Once the sheet fills the screen, content dissolves as it scrolls up toward the clock instead of being cut off
+        // by a bar. The fade comes in with the docking, so the header isn't touched.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(1 - docking), location: 0),
+                    .init(color: .black.opacity(1 - docking), location: 0.5),
+                    .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: StatusBar.height + 24)
+                Color.black
+            }
+            .ignoresSafeArea()
+        }
         .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "EuclidScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { topColor; Color.library }.ignoresSafeArea())
-        // Behind the clock: the same blended color, always there (so nothing pops in), and opaque once docked.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: 0).background(topColor.ignoresSafeArea(edges: .top))
-        }
         .onAppear { StatusBar.set(statusStyle) }
         .onChange(of: headerGone) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
         .onChange(of: colorScheme) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
