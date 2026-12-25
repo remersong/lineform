@@ -37,6 +37,8 @@ struct ZoomDestination: ViewModifier {
 }
 
 struct LibraryView: View {
+    @State private var headerGone = false
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @EnvironmentObject private var cards: CardStore
@@ -93,12 +95,16 @@ struct LibraryView: View {
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { Color.brand; Color.library }.ignoresSafeArea())
-        // Scrolled content passes under a strip of the brand color, not under the clock.
+        // Behind the clock: the brand color while the header shows, the library's own once it has scrolled away (so the
+        // header doesn't look stuck to the top).
         .safeAreaInset(edge: .top, spacing: 0) {
-            Color.brand.frame(height: 0).background(Color.brand.ignoresSafeArea(edges: .top))
+            let tint = headerGone ? Color.library : Color.brand
+            tint.frame(height: 0).background(tint.ignoresSafeArea(edges: .top)).animation(.easeInOut(duration: 0.2), value: headerGone)
         }
-        .onAppear { StatusBar.set(.lightContent) }
-        .onChange(of: host.presented == nil) { _, inLibrary in StatusBar.set(inLibrary ? .lightContent : .default) }
+        .onAppear { StatusBar.set(statusStyle) }
+        .onChange(of: headerGone) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
+        .onChange(of: colorScheme) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
+        .onChange(of: host.presented == nil) { _, inLibrary in StatusBar.set(inLibrary ? statusStyle : .default) }
         .refreshable { await load() }
         .task { await load() }
         .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
@@ -152,7 +158,13 @@ struct LibraryView: View {
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 16)
+        // Gone once its bottom passes under the status bar's strip.
+        .background(GeometryReader { g in
+            Color.clear.onChange(of: g.frame(in: .global).maxY < StatusBar.height + 8, initial: true) { _, gone in headerGone = gone }
+        })
     }
+
+    private var statusStyle: UIStatusBarStyle { headerGone ? (colorScheme == .dark ? .lightContent : .darkContent) : .lightContent }
 
     @ViewBuilder private var notices: some View {
         if offline {
@@ -313,6 +325,9 @@ struct LibraryView: View {
 /// The status bar's style for the whole hub (see UIViewControllerBasedStatusBarAppearance in project.yml).
 enum StatusBar {
     static func set(_ style: UIStatusBarStyle) { UIApplication.shared.setStatusBarStyle(style, animated: true) }
+    static var height: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 50
+    }
 }
 
 /// A card with a rounded bite out of its bottom-right corner, where the app's icon sits (ADR-029: the notch).
