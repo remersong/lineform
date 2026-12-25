@@ -421,11 +421,7 @@ struct LibraryView: View {
                 held = Held(app: app, size: small ? .small : .wide, frame: CGRect(x: 20, y: small ? 440 : 170, width: small ? 167 : 350, height: small ? 225 : 265))
             }
         }
-        // Optionally go straight back into the last app, once per launch (Account → Open the last app).
-        if state.reopenLast, !Self.reopened, host.presented == nil, let id = state.lastAppId, let app = all.first(where: { $0.id == id && $0.liveDeploymentId != nil }) {
-            Self.reopened = true
-            await host.open(app, session: session)
-        }
+        // (Opening the last app at launch happens before this, in RootView.)
         Self.reopened = true
     }
 }

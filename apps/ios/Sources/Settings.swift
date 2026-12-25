@@ -292,7 +292,7 @@ private struct FavoritesDial: View {
     }
 
     private func spot(_ i: Int, pivot: CGPoint) -> CGPoint {
-        let degrees = 97 + 76 * Double(i) / Double(count - 1)
+        let degrees = 173 - 76 * Double(i) / Double(count - 1) // first at the top, like the real dial
         let a = degrees * .pi / 180
         return CGPoint(x: pivot.x + Self.track * CGFloat(Foundation.cos(a)), y: pivot.y + Self.track * CGFloat(Foundation.sin(a)))
     }
@@ -310,7 +310,7 @@ private struct FavoritesDial: View {
                 var next: Int?
                 if distance > Self.track - 70, distance < Self.track + 70 {
                     let degrees = atan2(dy, dx) * 180 / .pi
-                    let slot = Int(((degrees - 97) / (76 / Double(count - 1))).rounded())
+                    let slot = Int(((173 - degrees) / (76 / Double(count - 1))).rounded())
                     next = min(max(0, slot), apps.count - 1)
                 }
                 if next != target {

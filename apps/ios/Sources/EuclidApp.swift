@@ -58,13 +58,22 @@ struct RootView: View {
         Group {
             switch session.state {
             case .loading:
-                ProgressView()
+                if let app = host.reopening { LaunchSplash(design: app.design) } else { ProgressView() }
             case .signedOut:
                 SignInView()
             case .signedIn:
                 LibraryView()
                     .environment(\.zoomNamespace, zoom)
                     .onAppear { host.prewarm() }
+                    // Opening the last app at launch: its splash covers the library until the app is up.
+                    .overlay { if let app = host.reopening { LaunchSplash(design: app.design).transition(.identity) } }
+                    .task {
+                        guard let app = host.reopening else { return }
+                        await host.open(app, session: session, animated: false)
+                        try? await Task.sleep(for: .milliseconds(400))
+                        host.objectWillChange.send()
+                        host.reopening = nil
+                    }
             }
         }
         // Opening an app grows its icon into the app (and swiping down shrinks it back), iOS 18+. The cover stays up

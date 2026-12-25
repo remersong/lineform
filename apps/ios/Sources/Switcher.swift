@@ -15,9 +15,10 @@ final class WheelModel: ObservableObject {
     static let track: CGFloat = 212      // where the apps sit
     private static let start = 97.0, end = 173.0
 
-    /// Item `i`'s angle in degrees: from straight down (90) to straight left (180) of the handle.
+    /// Item `i`'s angle in degrees, between straight left (180) and straight down (90) of the handle: the first item at
+    /// the top of the dial, running down to the last.
     func angle(_ i: Int) -> Double {
-        items.count <= 1 ? 135 : Self.start + (Self.end - Self.start) * Double(i) / Double(items.count - 1)
+        items.count <= 1 ? 135 : Self.end - (Self.end - Self.start) * Double(i) / Double(items.count - 1)
     }
     func position(_ i: Int) -> CGPoint {
         let a = angle(i) * .pi / 180

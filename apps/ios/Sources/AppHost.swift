@@ -54,6 +54,12 @@ final class AppHost: ObservableObject {
     let snapshots = SnapshotStore()
     let cards = CardStore()
     let state = HubState()
+    /// With "Open the last app" on: the app to open at launch, known from the saved library before anything loads, so
+    /// the hub can start on its splash (RootView) like an app opened from the home screen.
+    lazy var reopening: AppSummary? = {
+        guard state.reopenLast, let id = state.lastAppId else { return nil }
+        return cache.savedLibrary().first { $0.id == id && $0.liveDeploymentId != nil }
+    }()
     private lazy var schemeHandler = SchemeHandler(cache: cache)
     private var spare: WKWebView?
 
@@ -125,7 +131,7 @@ final class AppHost: ObservableObject {
         if bloom?.id == app.id { bloom = nil }
     }
 
-    func open(_ app: AppSummary, session: Session, present: Bool = true) async {
+    func open(_ app: AppSummary, session: Session, present: Bool = true, animated: Bool = true) async {
         openError = nil
         noteOpened(app.id)
         if let existing = running[app.id] {
@@ -146,8 +152,12 @@ final class AppHost: ObservableObject {
         defer { opening = nil }
         // Up at once, zooming from the icon into the app's splash; the app replaces it when it's drawn.
         if present {
-            zoomSource = app.id
-            launching = app
+            var instant = Transaction()
+            instant.disablesAnimations = !animated
+            withTransaction(instant) {
+                zoomSource = app.id
+                launching = app
+            }
         }
         defer { launching = nil }
         let apiUrl = session.serverURL
