@@ -1,4 +1,4 @@
-import type { CardProps, Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
 
 // The library card: the newest post in the feed, as a message from the person who sent it.
@@ -14,16 +14,20 @@ export default function Card({ data, size }: CardProps<{ latest: Doc<Nudge>[] | 
   const wide = size === "wide";
   if (!n) {
     return (
-      <div className="flex h-full flex-col justify-end bg-gradient-to-br from-rose-400 to-rose-600 p-4 text-white">
+      <CardLayout className="bg-gradient-to-br from-rose-400 to-rose-600 text-white" footer={<p className="text-[13px] leading-tight opacity-85">Share Nudge, then nudge each other.</p>}>
+        <div className="flex-1" />
         <span className="text-4xl">👋</span>
         <p className="mt-2 font-display text-lg font-bold leading-tight">Poke someone</p>
-        <p className="pr-[var(--euclid-card-notch)] text-[13px] opacity-85">Share Nudge, then nudge each other.</p>
-      </div>
+      </CardLayout>
     );
   }
   const forYou = people.get(n.to)?.isYou && !people.get(n.ownerId)?.isYou;
   return (
-    <div className={`flex h-full flex-col bg-gradient-to-b ${forYou ? "from-rose-100 to-rose-50" : "from-zinc-100 to-white"} ${wide ? "p-5" : "p-3.5"}`}>
+    <CardLayout
+      className={`bg-gradient-to-b ${forYou ? "from-rose-100 to-rose-50" : "from-zinc-100 to-white"}`}
+      padding={wide ? 20 : 14}
+      footer={<p className="text-[11px] text-zinc-500">{formatDistanceToNowStrict(parseISO(n.createdAt), { addSuffix: true })}</p>}
+    >
       <div className="flex items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white" style={{ background: colorFor(n.ownerId) }}>
           {name(n.ownerId).charAt(0).toUpperCase()}
@@ -36,7 +40,6 @@ export default function Card({ data, size }: CardProps<{ latest: Doc<Nudge>[] | 
         <span className={wide ? "text-6xl" : "text-5xl"}>{n.emoji}</span>
         <span className={`mt-1 font-display font-bold leading-tight text-zinc-900 ${wide ? "text-2xl" : "text-lg"} line-clamp-2`}>{n.text}</span>
       </div>
-      <p className="mt-2 text-[11px] text-zinc-500">{formatDistanceToNowStrict(parseISO(n.createdAt), { addSuffix: true })}</p>
-    </div>
+    </CardLayout>
   );
 }

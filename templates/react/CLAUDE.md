@@ -101,13 +101,13 @@ snapshot of the app's last screen. A card shows the one thing that matters right
 overdue chore, the latest message, stores on a map. You draw it, in `src/card.tsx`, with React and Tailwind (your
 `src/index.css` theme applies):
 ```tsx
-import type { CardProps, Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 
 export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
   return (
-    <div className={`grid h-full place-items-center ${data.today ? "bg-emerald-500" : "bg-zinc-100"}`}>
-      <span className="text-4xl font-bold">{data.today ? "Taken" : "Not yet"}</span>
-    </div>
+    <CardLayout className={data.today ? "bg-emerald-500 text-white" : "bg-zinc-100"} footer={<span className="text-sm">Venlafaxine</span>}>
+      <div className="grid flex-1 place-items-center text-4xl font-bold">{data.today ? "Taken" : "Not yet"}</div>
+    </CardLayout>
   );
 }
 ```
@@ -118,12 +118,16 @@ and declare the data it reads in euclid.json (at most 5 queries; `{date}` is tod
 ```
 - Sizes: `size` is `"wide"` (350×236, the app used last) or `"small"` (167×196). Fill the whole frame
   (`h-full`, your own background); the library rounds the corners. Design for both.
-- **Keep the bottom-right corner clear.** The library cuts a rounded notch there and puts your app's icon in it:
-  52×52 on wide cards, 42×42 on small ones. In CSS it's `var(--euclid-card-notch)`; for a bottom row or caption, add
-  `pr-[var(--euclid-card-notch)]` (or `CARD_NOTCH[size]` from `@euclid/card`). The Card tab shows the notch.
+- **Use `CardLayout`.** The library cuts a rounded notch from the bottom-right corner and puts your app's icon in
+  it (52×52 on wide cards, 42×42 on small). `CardLayout` gives you a main part on top (a flex column; your content
+  goes in it) and a `footer` line in the strip beside the icon, centered on it: a caption, a time, a row of dots.
+  Props: `className` (background, text color), `padding` (points, default 16), `footer`. The Card tab shows the
+  notch.
+- Full-bleed pictures (a map, a photo) can skip `CardLayout` and let the notch cut into the picture; keep anything
+  important out of the corner with `var(--euclid-card-notch)` (e.g. `right-[var(--euclid-card-notch)]`).
 - It's a picture: nothing can be tapped, no state, no effects. It gets its data passed in; it can't call the SDK or
   fetch. Images (photos, map tiles) only from hosts in `connects`.
-- Imports: `react`, `@euclid/card` (types), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
+- Imports: `react`, `@euclid/card` (types and `CardLayout`), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
 - Handle no data (`null`, `[]`): show an inviting empty state, not a blank card.
 - Preview it with the **Card** tab next to your app preview (test data or no data).
 

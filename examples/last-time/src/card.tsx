@@ -1,10 +1,10 @@
-import type { CardProps, Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 import { age, status, type Thing } from "./model";
 
 // The library card: the most overdue things as the app's own tiles, glasses that drain until they're due.
 const FILL = { fresh: "bg-fresh/30", due: "bg-due/40", late: "bg-late/0", never: "bg-transparent", untimed: "bg-transparent" };
 
-function Glass({ thing, big }: { thing: Thing; big: boolean }) {
+function Glass({ thing, big, named }: { thing: Thing; big: boolean; named: boolean }) {
   const s = status(thing);
   const { count, unit } = age(s.elapsed);
   const late = s.state === "late";
@@ -16,7 +16,7 @@ function Glass({ thing, big }: { thing: Thing; big: boolean }) {
         <span className="flex-1" />
         <span className={`font-count font-bold leading-none ${big ? "text-5xl" : "text-3xl"} ${late ? "text-late" : "text-ink"}`}>{count}</span>
         <span className={`text-[12px] font-semibold ${late ? "text-late" : "text-muted"}`}>{unit || "today"}</span>
-        <span className={`mt-1 truncate text-[12px] text-ink ${big ? "pr-[calc(var(--euclid-card-notch)-22px)]" : ""}`}>{thing.name}</span>
+        {named && <span className="mt-1 truncate text-[12px] text-ink">{thing.name}</span>}
       </div>
     </div>
   );
@@ -26,18 +26,27 @@ export default function Card({ data, now, size }: CardProps<{ things: Doc<Thing>
   const things = (data.things ?? []).slice().sort((a, b) => status(b, now).urgency - status(a, now).urgency);
   if (things.length === 0) {
     return (
-      <div className="flex h-full flex-col justify-end bg-base p-4 text-ink">
+      <CardLayout className="bg-base text-ink" footer={<p className="text-[13px] leading-tight text-muted">Add the things you do now and then.</p>}>
+        <div className="flex-1" />
         <span className="text-4xl">⏳</span>
         <p className="mt-2 font-count text-xl font-bold">When did you last…?</p>
-        <p className="pr-[var(--euclid-card-notch)] text-[13px] text-muted">Add the things you do now and then.</p>
-      </div>
+      </CardLayout>
     );
   }
+  const wide = size === "wide";
+  const late = things.filter((t) => status(t, now).state === "late").length;
+  const footer = wide ? (
+    <span className={`text-[13px] font-semibold ${late ? "text-late" : "text-muted"}`}>{late ? `${late} overdue` : "All on time"}</span>
+  ) : (
+    <span className="truncate text-[13px] font-semibold text-ink">{things[0]!.name}</span>
+  );
   return (
-    <div className={`flex h-full gap-2 bg-base p-2.5 ${size === "wide" ? "pr-[var(--euclid-card-notch)]" : ""}`}>
-      {things.slice(0, size === "wide" ? 3 : 1).map((t) => (
-        <Glass key={t.id} thing={t} big={size === "small"} />
-      ))}
-    </div>
+    <CardLayout className="bg-base" padding={10} footer={footer}>
+      <div className="flex flex-1 gap-2">
+        {things.slice(0, wide ? 3 : 1).map((t) => (
+          <Glass key={t.id} thing={t} big={!wide} named={wide} />
+        ))}
+      </div>
+    </CardLayout>
   );
 }
