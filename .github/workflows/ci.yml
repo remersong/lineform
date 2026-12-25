@@ -16,5 +16,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/licenses.mjs check
+      # The MCP server embeds templates/react; fail if that copy is stale.
+      - run: node apps/api/scripts/make-template.mjs && git diff --exit-code apps/api/src/generated
       - run: pnpm typecheck
       - run: pnpm test

@@ -2,22 +2,27 @@
   "name": "euclid-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: needed to fetch Claude.ai's OAuth client metadata document (spike S3).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "d1_databases": [
     // database_id is filled in after `wrangler d1 create euclid`. Local dev and tests don't need it.
     { "binding": "DB", "database_name": "euclid", "database_id": "local", "migrations_dir": "migrations" }
   ],
-  "kv_namespaces": [{ "binding": "FILES", "id": "local-files" }],
+  "kv_namespaces": [
+    { "binding": "FILES", "id": "local-files" },
+    { "binding": "OAUTH_KV", "id": "local-oauth" }
+  ],
   // The web shell (apps/web/dist), same origin as the API so its session cookie just works.
   // API and bundle routes always reach the Worker; everything else is a static file or the shell's index.html.
   "assets": {
     "directory": "../web/dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/v1/*", "/b/*"]
+    "run_worker_first": ["/v1/*", "/b/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*"]
   },
   "vars": {
     // "1" enables POST /v1/auth/dev-login. Never set it on a deployed Worker.
     "DEV_AUTH": "0",
+    "MCP_RESOURCE": "http://localhost:8787/mcp",
     // Google sign-in: the OAuth client's ID (public). Its secret: `wrangler secret put GOOGLE_CLIENT_SECRET`.
     "GOOGLE_CLIENT_ID": ""
   }
@@ -31,8 +36,11 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
       ],
-      "kv_namespaces": [{ "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" }],
-      "vars": { "DEV_AUTH": "0", "GOOGLE_CLIENT_ID": "" }
+      "kv_namespaces": [
+        { "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" },
+        { "binding": "OAUTH_KV", "id": "5322bde6dfa847f6a345756c41bd2b87" }
+      ],
+      "vars": { "DEV_AUTH": "0", "GOOGLE_CLIENT_ID": "", "MCP_RESOURCE": "https://euclid.euclid-spike-s3-mcp.workers.dev/mcp" }
     }
   }
 }

@@ -5,6 +5,7 @@ declare global {
   namespace Cloudflare {
     interface Env extends ApiEnv {
       TEST_MIGRATIONS: D1Migration[];
+      OAUTH_KV: KVNamespace;
     }
     interface GlobalProps {
       mainModule: typeof import("../src/index");

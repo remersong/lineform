@@ -29,7 +29,11 @@ The CLI builds locally with native esbuild before uploading (ADR-017), using the
 shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
 template depends on.
 
-## MCP server
+## MCP server (built 2026-12-24)
+Implemented in `apps/api/src/mcp.ts`; `apps/api/scripts/mcp-e2e.mjs` plays a client end to end. Differences from the
+plan below: tools take `version` numbers (`baseVersion` in `deploy`); `list_deployments` is `list_versions`; approving
+creates an `mcp` access token (shown under Account → Connected, revocable) and every tool calls the regular API with
+it; drafts are built when the person opens the returned link (ADR-017), so `promote` refuses unbuilt versions.
 A remote MCP server at `${EUCLID_API_URL}/mcp` (Streamable HTTP), served by `apps/api`. Auth is OAuth 2.1. Claude.ai custom connectors register with a
 Client ID Metadata Document (seen in spike S3), and other clients use dynamic client registration, so support
 both (CIMD needs the `global_fetch_strictly_public` compatibility flag). Implement it with

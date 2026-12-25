@@ -1,3 +1,5 @@
+import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { env as workerEnv } from "cloudflare:workers";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appRoutes } from "./apps";
@@ -9,6 +11,7 @@ import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
+import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
 import { inviteRoutes, memberRoutes } from "./members";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
@@ -33,6 +36,23 @@ app.route("/v1/services", serviceRoutes);
 
 app.get("/v1/me", requireAccount, (c) => c.json(c.get("account")));
 
+// Connected tools and devices (CLI, desktop app, AI assistants via MCP): list and disconnect.
+app.get("/v1/tokens", requireAccount, async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "select id, kind, label, last_used_at, created_at from access_tokens where account_id = ? and revoked_at is null order by created_at desc",
+  )
+    .bind(c.get("account").id)
+    .all<{ id: string; kind: string; label: string | null; last_used_at: string | null; created_at: string }>();
+  return c.json({ tokens: results.map((r) => ({ id: r.id, kind: r.kind, label: r.label, lastUsedAt: r.last_used_at, createdAt: r.created_at })) });
+});
+
+app.delete("/v1/tokens/:id", requireAccount, async (c) => {
+  await c.env.DB.prepare("update access_tokens set revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ? and account_id = ?")
+    .bind(c.req.param("id"), c.get("account").id)
+    .run();
+  return c.body(null, 204);
+});
+
 // CLI personal access token. Shown once; only its hash is stored.
 app.post("/v1/tokens", requireAccount, async (c) => {
   const { label } = await parseJson(c.req.raw, z.object({ label: z.string().trim().min(1).max(60) }));
@@ -43,4 +63,20 @@ app.post("/v1/tokens", requireAccount, async (c) => {
   return c.json({ token }, 201);
 });
 
-export default app;
+// The MCP connector's sign-in and consent page (the OAuth provider below handles discovery, registration and tokens).
+app.route("/", authorizeRoutes as unknown as Hono<AppEnv>);
+setApiApp(app as unknown as Parameters<typeof setApiApp>[0]);
+
+// /mcp needs an OAuth token (docs/cli-mcp.md); every other request goes to the API above, unchanged.
+export default new OAuthProvider<McpEnv>({
+  apiRoute: "/mcp",
+  apiHandler: { fetch: (request, env, ctx) => mcpHandler(request, env, ctx) },
+  defaultHandler: app as unknown as ExportedHandler<McpEnv>,
+  authorizeEndpoint: "/authorize",
+  tokenEndpoint: "/oauth/token",
+  clientRegistrationEndpoint: "/oauth/register",
+  // Claude.ai registers with a Client ID Metadata Document; others use dynamic registration (spike S3).
+  clientIdMetadataDocumentEnabled: true,
+  scopesSupported: ["apps"],
+  resourceMetadata: { resource: (workerEnv as unknown as { MCP_RESOURCE: string }).MCP_RESOURCE },
+});

@@ -32,7 +32,7 @@ the relevant ADR if needed.
 1. ~~Web core experience (W1–W4)~~, 2. ~~Coder tools~~ (C-series below), 3. **iPhone hub** (~~D4, D5~~, D6),
 3½. ~~**Integrations** (ADR-025)~~: done 2026-12-24 (declared hosts, key-safe service proxy, app-to-app reads with
 grants, location on web and iPhone; example `examples/liquor-finder`), 4. **Sharing** (G2/G3), 5. Meds and Feedback,
-6. going online (deploy + Google sign-in), 7. M2 (MCP).
+6. ~~going online~~ (deployed 2026-12-24; Google sign-in built, needs your OAuth client), 7. ~~M2 (MCP)~~ (built 2026-12-24).
 
 | # | Ticket | Acceptance |
 |---|---|---|

@@ -120,6 +120,8 @@ export const api = {
   invite: (token: string) =>
     req<{ app: Pick<App, "id" | "name" | "icon" | "color">; invitedBy: string; role: Role; usable: boolean; reason: string | null; alreadyIn: Role | null }>("GET", `/v1/invites/${token}`),
   acceptInvite: (token: string) => req<{ appId: string; role: Role; alreadyIn: boolean }>("POST", `/v1/invites/${token}/accept`),
+  tokens: () => req<{ tokens: { id: string; kind: "cli" | "mcp"; label: string | null; lastUsedAt: string | null; createdAt: string }[] }>("GET", "/v1/tokens"),
+  revokeToken: (id: string) => req<void>("DELETE", `/v1/tokens/${id}`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
   setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
   removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),

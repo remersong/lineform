@@ -8,6 +8,8 @@ export interface Env {
   /** Google sign-in (ADR-018). The client ID is a plain var; the secret is a Worker secret. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** The MCP endpoint's public URL (OAuth protected-resource metadata). */
+  MCP_RESOURCE?: string;
 }
 
 export type Role = "owner" | "admin" | "member";
