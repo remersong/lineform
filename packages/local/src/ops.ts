@@ -1,6 +1,7 @@
 // Operations on a local app folder, shared by the CLI and the desktop app. They return structured results and throw
 // typed errors; callers decide how to show them.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,11 +50,30 @@ export function apiFor(apiUrl: string) {
 
 export function loadSnapshot(): Snapshot {
   const require = createRequire(import.meta.url);
-  try {
-    return JSON.parse(readFileSync(require.resolve("@euclid/builder/snapshot.json"), "utf8")) as Snapshot;
-  } catch {
-    throw new LocalError("The builder's dependency snapshot is missing. Run `pnpm --filter @euclid/builder snapshot`.");
+  const builderDir = path.dirname(require.resolve("@euclid/builder/package.json"));
+  const file = path.join(builderDir, "dist/snapshot.json");
+  const read = () => JSON.parse(readFileSync(file, "utf8")) as Snapshot;
+  let snapshot: Snapshot | null = existsSync(file) ? read() : null;
+  // The snapshot embeds the SDK's source. If the SDK changed since it was made, apps would ship the old SDK (and crash
+  // calling anything new), so rebuild it first.
+  if (!snapshot || sdkChanged(snapshot, builderDir)) {
+    try {
+      execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { cwd: builderDir, stdio: "ignore" });
+      snapshot = read();
+    } catch {
+      throw new LocalError("Couldn't build the builder's dependency snapshot. Run `pnpm --filter @euclid/builder snapshot` to see why.");
+    }
   }
+  return snapshot;
+}
+
+function sdkChanged(snapshot: Snapshot, builderDir: string) {
+  const sdkSrc = path.resolve(builderDir, "../sdk/src");
+  if (!existsSync(sdkSrc)) return false; // not in the monorepo
+  const onDisk = readdirSync(sdkSrc).filter((f) => f.endsWith(".ts"));
+  const inSnapshot = Object.keys(snapshot.files).filter((k) => k.startsWith("../sdk/src/"));
+  if (onDisk.length !== inSnapshot.length) return true;
+  return onDisk.some((f) => snapshot.files[`../sdk/src/${f}`] !== readFileSync(path.join(sdkSrc, f), "utf8"));
 }
 
 /** Reads deployments and sources, caching sources (they never change: deployments are immutable). */

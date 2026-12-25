@@ -89,11 +89,14 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 }
             }
         case "haptics.impact":
-            NativeUI.impact(payload?["style"] as? String ?? "light")
+            log("bridge \(type) \(payload?["style"] ?? "")")
+            NativeUI.impact(payload?["style"] as? String ?? "light", in: webView)
         case "haptics.notification":
-            NativeUI.notification(payload?["type"] as? String ?? "success")
+            log("bridge \(type) \(payload?["type"] ?? "")")
+            NativeUI.notification(payload?["type"] as? String ?? "success", in: webView)
         case "haptics.selection":
-            NativeUI.selection()
+            log("bridge \(type)")
+            NativeUI.selection(in: webView)
         case "ui.dialog":
             // Validated like the web shell does (packages/bridge/src/schemas.ts): bounded text, 1–6 buttons.
             let buttons = ((payload?["buttons"] as? [[String: Any]]) ?? []).prefix(6).compactMap { b -> NativeUI.Button? in

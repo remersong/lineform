@@ -3,7 +3,23 @@ import UIKit
 /// Native feel for apps (ADR-026): real haptics, iOS dialogs and the share sheet, asked for through the bridge.
 @MainActor
 enum NativeUI {
-    static func impact(_ style: String) {
+    // Generators are kept and prepared rather than made per tap: a generator released right after firing can play
+    // nothing. Since iOS 17.5 they're attached to the view the feedback is for (the app's web view).
+    private static var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
+    private static var notifier: UINotificationFeedbackGenerator?
+    private static var selector: UISelectionFeedbackGenerator?
+    private static weak var attachedTo: UIView?
+
+    private static func attach(_ view: UIView?) {
+        guard view !== attachedTo else { return }
+        impacts = [:]
+        notifier = nil
+        selector = nil
+        attachedTo = view
+    }
+
+    static func impact(_ style: String, in view: UIView?) {
+        attach(view)
         let s: UIImpactFeedbackGenerator.FeedbackStyle = switch style {
         case "medium": .medium
         case "heavy": .heavy
@@ -11,19 +27,41 @@ enum NativeUI {
         case "rigid": .rigid
         default: .light
         }
-        UIImpactFeedbackGenerator(style: s).impactOccurred()
+        let g = impacts[s] ?? {
+            if #available(iOS 17.5, *), let view { return UIImpactFeedbackGenerator(style: s, view: view) }
+            return UIImpactFeedbackGenerator(style: s)
+        }()
+        impacts[s] = g
+        if #available(iOS 17.5, *), let view { g.impactOccurred(at: CGPoint(x: view.bounds.midX, y: view.bounds.midY)) } else { g.impactOccurred() }
+        g.prepare() // ready for the next one
     }
 
-    static func notification(_ type: String) {
+    static func notification(_ type: String, in view: UIView?) {
+        attach(view)
         let t: UINotificationFeedbackGenerator.FeedbackType = switch type {
         case "warning": .warning
         case "error": .error
         default: .success
         }
-        UINotificationFeedbackGenerator().notificationOccurred(t)
+        let g = notifier ?? {
+            if #available(iOS 17.5, *), let view { return UINotificationFeedbackGenerator(view: view) }
+            return UINotificationFeedbackGenerator()
+        }()
+        notifier = g
+        if #available(iOS 17.5, *), let view { g.notificationOccurred(t, at: CGPoint(x: view.bounds.midX, y: view.bounds.midY)) } else { g.notificationOccurred(t) }
+        g.prepare()
     }
 
-    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func selection(in view: UIView?) {
+        attach(view)
+        let g = selector ?? {
+            if #available(iOS 17.5, *), let view { return UISelectionFeedbackGenerator(view: view) }
+            return UISelectionFeedbackGenerator()
+        }()
+        selector = g
+        if #available(iOS 17.5, *), let view { g.selectionChanged(at: CGPoint(x: view.bounds.midX, y: view.bounds.midY)) } else { g.selectionChanged() }
+        g.prepare()
+    }
 
     struct Button { let id: String; let label: String; let style: String? }
 
