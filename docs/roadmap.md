@@ -161,7 +161,7 @@ Apple · report/block on shared apps + contact info (Guideline 1.2) · in-hub ap
 privacy nutrition labels · onboarding · App Store submission.
 
 ## Later
-Purchased domain → per-app subdomains (ADR-008) · file uploads · push notifications · haptics and camera bridge
+Purchased domain → per-app subdomains (ADR-008) · file uploads (R2 on the paid plan; photos shrunk on the device before upload, files follow their collection's access rules; plan to be written, discussed 2026-12-25) together with content safety for shared apps (report, block, removal; Apple Guideline 1.2, also in M4), which photos make pressing · push notifications · haptics and camera bridge
 capabilities · offline writes (ADR-010) · local data storage: an option for an app's data to live on the person's own device instead of (or before) Euclid's servers (asked for 2026-12-25; related to ADR-010) · server code for apps (webhooks, scheduled jobs; being designed 2026-12-25, moving up) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
 code viewer · Git sync · Android shell.
 
