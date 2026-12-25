@@ -1,9 +1,10 @@
-// The website's frame (the Workspace): a slim top bar with the places the web has (Desk, Drafts, Problems, a New app
-// guide, Account) over the page. Kin to the iPhone hub (the brand color, Onest, the Euclid tile) but laid out as a site.
+// The website's frame (the Workspace): a slim top bar (the Library for using apps, the Studio for making them, search
+// with ⌘K, Account) over the page. Kin to the iPhone hub (the brand color, Onest, the Euclid tile) but laid out as a site.
 // The apps, their drafts and their recorded errors load once here and are shared by the pages.
-import { Bug, FlaskConical, LayoutGrid, Plus } from "lucide-react";
+import { Search } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, isAdmin, type Account, type App, type Deployment, type RecordedError } from "./api";
+import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type RecordedError } from "./api";
+import { CommandPalette } from "./palette";
 import { tilePath } from "./icon";
 import { Link, usePath } from "./router";
 
@@ -13,8 +14,12 @@ export type WorkspaceData = {
   error: string | null;
   /** Recorded errors per app you manage (ADR: app errors), loaded after the apps. */
   errors: Record<string, RecordedError[]>;
-  /** Each managed app's versions, newest first, for the activity feed. */
+  /** Each managed app's versions, newest first. */
   versions: Record<string, Deployment[]>;
+  /** Open requests across your apps (anyone in an app can ask for a change). */
+  requests: AppRequest[];
+  /** Opens the "make a new app" guide (from the Studio or ⌘K). */
+  newApp: () => void;
   reload: () => void;
 };
 
@@ -26,6 +31,8 @@ export function WorkspaceProvider({ account, children }: { account: Account; chi
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<WorkspaceData["errors"]>({});
   const [versions, setVersions] = useState<WorkspaceData["versions"]>({});
+  const [requests, setRequests] = useState<AppRequest[]>([]);
+  const [building, setBuilding] = useState(false);
 
   const reload = useCallback(() => {
     api.apps().then(
@@ -34,13 +41,20 @@ export function WorkspaceProvider({ account, children }: { account: Account; chi
         const managed = a.owned.concat(a.shared).filter((x) => isAdmin(x.role));
         Promise.all(managed.map((x) => api.errors(x.id).then((r) => [x.id, r.errors] as const, () => [x.id, []] as const))).then((r) => setErrors(Object.fromEntries(r)));
         Promise.all(managed.map((x) => api.deployments(x.id).then((r) => [x.id, r] as const, () => [x.id, []] as const))).then((r) => setVersions(Object.fromEntries(r)));
+        api.requests().then((r) => setRequests(r.requests), () => {});
       },
       (e: Error) => setError(e.message),
     );
   }, []);
   useEffect(reload, [reload]);
 
-  return <Ctx.Provider value={{ account, apps, error, errors, versions, reload }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reload, newApp: () => setBuilding(true) }}>
+      {children}
+      <CommandPalette />
+      {building && <NewAppDialog onClose={() => setBuilding(false)} />}
+    </Ctx.Provider>
+  );
 }
 
 /** Drafts waiting for you: new versions of apps you manage that you haven't tried or made live. */
@@ -76,60 +90,51 @@ export function Mark({ size = 28 }: { size?: number }) {
   );
 }
 
-/** The site's frame: a slim bar with the places the web has, then the page. */
+/** The site's frame: a slim bar (the Library for using apps, the Studio for making them, search, you), then the page. */
 export function Workspace({ children, bleed = false }: { children: ReactNode; bleed?: boolean }) {
   const path = usePath();
-  const { account } = useWorkspace();
-  const drafts = useDrafts().length;
-  const problems = useProblemCount();
-  const [building, setBuilding] = useState(false);
-  const nav = [
-    { to: "/", label: "Desk", icon: LayoutGrid, active: path === "/", count: 0 },
-    { to: "/drafts", label: "Drafts", icon: FlaskConical, active: path === "/drafts", count: drafts },
-    { to: "/problems", label: "Problems", icon: Bug, active: path === "/problems", count: problems },
-  ];
+  const { account, requests } = useWorkspace();
+  const waiting = useDrafts().length + useProblemCount() + requests.filter((r) => !r.author.isYou).length;
+  const studio = path.startsWith("/studio") || path === "/drafts" || path === "/problems";
+  const tab = (to: string, label: string, active: boolean, count = 0) => (
+    <Link to={to} className={`flex h-8 items-center gap-1.5 rounded-[9px] px-3.5 text-[13.5px] transition ${active ? "bg-tile font-bold shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "font-medium text-muted hover:text-ink"}`}>
+      {label}
+      {count > 0 && <span className="rounded-md bg-brand px-1.5 text-[11px] leading-[18px] font-bold text-white">{count}</span>}
+    </Link>
+  );
   const initial = (account.displayName ?? account.email).trim().charAt(0).toUpperCase();
 
   return (
     <div className={`flex flex-col ${bleed ? "h-full" : "min-h-full"}`}>
-      <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-menu px-4 sm:gap-6 sm:px-6">
+      <header className="relative z-30 flex h-[60px] shrink-0 items-center gap-3 border-b border-line bg-menu px-4 sm:gap-6 sm:px-7">
         <Mark size={24} />
-        <nav className="flex gap-1">
-          {nav.map(({ to, label, icon: Icon, active, count }) => (
-            <Link
-              key={to}
-              to={to}
-              aria-label={label}
-              className={`flex h-9 items-center gap-2 rounded-[10px] px-2.5 text-sm transition sm:px-3 ${active ? "bg-surface font-bold" : "font-medium text-muted hover:text-ink"}`}
-            >
-              <Icon className="size-4 sm:hidden" />
-              <span className="hidden sm:inline">{label}</span>
-              {count > 0 && (
-                <span className={`rounded-md px-1.5 text-[11px] leading-[18px] font-bold text-white ${label === "Problems" ? "bg-red-600" : "bg-brand"}`}>{count}</span>
-              )}
-            </Link>
-          ))}
+        <nav className="flex gap-0.5 rounded-xl bg-surface p-1">
+          {tab("/", "Library", path === "/")}
+          {tab("/studio", "Studio", studio, waiting)}
         </nav>
         <span className="flex-1" />
         <button
-          onClick={() => setBuilding(true)}
-          className="flex h-9 items-center gap-1.5 rounded-[10px] bg-brand px-3 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.97]"
+          onClick={() => dispatchEvent(new CustomEvent("euclid:palette"))}
+          className="hidden h-9 w-72 items-center gap-2 rounded-[10px] bg-surface px-3 text-[13.5px] text-muted transition hover:text-ink md:flex"
         >
-          <Plus className="size-4" strokeWidth={2.6} />
-          <span className="hidden sm:inline">New app</span>
+          <Search className="size-4" />
+          Search apps and pages
+          <kbd className="ml-auto rounded-md bg-tile px-1.5 py-0.5 font-sans text-[11px] font-semibold ring-1 ring-line">⌘K</kbd>
+        </button>
+        <button aria-label="Search" onClick={() => dispatchEvent(new CustomEvent("euclid:palette"))} className="grid size-9 place-items-center rounded-[10px] text-muted md:hidden">
+          <Search className="size-[18px]" />
         </button>
         <Link to="/account" aria-label="Account" className="grid size-9 place-items-center rounded-full bg-ink text-[13px] font-bold text-surface transition hover:scale-105">
           {initial}
         </Link>
       </header>
       <div className={bleed ? "relative min-h-0 flex-1" : "flex-1"}>{children}</div>
-      {building && <NewAppDialog onClose={() => setBuilding(false)} />}
     </div>
   );
 }
 
 /** How to make a new app: Euclid apps are built by Claude (as a connector) or from the template on a computer. */
-function NewAppDialog({ onClose }: { onClose: () => void }) {
+export function NewAppDialog({ onClose }: { onClose: () => void }) {
   const mcp = `${location.origin}/mcp`;
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => {

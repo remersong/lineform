@@ -35,7 +35,7 @@ allows only the shell origins in config.
 ## Apps
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
+| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign? }` → `App` (admin+). `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
@@ -139,6 +139,18 @@ name, or the part of the email before the @; emails aren't returned. SDK: `eucli
 | `POST /v1/invites/:token/accept` | signed in → `{ appId, role, alreadyIn }` (never lowers an existing role) |
 
 The web shell's `/invite/<token>` page and the hub's `euclid://invite/<token>` both accept invites.
+
+## Requests (account auth; built 2026-12-25)
+Anyone in an app can ask its makers for a change. Everyone in the app sees an app's requests; owners and admins set
+`done` or `dismissed`, and authors can withdraw (dismiss) their own. Claude uses them through `list_requests` and
+`resolve_request` (docs/cli-mcp.md).
+
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/apps/:appId/requests?status=` | → `{ requests: Request[] }`, newest first. `Request` is `{ id, appId, appName, text, status, author: { id, name, isYou }, createdAt, updatedAt }` |
+| `POST /v1/apps/:appId/requests` | `{ text }` (1–500 characters) → `Request` (any member; at most 100 open per app) |
+| `PATCH /v1/apps/:appId/requests/:id` | `{ status: "open" \| "done" \| "dismissed" }` → `Request` (admin+, or the author dismissing their own) |
+| `GET /v1/requests?status=open` | → `{ requests }` across every app you're in (the Studio) |
 
 ## Bundles
 `GET /b/:sig/:deploymentId/*path` serves built files from KV. `sig` is an HMAC over

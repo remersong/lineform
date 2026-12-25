@@ -22,6 +22,7 @@ type AppRow = {
   role: Role;
   live_number: number | null;
   live_manifest: string | null;
+  live_note: string | null; // JSON { message, since } of the live version, when it has a message and isn't the first
   dev_build: string | null;
   pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
 };
@@ -42,6 +43,8 @@ const toApp = (r: AppRow) => ({
   ownerId: r.owner_id,
   liveDeploymentId: r.live_deployment_id,
   liveDeploymentNumber: r.live_number,
+  // What changed in the live version, in its maker's words (its message), for "What's new" (everyone sees it).
+  liveNote: r.live_note ? (JSON.parse(r.live_note) as { message: string; since: string }) : null,
   // What the live version connects to, shown to everyone who uses the app (ADR-025).
   capabilities: capabilitiesOf(r.live_manifest ? JSON.parse(r.live_manifest) : null),
   // This person's live-preview build from their desktop app or web editor, if any (admins only).
@@ -56,6 +59,8 @@ const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design,
   a.created_at, m.role,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
+  (select json_object('message', message, 'since', coalesce(first_live_at, created_at)) from deployments
+   where id = a.live_deployment_id and number > 1 and message is not null and trim(message) != '') as live_note,
   exists(select 1 from deployments d, json_each(d.files_json) f where d.id = a.live_deployment_id and json_extract(f.value, '$.path') = '${CARD_FILE}') as has_card,
   (select json_object('build', build, 'updatedAt', updated_at) from dev_builds where app_id = a.id and account_id = m.account_id) as dev_build,
   (select json_object('id', d.id, 'number', d.number, 'status', d.status, 'message', d.message, 'createdVia', d.created_via,

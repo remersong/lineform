@@ -142,6 +142,14 @@ create table invites (
 - `app_grants (provider_app_id, consumer_app_id, created_by, created_at)`: the consumer app may read the provider's
   exported collections. Not needed between apps with the same owner.
 
+### Requests (D1 migration 0009)
+```sql
+create table app_requests (id text primary key, app_id text references apps(id) on delete cascade,
+  author_id text references accounts(id) on delete cascade, text text,       -- 1–500 characters
+  status text default 'open',                                               -- open | done | dismissed
+  created_at text, updated_at text);
+```
+
 ## Rules
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.

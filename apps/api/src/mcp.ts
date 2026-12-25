@@ -230,6 +230,38 @@ function createServer() {
   );
 
   server.registerTool(
+    "list_requests",
+    {
+      description:
+        "Changes people asked for in the person's apps (anyone in an app can ask). Open ones by default, newest first. Offer to build one; after its version is live, mark it done with resolve_request.",
+      inputSchema: z.object({ appId: z.string().optional().describe("One app, or omit for every app"), status: z.enum(["open", "done", "dismissed"]).default("open") }),
+    },
+    async ({ appId, status }) => {
+      try {
+        const path = appId ? `/v1/apps/${appId}/requests?status=${status}` : `/v1/requests?status=${status}`;
+        return result((await api<{ requests: unknown[] }>("GET", path)).requests);
+      } catch (e) {
+        return failure(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "resolve_request",
+    {
+      description: "Mark a request done (it's built and live) or dismissed (not doing it). Only after the person agreed.",
+      inputSchema: z.object({ appId: z.string(), requestId: z.string(), status: z.enum(["done", "dismissed", "open"]) }),
+    },
+    async ({ appId, requestId, status }) => {
+      try {
+        return result(await api("PATCH", `/v1/apps/${appId}/requests/${requestId}`, { status }));
+      } catch (e) {
+        return failure(e);
+      }
+    },
+  );
+
+  server.registerTool(
     "query_data",
     {
       description: "Read-only sample of an app's saved documents (to see real data shapes). env 'prod' is live data, 'preview' is test data.",

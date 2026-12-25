@@ -51,6 +51,8 @@ same URL.
 | `list_deployments` | `{ appId }` | number, status, message, created_via, live flag |
 | `get_runtime_errors` | `{ appId, deploymentNumber?, limit? }` | recent errors with stacks |
 | `query_data` | `{ appId, env, collection, limit? }` | **read-only** sample of documents, so the agent can see real data shapes |
+| `list_requests` | `{ appId?, status? }` | changes people asked for (open by default), across apps or for one |
+| `resolve_request` | `{ appId, requestId, status }` | mark a request done or dismissed, after the person agreed |
 
 Spike S3 showed that without these, an agent guesses: Claude wrote a manifest with no `collections` and used
 `localStorage` instead of the SDK. The docs resource, `create_app` returning the template, and `deploy` returning

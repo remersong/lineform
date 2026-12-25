@@ -42,6 +42,8 @@ export type App = {
   iconDesign?: unknown;
   /** The live version has a library card (ADR-029). */
   hasCard?: boolean;
+  /** What changed in the live version, in its maker's words (not the first version, and only if they wrote one). */
+  liveNote?: { message: string; since: string } | null;
   /** A never-live version newer than every version that was ever live (the API decides); null for members. */
   pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string } | null;
 };
@@ -70,6 +72,16 @@ export type DataEnv = "prod" | "preview";
 export type Member = { accountId: string; email: string; displayName: string | null; role: Role; addedAt: string };
 export type Invite = { id: string; role: "admin" | "member"; expiresAt: string; maxUses: number | null; uses?: number };
 export type ConsoleLevel = "log" | "info" | "warn" | "error";
+export type AppRequest = {
+  id: string;
+  appId: string;
+  appName: string;
+  text: string;
+  status: "open" | "done" | "dismissed";
+  author: { id: string; name: string; isYou: boolean };
+  createdAt: string;
+  updatedAt: string;
+};
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
 
@@ -82,6 +94,11 @@ export const api = {
   me: () => req<Account>("GET", "/v1/me"),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
   app: (id: string) => req<App>("GET", `/v1/apps/${id}`),
+  /** Changes people asked for, across your apps (open by default). */
+  requests: (status: AppRequest["status"] = "open") => req<{ requests: AppRequest[] }>("GET", `/v1/requests?status=${status}`),
+  appRequests: (appId: string) => req<{ requests: AppRequest[] }>("GET", `/v1/apps/${appId}/requests`),
+  createRequest: (appId: string, text: string) => req<AppRequest>("POST", `/v1/apps/${appId}/requests`, { text }),
+  setRequestStatus: (appId: string, id: string, status: AppRequest["status"]) => req<AppRequest>("PATCH", `/v1/apps/${appId}/requests/${id}`, { status }),
   /** Every library card's data, read as you (ADR-029). `date` is your local date. */
   cards: (date: string) => req<{ cards: { appId: string; deploymentId: string; data: unknown }[] }>("GET", `/v1/cards?date=${date}`),
   /** A card's page (immutable per deployment). */
