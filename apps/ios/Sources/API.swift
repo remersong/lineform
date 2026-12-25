@@ -62,10 +62,10 @@ final class API {
         self.token = token
     }
 
-    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, bearer: String? = nil) async throws -> T {
+    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, bearer: String? = nil, timeout: TimeInterval = 15) async throws -> T {
         var req = URLRequest(url: baseURL.appendingPathComponent(path))
         req.httpMethod = method
-        req.timeoutInterval = 15
+        req.timeoutInterval = timeout
         if let auth = bearer ?? token { req.setValue("Bearer \(auth)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -98,6 +98,8 @@ final class API {
     // MARK: Apps
 
     func apps() async throws -> AppsResponse { try await send("GET", "/v1/apps") }
+    /// Quick look at one app (its live version), for deciding whether a running copy is out of date.
+    func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
     func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
     func refreshToken(appId: String) async throws -> TokenResponse { try await send("POST", "/v1/apps/\(appId)/token", body: [:]) }
 

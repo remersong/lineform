@@ -29,6 +29,7 @@ ARGS=(-EuclidAPI "${API:-http://localhost:8787}")
 [ -n "${ADD:-}" ] && ARGS+=(-EuclidAutoAdd "$ADD")       # type this into the app's form and tap Add
 [ -n "${TAP:-}" ] && ARGS+=(-EuclidAutoTap "$TAP")        # tap the app's button with this label
 [ -n "${HOME_AFTER:-}" ] && ARGS+=(-EuclidAutoHome YES)  # then go back to the library
+[ -n "${REOPEN:-}" ] && ARGS+=(-EuclidAutoReopenAfter "$REOPEN")  # …and reopen the app after this many seconds
 xcrun simctl launch --terminate-running-process --console-pty "$UDID" "$BUNDLE_ID" "${ARGS[@]}" > "$SHOTS/console.log" 2>&1 &
 sleep "${WAIT:-8}"
 xcrun simctl io "$UDID" screenshot "$SHOTS/screen.png" >/dev/null 2>&1

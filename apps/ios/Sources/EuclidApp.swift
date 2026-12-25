@@ -18,6 +18,7 @@ struct EuclidApp: App {
 struct RootView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -36,6 +37,10 @@ struct RootView: View {
         }
         .fullScreenCover(item: $host.presented) { app in
             RunnerView(app: app)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, let app = host.presented else { return }
+            Task { await host.checkForUpdate(app, session: session) }
         }
         .task {
             // Not tied to the view's task: SwiftUI would cancel it when the sign-in state changes mid-way.
@@ -94,6 +99,12 @@ struct RootView: View {
         if defaults.bool(forKey: "EuclidAutoHome") {
             host.presented = nil
             log("back to library")
+            let wait = defaults.integer(forKey: "EuclidAutoReopenAfter")
+            if wait > 0 {
+                try? await Task.sleep(for: .seconds(wait))
+                await host.open(app, session: session)
+                log("reopened \(app.slug) (version \(host.presented?.deploymentNumber ?? 0))")
+            }
         }
     }
 }

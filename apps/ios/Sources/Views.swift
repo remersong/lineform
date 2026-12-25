@@ -53,6 +53,7 @@ struct LibraryView: View {
     @State private var error: String?
     @State private var offline = false
     @State private var about: AppSummary?
+    @Environment(\.scenePhase) private var scenePhase
 
     private let columns = [GridItem(.adaptive(minimum: 76, maximum: 96), spacing: 18)]
 
@@ -81,6 +82,9 @@ struct LibraryView: View {
             .navigationTitle("Euclid")
             .refreshable { await load() }
             .task { await load() }
+            // Stay current without pulling down: when you come back from an app, and when the hub comes back.
+            .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
             .sheet(item: $about) { app in
                 AboutView(app: app, names: Dictionary(((apps?.owned ?? []) + (apps?.shared ?? [])).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
                     .presentationDetents([.medium])
@@ -235,6 +239,17 @@ struct RunnerView: View {
             VStack(spacing: 8) {
                 if app.offline {
                     banner("You're offline. Showing the version saved on this phone; changes won't save.", tint: .orange)
+                }
+                if let version = app.updateAvailable {
+                    Button { Task { await host.reload(app, session: session) } } label: {
+                        HStack {
+                            Image(systemName: "arrow.clockwise")
+                            Text("Version \(version) is ready. Tap to update.")
+                        }
+                        .font(.footnote.weight(.medium)).padding(12).frame(maxWidth: .infinity)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
                 }
                 if let error = app.lastError, app.started {
                     errorToast(error)
