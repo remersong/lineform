@@ -47,6 +47,8 @@ final class AppHost: ObservableObject {
     @Published private(set) var running: [String: RunningApp] = [:]
     @Published var openError: String?
     @Published var opening: String?
+    /// An app being opened from the library: the app screen is already up, showing its splash, while it loads.
+    @Published var launching: AppSummary?
 
     let cache = BundleCache()
     let snapshots = SnapshotStore()
@@ -141,6 +143,12 @@ final class AppHost: ObservableObject {
         }
         opening = app.id
         defer { opening = nil }
+        // Up at once, zooming from the icon into the app's splash; the app replaces it when it's drawn.
+        if present {
+            zoomSource = app.id
+            launching = app
+        }
+        defer { launching = nil }
         let apiUrl = session.serverURL
         var bridge: AppBridge?
         var offline = false

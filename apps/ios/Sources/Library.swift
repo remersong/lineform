@@ -45,6 +45,10 @@ struct LibraryView: View {
     /// library's, with the scroll, so nothing switches at once.
     private var docking: Double { min(1, max(0, (StatusBar.height + 48 - sheetTop) / 48)) }
     private var headerGone: Bool { docking > 0.5 }
+    /// After docking, the faded edge under the clock fills in as you keep scrolling (0 → 1 over 150 points).
+    private var settled: Double { min(1, max(0, (StatusBar.height - sheetTop) / 150)) }
+    /// How hidden content is right under the clock: faint at first, solid once you've scrolled on.
+    private var edgeHidden: Double { min(1, 0.6 * docking + 0.4 * settled) }
     /// The brand color, blended toward the library's as the sheet docks.
     private var topColor: some View { ZStack { Color.brand; Color.library.opacity(docking) } }
     @Environment(\.colorScheme) private var colorScheme
@@ -118,8 +122,8 @@ struct LibraryView: View {
         .mask {
             VStack(spacing: 0) {
                 LinearGradient(stops: [
-                    .init(color: .black.opacity(1 - docking), location: 0),
-                    .init(color: .black.opacity(1 - docking), location: 0.5),
+                    .init(color: .black.opacity(1 - edgeHidden), location: 0),
+                    .init(color: .black.opacity(1 - edgeHidden), location: 0.5),
                     .init(color: .black, location: 1),
                 ], startPoint: .top, endPoint: .bottom)
                 .frame(height: StatusBar.height + 24)

@@ -69,7 +69,7 @@ struct RootView: View {
         }
         // Opening an app grows its icon into the app (and swiping down shrinks it back), iOS 18+. The cover stays up
         // while switching apps with the dial, so one app turns into the next instead of closing and reopening.
-        .fullScreenCover(isPresented: Binding(get: { host.presented != nil }, set: { if !$0 { host.presented = nil } })) {
+        .fullScreenCover(isPresented: Binding(get: { host.presented != nil || host.launching != nil }, set: { if !$0 { host.presented = nil; host.launching = nil } })) {
             AppStage().modifier(ZoomDestination(id: host.zoomSource ?? "", ns: zoom))
         }
         .onChange(of: scenePhase) { _, phase in
@@ -201,14 +201,34 @@ struct AppStage: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let app = host.presented ?? last {
+            if let app = host.presented {
                 RunnerView(app: app).id(app.id)
+            } else if let app = host.launching {
+                LaunchSplash(design: app.design)
+            } else if let app = last {
+                RunnerView(app: app).id(app.id) // while the screen closes
             }
         }
         .overlay {
             if let bloom = host.bloom { BloomView(bloom: bloom).id(bloom.id).allowsHitTesting(false) }
         }
         .onChange(of: host.presented?.id, initial: true) { _, _ in if let p = host.presented { last = p } }
+    }
+}
+
+/// An app's splash while it loads: its icon's background filling the screen, with its mark. Opening zooms from the
+/// library icon into this, switching blooms into it, and the app dissolves in over it once it has drawn.
+struct LaunchSplash: View {
+    let design: IconDesign
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                IconFillView(design: design, size: max(g.size.width, g.size.height))
+                SymbolView(design: design, box: 170 * design.size)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .ignoresSafeArea()
     }
 }
 

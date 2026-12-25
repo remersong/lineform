@@ -133,9 +133,11 @@ struct RunnerView: View {
             // space above the keyboard, so its footers and focused fields stay visible.
             WebViewContainer(webView: app.webView).ignoresSafeArea(.container)
 
-            if !app.started && !app.didntStart {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemBackground))
-            }
+            // The splash the app opened into, dissolving once the app has drawn.
+            LaunchSplash(design: app.summary.design)
+                .opacity(app.started || app.didntStart ? 0 : 1)
+                .animation(.easeOut(duration: 0.35), value: app.started)
+                .allowsHitTesting(false)
             if app.didntStart && !app.started {
                 notice(title: "This app didn't start.", detail: app.lastError ?? "It may have a bug in this version.")
             }
