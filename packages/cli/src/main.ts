@@ -119,7 +119,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       if (!r.pushed) return console.log(`No changes since version ${r.base.number}. Use --force to deploy anyway.`);
       console.log(`Built in ${r.buildMs} ms (${(r.bytes / 1024).toFixed(0)} KB)`);
       if (r.warnings.length) console.log(`${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}:\n${r.warnings.map((w) => `  ${w}`).join("\n")}`);
-      console.log(`Deployed version ${r.deployment.number} as a draft (${r.changed} changed file${r.changed === 1 ? "" : "s"})`);
+      console.log(
+        r.rebuiltOnly
+          ? `Deployed version ${r.deployment.number} as a draft (same files, rebuilt with the latest Euclid SDK and kit)`
+          : `Deployed version ${r.deployment.number} as a draft (${r.changed} changed file${r.changed === 1 ? "" : "s"})`,
+      );
       console.log(r.promoted ? `Version ${r.deployment.number} is live` : `Try it in Euclid, or make it live with: euclid promote ${r.deployment.number}`);
     } catch (e) {
       if (e instanceof ConflictError) {

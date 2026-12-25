@@ -127,7 +127,7 @@ export async function status(project: Project, remote: Remote): Promise<Status> 
 
 export type PushResult =
   | { pushed: false; base: Deployment }
-  | { pushed: true; deployment: Deployment; changed: number; buildMs: number; bytes: number; promoted: boolean; warnings: string[] };
+  | { pushed: true; deployment: Deployment; changed: number; rebuiltOnly: boolean; buildMs: number; bytes: number; promoted: boolean; warnings: string[] };
 
 export async function push(
   project: Project,
@@ -141,7 +141,6 @@ export async function push(
   const base = list.find((d) => d.id === project.config.baseDeploymentId) ?? (project.config.baseDeploymentId ? undefined : list[0]);
   if (project.config.baseDeploymentId && !base) throw new LocalError("This folder's start version no longer exists. Pull with force to reset it.");
   const changes = diffSource(local, base ? await remote.source(base.id) : {});
-  if (base && !Object.keys(changes).length && !opts.force) return { pushed: false, base };
 
   const markers = findConflictMarkers(local);
   if (markers.length) throw new UnresolvedConflictsError(markers);
@@ -153,13 +152,21 @@ export async function push(
   if (!result.ok) throw new BuildFailedError(result.errors);
   const buildMs = Date.now() - started;
 
+  // Same source can still build differently when Euclid's SDK or kit changed; only skip if the output is the same.
+  let rebuiltOnly = false;
+  if (base && !Object.keys(changes).length && !opts.force) {
+    const same = base.files && base.files.length === result.filesJson.length && result.filesJson.every((f) => base.files!.some((b) => b.path === f.path && b.sha256 === f.sha256));
+    if (same || !base.files) return { pushed: false, base };
+    rebuiltOnly = true;
+  }
+
   step("Uploading");
   let dep: Deployment;
   try {
     dep = await remote.api.post<Deployment>(`/v1/apps/${remote.appId}/deployments`, {
       ...(base && { baseDeploymentId: base.id }),
       files: changes,
-      ...(opts.message && { message: opts.message }),
+      ...((opts.message || rebuiltOnly) && { message: opts.message ?? "Rebuilt with the latest Euclid SDK and kit" }),
       ...(opts.force && { force: true }),
     });
   } catch (e) {
@@ -181,6 +188,7 @@ export async function push(
     pushed: true,
     deployment: dep,
     changed: Object.keys(changes).length,
+    rebuiltOnly,
     buildMs,
     bytes: result.filesJson.reduce((n, f) => n + f.size, 0),
     promoted: !!opts.promote,

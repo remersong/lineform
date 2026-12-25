@@ -9,6 +9,8 @@ export type Deployment = {
   createdVia: string;
   createdAt: string;
   live: boolean;
+  /** Built files' hashes; null until built. */
+  files?: { path: string; sha256: string }[] | null;
 };
 
 /** An API error with its status, code and extra fields (e.g. `latest` on a 409 conflict). */

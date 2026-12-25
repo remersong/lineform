@@ -54,6 +54,8 @@ const toDeployment = (r: DeploymentRow) => ({
   readyAt: r.ready_at,
   live: !!r.live,
   wasLive: r.first_live_at !== null,
+  // Built files' hashes (null until built): lets tools tell whether a rebuild would change anything.
+  files: r.files_json ? (JSON.parse(r.files_json) as FileEntry[]).map((f) => ({ path: f.path, sha256: f.sha256 })) : null,
 });
 
 const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
