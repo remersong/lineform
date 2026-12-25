@@ -172,6 +172,28 @@ export function Studio() {
           Problems in {problems.map((a) => a.name).join(", ")} →
         </Link>
       )}
+      <section className="overflow-hidden rounded-[20px] bg-tile ring-1 ring-line">
+        <h2 className="px-5 pt-4 pb-2 text-[17px] font-bold">Apps you make</h2>
+        {[...byId.values()].filter((a) => isAdmin(a.role)).length === 0 && (
+          <p className="px-5 pb-5 text-sm text-muted">None yet. Make one with Claude or from the template: see "Make a new app".</p>
+        )}
+        {[...byId.values()]
+          .filter((a) => isAdmin(a.role))
+          .map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">
+              <AppIcon app={a} size={36} />
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">{a.name}</p>
+                <p className="text-xs text-muted">
+                  {a.liveDeploymentNumber ? `Version ${a.liveDeploymentNumber} is live` : "Not live yet"}
+                  {a.pendingDeployment ? ` · version ${a.pendingDeployment.number} to try` : ""}
+                </p>
+              </div>
+              <Link to={`/apps/${a.id}/code`} className={subtleButtonClass}>Edit code</Link>
+              <Link to={`/apps/${a.id}/manage`} className={subtleButtonClass}>App page</Link>
+            </div>
+          ))}
+      </section>
     </Frame>
   );
 }

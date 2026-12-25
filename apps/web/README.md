@@ -25,18 +25,20 @@ typing (a self-contained page in a sandboxed iframe, using a dev session: test d
 While it's open, Problems follow its builds.
 
 ## Look and layout
-A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`) as an accent
-for what's live, waiting or primary, on neutral surfaces (white and a cool off-white; light and dark), and the
-Euclid tile. `src/shell.tsx` is the frame: a slim top bar (Desk, Drafts, Problems, New app, Account) and the data
-every page shares (apps, their versions, their recorded errors).
+A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`, trying blue) as
+an accent on neutral surfaces (light and dark), and the Euclid tile. `src/shell.tsx` is the frame: a slim bar with the
+**Library** (using apps) and the **Studio** (making them; everyone has it), search, and Account. It also loads what
+every page shares (apps, versions, errors, open requests) and hosts the ⌘K palette (`src/palette.tsx`).
 
-The home page is the **Desk** (`src/pages/Library.tsx`): each app's live card (ADR-029) with its icon in the corner
-notch, on a dotted surface, where you put it. Drag a card to move it (it snaps to the dots); groups are labeled areas
-you add, rename (double-click), move (drag the label, with what's inside) and resize (drag the corner). Drafts and
-problems wait in a tray. The **List** view shows the same apps as a table. The arrangement is kept in this browser
-(per account). `/drafts` and `/problems` list those across apps. Designed icons are drawn by `src/icon.tsx` (ADR-030,
-the same drawing as the hub's `Icons.swift`). The runner and the code editor are full-window. Fonts and glyph data are
-copied into `public/hub/` at build time.
+- **Library** (`/`, `src/pages/Library.tsx`): Today (each app's live card, ADR-029), then a shelf of big icons, or the
+  **Desk** (`src/pages/Desk.tsx`: cards where you put them, named groups; kept in this browser). Each app's menu has
+  Request a change (anyone in the app), and App page / Edit code for its makers. A maker's note for the live version
+  shows under the app ("New: …") unless turned off in Account.
+- **Studio** (`/studio`): requests people made (Done, Dismiss, Copy for Claude), versions to try (`/drafts`),
+  problems (`/problems`), the apps you make, and how to make a new one.
+
+Designed icons are drawn by `src/icon.tsx` (ADR-030, the same drawing as the hub's `Icons.swift`). The runner and the
+code editor are full-window. Fonts and glyph data are copied into `public/hub/` at build time.
 
 ## Notes
 - App iframes use `sandbox="allow-scripts allow-forms"` (opaque origin): no access to the shell, its cookie or

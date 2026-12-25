@@ -31,6 +31,7 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
           <dd className="font-medium">{account.email}</dd>
         </dl>
 
+        <WhatsNewSetting />
         <section className="space-y-2">
           <h2 className="text-sm font-medium text-muted">Build apps by chatting</h2>
           <p className="text-sm text-muted">
@@ -76,5 +77,30 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
         </a>
       </div>
     </Page>
+  );
+}
+
+/** "What's new" under apps in the Library: the maker's note when an app you use gets a new version. On by default. */
+function WhatsNewSetting() {
+  const [on, setOn] = useState(() => localStorage.getItem("euclid.whatsNew") !== "off");
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-medium text-muted">Library</h2>
+      <label className="flex items-center justify-between gap-4 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
+        <span className="text-sm">
+          <span className="font-semibold">Show what's new</span>
+          <span className="block text-muted">When an app you use gets a new version, show its maker's note under it.</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            localStorage.setItem("euclid.whatsNew", e.target.checked ? "on" : "off");
+          }}
+          className="size-5 accent-[var(--brand)]"
+        />
+      </label>
+    </section>
   );
 }
