@@ -19,12 +19,29 @@ BUNDLE_ID=${BUNDLE_ID:-dev.euclid.hub.$(echo "$TEAM" | tr 'A-Z' 'a-z')}
 API=${API:-http://$(ipconfig getifaddr en0 || ipconfig getifaddr en1):8787}
 EMAIL=${EMAIL:-rob@example.com}
 
-DEVICES=$(xcrun devicectl list devices --json-output /dev/stdout 2>/dev/null | node -e '
-  const j = JSON.parse(require("fs").readFileSync(0, "utf8").replace(/^[^{]*/, ""));
-  for (const d of j.result?.devices ?? []) if (d.hardwareProperties?.platform === "iOS" && d.connectionProperties?.pairingState === "paired")
-    console.log(d.hardwareProperties.udid + " " + d.identifier + " " + d.deviceProperties.name.replace(/ /g, "_"));')
-[ -n "$DEVICES" ] || { echo "No paired iPhone found. Plug it in, unlock it and tap Trust, then run this again."; exit 1; }
-read -r UDID COREDEVICE NAME <<<"$(echo "$DEVICES" | head -1)"
+# Prints "<udid> <coredevice id> <pairing state> <name>" for each iPhone this Mac can see.
+phones() {
+  local out; out=$(mktemp)
+  xcrun devicectl list devices --json-output "$out" >/dev/null 2>&1 || true
+  node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8") || "{}");
+    for (const d of j.result?.devices ?? []) if (d.hardwareProperties?.platform === "iOS")
+      console.log([d.hardwareProperties.udid, d.identifier, d.connectionProperties?.pairingState, d.deviceProperties.name.replace(/ /g, "_")].join(" "));' "$out"
+  rm -f "$out"
+}
+PHONE=$(phones | head -1)
+[ -n "$PHONE" ] || { echo "No iPhone found. Plug it in and unlock it, then run this again."; exit 1; }
+read -r UDID COREDEVICE PAIRING NAME <<<"$PHONE"
+if [ "$PAIRING" != "paired" ]; then
+  echo "Asking ${NAME//_/ } to trust this Mac: unlock the phone, tap Trust and enter your passcode."
+  xcrun devicectl manage pair --device "$COREDEVICE" >/dev/null 2>&1 || true
+  for _ in $(seq 1 60); do
+    read -r UDID COREDEVICE PAIRING NAME <<<"$(phones | head -1)"
+    [ "${PAIRING:-}" = "paired" ] && break
+    sleep 2
+  done
+  [ "${PAIRING:-}" = "paired" ] || { echo "Still not paired. Unplug and replug, unlock, tap Trust, then run this again."; exit 1; }
+fi
 echo "Phone: ${NAME//_/ }   Team: $TEAM   App id: $BUNDLE_ID   API: $API"
 
 xcodegen generate -q
@@ -34,6 +51,6 @@ xcodebuild -project Euclid.xcodeproj -scheme Euclid -configuration Debug -destin
 
 xcrun devicectl device install app --device "$COREDEVICE" build-device/Build/Products/Debug-iphoneos/Euclid.app >/dev/null
 echo "Installed. Launching…"
-xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -EuclidAPI "$API" -EuclidDevEmail "$EMAIL" >/dev/null \
+xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -EuclidAPI "$API" -EuclidDevEmail "$EMAIL" >/dev/null \
   || echo "Couldn't launch it from here (usually: trust the developer first in Settings → General → VPN & Device Management). Then open Euclid on the phone."
 echo "On the phone: sign in with $EMAIL and server $API if asked."

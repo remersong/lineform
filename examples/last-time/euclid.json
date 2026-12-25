@@ -1,0 +1,8 @@
+{
+  "name": "Last Time",
+  "icon": "⏳",
+  "color": "#3fb68b",
+  "collections": {
+    "things": { "access": "shared" }
+  }
+}
