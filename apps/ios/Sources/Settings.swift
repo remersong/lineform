@@ -247,20 +247,17 @@ private struct FavoritesDial: View {
                     let removing = lifted && target == nil
                     IconView(design: app.design, size: 44)
                         // Off the dial: letting go takes it out of your favorites.
-                        .overlay(alignment: .topLeading) {
+                        .overlay {
                             if removing {
-                                GlyphView(name: "minus", size: 12, color: .white)
-                                    .frame(width: 20, height: 20)
-                                    .background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Circle())
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
-                                    .offset(x: -7, y: -7)
-                                    .transition(.scale.combined(with: .opacity))
+                                EuclidTile().fill(.black.opacity(0.5))
+                                    .overlay(GlyphView(name: "minus", size: 20, color: .white))
+                                    .transition(.opacity)
                             }
                         }
                         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: removing)
                         .scaleEffect(lifted ? 1.25 : 1)
                         .shadow(color: .black.opacity(lifted ? 0.5 : 0), radius: 12, y: 8)
-                        .opacity(removing ? 0.7 : 1)
+                        .opacity(removing ? 0.9 : 1)
                         .position(lifted ? point : spot(order.firstIndex(of: app.id) ?? 0, pivot: pivot))
                         .zIndex(lifted ? 1 : 0)
                         .highPriorityGesture(drag(app.id, pivot: pivot)) // over the page's scrolling
