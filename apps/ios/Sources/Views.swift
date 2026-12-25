@@ -397,6 +397,7 @@ struct WebViewContainer: UIViewRepresentable {
 struct AccountView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
+    @State private var inviteLink = ""
 
     var body: some View {
         NavigationStack {
@@ -404,6 +405,19 @@ struct AccountView: View {
                 Section("Signed in as") {
                     Text(session.me?.email ?? "…")
                     LabeledContent("Server", value: session.serverURL)
+                }
+                Section {
+                    TextField("Paste an invite link", text: $inviteLink).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Join") {
+                        let link = inviteLink
+                        inviteLink = ""
+                        Task { await host.join(link: link, session: session) }
+                    }
+                    .disabled(!inviteLink.contains("eu_inv_"))
+                } header: {
+                    Text("Join an app")
+                } footer: {
+                    Text("Someone can share an app with you by sending an invite link.")
                 }
                 Section {
                     Button("Sign out", role: .destructive) {

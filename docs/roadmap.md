@@ -143,6 +143,7 @@ reminders work on iOS as in D6.
 | # | Ticket | Acceptance |
 |---|---|---|
 | G1 | `shared` and `readonly` modes (`collect` shipped in M1) | Permission matrix tests for each mode × role |
+| ↳ C4, G2, G3 | **Done** (2026-12-24): members API, invite links (role, expiry, max uses, revoke), web invite page, People on the app page, hub joins from euclid://invite/… or a pasted link; Shared with you on web and iPhone | |
 | G2 | Invites + accept flow (web and iOS deep link) | Invite link adds a member with the right role |
 | G3 | Shared tab (iOS + web), members UI in Develop | Employee sees only the apps shared with them |
 | G4 | Orgs: create, members, org-owned apps, transfer app to org | A company owns the quote tool independently of who built it |

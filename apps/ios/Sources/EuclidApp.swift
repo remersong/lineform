@@ -75,6 +75,10 @@ struct RootView: View {
         .onChange(of: session.state) { _, state in
             if state == .signedIn { Task { await Reminders.shared.refresh() } }
         }
+        .onOpenURL { url in
+            guard url.scheme == "euclid", url.host == "invite" else { return }
+            Task { await host.join(link: url.absoluteString, session: session) }
+        }
         // Tapping a reminder opens its app.
         .onReceive(Reminders.shared.$openRequest.compactMap { $0 }) { appId in
             Reminders.shared.openRequest = nil
@@ -96,7 +100,7 @@ struct RootView: View {
     /// For automated runs (run.sh): sign in and open an app from launch arguments. Does nothing otherwise.
     private func autopilot() async {
         let defaults = UserDefaults.standard
-        guard ["EuclidDevEmail", "EuclidOpenApp", "EuclidOpenPreview"].contains(where: { defaults.string(forKey: $0) != nil }) else { return }
+        guard ["EuclidDevEmail", "EuclidOpenApp", "EuclidOpenPreview", "EuclidJoinLink"].contains(where: { defaults.string(forKey: $0) != nil }) else { return }
         while session.state == .loading { try? await Task.sleep(for: .milliseconds(100)) }
         if session.state == .signedOut, let email = defaults.string(forKey: "EuclidDevEmail") {
             do {
@@ -107,6 +111,10 @@ struct RootView: View {
             }
         }
         guard session.state == .signedIn else { return }
+        if let link = defaults.string(forKey: "EuclidJoinLink") {
+            await host.join(link: link, session: session) // what opening euclid://invite/<token> does
+            return
+        }
         if let slug = defaults.string(forKey: "EuclidOpenPreview") {
             guard let app = (try? await session.api.apps()).flatMap({ ($0.owned + $0.shared).first { $0.slug == slug } }) else { return }
             await host.openPreview(app, session: session)

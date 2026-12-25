@@ -211,6 +211,24 @@ final class AppHost: ObservableObject {
         }
     }
 
+    /// Accepts an invite (a link like …/invite/<token> or euclid://invite/<token>) and opens the app.
+    func join(link: String, session: Session) async {
+        guard let token = link.split(separator: "/").last.map(String.init), token.hasPrefix("eu_inv_") else {
+            openError = "That isn't an invite link."
+            return
+        }
+        do {
+            let appId = try await session.api.acceptInvite(token: token)
+            let list = try await session.api.apps()
+            if let app = (list.owned + list.shared).first(where: { $0.id == appId }) {
+                log("joined \(app.slug) from an invite")
+                await open(app, session: session)
+            }
+        } catch {
+            openError = error.localizedDescription
+        }
+    }
+
     /// Coming back to the hub with an app open: note a newer version instead of swapping it mid-use.
     func checkForUpdate(_ app: RunningApp, session: Session) async {
         guard !app.offline, let latest = try? await session.api.app(id: app.id, timeout: 3),

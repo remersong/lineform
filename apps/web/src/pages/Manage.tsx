@@ -7,6 +7,7 @@ import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButt
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { DataViewer } from "./DataViewer";
+import { People } from "./People";
 import { Problems } from "./Problems";
 import { UploadDialog } from "./UploadDialog";
 
@@ -191,6 +192,8 @@ export function Manage({ appId }: { appId: string }) {
         )}
 
         <Problems app={app} />
+
+        <People app={app} onError={setError} />
 
         <Details app={app} onSaved={setApp} onError={setError} />
 

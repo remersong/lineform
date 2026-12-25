@@ -3,6 +3,7 @@ import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
 import { Library } from "./pages/Library";
+import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
@@ -46,6 +47,7 @@ export function App() {
   }
   // /develop is the page's old address.
   if ((m = match("/apps/:id/manage", path) ?? match("/apps/:id/develop", path))) return <Manage appId={m.id!} />;
+  if ((m = match("/invite/:token", path))) return <Invite token={m.token!} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;
   if ((m = match("/apps/:id", path))) return <Runner key={path} appId={m.id!} account={account} />;
   if (path === "/account")

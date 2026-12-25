@@ -8,6 +8,7 @@ import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
 import { integrationRoutes, serviceRoutes } from "./integrations";
+import { inviteRoutes, memberRoutes } from "./members";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -19,6 +20,8 @@ app.route("/v1/auth", authRoutes);
 app.route("/v1/apps", appRoutes);
 app.route("/v1/apps", integrationRoutes);
 app.route("/v1/apps", dataViewerRoutes);
+app.route("/v1/apps", memberRoutes);
+app.route("/v1/invites", inviteRoutes);
 app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);

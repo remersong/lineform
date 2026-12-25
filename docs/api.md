@@ -114,15 +114,20 @@ Apps carry `capabilities: { connects, services, reads, device }` from their live
 ## Errors (app token)
 `POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
 
-## Members (M1) & invites (M3)
+## Members & invites (built 2026-12-24)
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/members` | `{ email, role }` → `Member` (admin+; the account must already exist, otherwise `404`) |
-| `GET /v1/apps/:appId/members` | → `Member[]` |
-| `PATCH /v1/apps/:appId/members/:accountId` | `{ role }` (admin+, can't demote owner) |
-| `DELETE /v1/apps/:appId/members/:accountId` | → `204` |
-| `POST /v1/apps/:appId/invites` | `{ role, expiresInDays?, maxUses? }` → `{ url }` |
-| `POST /v1/invites/:token/accept` | → `App` |
+| `GET /v1/apps/:appId/members` | admin+ → `{ members: [{ accountId, email, displayName, role, addedAt }] }` |
+| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'|'member' }` → `{ members }`; `404` if there's no account (send an invite), `409` if already in |
+| `PATCH /v1/apps/:appId/members/:accountId` | admin+ `{ role }` → `{ members }` (the owner's role can't change) |
+| `DELETE /v1/apps/:appId/members/:accountId` | admin+, or yourself to leave → `204` (the owner can't be removed) |
+| `POST /v1/apps/:appId/invites` | admin+ `{ role, expiresInDays? (1–30, default 7), maxUses? }` → `{ id, role, expiresAt, maxUses, url }` (`url` = `<origin>/invite/<token>`, shown once; only its hash is stored) |
+| `GET /v1/apps/:appId/invites` | admin+ → `{ invites }` (usable ones) |
+| `DELETE /v1/apps/:appId/invites/:inviteId` | admin+ → `204` |
+| `GET /v1/invites/:token` | signed in → `{ app, invitedBy, role, usable, reason, alreadyIn }` |
+| `POST /v1/invites/:token/accept` | signed in → `{ appId, role, alreadyIn }` (never lowers an existing role) |
+
+The web shell's `/invite/<token>` page and the hub's `euclid://invite/<token>` both accept invites.
 
 ## Bundles
 `GET /b/:sig/:deploymentId/*path` serves built files from KV. `sig` is an HMAC over

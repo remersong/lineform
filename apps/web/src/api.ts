@@ -63,6 +63,8 @@ export type Launch = {
 };
 
 export type DataEnv = "prod" | "preview";
+export type Member = { accountId: string; email: string; displayName: string | null; role: Role; addedAt: string };
+export type Invite = { id: string; role: "admin" | "member"; expiresAt: string; maxUses: number | null; uses?: number };
 export type ConsoleLevel = "log" | "info" | "warn" | "error";
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
@@ -108,6 +110,16 @@ export const api = {
   devConsole: (appId: string, after: number) =>
     req<{ seq: number; lines: { seq: number; level: ConsoleLevel; text: string; at: string }[] }>("GET", `/v1/apps/${appId}/dev-build/console?after=${after}`),
   errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
+  members: (appId: string) => req<{ members: Member[] }>("GET", `/v1/apps/${appId}/members`),
+  addMember: (appId: string, email: string, role: "admin" | "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role }),
+  setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
+  removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
+  invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),
+  createInvite: (appId: string, role: "admin" | "member") => req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role }),
+  revokeInvite: (appId: string, inviteId: string) => req<void>("DELETE", `/v1/apps/${appId}/invites/${inviteId}`),
+  invite: (token: string) =>
+    req<{ app: Pick<App, "id" | "name" | "icon" | "color">; invitedBy: string; role: Role; usable: boolean; reason: string | null; alreadyIn: Role | null }>("GET", `/v1/invites/${token}`),
+  acceptInvite: (token: string) => req<{ appId: string; role: Role; alreadyIn: boolean }>("POST", `/v1/invites/${token}/accept`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),
   setSecret: (appId: string, service: string, value: string) => req<void>("PUT", `/v1/apps/${appId}/secrets/${service}`, { value }),
   removeSecret: (appId: string, service: string) => req<void>("DELETE", `/v1/apps/${appId}/secrets/${service}`),

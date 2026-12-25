@@ -120,6 +120,12 @@ final class API {
     // MARK: Apps
 
     func apps() async throws -> AppsResponse { try await send("GET", "/v1/apps") }
+    /// Joins an app with an invite link's token; returns the app's id.
+    func acceptInvite(token: String) async throws -> String {
+        struct Accepted: Decodable { let appId: String }
+        let r: Accepted = try await send("POST", "/v1/invites/\(token)/accept", body: [:])
+        return r.appId
+    }
     func deleteApp(id: String) async throws { let _: AnyCodable? = try? await send("DELETE", "/v1/apps/\(id)") }
     /// Quick look at one app (its live version), for deciding whether a running copy is out of date.
     func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
