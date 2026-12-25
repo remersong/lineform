@@ -9,11 +9,11 @@ final class HubState: ObservableObject {
 
     @Published private(set) var lastOpened: [String: Date] = [:]
     @Published private(set) var unwrapped: Set<String> = []
-    /// Apps on the switcher wheel, in order. Empty: the wheel shows recent apps.
+    /// Favorites: the apps you pick for switching (hold an app's corner icon), in order. Empty: switching shows recent apps.
     @Published private(set) var favorites: [String] = []
     @Published var reopenLast: Bool { didSet { defaults.set(reopenLast, forKey: "hub.reopenLast") } }
 
-    static let maxFavorites = 6
+    static let maxFavorites = 5
 
     init() {
         reopenLast = defaults.bool(forKey: "hub.reopenLast")
@@ -39,6 +39,10 @@ final class HubState: ObservableObject {
     func isFavorite(_ appId: String) -> Bool { favorites.contains(appId) }
     func toggleFavorite(_ appId: String) {
         if let i = favorites.firstIndex(of: appId) { favorites.remove(at: i) } else if favorites.count < Self.maxFavorites { favorites.append(appId) }
+        defaults.set(favorites, forKey: "hub.favorites")
+    }
+    func moveFavorites(from: IndexSet, to: Int) {
+        favorites.move(fromOffsets: from, toOffset: to)
         defaults.set(favorites, forKey: "hub.favorites")
     }
 }

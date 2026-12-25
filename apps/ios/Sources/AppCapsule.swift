@@ -215,10 +215,6 @@ struct MenuRow: View {
     }
 }
 
-extension Color {
-    /// The hub's menus: warm off-white, or a soft charcoal in dark mode.
-    static let menu = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.14, green: 0.14, blue: 0.155, alpha: 1) : UIColor(red: 0.973, green: 0.969, blue: 0.953, alpha: 1) })
-}
 
 /// A Lucide glyph, stroked, from the bundled path data: the hub's own icons instead of SF Symbols.
 struct GlyphView: View {

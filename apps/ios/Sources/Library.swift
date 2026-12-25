@@ -5,10 +5,25 @@ import SwiftUI
 // with you arrive wrapped until you unwrap them.
 
 extension Color {
-    static let library = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1) : UIColor(red: 0.925, green: 0.925, blue: 0.933, alpha: 1) })
-    /// The hub's brand color (for now): the library's header.
+    /// The hub's brand color (for now).
     static let brand = Color(red: 0xbd / 255, green: 0x4e / 255, blue: 0x0d / 255)
-    static let tile = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.13, green: 0.13, blue: 0.15, alpha: 1) : .white })
+    // The hub's surfaces are never plain white or gray: each is a little of the brand color, mixed into white (light
+    // mode) or near-black (dark mode).
+    /// The main background (the library sheet, settings pages).
+    static let library = brandTint(light: 0.07, dark: 0.06)
+    /// Cards and grouped rows on that background.
+    static let tile = brandTint(light: 0.015, dark: 0.10)
+    /// Menus and panels over an app.
+    static let menu = brandTint(light: 0.025, dark: 0.09)
+
+    private static func brandTint(light: Double, dark: Double) -> Color {
+        let brand = (r: 189.0, g: 78.0, b: 13.0)
+        return Color(uiColor: UIColor { t in
+            let (base, k) = t.userInterfaceStyle == .dark ? (17.0, dark) : (255.0, light)
+            func mix(_ c: Double) -> CGFloat { CGFloat((base * (1 - k) + c * k) / 255) }
+            return UIColor(red: mix(brand.r), green: mix(brand.g), blue: mix(brand.b), alpha: 1)
+        })
+    }
 }
 
 /// The namespace the library's icons and the app screen share, for the zoom between them (iOS 18+).
@@ -67,6 +82,8 @@ struct LibraryView: View {
     @State private var showAccount = false
     /// The tile being held, with the hub's menu open beside it.
     @State private var held: Held?
+    @State private var settingsFor: AppSummary?
+    @State private var showFavorites = false
     struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
     @State private var scrollToBottom = false
     @Environment(\.scenePhase) private var scenePhase
@@ -154,6 +171,16 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showAccount) { AccountView() }
+        .sheet(item: $settingsFor) { app in
+            AppSettingsView(app: app) {
+                settingsFor = nil
+                Task { try? await Task.sleep(for: .milliseconds(450)); editingIcon = app }
+            } onDelete: {
+                settingsFor = nil
+                Task { try? await Task.sleep(for: .milliseconds(450)); deleting = app }
+            }
+        }
+        .sheet(isPresented: $showFavorites) { FavoritesView(apps: all.filter { $0.liveDeploymentId != nil }) }
         .sheet(item: $about) { app in
             AboutView(app: app, names: Dictionary(all.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })).presentationDetents([.medium])
         }
@@ -187,7 +214,45 @@ struct LibraryView: View {
 
     /// The brand header: short, the title and your account. More navigation comes here later.
     private var header: some View {
-        HStack {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                titleRow
+            }
+            favoritesRow
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
+    }
+
+    /// Your favorites, right under the title: tap one to open it, Edit to choose them.
+    private var favoritesRow: some View {
+        let library = all
+        let favorites = state.favorites.compactMap { id in library.first { $0.id == id } }
+        return HStack(spacing: 8) {
+            Text("Favorites").font(.hub(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.82)).padding(.trailing, 4)
+            ForEach(favorites) { app in
+                IconView(design: app.design, size: 30, depth: false)
+                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.35), lineWidth: 1.5).padding(-1.5))
+                    .onTapGesture { Task { await host.open(app, session: session) } }
+                    .accessibilityLabel("Open \(app.name)")
+                    .accessibilityAddTraits(.isButton)
+            }
+            ForEach(0..<max(0, HubState.maxFavorites - favorites.count), id: \.self) { _ in
+                EuclidTile().strokeBorder(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(width: 30, height: 30)
+                    .onTapGesture { showFavorites = true }
+            }
+            Spacer(minLength: 0)
+            Button { showFavorites = true } label: {
+                Text("Edit").font(.hub(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .accessibilityLabel("Edit favorites")
+        }
+    }
+
+    @ViewBuilder private var titleRow: some View {
             Text("Library").font(.hub(size: 30, weight: .heavy)).kerning(-0.8).foregroundStyle(.white)
             Spacer()
             Button { showAccount = true } label: {
@@ -198,10 +263,6 @@ struct LibraryView: View {
                     .background(.white, in: Circle())
             }
             .accessibilityLabel("Account")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 16)
     }
 
     private var statusStyle: UIStatusBarStyle { headerGone ? (colorScheme == .dark ? .lightContent : .darkContent) : .lightContent }
@@ -257,27 +318,22 @@ struct LibraryView: View {
     private func tile(_ app: AppSummary, size: CardStore.Size) -> some View {
         AppTileView(app: app, size: size, wrapped: state.isWrapped(app), opening: host.opening == app.id, onHold: { frame in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { held = Held(app: app, size: size, frame: frame) }
-        }) {
+        }, onSettings: { settingsFor = app }) {
             guard app.liveDeploymentId != nil, host.opening == nil else { return }
             if state.isWrapped(app) { unwrapping = app } else { Task { await host.open(app, session: session) } }
         }
         .opacity(held?.app.id == app.id ? 0 : 1) // lifted into the menu while held
     }
 
-    /// What holding a tile offers, in the hub's own menu (TileMenu).
+    /// What holding a tile offers, in the hub's own menu (TileMenu): a few shortcuts; the rest is in the app's settings.
     private func menuItems(_ app: AppSummary) -> [TileMenu.Item] {
         var items: [TileMenu.Item] = []
-        if app.role != "member" { items.append(.init(glyph: "pencil", label: "Edit icon") { editingIcon = app }) }
         let favorite = state.isFavorite(app.id)
         if favorite || state.favorites.count < HubState.maxFavorites {
-            items.append(.init(glyph: "star", label: favorite ? "Remove from the wheel" : "Add to the wheel") { state.toggleFavorite(app.id) })
+            items.append(.init(glyph: "star", label: favorite ? "Remove from Favorites" : "Add to Favorites") { state.toggleFavorite(app.id) })
         }
-        items.append(.init(glyph: "info", label: "About \(app.name)") { about = app })
-        if app.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-            items.append(.init(glyph: "sliders-horizontal", label: "App page") { UIApplication.shared.open(url) })
-        }
-        if let running = host.running[app.id] { items.append(.init(glyph: "rotate-cw", label: "Restart") { host.close(running) }) }
-        if app.role == "owner" { items.append(.init(glyph: "trash", label: "Delete", destructive: true) { deleting = app }) }
+        if app.role != "member" { items.append(.init(glyph: "pencil", label: "Edit icon") { editingIcon = app }) }
+        items.append(.init(glyph: "settings", label: "\(app.name) settings") { settingsFor = app })
         return items
     }
 
@@ -344,13 +400,15 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites, bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
             if parts[0] == "unwrap", let app { unwrapping = app }
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
+            if parts[0] == "settings", let app { settingsFor = app }
+            if parts[0] == "favorites" { showFavorites = true }
             if parts[0] == "hold", let app {
                 try? await Task.sleep(for: .seconds(2))
                 let small = app.id != recent(apps?.owned ?? []).first?.id
@@ -428,6 +486,8 @@ struct AppTileView: View {
     let opening: Bool
     /// Holding the tile: its frame on screen, for the menu to open beside it.
     var onHold: ((CGRect) -> Void)? = nil
+    /// Tapping the icon in the corner: the app's settings.
+    var onSettings: (() -> Void)? = nil
     let action: () -> Void
     @State private var pressed = false
     @State private var frame: CGRect = .zero
@@ -455,7 +515,7 @@ struct AppTileView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(wrapped ? "\(app.name), shared with you. Unwrap" : app.name)
-            .accessibilityAction(named: "More") { onHold?(frame) }
+            .accessibilityAction(named: "Settings") { onSettings?() }
     }
 
     var content: some View {
@@ -467,6 +527,7 @@ struct AppTileView: View {
                         .clipShape(shape)
                         .overlay(shape.stroke(Color.primary.opacity(0.06), lineWidth: 1))
                     // The icon sits in the card's cut corner, so card and icon read as one thing.
+                    // Tap it for the app's settings; tap the card to open the app.
                     ZStack {
                         if wrapped {
                             WrappedIcon(design: app.design, size: notch - 7)
@@ -475,6 +536,8 @@ struct AppTileView: View {
                         }
                         if opening { ProgressView().tint(.white) }
                     }
+                    .contentShape(Rectangle().inset(by: -6))
+                    .onTapGesture { if let onSettings { UISelectionFeedbackGenerator().selectionChanged(); onSettings() } else { action() } }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(app.name).font(.hub(size: size == .wide ? 18 : 15, weight: .bold)).lineLimit(1)
