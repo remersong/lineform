@@ -24,3 +24,6 @@ examples/my-test/
 
 # Google OAuth client downloads (keep secrets out of the repo)
 client_secret*.json
+
+# Personal Claude Code settings
+.claude/settings.local.json

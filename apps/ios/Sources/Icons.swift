@@ -8,8 +8,35 @@ struct IconDesign: Codable, Hashable {
     var style: Style
     var symbol: Symbol
     var color: String
+    /// The mark's color; nil lets the style pick one that reads on the background.
+    var markColorHex: String?
+    var pattern: Pattern = .grid
     var weight: Weight = .regular
     var scale: Double = 0.5
+
+    /// Faint geometry behind the mark. The tile's shape (EuclidTile) is fixed.
+    enum Pattern: String, Codable, CaseIterable { case grid, circle, compass, vesica, none }
+
+    private enum Keys: String, CodingKey { case v, style, symbol, color, markColor, pattern, weight, scale }
+    init(style: Style, symbol: Symbol, color: String, markColorHex: String? = nil, pattern: Pattern = .grid, weight: Weight = .regular, scale: Double = 0.5) {
+        self.style = style; self.symbol = symbol; self.color = color; self.markColorHex = markColorHex; self.pattern = pattern; self.weight = weight; self.scale = scale
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        guard try c.decode(Int.self, forKey: .v) == 2 else { throw DecodingError.dataCorruptedError(forKey: .v, in: c, debugDescription: "unknown version") }
+        style = try c.decode(Style.self, forKey: .style)
+        symbol = try c.decode(Symbol.self, forKey: .symbol)
+        color = try c.decode(String.self, forKey: .color)
+        markColorHex = try c.decodeIfPresent(String.self, forKey: .markColor)
+        pattern = try c.decodeIfPresent(Pattern.self, forKey: .pattern) ?? .grid
+        weight = try c.decodeIfPresent(Weight.self, forKey: .weight) ?? .regular
+        scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 0.5
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode(2, forKey: .v); try c.encode(style, forKey: .style); try c.encode(symbol, forKey: .symbol); try c.encode(color, forKey: .color)
+        try c.encodeIfPresent(markColorHex, forKey: .markColor); try c.encode(pattern, forKey: .pattern); try c.encode(weight, forKey: .weight); try c.encode(scale, forKey: .scale)
+    }
 
     /// flat: solid color, white mark. bleed: two-tone gradient, the mark oversized and thin, breaking out of the
     /// corner. ink: near-black, the mark glowing in the color. tint: a pale wash, the mark in the full color.
@@ -44,25 +71,33 @@ struct IconDesign: Codable, Hashable {
         }
     }
 
-    /// The design for an app that has none: a flat mark in its color (same rules as defaultIconDesign in contracts).
-    static func fallback(icon: String?, color: String?, name: String) -> IconDesign {
-        let base = color.flatMap { Color(hex: $0) != nil ? $0 : nil } ?? "#64748b"
-        let symbol: Symbol
-        if let icon, icon.range(of: "^[a-z0-9-]{1,40}$", options: .regularExpression) != nil {
-            symbol = .glyph(name: icon)
-        } else {
-            symbol = .letters(text: String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(), font: "rounded")
-        }
-        return IconDesign(style: .flat, symbol: symbol, color: base)
+    static let defaultColors = ["#3d5afe", "#0ea5e9", "#14b8a6", "#1f9e74", "#84cc16", "#f5c542", "#f97316", "#f43f5e", "#ec4899", "#7c3aed", "#475569", "#a7f3d0"]
+
+    /// The design for an app that has none: its first letter on a color picked by its id, with the grid. Must match
+    /// defaultIconDesign in packages/contracts/src/icon.ts (same palette, same hash).
+    static func fallback(appId: String, name: String) -> IconDesign {
+        var h: UInt32 = 0
+        for unit in appId.utf16 { h = h &* 31 &+ UInt32(unit) }
+        let letter = String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
+        return IconDesign(style: .flat, symbol: .letters(text: letter.isEmpty ? "?" : letter, font: "geist"), color: defaultColors[Int(h % UInt32(defaultColors.count))])
     }
 
     var baseColor: Color { Color(hex: color) ?? .gray }
-    /// The mark's color in this style.
+    /// The mark's color: the chosen one, else what reads on this style's background.
     var markColor: Color {
+        if let hex = markColorHex, let c = Color(hex: hex) { return c }
         switch style {
-        case .flat, .bleed: .white
-        case .ink: Color(hex: shade(color, 0.35)) ?? .white
-        case .tint: baseColor
+        case .flat, .bleed: return luminance(color) > 0.5 ? Color(red: 0.09, green: 0.09, blue: 0.11) : .white
+        case .ink: return Color(hex: shade(color, 0.35)) ?? .white
+        case .tint: return baseColor
+        }
+    }
+    /// The pattern's line color (faint).
+    var patternColor: Color {
+        switch style {
+        case .flat, .bleed: return (luminance(color) > 0.5 ? Color.black : .white).opacity(0.13)
+        case .ink: return Color.white.opacity(0.08)
+        case .tint: return baseColor.opacity(0.18)
         }
     }
     /// Stroke width in Lucide's 24-point box.
@@ -73,7 +108,105 @@ struct IconDesign: Codable, Hashable {
 }
 
 extension AppSummary {
-    var design: IconDesign { iconDesign ?? IconDesign.fallback(icon: icon, color: color, name: name) }
+    var design: IconDesign { iconDesign ?? IconDesign.fallback(appId: id, name: name) }
+}
+
+/// Relative luminance of a #rrggbb color (0 dark … 1 light).
+func luminance(_ hex: String) -> Double {
+    guard hex.count == 7, let n = Int(hex.dropFirst(), radix: 16) else { return 0 }
+    let ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map { c -> Double in
+        let v = Double(c) / 255
+        return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+}
+
+/// The Euclid tile: rounded, with the bottom-right corner cut straight, like a line drawn with a ruler. Every app
+/// icon has this shape.
+struct EuclidTile: InsettableShape {
+    var inset: CGFloat = 0
+    func inset(by amount: CGFloat) -> EuclidTile { EuclidTile(inset: inset + amount) }
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: inset, dy: inset)
+        let s = min(r.width, r.height)
+        let radius = s * 0.27, cut = s * 0.21
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + radius, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - radius, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + radius), radius: radius)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - cut))
+        p.addLine(to: CGPoint(x: r.maxX - cut, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + radius, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - radius), radius: radius)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + radius))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + radius, y: r.minY), radius: radius)
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The faint figure behind the mark.
+struct PatternView: View {
+    let pattern: IconDesign.Pattern
+    let color: Color
+    var body: some View {
+        Canvas { ctx, size in
+            let s = size.width
+            let line = StrokeStyle(lineWidth: max(0.5, s / 96))
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            var p = Path()
+            switch pattern {
+            case .grid:
+                for v in [0.25, 0.75] as [CGFloat] {
+                    p.move(to: pt(0, v)); p.addLine(to: pt(1, v))
+                    p.move(to: pt(v, 0)); p.addLine(to: pt(v, 1))
+                }
+                p.move(to: pt(0, 0)); p.addLine(to: pt(1, 1))
+            case .circle:
+                p.addEllipse(in: CGRect(x: s * 0.17, y: s * 0.17, width: s * 0.66, height: s * 0.66))
+            case .compass:
+                // An arc swung from the cut corner, and the point it was drawn from.
+                p.addArc(center: pt(1, 1), radius: s * 0.68, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+                ctx.fill(Path(ellipseIn: CGRect(x: s * 0.9 - s * 0.022, y: s * 0.9 - s * 0.022, width: s * 0.044, height: s * 0.044)), with: .color(color.opacity(3)))
+            case .vesica:
+                p.addEllipse(in: CGRect(x: s * 0.2, y: s * 0.3, width: s * 0.4, height: s * 0.4))
+                p.addEllipse(in: CGRect(x: s * 0.4, y: s * 0.3, width: s * 0.4, height: s * 0.4))
+            case .none:
+                break
+            }
+            ctx.stroke(p, with: .color(color), style: line)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The typefaces bundled for icon letters (apps/ios/Fonts, SIL OFL), registered once at launch.
+enum IconFonts {
+    static let options: [(key: String, label: String)] = [
+        ("geist", "Geist"), ("sora", "Sora"), ("instrument-serif", "Instrument"), ("geist-mono", "Geist Mono"),
+        ("bricolage", "Bricolage"), ("unbounded", "Unbounded"), ("fraunces", "Fraunces"), ("syne", "Syne"), ("system", "System"),
+    ]
+    private static var families: [String: String] = [:]
+    private static var registered = false
+
+    static func registerAll() {
+        guard !registered else { return }
+        registered = true
+        for (key, _) in options where key != "system" {
+            guard let url = Bundle.main.url(forResource: key, withExtension: "ttf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            if let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+               let family = descriptors.first.flatMap({ CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }) {
+                families[key] = family
+            }
+        }
+    }
+
+    static func font(_ key: String, size: CGFloat, weight: Font.Weight) -> Font {
+        registerAll()
+        guard let family = families[key] else { return .system(size: size, weight: weight, design: key == "rounded" ? .rounded : key == "serif" ? .serif : key == "mono" ? .monospaced : .default) }
+        return .custom(family, fixedSize: size).weight(weight)
+    }
 }
 
 /// Lightens (amount > 0) or darkens (< 0) a #rrggbb color.
@@ -114,11 +247,12 @@ struct IconView: View {
     /// A soft shadow under it (off for flat uses, like in lists).
     var depth = true
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.27, style: .continuous) }
+    private var shape: EuclidTile { EuclidTile() }
 
     var body: some View {
         ZStack {
             background
+            if design.pattern != .none { PatternView(pattern: design.pattern, color: design.patternColor) }
             mark
         }
         .frame(width: size, height: size)
@@ -170,8 +304,7 @@ struct SymbolView: View {
                 .frame(width: box, height: box)
         case let .letters(text, font):
             Text(text)
-                .font(.system(size: box * (text.count > 1 ? 0.6 : 0.86), weight: design.weight == .thin ? .light : design.weight == .bold ? .heavy : .semibold,
-                              design: font == "serif" ? .serif : font == "mono" ? .monospaced : font == "rounded" ? .rounded : .default))
+                .font(IconFonts.font(font, size: box * (text.count > 1 ? 0.6 : 0.86), weight: design.weight == .thin ? .light : design.weight == .bold ? .heavy : .semibold))
                 .foregroundStyle(design.markColor)
                 .minimumScaleFactor(0.3)
                 .frame(width: box, height: box)

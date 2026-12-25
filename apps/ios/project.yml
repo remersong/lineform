@@ -16,6 +16,9 @@ targets:
       # Lucide glyphs as path data for drawing app icons (ADR-030), built by `pnpm --filter @euclid/glyphs build`.
       - path: ../../packages/glyphs/dist/glyphs.json
         buildPhase: resources
+      # Typefaces for icon letters (SIL OFL; licenses next to them, included in the third-party notices).
+      - path: Fonts
+        buildPhase: resources
     info:
       path: Sources/Info.plist
       properties:

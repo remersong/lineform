@@ -75,7 +75,7 @@ struct IconMakerView: View {
                 } label: {
                     VStack(spacing: 6) {
                         IconView(design: { var d = design; d.style = style; return d }(), size: 56, depth: false)
-                            .overlay(RoundedRectangle(cornerRadius: 56 * 0.27 + 4, style: .continuous).strokeBorder(design.style == style ? Color.primary : .clear, lineWidth: 2).padding(-4))
+                            .overlay(EuclidTile().strokeBorder(design.style == style ? Color.primary : .clear, lineWidth: 2).padding(-4))
                         Text(style.rawValue.capitalized).font(.system(size: 12, weight: design.style == style ? .bold : .medium))
                             .foregroundStyle(design.style == style ? .primary : .secondary)
                     }
@@ -87,6 +87,27 @@ struct IconMakerView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                ForEach(IconDesign.Pattern.allCases, id: \.self) { pattern in
+                    Button {
+                        design.pattern = pattern
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack {
+                                EuclidTile().fill(design.baseColor)
+                                if pattern != .none { PatternView(pattern: pattern, color: .white.opacity(0.45)) }
+                            }
+                            .frame(width: 44, height: 44)
+                            .overlay(EuclidTile().strokeBorder(design.pattern == pattern ? Color.primary : .clear, lineWidth: 2).padding(-3))
+                            Text(pattern.rawValue.capitalized).font(.system(size: 11, weight: design.pattern == pattern ? .bold : .medium))
+                                .foregroundStyle(design.pattern == pattern ? .primary : .secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             Picker("Weight", selection: $design.weight) {
                 Text("Thin").tag(IconDesign.Weight.thin); Text("Regular").tag(IconDesign.Weight.regular); Text("Bold").tag(IconDesign.Weight.bold)
             }
@@ -99,6 +120,7 @@ struct IconMakerView: View {
                 }
             }
             ColorRow(color: $design.color)
+            MarkColorRow(design: $design)
         }
         .padding(.horizontal, 20)
     }
@@ -154,17 +176,27 @@ private struct GlyphPicker: View {
 private struct LettersEditor: View {
     @Binding var design: IconDesign
     @State private var text = ""
-    @State private var font = "rounded"
+    @State private var font = "geist"
 
     var body: some View {
         VStack(spacing: 12) {
             TextField("Up to 3 letters", text: $text)
                 .font(.system(size: 28, weight: .semibold)).multilineTextAlignment(.center)
                 .padding(12).background(Color.tile, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Picker("Typeface", selection: $font) {
-                Text("Sans").tag("sans"); Text("Serif").tag("serif"); Text("Rounded").tag("rounded"); Text("Mono").tag("mono")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(IconFonts.options, id: \.key) { option in
+                    Button { font = option.key; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                        VStack(spacing: 2) {
+                            Text(text.isEmpty ? "Aa" : String(text.prefix(2))).font(IconFonts.font(option.key, size: 26, weight: .semibold))
+                            Text(option.label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity).frame(height: 64)
+                        .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(font == option.key ? Color.primary : .clear, lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .pickerStyle(.segmented)
         }
         .padding(.horizontal, 20)
         .onAppear {
@@ -209,7 +241,7 @@ private struct DrawingPad: View {
                     }
                 }
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))
+                .clipShape(EuclidTile())
             }
             .frame(width: side, height: side)
             .contentShape(Rectangle())
@@ -286,6 +318,31 @@ enum Smoothing {
     }
 
     private static func f(_ v: CGFloat) -> String { String(format: "%.1f", v) }
+}
+
+/// The mark's color: Auto (white or dark, whichever reads on the background) or one you pick.
+private struct MarkColorRow: View {
+    @Binding var design: IconDesign
+    private let options = ["#ffffff", "#17171c", "#fde68a", "#fbcfe8", "#bfdbfe"]
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Mark").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Button { design.markColorHex = nil } label: {
+                Text("Auto").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 12).frame(height: 32)
+                    .background(design.markColorHex == nil ? Color.primary : Color.tile, in: Capsule())
+                    .foregroundStyle(design.markColorHex == nil ? Color.library : .primary)
+            }
+            .buttonStyle(.plain)
+            ForEach(options, id: \.self) { hex in
+                Button { design.markColorHex = hex } label: {
+                    Circle().fill(Color(hex: hex) ?? .white).frame(width: 28, height: 28)
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15)))
+                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: design.markColorHex == hex ? 2 : 0).padding(-4))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 }
 
 /// Curated colors that look good in every style, plus your own.

@@ -79,7 +79,7 @@ describe("cards", () => {
     const iconDesign = { v: 2, style: "bleed", symbol: { kind: "drawing", paths: ["M10 10 C 20 20, 30 30, 40 40"] }, color: "#3fa06f", weight: "thin", scale: 0.6 };
     const res = await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign } });
     expect(res.status).toBe(200);
-    expect(res.json.iconDesign).toEqual(iconDesign);
+    expect(res.json.iconDesign).toEqual({ ...iconDesign, pattern: "grid" }); // the default pattern is filled in
     const bad = await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign: { ...iconDesign, style: "velvet" } } });
     expect(bad.status).toBe(400);
     expect((await call("PATCH", `/v1/apps/${app.id}`, { token: owner.token, body: { iconDesign: null } })).json.iconDesign).toBeNull();

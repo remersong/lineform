@@ -22,7 +22,7 @@ struct AppCapsule: View {
         IconView(design: app.summary.design, size: Self.size.width - 4)
             .padding(2)
             .background(Circle().fill(.white.opacity(0.0)))
-            .overlay(RoundedRectangle(cornerRadius: Self.size.width * 0.32, style: .continuous).strokeBorder(.white.opacity(0.9), lineWidth: 2.5).padding(-1))
+            .overlay(EuclidTile().strokeBorder(.white.opacity(0.9), lineWidth: 2.5).padding(-1))
             .scaleEffect(pressed || wheel.showing ? 0.88 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: pressed || wheel.showing)
             .contentShape(Rectangle().inset(by: -8))

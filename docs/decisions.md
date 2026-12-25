@@ -31,7 +31,7 @@
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
 | 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
-| 030 | Designed icons: a stored spec on the app, drawn by each shell: a mark (Lucide glyph, monogram, smoothed drawing or photo), one color, a weight and a style (flat, bleed, ink, tint). Default: a flat mark from the manifest's icon and color; emoji become a monogram | Accepted (v2, 2026-12-24) |
+| 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), one color, a mark color, a pattern (grid, circle, compass, vesica, none) and a style (flat, bleed, ink, tint). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v2, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
@@ -357,3 +357,10 @@ and angular, and gloss/rubber/metal/sticker finishes with extruded edges) produc
 the corner), **ink** (near-black, the mark glowing in the color) and **tint** (pale wash, the mark in full color), plus
 thin/regular/bold and a size. No emoji: apps whose manifest icon is an emoji get a monogram. v1 designs aren't
 accepted; shells that can't read a design fall back to the default.
+
+**Amended (2026-12-24): the Euclid tile.** Every icon has one shape, rounded with the bottom-right corner cut (as if
+drawn with a ruler), and by default a faint construction grid behind the mark; patterns are a choice (grid, a compass
+circle, a compass arc swung from the cut, the vesica, none). Default icons are the app's first letter in Geist on a
+color picked from a curated palette by a hash of the app id (identical in every shell), with a mark color chosen by
+luminance. Letters can use 8 bundled OFL typefaces (Geist, Geist Mono, Sora, Instrument Serif, Bricolage Grotesque,
+Unbounded, Fraunces, Syne), listed in the third-party notices.
