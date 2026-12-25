@@ -267,7 +267,7 @@ private struct FavoritesDial: View {
     }
 
     private var hint: String {
-        if dragging != nil { return target == nil ? "Let go to remove it from Favorites." : "" }
+        if dragging != nil { return "" } // the lifted icon and the lit slot say it all
         if apps.isEmpty { return "Add apps below. Then, in any app, hold its icon in the corner and slide to one to switch." }
         return "In any app, hold its icon in the corner and slide to one of these to switch. Drag to rearrange."
     }
