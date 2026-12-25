@@ -285,13 +285,18 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
     deployment: { id: dep.id, number: dep.number },
     env,
     role: app.role,
-    bundle: { baseUrl: `${origin}/b/${segment}/${dep.id}/`, files: JSON.parse(dep.files_json!) },
+    bundle: { baseUrl: `${origin}/b/${segment}/${dep.id}/`, files: forDevices(JSON.parse(dep.files_json!)) },
     // For shells that serve the files themselves (the iPhone hub), and for checking device features.
     csp: appCsp(origin, manifest?.connects),
     capabilities: capabilitiesOf(manifest),
     ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)),
   });
 });
+
+/** What a device downloads: everything but the app's backend (ADR-031), which only runs on Euclid's servers. */
+function forDevices<T extends { path: string }>(files: T[]) {
+  return files.filter((f) => !f.path.startsWith("server/"));
+}
 
 // Live preview (dev session): a preview-env token whose access rules come from the person's local euclid.json, so
 // unpushed collections work. Admins only, preview data only: no more than deploying that manifest would allow.
@@ -385,7 +390,7 @@ deploymentRoutes.get("/apps/:appId/dev-build", async (c) => {
   return c.json({
     build: row.build,
     updatedAt: row.updated_at,
-    files: JSON.parse(row.files),
+    files: forDevices(JSON.parse(row.files)),
     csp: appCsp(new URL(c.req.url).origin, connects),
     capabilities: capabilitiesOf(manifest ? JSON.parse(manifest.manifest) : null),
     env: "preview",

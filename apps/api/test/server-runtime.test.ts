@@ -80,6 +80,8 @@ describe("app backends (ADR-031)", () => {
   it("never serves the server's code to devices, and checks the token's app", async () => {
     const { alice, app, launch } = await world();
     const l = await launch(alice);
+    // Not in the list devices download (the iPhone hub fetches every listed file), and not served if asked for.
+    expect(l.bundle.files.map((f: { path: string }) => f.path)).not.toContain("server/index.js");
     expect((await raw("GET", `${l.bundle.baseUrl}server/index.js`)).status).toBe(404);
     const other = await world();
     expect((await server(other.app.id, "/count", l.appToken)).status).toBe(403);
