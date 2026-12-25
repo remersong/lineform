@@ -180,9 +180,10 @@ try {
 
   // The card workbench: the template's starter card, drawn from test data at both library sizes.
   await win.getByRole("tab", { name: "Card" }).click();
-  await win.getByText("Big: when it's the app you used last").waitFor({ timeout: 20_000 });
+  await win.getByText("Small, 167×196").waitFor({ timeout: 20_000 });
   await win.getByRole("radio", { name: "No data" }).click();
-  await win.getByText("Nothing yet").first().waitFor({ timeout: 10_000 });
+  await win.frameLocator('iframe[title="Card"]').first().getByText("Nothing yet").waitFor({ timeout: 10_000 });
+  if (await win.getByRole("alert").count()) throw new Error("the card reported a problem");
   await shot("8-card");
   step("the Card tab shows the app's card from test data and with no data");
 

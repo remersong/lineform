@@ -310,7 +310,7 @@ struct AppTileView: View {
     @EnvironmentObject private var state: HubState
 
     private var height: CGFloat { size == .wide ? 236 : 196 }
-    private var iconSize: CGFloat { size == .wide ? 54 : 42 }
+    private var iconSize: CGFloat { size == .wide ? 40 : 32 }
 
     var body: some View {
         Button(action: action) {
@@ -330,15 +330,15 @@ struct AppTileView: View {
                         }
                         if opening { ProgressView().tint(.white) }
                     }
-                    .offset(y: -iconSize * 0.42)
-                    .padding(.bottom, -iconSize * 0.42)
+                    // Below the card, not over it: the card is the app creator's picture, edge to edge.
                     VStack(alignment: .leading, spacing: 1) {
                         Text(app.name).font(.system(size: size == .wide ? 18 : 15, weight: .bold)).lineLimit(1)
                         if let meta { Text(meta).font(.system(size: 12, weight: wrapped ? .semibold : .regular)).foregroundStyle(wrapped ? Color(hex: app.color) ?? .accentColor : .secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, size == .wide ? 14 : 10)
+                .padding(.horizontal, 2)
+                .padding(.top, 10)
             }
         }
         .buttonStyle(TilePress())
@@ -354,16 +354,11 @@ struct AppTileView: View {
     }
 
     @ViewBuilder private var preview: some View {
-        let _ = snapshots.version[app.id] // redraw when a new snapshot arrives
+        let _ = (snapshots.version[app.id], cards.version[app.id]) // redraw when a new picture arrives
         if wrapped {
             GiftWrap(design: app.design)
-        } else if let tree = cards.card(app.id, size) {
-            let accent = app.design.baseColor
-            ZStack {
-                Color.tile
-                LinearGradient(colors: [accent.opacity(0.13), accent.opacity(0)], startPoint: .top, endPoint: .center)
-                CardView(tree: tree, accent: accent, size: size)
-            }
+        } else if let card = cards.card(app.id, size) {
+            Image(uiImage: card).resizable().scaledToFill()
         } else if let image = snapshots.image(app.id) {
             Color.tile.overlay(alignment: .top) {
                 Image(uiImage: image).resizable().scaledToFill().frame(maxWidth: .infinity, alignment: .top)
@@ -402,34 +397,29 @@ struct TilePress: ButtonStyle {
 private struct PreviewCard: View {
     let app: AppSummary
     @EnvironmentObject private var session: Session
-    @State private var tree: CardTree?
+    @EnvironmentObject private var cards: CardStore
+    @State private var image: UIImage?
 
     var body: some View {
         Group {
-            if let tree {
-                let accent = app.design.baseColor
-                ZStack {
-                    Color.tile
-                    LinearGradient(colors: [accent.opacity(0.13), accent.opacity(0)], startPoint: .top, endPoint: .center)
-                    CardView(tree: tree, accent: accent, size: .small)
-                }
-                .frame(width: 170, height: 196)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    Text("Preview").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Color.orange.opacity(0.9), in: Capsule()).foregroundStyle(.white).padding(8)
-                }
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: 167, height: 196)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        Text("Preview").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.9), in: Capsule()).foregroundStyle(.white).padding(8)
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 12, y: 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .task(id: app.devBuild?.build) {
             guard let build = try? await session.api.devBuild(appId: app.id),
-                  let file = build.files.first(where: { $0.path == "card.js" }),
-                  let bytes = Data(base64Encoded: file.base64), let script = String(data: bytes, encoding: .utf8),
-                  let data = try? await session.api.cardData(appToken: build.appToken, date: CardStore.localDate()),
-                  let json = try? String(data: JSONEncoder().encode(data), encoding: .utf8) else { tree = nil; return }
-            tree = await CardStore.run(script: script, data: json, me: session.me?.id ?? "", size: .small)
+                  let file = build.files.first(where: { $0.path == "card.html" }),
+                  let bytes = Data(base64Encoded: file.base64), let html = String(data: bytes, encoding: .utf8),
+                  let data = try? await session.api.cardData(appToken: build.appToken, date: CardStore.localDate()) else { image = nil; return }
+            image = await cards.render(html: html, data: data, me: session.me?.id ?? "", size: .small)
         }
     }
 }

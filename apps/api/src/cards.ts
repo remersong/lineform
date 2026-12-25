@@ -1,4 +1,4 @@
-// Library cards (ADR-029): one request gives the library every card's data, and each card's script is served from its
+// Library cards (ADR-029): one request gives the library every card's data, and each card's page is served from its
 // (immutable) deployment. Signed-in people only; each card's data is read as them, with the app's access rules.
 import { CARD_FILE, type Manifest } from "@euclid/contracts";
 import { Hono } from "hono";
@@ -36,8 +36,9 @@ cardRoutes.get("/", async (c) => {
   return c.json({ cards });
 });
 
-// The card's code. Deployments never change once ready, so it can be cached forever by deployment id.
-cardRoutes.get("/:deploymentId/card.js", async (c) => {
+// The card itself: one self-contained page (it carries its own security policy). Deployments never change once
+// ready, so it can be cached forever by deployment id.
+cardRoutes.get("/:deploymentId/card.html", async (c) => {
   const row = await c.env.DB.prepare(
     "select 1 from deployments d join app_members m on m.app_id = d.app_id and m.account_id = ? where d.id = ? and d.status = 'ready'",
   )
@@ -46,5 +47,5 @@ cardRoutes.get("/:deploymentId/card.js", async (c) => {
   if (!row) throw notFound("No such card");
   const body = await c.env.FILES.get(bundleKey(c.req.param("deploymentId"), CARD_FILE), "arrayBuffer");
   if (!body) throw notFound("No such card");
-  return new Response(body, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, max-age=31536000, immutable" } });
+  return new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, max-age=31536000, immutable" } });
 });

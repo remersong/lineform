@@ -75,7 +75,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
 
   const card = await buildCard(esbuild, snapshot, sources, checked.manifest);
   if (!card.ok) return { ok: false, errors: card.errors, warnings: [] };
-  if (card.js) files[CARD_FILE] = card.js;
+  if (card.html) files[CARD_FILE] = card.html;
 
   const filesJson = await Promise.all(
     Object.entries(files)
@@ -86,37 +86,111 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
 }
 
 /**
- * The library card (ADR-029): src/card.tsx as one self-contained script that sets globalThis.__euclidCard. The shells
- * run it with no DOM or network (JavaScriptCore on iPhone, a worker on the web) and draw what it returns.
+ * The library card (ADR-029): src/card.tsx, a React component the app's creator draws however they like, built into
+ * one self-contained card.html (JS and CSS inlined, with the app's Tailwind theme). Shells inject the data, render it
+ * at a fixed size with nothing to tap, and capture it: the hub snapshots it, the web shows it in a sandboxed frame.
+ * Its security policy allows no data calls; images only from the hosts the app declares in connects.
  */
-async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, manifest: Manifest): Promise<{ ok: true; js?: Uint8Array } | { ok: false; errors: string[] }> {
+async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, manifest: Manifest): Promise<{ ok: true; html?: Uint8Array } | { ok: false; errors: string[] }> {
   const entry = CARD_ENTRIES.find((p) => sources.has(p));
   if (!entry) {
     return manifest.card ? { ok: false, errors: ['euclid.json has a "card" section but there\'s no src/card.tsx'] } : { ok: true };
   }
+  const withEntry = new Map(sources);
+  withEntry.set("/__card.tsx", cardEntry(entry, sources.has("/src/index.css")));
+  let result;
   try {
-    const result = await esbuild.build({
-      entryPoints: [entry],
+    result = await esbuild.build({
+      entryPoints: ["/__card.tsx"],
       bundle: true,
       write: false,
-      outfile: "/out/card.js",
-      format: "iife",
-      globalName: "__euclidCard",
-      platform: "neutral",
+      outdir: "/out",
+      entryNames: "card",
+      format: "esm",
+      platform: "browser",
       target: TARGET,
       jsx: "automatic",
-      jsxImportSource: "@euclid/card",
       minify: true,
       legalComments: "eof",
       define: DEFINE,
       logLevel: "silent",
-      plugins: [virtualFs(snapshot, sources, [], false, cardAllowed, "card")],
+      plugins: [virtualFs(snapshot, withEntry, tailwindCandidates(sources), false, cardAllowed, "card")],
     });
-    return { ok: true, js: result.outputFiles[0]!.contents };
   } catch (e) {
     const failure = e as { errors?: Message[] };
-    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map(formatMessage) };
+    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map((m) => `card: ${formatMessage(m)}`) };
   }
+  const text = (ext: string) => {
+    const out = result.outputFiles.find((f) => f.path.endsWith(ext));
+    return out ? new TextDecoder().decode(out.contents) : "";
+  };
+  const hosts = (manifest.connects ?? []).map((h) => `https://${h}`).join(" ");
+  const csp = [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    `img-src data: blob:${hosts && ` ${hosts}`}`,
+    "font-src data:",
+    "connect-src 'none'",
+    "frame-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="${csp}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>${BASE_CSS}</style>
+    <style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}#card{width:100vw;height:100vh;overflow:hidden;pointer-events:none}</style>
+    <style>${text(".css").replace(/<\/style/gi, "<\\/style")}</style>
+  </head>
+  <body>
+    <div id="card"></div>
+    <script type="module">${text(".js").replace(/<\/script/gi, "<\\/script")}</script>
+  </body>
+</html>
+`;
+  return { ok: true, html: encoder.encode(html) };
+}
+
+/** The generated entry around src/card.tsx: render with the injected input, catch errors, say when it's ready. */
+function cardEntry(entry: string, hasCss: boolean) {
+  return `${hasCss ? 'import "/src/index.css";\n' : ""}import Card from "${entry.replace(/\.tsx?$/, "")}";
+import { Component } from "react";
+import { createRoot } from "react-dom/client";
+
+function tell(message: { ok: boolean; error?: string }) {
+  const w = window as any;
+  if (w.webkit?.messageHandlers?.card) w.webkit.messageHandlers.card.postMessage(message);
+  else parent.postMessage({ euclidCard: message }, "*");
+}
+addEventListener("error", (e) => tell({ ok: false, error: e.message }));
+addEventListener("unhandledrejection", (e) => tell({ ok: false, error: String((e as PromiseRejectionEvent).reason) }));
+
+class Boundary extends Component<{ children: any }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { error: e instanceof Error ? e.message : String(e) }; }
+  componentDidCatch(e: unknown) { tell({ ok: false, error: e instanceof Error ? e.message : String(e) }); }
+  render() { return this.state.error ? null : this.props.children; }
+}
+
+const root = createRoot(document.getElementById("card")!);
+function draw(input: any) {
+  root.render(<Boundary><Card {...input} now={new Date(input.now ?? Date.now())} /></Boundary>);
+  // Ready once images and fonts have loaded (or after 1.5 s), so the capture isn't half-drawn.
+  requestAnimationFrame(() => requestAnimationFrame(async () => {
+    const images = [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }));
+    await Promise.race([Promise.all([...images, (document as any).fonts?.ready]), new Promise((r) => setTimeout(r, 1500))]);
+    requestAnimationFrame(() => tell({ ok: true }));
+  }));
+}
+// The input is injected before this script (iPhone, web), or sent by message once loaded (desktop).
+const injected = (window as any).__euclidCardInput;
+if (injected) draw(injected);
+addEventListener("message", (e) => { if (e.data?.euclidCardInput) draw(e.data.euclidCardInput); });
+`;
 }
 
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
@@ -139,7 +213,6 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         if (args.path.startsWith(".") || args.path.startsWith("/")) {
           const base = args.path.startsWith("/") ? args.path : joinPath(dirname(args.importer), args.path);
           const found = RESOLVE_SUFFIXES.map((s) => base + s).find((p) => sources.has(p));
-          if (found && kind === "card" && !/\.(tsx?|jsx?|json)$/.test(found)) return { errors: [{ text: `Cards can't import ${found.slice(1)}: only code and JSON (no CSS)` }] };
           return found
             ? { path: found, namespace: "app" }
             : { errors: [{ text: `Can't find "${args.path}" imported from ${args.importer.slice(1) || "entry"}` }] };

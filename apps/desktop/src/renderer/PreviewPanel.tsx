@@ -160,11 +160,11 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         {view === "card" && (
           <div className="absolute inset-3 z-10 overflow-hidden rounded-lg bg-[#ececee] dark:bg-[#121214]">
             <CardWorkbench
-              script={cardScript}
+              html={cardScript}
+              src={`euclid-preview://${app.id}/card.html`}
               manifest={manifest ? (JSON.parse(manifest) as Manifest) : null}
               loadData={loadCardData}
               me={account.id}
-              accent={(manifest && (JSON.parse(manifest) as Manifest).color) || "#2563eb"}
               appName={app.name}
               rev={built?.buildId ?? 0}
               dark={dark}

@@ -96,30 +96,33 @@ who wrote what. To let people address each other, store the other person's `id` 
 reactions as new documents rather than editing someone else's.
 
 ## Library card (optional, recommended)
-The hub's library shows each app as a card. Without one it shows a snapshot of the app's last screen, which is fine;
-a card shows what matters right now (today's dose, what's overdue, the latest message). Make one in `src/card.tsx`:
+The hub's library shows each app as a card: a small, non-interactive picture, like a widget. Without one it shows a
+snapshot of the app's last screen. A card shows the one thing that matters right now, visually: today's pill, the
+overdue chore, the latest message, stores on a map. You draw it, in `src/card.tsx`, with React and Tailwind (your
+`src/index.css` theme applies):
 ```tsx
-/** @jsxImportSource @euclid/card */
-import { Card, Title, Caption, Pill, Dots, Row, Spacer, type CardInput, type Doc } from "@euclid/card";
-export default function card({ data, now, me }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
+import type { CardProps, Doc } from "@euclid/card";
+
+export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
   return (
-    <Card>
-      <Pill tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Pill>
-      <Title>Venlafaxine</Title>
-    </Card>
+    <div className={`grid h-full place-items-center ${data.today ? "bg-emerald-500" : "bg-zinc-100"}`}>
+      <span className="text-4xl font-bold">{data.today ? "Taken" : "Not yet"}</span>
+    </div>
   );
 }
 ```
-and declare the data it reads in euclid.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer):
+and declare the data it reads in euclid.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer;
+`{ "members": true }` gives everyone's `{ id, name, isYou }`):
 ```jsonc
 "card": { "data": { "today": { "collection": "doses", "id": "{date}" }, "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 } } }
 ```
-- Only these pieces: `Card`, `Title`, `Value`, `Text`, `Caption`, `Row`, `Column`, `Spacer`, `Pill`, `Dots`,
-  `Progress`, `List`. Colors are tones: `accent` (your app's color), `good`, `warn`, `bad`, `muted`. No HTML, CSS or
-  React; imports only from `@euclid/card`, `date-fns` and your own plain code (e.g. `./model`).
-- Keep it glanceable: one title, a line of detail, maybe dots or a short list. It's drawn about 170 pt wide (or full
-  width when it's the app used last).
-- The function must be pure and fast: no fetch, timers or storage. Handle missing data (`null`, empty arrays).
+- Sizes: `size` is `"wide"` (350×236, the app used last) or `"small"` (167×196). Fill the whole frame
+  (`h-full`, your own background); the library rounds the corners. Design for both.
+- It's a picture: nothing can be tapped, no state, no effects. It gets its data passed in; it can't call the SDK or
+  fetch. Images (photos, map tiles) only from hosts in `connects`.
+- Imports: `react`, `@euclid/card` (types), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
+- Handle no data (`null`, `[]`): show an inviting empty state, not a blank card.
+- Preview it with the **Card** tab next to your app preview (test data or no data).
 
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they

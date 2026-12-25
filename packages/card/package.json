@@ -4,17 +4,12 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./jsx-runtime": "./src/jsx-runtime.ts",
-    "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
-    "@euclid/contracts": "workspace:*",
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "typescript": "^7.1.2"
   }
 }

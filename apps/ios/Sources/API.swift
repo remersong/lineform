@@ -168,8 +168,8 @@ final class API {
         return r.data
     }
     func cards(date: String) async throws -> CardsResponse { try await send("GET", "/v1/cards?date=\(date)", timeout: 10) }
-    func cardScript(deploymentId: String) async throws -> String {
-        var req = URLRequest(url: baseURL.appendingPathComponent("/v1/cards/\(deploymentId)/card.js"))
+    func cardPage(deploymentId: String) async throws -> String {
+        var req = URLRequest(url: baseURL.appendingPathComponent("/v1/cards/\(deploymentId)/card.html"))
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, res) = try await URLSession.shared.data(for: req)
         guard (res as? HTTPURLResponse)?.statusCode == 200, let text = String(data: data, encoding: .utf8) else {

@@ -15,7 +15,7 @@ export type Account = { id: string; email: string; displayName: string | null; a
 
 /** A live-preview rebuild, pushed after every save while the preview is open. */
 export type PreviewBuilt =
-  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown; /** card.js from this build (ADR-029), if the app has a card */ card: string | null }
+  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown; /** card.html from this build (ADR-029), if the app has a card */ card: string | null }
   | { appId: string; ok: false; errors: string[]; ms: number };
 export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 

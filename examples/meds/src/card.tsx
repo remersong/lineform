@@ -1,34 +1,55 @@
-/** @jsxImportSource @euclid/card */
-import { Caption, Card, Dots, Pill, Row, Spacer, Title, type CardInput, type Doc } from "@euclid/card";
-import { format, parseISO, subDays } from "date-fns";
+import type { CardProps, Doc } from "@euclid/card";
+import { format, parseISO, startOfWeek, addDays } from "date-fns";
 
-// The library card: today's dose at a glance, and the last two weeks.
-type Data = {
-  today: Doc<{ takenAt: string }> | null;
-  recent: Doc[] | null;
-  settings: Doc<{ name?: string; dose?: string; time?: string }> | null;
-};
+// The library card: a capsule that fills in once today's dose is taken, and this week's doses under it.
+type Data = { today: Doc<{ takenAt: string }> | null; recent: Doc[] | null; settings: Doc<{ name?: string; time?: string }> | null };
 
-export default function card({ data, now }: CardInput<Data>) {
-  const taken = new Set((data.recent ?? []).map((d) => d.id));
-  const day = (d: Date) => format(d, "yyyy-MM-dd");
-  const days = Array.from({ length: 14 }, (_, i) => subDays(now, 13 - i));
-  let streak = 0;
-  for (let d = data.today ? now : subDays(now, 1); taken.has(day(d)); d = subDays(d, 1)) streak++;
-  const name = data.settings?.name ?? "Meds";
-  const due = data.settings?.time ? format(parseISO(`2000-01-01T${data.settings.time}`), "h:mm a") : null;
-
+function Capsule({ taken, size }: { taken: boolean; size: number }) {
   return (
-    <Card>
-      <Row align="center">
-        <Pill tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Pill>
-        <Spacer />
-        {streak > 1 && <Caption tone="muted">{streak} days in a row</Caption>}
-      </Row>
-      <Title>{name}</Title>
-      <Caption tone="muted">{data.today ? `at ${format(parseISO(data.today.takenAt), "h:mm a")}` : due ? `due at ${due}` : (data.settings?.dose ?? "today")}</Caption>
-      <Spacer />
-      <Dots values={days.map((d) => (taken.has(day(d)) ? true : day(d) === day(now) ? null : false))} columns={7} tone="accent" />
-    </Card>
+    <svg width={size} height={size} viewBox="0 0 100 100" className="-rotate-45">
+      <defs>
+        <linearGradient id="shine" x1="0" x2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.55" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect x="32" y="6" width="36" height="88" rx="18" fill={taken ? "var(--color-taken)" : "var(--color-card)"} stroke={taken ? "none" : "var(--color-line)"} strokeWidth="3" />
+      <path d="M32 50 h36 v26 a18 18 0 0 1 -36 0 z" fill={taken ? "#16805a" : "var(--color-accent)"} />
+      <rect x="36" y="10" width="12" height="80" rx="6" fill="url(#shine)" />
+    </svg>
+  );
+}
+
+export default function Card({ data, now, size }: CardProps<Data>) {
+  const taken = new Set((data.recent ?? []).map((d) => d.id));
+  const week = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(now, { weekStartsOn: 1 }), i));
+  const day = (d: Date) => format(d, "yyyy-MM-dd");
+  const due = data.settings?.time ? format(parseISO(`2000-01-01T${data.settings.time}`), "h:mm") : null;
+  const wide = size === "wide";
+  return (
+    <div className={`flex h-full ${wide ? "flex-row items-center gap-4 p-5" : "flex-col p-4"} ${data.today ? "bg-taken/10" : "bg-base"} text-ink`}>
+      <div className={wide ? "shrink-0" : "flex flex-1 items-center justify-center"}>
+        <Capsule taken={!!data.today} size={wide ? 130 : 92} />
+      </div>
+      <div className={`flex flex-col ${wide ? "flex-1" : ""}`}>
+        <p className={`font-count font-bold leading-none ${wide ? "text-4xl" : "text-2xl"} ${data.today ? "text-taken" : ""}`}>
+          {data.today ? "Taken" : due ? `Due ${due}` : "Not yet"}
+        </p>
+        <p className="mt-1 truncate text-[13px] text-muted">
+          {data.today ? `at ${format(parseISO(data.today.takenAt), "h:mm a")}` : (data.settings?.name ?? "Today's dose")}
+        </p>
+        <div className={`mt-3 flex ${wide ? "gap-1.5" : "justify-between"}`}>
+          {week.map((d) => {
+            const isToday = day(d) === day(now);
+            return (
+              <span
+                key={day(d)}
+                className={`h-[7px] rounded-full ${wide ? "flex-1" : "w-[15px]"} ${taken.has(day(d)) ? "bg-taken" : d > now ? "bg-line/60" : "bg-line"} ${isToday && !taken.has(day(d)) ? "ring-1 ring-accent" : ""}`}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -135,36 +135,35 @@ describe("shared runtime (ADR-028)", () => {
 });
 
 describe("cards (ADR-029)", () => {
-  const card = `import { Card, Title, Caption, Dots, type CardInput, type Doc } from "@euclid/card";
+  const card = `import type { CardProps, Doc } from "@euclid/card";
+import { Pill } from "lucide-react";
 import { format } from "date-fns";
-export default function card({ data, now }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
-  return <Card><Title tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Title><Caption>{format(now, "EEEE")}</Caption><Dots values={[true, false]} /></Card>;
+export default function Card({ data, now }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
+  return <div className="grid h-full place-items-center bg-brand text-white"><Pill />{data.today ? "Taken" : "Not yet"} {format(now, "EEEE")}</div>;
 }`;
-  const withCard = (src: string, manifest = true) => {
+  const withCard = (src: string, extra: Record<string, unknown> = {}) => {
     const m = JSON.parse(meds["euclid.json"]!);
-    if (manifest) m.card = { data: { today: { collection: Object.keys(m.collections)[0], id: "{date}" } } };
+    m.card = { data: { today: { collection: Object.keys(m.collections)[0], id: "{date}" } } };
+    Object.assign(m, extra);
     return { ...meds, "euclid.json": JSON.stringify(m), "src/card.tsx": src };
   };
 
-  it("builds src/card.tsx into card.js, which returns a valid card", async () => {
-    const r = await build(native, snapshot, withCard(card));
+  it("builds src/card.tsx into one self-contained card.html with the app's theme", async () => {
+    const r = await build(native, snapshot, withCard(card, { connects: ["tile.openstreetmap.org"] }));
     if (!r.ok) throw new Error(r.errors.join("\n"));
-    expect(r.filesJson.map((f) => f.path)).toContain("card.js");
-    const { runInNewContext } = await import("node:vm");
-    const sandbox: Record<string, any> = {};
-    runInNewContext(text(r.files["card.js"]!), sandbox);
-    const out = sandbox.__euclidCard.default({ data: { today: null }, now: new Date(2026, 11, 24), me: "x", size: "small" });
-    const { parseCard } = await import("@euclid/contracts");
-    expect(parseCard(out)).toMatchObject({ ok: true });
-    expect(out.children[0]).toEqual({ type: "text", text: "Not yet", style: "title", tone: "warn" });
+    expect(r.filesJson.map((f) => f.path)).toContain("card.html");
+    const html = text(r.files["card.html"]!);
+    expect(html).toContain("connect-src 'none'"); // a card can't call anything
+    expect(html).toContain("img-src data: blob: https://tile.openstreetmap.org");
+    expect(html).toMatch(/\.bg-brand/); // Tailwind with the app's own theme
+    expect(html).toContain("__euclidCardInput");
+    expect(html).not.toMatch(/<script[^>]+src=/); // everything inline
   });
 
-  it("refuses anything that draws", async () => {
-    const r = await build(native, snapshot, withCard(`import { useState } from "react";\nexport default () => useState;`));
+  it("refuses the SDK (cards get their data passed in)", async () => {
+    const r = await build(native, snapshot, withCard(`import { euclid } from "@euclid/sdk";\nexport default () => <div>{String(euclid)}</div>;`));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join()).toMatch(/isn't available to cards/);
-    const r2 = await build(native, snapshot, withCard(`export default () => <div />;`));
-    expect(r2.ok).toBe(true); // builds; refused when it runs, with a clear message from the JSX runtime
   });
 
   it("needs src/card.tsx when euclid.json has a card section", async () => {

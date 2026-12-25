@@ -92,7 +92,7 @@ export function LivePreview(props: {
       setErrors(null);
       setManifest(JSON.stringify(result.manifest));
       lastBuild.current = { files: result.files, manifest: result.manifest };
-      setCardScript(result.files["card.js"] ? new TextDecoder().decode(result.files["card.js"]) : null);
+      setCardScript(result.files["card.html"] ? new TextDecoder().decode(result.files["card.html"]) : null);
       void sendToPhone();
       setDoc((d) => ({ html: previewDocument(result.files, location.origin, result.manifest.connects), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
     }, DEBOUNCE_MS);
@@ -183,11 +183,10 @@ export function LivePreview(props: {
         {view === "card" && (
           <div className="absolute inset-3 overflow-hidden rounded-lg bg-[#ececee] dark:bg-[#121214]">
             <CardWorkbench
-              script={cardScript}
+              html={cardScript}
               manifest={manifest ? (JSON.parse(manifest) as Manifest) : null}
               loadData={loadCardData}
               me={me?.id ?? ""}
-              accent={app.color ?? "#2563eb"}
               appName={app.name}
               rev={doc?.key ?? 0}
               dark={dark}

@@ -16,8 +16,11 @@ export const ALLOWED_IMPORTS = [
   "zod/mini",
 ] as const;
 
-/** What an app's card (src/card.tsx, ADR-029) may import: the card pieces and date helpers, nothing that draws. */
-export const CARD_IMPORTS = ["@euclid/card", "@euclid/card/jsx-runtime", "date-fns"] as const;
+/**
+ * What an app's card (src/card.tsx, ADR-029) may import: React to draw with, its types, icons and date helpers. Not the
+ * SDK: a card gets its data passed in and can't call anything.
+ */
+export const CARD_IMPORTS = ["react", "react/jsx-runtime", "react-dom/client", "@euclid/card", "lucide-react", "date-fns", "clsx"] as const;
 export const CARD_ENTRIES = ["/src/card.tsx", "/src/card.ts"];
 
 /**

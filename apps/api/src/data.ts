@@ -261,6 +261,14 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
   const out: Record<string, unknown> = {};
   for (const [name, raw] of Object.entries(manifest.card?.data ?? {})) {
     const q: CardQuery = fillCardQuery(raw, { date: vars.date, me: claims.sub });
+    if ("members" in q) {
+      const { results } = await db
+        .prepare("select m.account_id, a.display_name, a.email from app_members m join accounts a on a.id = m.account_id where m.app_id = ? order by m.added_at")
+        .bind(claims.app)
+        .all<{ account_id: string; display_name: string | null; email: string }>();
+      out[name] = results.map((r) => ({ id: r.account_id, name: r.display_name?.trim() || r.email.split("@")[0]!, isYou: r.account_id === claims.sub }));
+      continue;
+    }
     const mode = manifest.collections[q.collection]?.access;
     if (!mode) {
       out[name] = null;

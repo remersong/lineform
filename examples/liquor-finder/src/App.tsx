@@ -61,7 +61,12 @@ export function App() {
       setStores(found);
       // Remembered for the library card: the nearest few from your last search.
       void euclid.data
-        .set("searches", "last", { where: at.label, at: new Date().toISOString(), nearest: found.slice(0, 3).map((s) => ({ name: s.name, km: s.km })) })
+        .set("searches", "last", {
+          where: at.label,
+          at: new Date().toISOString(),
+          center: { lat: at.lat, lon: at.lon },
+          nearest: found.slice(0, 6).map((s) => ({ name: s.name, km: s.km, lat: s.lat, lon: s.lon })),
+        })
         .catch(() => {});
     } catch (e) {
       setProblem((e as Error).message);

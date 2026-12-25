@@ -126,27 +126,26 @@ The builder also injects a base stylesheet (in the lowest cascade layer), sets t
 `navigator.vibrate`, `localStorage`, links that open other pages, hover styles without active styles), which the
 CLI prints.
 
-## Library cards: `@euclid/card` (ADR-029)
-An app may have `src/card.tsx`: a function that returns the small live preview the library shows for it. It's built
-into `card.js` (an IIFE setting `globalThis.__euclidCard`) and may import only `@euclid/card` and `date-fns`.
+## Library cards (ADR-029)
+An app may have `src/card.tsx`: a React component that draws the small, non-interactive picture the library shows
+for it. The builder wraps it, adds the app's Tailwind theme and packs it into one self-contained `card.html`
+(imports: `react`, `@euclid/card` for types, `lucide-react`, `date-fns`, `clsx` and the app's own modules; not the
+SDK). Its security policy allows no data calls (`connect-src 'none'`) and images only from the app's `connects`.
 ```tsx
-/** @jsxImportSource @euclid/card */
-import { Card, Title, Caption, Dots, type CardInput, type Doc } from "@euclid/card";
-export default function card({ data, now, me, size }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
-  return <Card><Title tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Title></Card>;
+import type { CardProps, Doc } from "@euclid/card";
+export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
+  return <div className="grid h-full place-items-center bg-emerald-500 text-white">{data.today ? "Taken" : "Not yet"}</div>;
 }
 ```
-Pieces: `Card` (root), `Title`, `Value`, `Text`, `Caption`, `Row`, `Column` (`gap` 0–3, `align`), `Spacer`, `Pill`,
-`Dots` (up to 42, `columns`), `Progress` (0–1) and `List` (up to 5 rows with `detail`). Tones: `default`, `accent`
-(the app's color), `good`, `warn`, `bad`, `muted`. At most 40 pieces, 4 deep (`parseCard` in
-`packages/contracts/src/card.ts`). Shells call the function with `{ data, now, me, size: "wide" | "small" }` in a
-sandbox with no DOM or network (JavaScriptCore on iPhone), validate the result and draw it natively. An error or an
-invalid card falls back to the app's snapshot, like apps without a card.
+Shells inject `window.__euclidCardInput = { data, size, me, now }` (or send `{ euclidCardInput }` by message), render
+it at 350×236 (`wide`) or 167×196 (`small`) with pointer events off, and wait for it to report
+`{ ok: true }` (after images and fonts load) or an error (via `webkit.messageHandlers.card` on iPhone,
+`parent.postMessage({ euclidCard })` elsewhere). The hub renders cards in one hidden web view and shows snapshots;
+the web and desktop show them in sandboxed frames. A card that fails falls back to the app's snapshot.
 
-**Working on a card:** the web editor and desktop app have a **Card** tab next to the app preview. It shows the
-card at both sizes, drawn like the hub draws it, updated on every build, from **test data** or **no data** (cards must
-handle both), with problems in plain words. With Show on iPhone on, the library's preview strip shows it too. New
-apps start with a working `src/card.tsx` and `card` block.
+**Working on a card:** the web editor and desktop app have a **Card** tab next to the app preview, showing both sizes
+from **test data** or **no data**, updated on every build, with errors. With Show on iPhone on, the library's preview
+strip shows it too. New apps start with a working `src/card.tsx` and `card` block.
 
 ## Bridge protocol (v1)
 Envelope (both directions):

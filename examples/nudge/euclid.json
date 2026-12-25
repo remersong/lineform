@@ -12,13 +12,13 @@
   },
   "card": {
     "data": {
-      "forMe": {
+      "latest": {
         "collection": "nudges",
-        "where": {
-          "to": "{me}"
-        },
         "orderBy": "-createdAt",
-        "limit": 5
+        "limit": 1
+      },
+      "people": {
+        "members": true
       }
     }
   }

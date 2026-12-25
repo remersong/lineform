@@ -30,7 +30,7 @@
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
-| 029 | The library is a gallery of the apps themselves: each app shows its own card (a small live preview the app declares in `src/card.tsx` from a fixed set of pieces, with its data declared in euclid.json and drawn natively by the shells), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
+| 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
 | 030 | Designed icons: a stored spec (symbol: glyph, emoji, letters, smoothed drawing or photo; background: solid, linear, radial, angular or mesh; finish: gloss, matte, rubber, metal or sticker) on the app, drawn by each shell; the manifest's icon and color are the starting point | Accepted, building 2026-12-24 |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
@@ -326,6 +326,15 @@ limited place to do it, and that apps without one still look good.
   shows up), and work offline from the last data.
 - **Otherwise a snapshot:** the hub keeps an image of the app's screen from when you last left it.
 - **Otherwise a poster:** the app's icon large on its background, with its name.
+
+**Amended (2026-12-24): creators draw their cards.** The first version gave cards a fixed set of pieces (Title,
+Dots, List…) drawn natively. Robert rejected the results as text-heavy and generic: cards are widgets, and each app
+should present its information its own way ("liquor on a map", "the newest post"). Now `src/card.tsx` is a React
+component styled with Tailwind and the app's theme, built into one self-contained `card.html` with a strict policy
+(no data calls; images only from `connects`). Consistency comes from the frame (two fixed sizes, rounded, nothing to
+tap) and the declared data, not from a widget kit. The hub renders cards one at a time in a hidden web view and keeps
+snapshots (fast, offline, nothing interactive); the web and desktop render them in sandboxed frames. `card.data` gained
+`{ "members": true }` for showing who wrote what.
 
 **Why this shape.** A declarative data list plus a pure function keeps the card consistent (fixed pieces), cheap
 (one request, no web view per card, no server code), safe (no network, no DOM, validated output) and familiar to

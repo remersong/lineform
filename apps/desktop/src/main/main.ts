@@ -182,7 +182,7 @@ async function rebuildPreview(appId: string) {
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       lastManifest.set(appId, result.manifest),
       void sendToPhone(appId).catch(() => {}),
-      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest, card: result.files["card.js"] ? new TextDecoder().decode(result.files["card.js"]) : null })
+      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest, card: result.files["card.html"] ? new TextDecoder().decode(result.files["card.html"]) : null })
     : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
   win?.webContents.send("preview-built", event);
   return event;
@@ -199,8 +199,8 @@ function servePreview(request: Request) {
   return new Response(body as Uint8Array<ArrayBuffer>, {
     headers: {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
-      // The same policy as a deployed app (docs/security.md).
-      "Content-Security-Policy": appCsp(preview.apiUrl, preview.connects),
+      // The same policy as a deployed app (docs/security.md). The library card carries its own, stricter one.
+      ...(path !== "card.html" && { "Content-Security-Policy": appCsp(preview.apiUrl, preview.connects) }),
       "Access-Control-Allow-Origin": "*", // the iframe is sandboxed (opaque origin), so its modules load via CORS
       "Cache-Control": "no-store",
     },

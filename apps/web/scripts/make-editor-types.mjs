@@ -28,7 +28,7 @@ function emit(pkg, entries) {
 emit("bridge", ["index.ts"]);
 emit("sdk", ["index.ts", "react.ts"]);
 emit("ui", ["index.ts"]);
-emit("card", ["index.ts", "jsx-runtime.ts", "jsx-dev-runtime.ts"]);
+emit("card", ["index.ts"]);
 
 const copy = (pkgJson, files, as) => {
   const dir = path.dirname(require.resolve(pkgJson));

@@ -9,7 +9,8 @@
   },
   "connects": [
     "nominatim.openstreetmap.org",
-    "overpass-api.de"
+    "overpass-api.de",
+    "tile.openstreetmap.org"
   ],
   "device": [
     "location"

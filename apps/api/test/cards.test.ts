@@ -6,7 +6,7 @@ import { call, fakeBundle, raw, signIn, uploadBundle } from "./helpers";
 const MANIFEST = JSON.stringify({
   name: "Meds",
   collections: { doses: { access: "private" }, notes: { access: "shared" } },
-  card: { data: { today: { collection: "doses", id: "{date}" }, recent: { collection: "notes", orderBy: "-createdAt", limit: 2 } } },
+  card: { data: { today: { collection: "doses", id: "{date}" }, recent: { collection: "notes", orderBy: "-createdAt", limit: 2 }, people: { members: true } } },
 });
 
 async function appWithCard() {
@@ -14,10 +14,10 @@ async function appWithCard() {
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Meds" } })).json;
   const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": MANIFEST, "src/main.tsx": "", "src/card.tsx": "" } } })).json;
   const bundle = await fakeBundle();
-  bundle.files["card.js"] = "var __euclidCard={default:()=>({type:'card',children:[]})}";
+  bundle.files["card.html"] = "<!doctype html><div id=card></div><script>window.__euclidCardInput</script>";
   const { sha256Hex } = await import("@euclid/contracts");
-  const bytes = new TextEncoder().encode(bundle.files["card.js"]);
-  bundle.filesJson.push({ path: "card.js", sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });
+  const bytes = new TextEncoder().encode(bundle.files["card.html"]);
+  bundle.filesJson.push({ path: "card.html", sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });
   expect((await uploadBundle(owner.token, dep.id, bundle)).status).toBe(200);
   await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
   const appToken = (await call("POST", `/v1/apps/${app.id}/launch`, { token: owner.token, body: {} })).json.appToken as string;
@@ -38,13 +38,14 @@ describe("cards", () => {
     expect(card.deploymentId).toBe(dep.id);
     expect(card.data.today).toMatchObject({ id: "2026-12-24", takenAt: "2026-12-24T09:14:00Z" });
     expect(card.data.recent.map((n: { text: string }) => n.text)).toEqual(["c", "b"]);
+    expect(card.data.people).toEqual([{ id: owner.accountId, name: expect.any(String), isYou: true }]);
 
     const tomorrow = await call("GET", "/v1/cards?date=2026-12-25", { token: owner.token });
     expect(tomorrow.json.cards.find((c: { appId: string }) => c.appId === app.id).data.today).toBeNull();
 
-    const script = await raw("GET", `/v1/cards/${dep.id}/card.js`, { token: owner.token });
+    const script = await raw("GET", `/v1/cards/${dep.id}/card.html`, { token: owner.token });
     expect(script.status).toBe(200);
-    expect(await script.text()).toContain("__euclidCard");
+    expect(await script.text()).toContain("__euclidCardInput");
   });
 
   it("gives other members their own private data, and strangers nothing", async () => {
@@ -57,7 +58,7 @@ describe("cards", () => {
 
     const stranger = await signIn("stranger");
     expect((await call("GET", "/v1/cards?date=2026-12-24", { token: stranger.token })).json.cards.some((c: { appId: string }) => c.appId === app.id)).toBe(false);
-    expect((await raw("GET", `/v1/cards/${dep.id}/card.js`, { token: stranger.token })).status).toBe(404);
+    expect((await raw("GET", `/v1/cards/${dep.id}/card.html`, { token: stranger.token })).status).toBe(404);
   });
 
   it("gives a live-preview session its card data from test data and the working euclid.json", async () => {
