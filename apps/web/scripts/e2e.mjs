@@ -23,6 +23,7 @@ function source(dir) {
     }
   };
   walk("src");
+  walk("server");
   return files;
 }
 
@@ -31,7 +32,8 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 430, height: 860 }, colorScheme: "light" });
 const errors = [];
 page.on("pageerror", (e) => errors.push(`shell: ${e.message}`));
-page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+// The template calls its server; the editor's live preview doesn't run servers yet and answers 409 (docs/backends.md).
+page.on("console", (m) => m.type() === "error" && !/status of 409/.test(m.text()) && errors.push(`console: ${m.text()}`));
 const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` });
 const frame = page.frameLocator("iframe");
 // API calls from inside the page, so they use the browser's own session cookie, exactly like the shell.

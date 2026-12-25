@@ -10,8 +10,8 @@ const walk = (dir) => {
     const p = path.join(dir, f);
     const rel = path.relative(root, p);
     if (statSync(p).isDirectory()) {
-      if (rel === "src") walk(p);
-    } else if (rel === "euclid.json" || rel === "index.html" || rel.startsWith("src/")) files[rel] = readFileSync(p, "utf8");
+      if (rel === "src" || rel === "server") walk(p);
+    } else if (rel === "euclid.json" || rel === "index.html" || rel.startsWith("src/") || rel.startsWith("server/")) files[rel] = readFileSync(p, "utf8");
   }
 };
 walk(root);

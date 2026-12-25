@@ -23,6 +23,7 @@ packages/bridge     bridge message types shared by sdk and web shell, mirrored b
 packages/sdk        @euclid/sdk, the API that apps import
 packages/ui         @euclid/ui, native-feeling components for apps (ADR-026)
 packages/card       @euclid/card, the pieces an app's library card is made of (ADR-029)
+packages/server     @euclid/server, what an app's backend (server/index.ts) imports (ADR-031)
 packages/runtime    React, the SDK and the kit built once and shared by all apps (ADR-028)
 packages/builder    source → bundle; runs in the CLI, desktop app and web shell, never on the server (ADR-017)
 packages/glyphs     Lucide icons as SVG path data, for the iOS hub to draw natively (ADR-030)

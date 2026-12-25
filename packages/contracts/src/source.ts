@@ -4,6 +4,10 @@ import { parseManifest, type Manifest } from "./manifest";
 export const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 export const ENTRY_POINT = "src/main.tsx";
 export const SOURCE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".css", ".json"] as const;
+/** server/ holds the app's backend (ADR-031): TypeScript or JavaScript, and JSON. */
+export const SERVER_EXTENSIONS = [".ts", ".js", ".json"] as const;
+const isSourcePath = (p: string) =>
+  (p.startsWith("src/") && SOURCE_EXTENSIONS.some((e) => p.endsWith(e))) || (p.startsWith("server/") && SERVER_EXTENSIONS.some((e) => p.endsWith(e)));
 const ROOT_FILES = new Set(["euclid.json", "index.html"]);
 
 export function isSafeRelativePath(path: string) {
@@ -13,8 +17,8 @@ export function isSafeRelativePath(path: string) {
 export function sourcePathError(path: string): string | null {
   if (!isSafeRelativePath(path)) return `Invalid path "${path}": paths must be relative, with no "." or ".." segments`;
   if (ROOT_FILES.has(path)) return null;
-  if (path.startsWith("src/") && SOURCE_EXTENSIONS.some((e) => path.endsWith(e))) return null;
-  return `Unsupported file "${path}": only euclid.json, index.html and src/**/*.{${SOURCE_EXTENSIONS.map((e) => e.slice(1)).join(",")}}`;
+  if (isSourcePath(path)) return null;
+  return `Unsupported file "${path}": only euclid.json, index.html, src/**/*.{${SOURCE_EXTENSIONS.map((e) => e.slice(1)).join(",")}} and server/**/*.{${SERVER_EXTENSIONS.map((e) => e.slice(1)).join(",")}}`;
 }
 
 export type SourceResult = { ok: true; manifest: Manifest; bytes: number } | { ok: false; errors: string[] };
@@ -55,7 +59,7 @@ export function diffSource(local: Record<string, string>, base: Record<string, s
 /**
  * Picks the deployable files out of an arbitrary set of paths (an uploaded zip or folder, a disk folder): strips a
  * single shared top-level folder, skips dependencies and hidden files, and keeps euclid.json, index.html and
- * src/** source files (not .d.ts). Returns what was kept and how many files were ignored.
+ * src/** and server/** source files (not .d.ts). Returns what was kept and how many files were ignored.
  */
 export function selectSourceFiles(files: Record<string, string>) {
   const paths = Object.keys(files).map((p) => p.replace(/\\/g, "/").replace(/^\.\//, ""));
@@ -66,7 +70,7 @@ export function selectSourceFiles(files: Record<string, string>) {
   Object.keys(files).forEach((original, i) => {
     const p = paths[i]!.slice(strip.length);
     const hidden = p.split("/").some((seg) => seg.startsWith(".") || seg === "node_modules");
-    const deployable = p === "euclid.json" || p === "index.html" || (p.startsWith("src/") && SOURCE_EXTENSIONS.some((e) => p.endsWith(e)) && !p.endsWith(".d.ts"));
+    const deployable = p === "euclid.json" || p === "index.html" || (isSourcePath(p) && !p.endsWith(".d.ts"));
     if (!hidden && deployable) kept[p] = files[original]!;
     else ignored++;
   });

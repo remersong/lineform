@@ -12,6 +12,7 @@ const PAGES = [
   { id: "start", title: "Getting started", body: Start },
   { id: "files", title: "An app's files", body: Files },
   { id: "data", title: "Data", body: Data },
+  { id: "backend", title: "Backend", body: Backend },
   { id: "people", title: "People and sharing", body: People },
   { id: "outside", title: "Other sites and services", body: Outside },
   { id: "cards", title: "Library cards", body: Cards },
@@ -101,7 +102,7 @@ function Start() {
   const { newApp } = useWorkspace();
   return (
     <>
-      <P>A Euclid app is a small React app. Euclid runs it on iPhone and on the web, signs people in, stores its data and keeps it in sync, so there's no server to write or host.</P>
+      <P>A Euclid app is a small React app, with an optional backend. Euclid runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
       <H>Make one with Claude</H>
       <P>Add Euclid to Claude as a connector, then describe the app. Claude builds it, saves it as a new version and can make it live and share it.</P>
       <Code>{`${location.origin}/mcp`}</Code>
@@ -126,10 +127,11 @@ function Files() {
       <Code lang="layout">{`euclid.json      name, icon, color, collections, what it connects to
 index.html
 src/main.tsx     starts the app (keep import "@euclid/sdk")
-src/data.ts      the app's backend: types, hooks to read, functions to write
+src/data.ts      the app's data layer: types, hooks to read, functions to write
 src/App.tsx      the screens
-src/card.tsx     the library card (optional)`}</Code>
-      <P>Only <C>euclid.json</C>, <C>index.html</C> and <C>src/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@euclid/sdk</C>, <C>@euclid/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
+src/card.tsx     the library card (optional)
+server/index.ts  the app's backend (optional)`}</Code>
+      <P>Only <C>euclid.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@euclid/sdk</C>, <C>@euclid/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
       <H>euclid.json</H>
       <Code lang="euclid.json">{`{
   "name": "Gym Tracker",
@@ -185,6 +187,44 @@ export const deleteWorkout = (id: string) => euclid.data.remove("workouts", id);
       <Code lang="ts">{`await euclid.data.set("doses", "2026-12-25", { takenAt: new Date().toISOString() });`}</Code>
       <H>Good to know</H>
       <P>Documents are up to 64 KB and have no fixed shape: old documents keep their old fields when you change your types, so handle missing fields. Don't use <C>localStorage</C> for app data; it doesn't sync. Drafts use separate test data, so trying a version never touches real data.</P>
+    </>
+  );
+}
+
+function Backend() {
+  return (
+    <>
+      <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. Euclid runs it in its own sandbox, never on people's phones. The template's server counts every note, which no phone can do because notes are private.</P>
+      <Code lang="server/index.ts">{`import { route, type Server } from "@euclid/server";
+
+export default {
+  requests: route({
+    "GET /leaderboard": async (request, ctx) => {
+      const page = await ctx.data.query("scores", { orderBy: "-points", limit: 10 });
+      return Response.json(page.items);
+    },
+    "POST /check-in": async (request, ctx) => {
+      if (!ctx.user) return new Response("Sign in", { status: 401 });
+      const { gym } = await request.json();
+      return Response.json(await ctx.data.insert("checkins", { gym }, { as: ctx.user.id }));
+    },
+  }),
+} satisfies Server;`}</Code>
+      <P>Call it from the app:</P>
+      <Code lang="ts">{`const res = await euclid.server.fetch("/leaderboard");
+const top = await res.json();`}</Code>
+      <H>What the server gets</H>
+      <Table
+        head={["", ""]}
+        rows={[
+          [<C>ctx.user</C>, "who called: id, name and role, checked by Euclid"],
+          [<C>ctx.data</C>, "get, query, count, insert, set, update, remove: every document in the app, whatever the access mode"],
+          [<C>ctx.params</C>, <>the <C>:name</C> parts of the path</>],
+          [<C>fetch</C>, <>sites listed in <C>connects</C>, and <C>services</C> with their keys</>],
+        ]}
+      />
+      <H>Good to know</H>
+      <P>The server acts as the app, so it can see and change everything: check <C>ctx.user</C> before doing something for someone. Pass <C>{"{ as: ctx.user.id }"}</C> when saving so the document belongs to that person. Drafts run their server against test data. Each request gets about 50 ms of computing (waiting on data doesn't count). Webhooks and scheduled jobs are coming next.</P>
     </>
   );
 }

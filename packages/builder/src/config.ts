@@ -23,6 +23,12 @@ export const ALLOWED_IMPORTS = [
 export const CARD_IMPORTS = ["react", "react/jsx-runtime", "react-dom/client", "@euclid/card", "lucide-react", "date-fns", "clsx"] as const;
 export const CARD_ENTRIES = ["/src/card.tsx", "/src/card.ts"];
 
+/** What an app's backend (server/, ADR-031) may import. Not React, the SDK or the kit: it runs on Euclid's servers. */
+export const SERVER_IMPORTS = ["@euclid/server", "zod", "zod/mini", "date-fns"] as const;
+export const SERVER_ENTRIES = ["/server/index.ts", "/server/index.js"];
+/** Workers run current V8, so the backend isn't held back to the hub's Safari. */
+export const SERVER_TARGET = ["es2022"];
+
 /**
  * The shared runtime (ADR-028): imports served by the shells from _runtime/<major>/ instead of being bundled into
  * each app. Keep in sync with packages/runtime/scripts/build.mjs.

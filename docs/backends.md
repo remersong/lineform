@@ -1,6 +1,7 @@
 # App backends (design, ADR-031)
 
-Status: accepted 2026-12-25 (ADR-031). Building starts with B0 once the account is on Workers Paid.
+Status: accepted 2026-12-25 (ADR-031). B0–B2 built 2026-12-25 (requests from the app); webhooks, secrets, schedules,
+`aggregate`/`batch` and the ownership rules are next.
 
 ## What a maker writes
 An optional `server/index.ts` next to `src/`. It exports handlers; each gets a `ctx` with the app's data and the
@@ -59,7 +60,8 @@ const res = await euclid.server.fetch("/leaderboard");
   schedules.
 - `ctx.data`: the document API acting as the app. It can read and write every document in the app and env.
   `insert`/`set` take `{ as: userId }` to write on someone's behalf (so it shows as theirs and they can edit it);
-  otherwise the document belongs to the app. Plus, new and server-only at first:
+  otherwise the document belongs to the app's owner (every document needs an account; a separate "app" owner would
+  need a schema change). Plus, new and server-only at first:
   - `aggregate(collection, { where?, groupBy?, count?, sum?, avg?, min?, max? })`
   - `batch([...writes])`: all succeed or none do.
 - `ctx.members()`: the people in the app.
@@ -111,6 +113,8 @@ wrote, in every app.
 | B6 | Data ownership: member self-export, delete on leave, account deletion | Each rule has a test |
 
 ## Open
+- Live preview: the web editor and desktop preview don't run `server/` yet (`/v1/server` answers 409 for
+  live-preview tokens). Next: send the preview build's server with each rebuild and run it against test data.
 - Whether apps (not just servers) get `aggregate`. Probably yes later, since it respects the same access rules.
 - Speed: documents are already stored in SQL (SQLite in D1). When a collection gets big, add indexes on the data
   fields it's queried by (SQLite expression indexes on `json_extract`), declared in euclid.json or added

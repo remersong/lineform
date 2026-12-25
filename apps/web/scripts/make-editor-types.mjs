@@ -1,4 +1,4 @@
-// Bundles the type definitions the web code editor needs for autocomplete (the SDK, its bridge types, the UI kit, card pieces, React) into
+// Bundles the type definitions the web code editor needs for autocomplete (the SDK, its bridge types, the UI kit, card pieces, the server kit, React) into
 // public/editor/types.json, keyed by the virtual node_modules path Monaco's TypeScript worker resolves imports to.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,6 +29,7 @@ emit("bridge", ["index.ts"]);
 emit("sdk", ["index.ts", "react.ts"]);
 emit("ui", ["index.ts"]);
 emit("card", ["index.ts"]);
+emit("server", ["index.ts"]);
 
 const copy = (pkgJson, files, as) => {
   const dir = path.dirname(require.resolve(pkgJson));

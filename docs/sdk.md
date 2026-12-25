@@ -9,7 +9,8 @@ euclid.json
 index.html
 src/main.tsx
 src/App.tsx
-src/data.ts        the app's backend: collection types, hooks to read, functions to write
+src/data.ts        the app's data layer: collection types, hooks to read, functions to write
+server/index.ts    optional backend, run by Euclid in its own sandbox (ADR-031, docs/backends.md)
 src/**/*.ts(x), src/**/*.css
 CLAUDE.md          agent instructions for building on Euclid (shipped with the template)
 ```
@@ -99,6 +100,9 @@ await euclid.reminders.markDone("daily-dose");    // cancels the rest of today; 
 await euclid.reminders.remove("daily-dose");
 const list = await euclid.reminders.list();
 // Templates: {date} = local YYYY-MM-DD for the occurrence, {now} = ISO timestamp when the action runs.
+
+// The app's own backend (server/index.ts, ADR-031): Euclid tells it who's calling
+const res = await euclid.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
 
 // Shell
 euclid.shell.home();                          // return to the library

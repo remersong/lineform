@@ -16,6 +16,8 @@ export type ErrorCode =
   | "conflict"
   | "missing_key"
   | "too_large"
+  | "no_server"
+  | "server_failed"
   | "service_unreachable";
 
 export class ApiError extends Error {

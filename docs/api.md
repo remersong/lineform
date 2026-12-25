@@ -153,6 +153,11 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 | `PATCH /v1/apps/:appId/requests/:id` | `{ status: "open" \| "done" \| "dismissed" }` → `Request` (admin+, or the author dismissing their own) |
 | `GET /v1/requests?status=open` | → `{ requests }` across every app you're in (the web's Home and Requests pages) |
 
+## App backends (app token; ADR-031, built 2026-12-25)
+| Endpoint | Notes |
+|---|---|
+| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-euclid-kind: request` and `x-euclid-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-euclid-*` headers are dropped. Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.
@@ -169,4 +174,5 @@ and not tied to an app.
 
 ## Error codes
 `unauthorized` 401 · `forbidden` 403 · `not_found` 404 · `invalid_request` 400 · `unknown_collection` 400 ·
-`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409.
+`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `no_server` 404/409 ·
+`server_failed` 502.

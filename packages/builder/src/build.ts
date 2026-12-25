@@ -1,10 +1,10 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
+import { contentTypeFor, SERVER_FILE, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { CARD_FILE } from "@euclid/contracts";
-import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, TARGET } from "./config";
+import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
 import { BASE_CSS, nativeFeelWarnings, VIEWPORT } from "./native-feel";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
@@ -25,6 +25,7 @@ export type BuildResult =
 const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
 const allowed = new Set<string>(ALLOWED_IMPORTS);
 const cardAllowed = new Set<string>(CARD_IMPORTS);
+const serverAllowed = new Set<string>(SERVER_IMPORTS);
 const encoder = new TextEncoder();
 
 export type BuildOptions = {
@@ -76,6 +77,10 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   const card = await buildCard(esbuild, snapshot, sources, checked.manifest);
   if (!card.ok) return { ok: false, errors: card.errors, warnings: [] };
   if (card.html) files[CARD_FILE] = card.html;
+
+  const server = await buildServer(esbuild, snapshot, sources);
+  if (!server.ok) return { ok: false, errors: server.errors, warnings: [] };
+  if (server.js) files[SERVER_FILE] = server.js;
 
   const filesJson = await Promise.all(
     Object.entries(files)
@@ -155,6 +160,38 @@ async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<stri
   return { ok: true, html: encoder.encode(html) };
 }
 
+/**
+ * The app's backend (ADR-031): server/index.ts, bundled into one module for its own isolate on Euclid's servers.
+ * A generated entry wraps the app's export with serve() from @euclid/server, which turns it into a fetch handler.
+ */
+async function buildServer(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>): Promise<{ ok: true; js?: Uint8Array } | { ok: false; errors: string[] }> {
+  const entry = SERVER_ENTRIES.find((p) => sources.has(p));
+  if (!entry) return { ok: true };
+  const withEntry = new Map(sources);
+  withEntry.set("/__server.ts", `import app from "${entry.replace(/\.[jt]s$/, "")}";\nimport { serve } from "@euclid/server";\nexport default serve(app);\n`);
+  try {
+    const result = await esbuild.build({
+      entryPoints: ["/__server.ts"],
+      bundle: true,
+      write: false,
+      outdir: "/out",
+      entryNames: "server",
+      format: "esm",
+      platform: "browser",
+      target: SERVER_TARGET,
+      minify: true,
+      legalComments: "eof",
+      define: DEFINE,
+      logLevel: "silent",
+      plugins: [virtualFs(snapshot, withEntry, [], false, serverAllowed, "server")],
+    });
+    return { ok: true, js: result.outputFiles.find((f) => f.path.endsWith(".js"))!.contents };
+  } catch (e) {
+    const failure = e as { errors?: Message[] };
+    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map((m) => `server: ${formatMessage(m)}`) };
+  }
+}
+
 /** The generated entry around src/card.tsx: render with the injected input, catch errors, say when it's ready. */
 function cardEntry(entry: string, hasCss: boolean) {
   return `${hasCss ? 'import "/src/index.css";\n' : ""}import Card from "${entry.replace(/\.tsx?$/, "")}";
@@ -197,7 +234,7 @@ addEventListener("message", (e) => { if (e.data?.euclidCardInput) draw(e.data.eu
 
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
-function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" = "app"): Plugin {
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app"): Plugin {
   const pure = new Set(snapshot.sideEffectFree);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
@@ -220,8 +257,8 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
             : { errors: [{ text: `Can't find "${args.path}" imported from ${args.importer.slice(1) || "entry"}` }] };
         }
         if (!allow.has(args.path)) {
-          const list = kind === "card" ? CARD_IMPORTS : ALLOWED_IMPORTS;
-          const what = kind === "card" ? "cards" : "Euclid apps";
+          const list = kind === "card" ? CARD_IMPORTS : kind === "server" ? SERVER_IMPORTS : ALLOWED_IMPORTS;
+          const what = kind === "card" ? "cards" : kind === "server" ? "an app's server" : "Euclid apps";
           return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}). Allowed imports: ${list.join(", ")}` }] };
         }
         return snap(snapshot.bare[args.path]!);

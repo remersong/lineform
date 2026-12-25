@@ -68,6 +68,8 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
       },
     });
   }
+  // The app's backend (ADR-031) is stored with the bundle but only ever runs on Euclid's servers.
+  if (path.startsWith("server/")) throw notFound();
   let body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   // Client-side routes (no extension) fall back to index.html.
   if (!body && !path.split("/").pop()!.includes(".")) {

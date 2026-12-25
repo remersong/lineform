@@ -1,26 +1,52 @@
 // App backends (ADR-031, docs/backends.md): an app's server code runs in its own isolate, loaded with the Worker Loader.
 // It gets no bindings except the Euclid object below, whose app and env are fixed by the API when the isolate is
 // called (never chosen by the code), and every outbound fetch comes back through Outbound, which allows only the
-// app's declared hosts. B0: the loading, the scoped object and the egress rule; the data API and routes come next.
+// app's declared hosts.
+import type { Manifest } from "@euclid/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { serverData } from "./data";
 import type { Env } from "./env";
 
-/** Fixed per call by the API: which app and env the server code is acting for. */
-export type ServerScope = { appId: string; env: "prod" | "preview" };
+/** Fixed per call by the API: which app, env and version the server code is acting for. */
+export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string };
 
 /** The server code's only way into Euclid. Each method is an RPC back into the API, scoped by `ctx.props`. */
 export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
-  /** Which app this is (lets server code and tests confirm the scope). */
   whoami() {
     return { appId: this.ctx.props.appId, env: this.ctx.props.env };
   }
 
-  /** How many documents a collection has, in this app and env only. */
-  async count(collection: string) {
-    const row = await this.env.DB.prepare("select count(*) as n from documents where app_id = ? and env = ? and collection = ?")
-      .bind(this.ctx.props.appId, this.ctx.props.env, collection)
-      .first<{ n: number }>();
-    return row?.n ?? 0;
+  private async data() {
+    const { appId, env, deploymentId } = this.ctx.props;
+    const row = await this.env.DB.prepare(
+      "select d.manifest, a.owner_id from deployments d join apps a on a.id = d.app_id where d.id = ? and d.app_id = ?",
+    )
+      .bind(deploymentId, appId)
+      .first<{ manifest: string | null; owner_id: string }>();
+    if (!row?.manifest) throw new Error("This version has no euclid.json");
+    return serverData(this.env.DB, { app: appId, env, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id });
+  }
+
+  async get(collection: string, id: string) {
+    return (await this.data()).get(collection, id);
+  }
+  async query(collection: string, query?: unknown) {
+    return (await this.data()).query(collection, query);
+  }
+  async count(collection: string, where?: unknown) {
+    return (await this.data()).count(collection, where);
+  }
+  async insert(collection: string, doc: unknown, options?: { as?: string }) {
+    return (await this.data()).insert(collection, doc, options);
+  }
+  async set(collection: string, id: string, doc: unknown, options?: { as?: string }) {
+    return (await this.data()).set(collection, id, doc, options);
+  }
+  async update(collection: string, id: string, patch: unknown) {
+    return (await this.data()).update(collection, id, patch);
+  }
+  async remove(collection: string, id: string) {
+    return (await this.data()).remove(collection, id);
   }
 }
 

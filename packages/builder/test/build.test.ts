@@ -172,3 +172,35 @@ export default function Card({ data, now }: CardProps<{ today: Doc<{ takenAt: st
     expect(r.ok).toBe(false);
   });
 });
+
+describe("server (ADR-031)", () => {
+  const server = `import { route, type Server } from "@euclid/server";
+import { formatISO } from "date-fns";
+export default {
+  requests: route({ "GET /hello/:name": (req, ctx) => Response.json({ hi: ctx.params.name, at: formatISO(0) }) }),
+} satisfies Server;
+`;
+
+  it("builds server/index.ts into server/index.js, wrapped by serve()", async () => {
+    const r = await build(native, snapshot, { ...meds, "server/index.ts": server });
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(validateFilesJson(r.filesJson)).toEqual([]);
+    const js = text(r.files["server/index.js"]!);
+    expect(js).toContain("x-euclid-kind");
+    expect(js).toMatch(/export\s*\{/);
+    // The app's own bundle doesn't include the server.
+    const appJs = text(r.files[r.filesJson.find((f) => f.path.startsWith("assets/") && f.path.endsWith(".js"))!.path]!);
+    expect(appJs).not.toContain("x-euclid-kind");
+  });
+
+  it("refuses browser-only imports in the server", async () => {
+    const r = await build(native, snapshot, { ...meds, "server/index.ts": `import { euclid } from "@euclid/sdk";\nexport default { requests: () => new Response(String(euclid)) };` });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join()).toMatch(/isn't available to an app's server/);
+  });
+
+  it("leaves apps without a server alone", async () => {
+    const r = await build(native, snapshot, meds);
+    expect(r.ok && r.files["server/index.js"]).toBeFalsy();
+  });
+});

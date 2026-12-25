@@ -1,17 +1,19 @@
 # Building a Euclid app
 
 This is a Euclid app: a small React + TypeScript + Tailwind web app that runs inside the Euclid hub (iPhone) and
-web shell. Euclid provides data storage, sign-in and hosting, so there is no server code here.
+web shell. Euclid provides data storage, sign-in and hosting. When the app needs logic on a server, it goes in
+`server/index.ts` (see "Backend" below); Euclid runs it, so there's still nothing to host.
 
 ## Keep `import "@euclid/sdk"` in src/main.tsx
 It connects the app to the Euclid shell. Without it, the shell assumes the app failed to start.
 
 ## Files that matter
-Only these are deployed: `euclid.json`, `index.html`, and `src/**/*.{tsx,ts,jsx,js,css,json}`. The entry point is
+Only these are deployed: `euclid.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
+`server/**/*.{ts,js,json}`. The entry point is
 `src/main.tsx`. Other files (package.json, tsconfig.json, this file) stay local.
 
-The template is set up the way apps should be: `src/data.ts` is the app's backend (its collections' types, hooks to
-read and functions to write), and screens like `src/App.tsx` only call those. Keep data access in `src/data.ts` (or
+The template is set up the way apps should be: `src/data.ts` is the app's data layer (its collections' types, hooks
+to read and functions to write), and screens like `src/App.tsx` only call those. Keep data access in `src/data.ts` (or
 `src/data/*.ts` as it grows) rather than scattered through components. The template shows both a `private`
 collection (`notes`) and a `shared` one (`board`, with who wrote each note); rename or remove them to fit the app.
 
@@ -49,6 +51,40 @@ Collection names: lowercase letters, digits and `_`, starting with a letter. Acc
   app's owner allows this one on their app page.
 - **Location**: add `"device": ["location"]`, then `const { latitude, longitude } = await euclid.location.get()`.
   It can throw (`permission_denied`, `location_unavailable`); offer a way to type a place instead.
+
+## Backend (`server/index.ts`, optional)
+Code here runs on Euclid's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
+shouldn't do itself: totals or rules across everyone's data, checks before saving, work with keys. The template's
+`GET /stats` counts every note, which no phone can do because notes are private.
+```ts
+import { route, type Server } from "@euclid/server";
+
+export default {
+  requests: route({
+    "GET /leaderboard": async (request, ctx) => {
+      const page = await ctx.data.query("scores", { orderBy: "-points", limit: 10 });
+      return Response.json(page.items);
+    },
+    "POST /check-in": async (request, ctx) => {
+      if (!ctx.user) return new Response("Sign in", { status: 401 });
+      const { gym } = await request.json();
+      return Response.json(await ctx.data.insert("checkins", { gym }, { as: ctx.user.id }));
+    },
+  }),
+} satisfies Server;
+```
+From the app: `const res = await euclid.server.fetch("/leaderboard")` (or `{ method: "POST", body: JSON.stringify(…) }`).
+- `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
+- `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
+  change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
+  Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
+  app's owner. Collections must still be declared in euclid.json.
+- `fetch` works only for hosts in `connects`; `services` work as in the app.
+- Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
+- Drafts run their server against test data, like the app. The editor's live preview doesn't run the server yet:
+  save a draft and try it.
+- Keep each request quick (about 50 ms of CPU at most; waiting on data doesn't count).
+- Webhooks and scheduled jobs are coming; don't add them yet.
 
 ## Feel native (people use these apps on iPhones)
 - **Haptics:** `euclid.haptics.impact("light" | "medium" | "heavy")` when something physical happens (marking done,

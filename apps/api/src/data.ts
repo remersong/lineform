@@ -251,6 +251,68 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.i
   return { items: results.slice(0, limit), ...(more && { nextCursor: encodeCursor(offset + limit) }) };
 }
 
+// --- Server code (ADR-031) ---
+// An app's backend acts as the app: every document in its app and env, whatever the access mode. Scope (app, env,
+// manifest) is fixed by the API when it loads the isolate; collections must still be declared in euclid.json.
+
+export type ServerDataScope = { app: string; env: "prod" | "preview"; manifest: Manifest; owner: string };
+
+function serverCollection(scope: ServerDataScope, raw: string) {
+  const collection = collectionName(raw);
+  if (!scope.manifest.collections[collection]) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
+  return collection;
+}
+
+/** Who a server write belongs to: someone in the app (`as`), else the app's owner. */
+async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string) {
+  if (!as) return scope.owner;
+  const member = await db.prepare("select 1 from app_members where app_id = ? and account_id = ?").bind(scope.app, as).first();
+  if (!member) throw invalid(`"as" must be someone in this app`);
+  return as;
+}
+
+export function serverData(db: D1Database, scope: ServerDataScope) {
+  const claimsFor = (sub: string) => ({ app: scope.app, env: scope.env, sub }) as AppTokenClaims;
+  const row = (collection: string, id: string) => getRow(db, claimsFor(scope.owner), collection, id);
+  return {
+    async get(collection: string, id: string) {
+      const r = await row(serverCollection(scope, collection), docId(id));
+      return r ? toDoc(r) : null;
+    },
+    async query(collection: string, query: unknown = {}) {
+      const page = await runQuery(db, scope, serverCollection(scope, collection), Query.parse(query));
+      return { ...page, items: page.items.map(toDoc) };
+    },
+    async count(collection: string, where: unknown = {}) {
+      const { clauses, params } = buildWhere(Query.shape.where.parse(where));
+      const r = await db
+        .prepare(`select count(*) as n from documents where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}`)
+        .bind(scope.app, scope.env, serverCollection(scope, collection), ...params)
+        .first<{ n: number }>();
+      return r?.n ?? 0;
+    },
+    async insert(collection: string, doc: unknown, options: { as?: string } = {}) {
+      const text = checkData(DocData.parse(doc));
+      return toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), serverCollection(scope, collection), ulid(), text));
+    },
+    async set(collection: string, id: string, doc: unknown, options: { as?: string } = {}) {
+      const c = serverCollection(scope, collection);
+      const text = checkData(DocData.parse(doc));
+      if (await row(c, docId(id))) return toDoc(await replaceData(db, claimsFor(scope.owner), c, id, text));
+      return toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), c, id, text));
+    },
+    async update(collection: string, id: string, patch: unknown) {
+      const c = serverCollection(scope, collection);
+      const existing = await row(c, docId(id));
+      if (!existing) throw notFound("No such document");
+      return toDoc(await replaceData(db, claimsFor(scope.owner), c, id, checkData({ ...JSON.parse(existing.data), ...DocData.parse(patch) })));
+    },
+    async remove(collection: string, id: string) {
+      await db.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?").bind(scope.app, scope.env, serverCollection(scope, collection), docId(id)).run();
+    },
+  };
+}
+
 // --- Library cards (ADR-029) ---
 
 /**

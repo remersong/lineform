@@ -25,10 +25,15 @@ export function contentTypeFor(path: string): string | null {
   return path.includes(".") ? (CONTENT_TYPES[ext] ?? null) : null;
 }
 
+/** The built backend (ADR-031), when the app has server/index.ts. */
+export const SERVER_FILE = "server/index.js";
+
 export function bundlePathError(path: string): string | null {
   if (!isSafeRelativePath(path)) return `Invalid bundle path "${path}"`;
-  // card.html is the library card (ADR-029), next to index.html.
-  if (path !== "index.html" && path !== "card.html" && !path.startsWith("assets/")) return `Bundle files must be index.html, card.html or under assets/ ("${path}")`;
+  // card.html is the library card (ADR-029), next to index.html. server/index.js is the app's backend (ADR-031): stored
+  // with the bundle but never served to devices.
+  if (path !== "index.html" && path !== "card.html" && path !== SERVER_FILE && !path.startsWith("assets/"))
+    return `Bundle files must be index.html, card.html, ${SERVER_FILE} or under assets/ ("${path}")`;
   if (!contentTypeFor(path)) return `File type not allowed in a bundle: "${path}"`;
   return null;
 }

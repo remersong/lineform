@@ -1,6 +1,6 @@
-// The app's backend. There's no server to write or run: each collection is declared in euclid.json with who can see
-// it, and Euclid stores the documents, enforces those rules and keeps every screen in sync. Read with the hooks below,
-// write with the functions; screens just call them.
+// The app's data layer. Each collection is declared in euclid.json with who can see it, and Euclid stores the
+// documents, enforces those rules and keeps every screen in sync. Read with the hooks below, write with the
+// functions; screens just call them. Logic that needs a server lives in server/index.ts.
 //
 //   notes  "private": each person sees only their own
 //   board  "shared":  everyone in the app sees all of them; people can change only their own
@@ -9,6 +9,7 @@
 // write, everyone reads). Every document comes back with id, ownerId, createdAt and updatedAt.
 import { euclid, type Doc } from "@euclid/sdk";
 import { useMembers, useQuery } from "@euclid/sdk/react";
+import { useEffect, useState } from "react";
 
 export type Note = { text: string; done?: boolean };
 export type Space = "notes" | "board";
@@ -32,3 +33,13 @@ export function useAuthor() {
 }
 
 export const isMine = (doc: Doc<unknown>) => doc.ownerId === euclid.user.id;
+
+/** Totals across everyone, from the app's server (server/index.ts). Refreshes when `version` changes. */
+export function useStats(version: unknown) {
+  const [stats, setStats] = useState<{ notes: number; board: number } | null>(null);
+  useEffect(() => {
+    euclid.server.fetch("/stats").then((r) => (r.ok ? r.json() : null)).then(setStats, () => setStats(null));
+  }, [version]);
+  return stats;
+}
+

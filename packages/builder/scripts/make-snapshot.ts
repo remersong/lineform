@@ -6,10 +6,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import type { Snapshot } from "../src/build";
-import { ALLOWED_IMPORTS, CARD_IMPORTS, DEFINE, TARGET } from "../src/config";
+import { ALLOWED_IMPORTS, CARD_IMPORTS, DEFINE, SERVER_IMPORTS, TARGET } from "../src/config";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SPECIFIERS = [...new Set([...ALLOWED_IMPORTS, ...CARD_IMPORTS])];
+const SPECIFIERS = [...new Set([...ALLOWED_IMPORTS, ...CARD_IMPORTS, ...SERVER_IMPORTS])];
 const entry = SPECIFIERS.map((s, i) => `import * as m${i} from ${JSON.stringify(s)}; console.log(m${i});`).join("\n");
 
 const result = await esbuild.build({

@@ -8,6 +8,7 @@ import { bundleRoutes } from "./bundles";
 import { cardRoutes } from "./cards";
 import { cardDataRoutes, dataRoutes, dataViewerRoutes, errorRoutes, exportRoutes } from "./data";
 import { ideaRoutes } from "./ideas";
+import { serverRoutes } from "./server";
 import { myRequestRoutes, requestRoutes } from "./requests";
 import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
@@ -17,7 +18,6 @@ import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
 import { appMemberRoutes, inviteRoutes, memberRoutes } from "./members";
 import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
-import { runServer } from "./server-runtime";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -41,6 +41,7 @@ app.route("/v1/card-data", cardDataRoutes);
 app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);
+app.route("/v1/server", serverRoutes);
 app.route("/v1/errors", errorRoutes);
 app.route("/v1/exports", exportRoutes);
 app.route("/v1/services", serviceRoutes);
@@ -80,21 +81,6 @@ app.post("/v1/tokens", requireAccount, async (c) => {
 // The MCP connector's sign-in and consent page (the OAuth provider below handles discovery, registration and tokens).
 app.route("/", authorizeRoutes as unknown as Hono<AppEnv>);
 setApiApp(app as unknown as Parameters<typeof setApiApp>[0]);
-
-// App backends (ADR-031). B0 spike: runs a fixed test server against a made-up app (no real data) to prove the isolate,
-// the scoped Euclid object and the egress rule on the deployed account. Signed-in only; removed in B2.
-app.get("/v1/dev/server-spike", requireAccount, async (c) => {
-  const code = `export default {
-    async fetch(request, env) {
-      const me = await env.EUCLID.whoami();
-      const count = await env.EUCLID.count("notes");
-      const allowed = await fetch("https://example.com/").then((r) => r.status, (e) => "error: " + e.message);
-      const blocked = await fetch("https://evil.example.org/").then(async (r) => r.status + " " + (await r.text()), (e) => "error: " + e.message);
-      return Response.json({ me, count, allowed, blocked, hasDB: typeof env.DB !== "undefined" });
-    },
-  };`;
-  return runServer(c.env, c.executionCtx as ExecutionContext, { id: "spike-1", code: async () => code, connects: ["example.com"], scope: { appId: "spike-app", env: "preview" } }, c.req.raw);
-});
 
 // /mcp needs an OAuth token (docs/cli-mcp.md); every other request goes to the API above, unchanged.
 export default new OAuthProvider<McpEnv>({

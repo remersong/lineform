@@ -298,6 +298,27 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
+  // The app's own backend (ADR-031): server/index.ts, running on Euclid's servers.
+  const server = {
+    /**
+     * Call the app's server: `server.fetch("/leaderboard")`, or with `{ method: "POST", body: JSON.stringify(…) }`.
+     * Euclid tells the server who's calling. Returns the server's own response; Euclid's errors (no server, the server
+     * failed) come back as JSON `{ error: { code, message } }`.
+     */
+    async fetch(path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
+      const { apiUrl, app } = requireInit();
+      try {
+        return await doFetch(`${apiUrl}/v1/server/${enc(app.id)}${path.startsWith("/") ? path : `/${path}`}`, {
+          ...init,
+          method: init.method ?? "GET",
+          headers: { ...init.headers, Authorization: `Bearer ${await authToken()}` },
+        });
+      } catch (e) {
+        throw new EuclidError("network", String(e));
+      }
+    },
+  };
+
   const apps = {
     /** Read a collection another app exports (list that app's id in euclid.json "reads"). */
     read<T = Record<string, unknown>>(appId: string, collection: string, query: Query = {}) {
@@ -394,6 +415,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     data,
     reminders,
     services,
+    server,
     apps,
     location: geo,
     members,
