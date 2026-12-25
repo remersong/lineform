@@ -281,6 +281,19 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
   return out;
 }
 
+// The card's data for a running app or a live preview (app token): the same queries the library runs, but in the
+// token's env with the token's manifest, so editors can show a card against test data as you write it (ADR-029).
+export const cardDataRoutes = new Hono<DataEnv>();
+cardDataRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["POST"], maxAge: 86400 }));
+cardDataRoutes.use("*", requireAppToken);
+cardDataRoutes.post("/", async (c) => {
+  const claims = c.get("claims");
+  const { date } = await parseJson(c.req.raw, z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }));
+  const manifest = await manifestFor(c.env.DB, claims);
+  if (!manifest?.card) return c.json({ data: {}, declared: false });
+  return c.json({ data: await readCardData(c.env.DB, claims, manifest, { date }), declared: true });
+});
+
 // --- Routes ---
 
 export const dataRoutes = new Hono<DataEnv>();

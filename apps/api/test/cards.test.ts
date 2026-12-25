@@ -60,6 +60,19 @@ describe("cards", () => {
     expect((await raw("GET", `/v1/cards/${dep.id}/card.js`, { token: stranger.token })).status).toBe(404);
   });
 
+  it("gives a live-preview session its card data from test data and the working euclid.json", async () => {
+    const { owner, app } = await appWithCard();
+    const manifest = { name: "Meds", collections: { doses: { access: "private" } }, card: { data: { today: { collection: "doses", id: "{date}" } } } };
+    const dev = (await call("POST", `/v1/apps/${app.id}/dev-token`, { token: owner.token, body: { manifest } })).json.appToken as string;
+    await call("PUT", "/v1/data/doses/2026-12-24", { token: dev, body: { takenAt: "test" } });
+    const r = await call("POST", "/v1/card-data", { token: dev, body: { date: "2026-12-24" } });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ declared: true, data: { today: { takenAt: "test" } } });
+    // Production's card data didn't see the test dose.
+    const prod = (await call("GET", "/v1/cards?date=2026-12-24", { token: owner.token })).json.cards.find((c: { appId: string }) => c.appId === app.id);
+    expect(prod.data.today).toBeNull();
+  });
+
   it("stores a designed icon on the app", async () => {
     const { owner, app } = await appWithCard();
     const iconDesign = {

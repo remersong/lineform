@@ -1,7 +1,8 @@
 import type { Manifest } from "@euclid/contracts";
 import { hostBridge, type Token } from "@euclid/shell-kit";
+import { CardWorkbench, localDate } from "@euclid/shell-kit/card";
 import { Monitor, Smartphone, TabletSmartphone, TriangleAlert, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account, LibraryApp } from "../shared";
 import { desktop } from "./api";
 import { ConsolePanel, type ConsoleLine } from "./ConsolePanel";
@@ -19,6 +20,9 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
   const [manifest, setManifest] = useState<string | null>(null);
   const [token, setToken] = useState<Token | null>(null);
   const [device, setDevice] = useState<"phone" | "wide">("phone");
+  // The app itself, or its library card (ADR-029) from the same build.
+  const [view, setView] = useState<"app" | "card">("app");
+  const [cardScript, setCardScript] = useState<string | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [, tick] = useState(0);
@@ -64,6 +68,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         setErrors(null);
         setAppError(null);
         setManifest(JSON.stringify(e.manifest));
+        setCardScript(e.card);
       } else setErrors(e.errors);
     };
     const off = desktop.onPreviewBuilt(apply);
@@ -103,11 +108,31 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
   }, [built, token, account, app, manifest]);
 
   const ago = built ? Math.round((Date.now() - built.at) / 1000) : 0;
+  const loadCardData = useCallback(async () => {
+    if (!token) throw new Error("No preview session yet");
+    const r = await desktop.cardData(app.id, token.token, localDate());
+    if (!r.ok) throw new Error(r.error.message);
+    return r.value;
+  }, [app.id, token]);
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 
   return (
     <div className="flex h-full flex-col bg-slate-100 dark:bg-slate-900">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 text-xs dark:border-slate-800 dark:bg-slate-950">
-        <span className="font-medium">Live preview</span>
+        <span role="tablist" aria-label="Preview" className="flex rounded bg-slate-100 p-0.5 dark:bg-slate-800">
+          {(["app", "card"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              title={v === "card" ? "The card the library shows for this app (src/card.tsx)" : "Live preview"}
+              className={`rounded px-2 py-0.5 font-medium ${view === v ? "bg-white shadow-sm dark:bg-slate-950" : "text-slate-500"}`}
+            >
+              {v === "app" ? "App" : "Card"}
+            </button>
+          ))}
+        </span>
         <span className="text-slate-400">
           {built ? `updated ${ago < 5 ? "just now" : `${ago}s ago`} · built in ${built.ms} ms` : "building…"}
         </span>
@@ -132,6 +157,20 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         </button>
       </div>
       <div className="relative min-h-0 flex-1 p-3">
+        {view === "card" && (
+          <div className="absolute inset-3 z-10 overflow-hidden rounded-lg bg-[#ececee] dark:bg-[#121214]">
+            <CardWorkbench
+              script={cardScript}
+              manifest={manifest ? (JSON.parse(manifest) as Manifest) : null}
+              loadData={loadCardData}
+              me={account.id}
+              accent={(manifest && (JSON.parse(manifest) as Manifest).color) || "#2563eb"}
+              appName={app.name}
+              rev={built?.buildId ?? 0}
+              dark={dark}
+            />
+          </div>
+        )}
         <div className={`mx-auto h-full overflow-hidden bg-white shadow-sm ${device === "phone" ? "max-w-[390px] rounded-[28px] border-[6px] border-slate-800" : "rounded-lg border border-slate-200 dark:border-slate-800"}`}>
           {built && token && (
             <iframe

@@ -1,7 +1,8 @@
 import type { Manifest } from "@euclid/contracts";
 import { hostBridge, previewDocument, type Token } from "@euclid/shell-kit";
+import { CardWorkbench, localDate } from "@euclid/shell-kit/card";
 import { Monitor, Smartphone, TabletSmartphone, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Account, type App } from "../api";
 import { buildInWorker } from "../build/client";
 import { ConsolePanel, type ConsoleLine } from "./ConsolePanel";
@@ -36,6 +37,9 @@ export function LivePreview(props: {
   const [manifest, setManifest] = useState<string | null>(null);
   const [token, setToken] = useState<Token | null>(null);
   const [device, setDevice] = useState<"phone" | "wide">("phone");
+  // The app itself, or its library card (ADR-029) from the same build.
+  const [view, setView] = useState<"app" | "card">("app");
+  const [cardScript, setCardScript] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
   const latest = useRef(0);
   // Show on iPhone: each build also becomes your preview build, which the hub reloads.
@@ -88,6 +92,7 @@ export function LivePreview(props: {
       setErrors(null);
       setManifest(JSON.stringify(result.manifest));
       lastBuild.current = { files: result.files, manifest: result.manifest };
+      setCardScript(result.files["card.js"] ? new TextDecoder().decode(result.files["card.js"]) : null);
       void sendToPhone();
       setDoc((d) => ({ html: previewDocument(result.files, location.origin, result.manifest.connects), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
     }, DEBOUNCE_MS);
@@ -119,10 +124,36 @@ export function LivePreview(props: {
     });
   }, [doc, token, me, app, manifest]);
 
+  // The card's data from test data, through the same preview session as the app.
+  const loadCardData = useCallback(async () => {
+    if (!token) throw new Error("No preview session yet");
+    const res = await fetch(`${location.origin}/v1/card-data`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ date: localDate() }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return ((await res.json()) as { data: Record<string, unknown> }).data;
+  }, [token]);
+  const dark = typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
+
   return (
     <div className="flex h-full flex-col bg-slate-100 dark:bg-[#181818]">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 text-xs dark:border-[#333] dark:bg-[#252526]">
-        <span className="font-semibold tracking-wide text-slate-500 uppercase">Preview</span>
+        <span role="tablist" aria-label="Preview" className="flex rounded bg-slate-200/70 p-0.5 dark:bg-[#333]">
+          {(["app", "card"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              title={v === "card" ? "The card the library shows for this app (src/card.tsx)" : undefined}
+              className={`rounded px-2 py-0.5 font-medium ${view === v ? "bg-white text-slate-900 shadow-sm dark:bg-[#1e1e1e] dark:text-slate-100" : "text-slate-500"}`}
+            >
+              {v === "app" ? "App" : "Card"}
+            </button>
+          ))}
+        </span>
         <span className="text-slate-400">{building ? "updating…" : doc ? `built in ${doc.ms} ms` : ""}</span>
         <span className="flex-1" />
         <button
@@ -149,7 +180,21 @@ export function LivePreview(props: {
         </button>
       </div>
       <div className="relative min-h-0 flex-1 p-3">
-        <div className={`mx-auto h-full overflow-hidden bg-white ${device === "phone" ? "max-w-[390px] rounded-[28px] border-[6px] border-slate-800" : "rounded-lg border border-slate-200"}`}>
+        {view === "card" && (
+          <div className="absolute inset-3 overflow-hidden rounded-lg bg-[#ececee] dark:bg-[#121214]">
+            <CardWorkbench
+              script={cardScript}
+              manifest={manifest ? (JSON.parse(manifest) as Manifest) : null}
+              loadData={loadCardData}
+              me={me?.id ?? ""}
+              accent={app.color ?? "#2563eb"}
+              appName={app.name}
+              rev={doc?.key ?? 0}
+              dark={dark}
+            />
+          </div>
+        )}
+        <div className={`mx-auto h-full overflow-hidden bg-white ${view === "card" ? "invisible" : ""} ${device === "phone" ? "max-w-[390px] rounded-[28px] border-[6px] border-slate-800" : "rounded-lg border border-slate-200"}`}>
           {doc && token && (
             <iframe ref={iframe} key={doc.key} title={`${app.name} preview`} srcDoc={doc.html} sandbox="allow-scripts allow-forms" className="h-full w-full border-0" />
           )}

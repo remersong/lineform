@@ -221,6 +221,7 @@ struct LibraryView: View {
     private func previewStrip(_ list: [AppSummary]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(list) { app in
+                PreviewCard(app: app)
                 Button { Task { await host.openPreview(app, session: session) } } label: {
                     HStack(spacing: 12) {
                         IconView(design: app.design, size: 38, depth: false)
@@ -393,5 +394,42 @@ struct TilePress: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in if pressed { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+    }
+}
+
+/// While you preview an app from the desktop app or web editor, its work-in-progress card (from that build, with test
+/// data), so you see it in the library as you write it.
+private struct PreviewCard: View {
+    let app: AppSummary
+    @EnvironmentObject private var session: Session
+    @State private var tree: CardTree?
+
+    var body: some View {
+        Group {
+            if let tree {
+                let accent = app.design.baseColor
+                ZStack {
+                    Color.tile
+                    LinearGradient(colors: [accent.opacity(0.13), accent.opacity(0)], startPoint: .top, endPoint: .center)
+                    CardView(tree: tree, accent: accent, size: .small)
+                }
+                .frame(width: 170, height: 196)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    Text("Preview").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.orange.opacity(0.9), in: Capsule()).foregroundStyle(.white).padding(8)
+                }
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .task(id: app.devBuild?.build) {
+            guard let build = try? await session.api.devBuild(appId: app.id),
+                  let file = build.files.first(where: { $0.path == "card.js" }),
+                  let bytes = Data(base64Encoded: file.base64), let script = String(data: bytes, encoding: .utf8),
+                  let data = try? await session.api.cardData(appToken: build.appToken, date: CardStore.localDate()),
+                  let json = try? String(data: JSONEncoder().encode(data), encoding: .utf8) else { tree = nil; return }
+            tree = await CardStore.run(script: script, data: json, me: session.me?.id ?? "", size: .small)
+        }
     }
 }

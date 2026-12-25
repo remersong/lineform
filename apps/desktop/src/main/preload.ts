@@ -24,6 +24,7 @@ const methods: (keyof DesktopApi)[] = [
   "devConsole",
   "appErrors",
   "devToken",
+  "cardData",
   "openInEditor",
   "reveal",
   "openUrl",

@@ -2,7 +2,24 @@
   "name": "Liquor Finder",
   "icon": "🍷",
   "color": "#7c3aed",
-  "collections": {},
-  "connects": ["nominatim.openstreetmap.org", "overpass-api.de"],
-  "device": ["location"]
+  "collections": {
+    "searches": {
+      "access": "private"
+    }
+  },
+  "connects": [
+    "nominatim.openstreetmap.org",
+    "overpass-api.de"
+  ],
+  "device": [
+    "location"
+  ],
+  "card": {
+    "data": {
+      "last": {
+        "collection": "searches",
+        "id": "last"
+      }
+    }
+  }
 }

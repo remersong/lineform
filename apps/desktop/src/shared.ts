@@ -15,7 +15,7 @@ export type Account = { id: string; email: string; displayName: string | null; a
 
 /** A live-preview rebuild, pushed after every save while the preview is open. */
 export type PreviewBuilt =
-  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown }
+  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown; /** card.js from this build (ADR-029), if the app has a card */ card: string | null }
   | { appId: string; ok: false; errors: string[]; ms: number };
 export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 
@@ -48,6 +48,8 @@ export interface DesktopApi {
   /** Also send each preview build to the hub on your iPhone (or stop). */
   previewPhone(appId: string, on: boolean): Promise<Result<{ build: number } | null>>;
   devToken(appId: string, manifest: unknown): Promise<Result<{ token: string; expiresAt: string }>>;
+  /** The card's data from test data, read with a dev-session token (ADR-029). */
+  cardData(appId: string, token: string, date: string): Promise<Result<Record<string, unknown>>>;
   openInEditor(appId: string): Promise<Result<null>>;
   reveal(appId: string): Promise<Result<null>>;
   openUrl(url: string): Promise<Result<null>>;

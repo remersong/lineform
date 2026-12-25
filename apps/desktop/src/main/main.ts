@@ -182,7 +182,7 @@ async function rebuildPreview(appId: string) {
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       lastManifest.set(appId, result.manifest),
       void sendToPhone(appId).catch(() => {}),
-      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest })
+      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest, card: result.files["card.js"] ? new TextDecoder().decode(result.files["card.js"]) : null })
     : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
   win?.webContents.send("preview-built", event);
   return event;
@@ -387,6 +387,12 @@ const handlers: DesktopApi = {
       return sendToPhone(appId);
     }),
 
+  cardData: (appId, token, date) =>
+    wrap(async () => {
+      const project = projectFor(appId);
+      const r = await new Api(project.config.apiUrl, token).post<{ data: Record<string, unknown> }>("/v1/card-data", { date });
+      return r.data;
+    }),
   devToken: (appId, manifest) =>
     wrap(async () => {
       const project = projectFor(appId);

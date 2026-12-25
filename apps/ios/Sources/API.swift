@@ -161,6 +161,12 @@ final class API {
         struct Entry: Decodable { let appId: String; let deploymentId: String; let data: JSONValue }
         let cards: [Entry]
     }
+    /// A card's data in an app token's env (live preview: test data), with that token's euclid.json.
+    func cardData(appToken: String, date: String) async throws -> JSONValue {
+        struct R: Decodable { let data: JSONValue }
+        let r: R = try await send("POST", "/v1/card-data", body: ["date": date], bearer: appToken, timeout: 10)
+        return r.data
+    }
     func cards(date: String) async throws -> CardsResponse { try await send("GET", "/v1/cards?date=\(date)", timeout: 10) }
     func cardScript(deploymentId: String) async throws -> String {
         var req = URLRequest(url: baseURL.appendingPathComponent("/v1/cards/\(deploymentId)/card.js"))

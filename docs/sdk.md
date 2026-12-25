@@ -143,6 +143,11 @@ Pieces: `Card` (root), `Title`, `Value`, `Text`, `Caption`, `Row`, `Column` (`ga
 sandbox with no DOM or network (JavaScriptCore on iPhone), validate the result and draw it natively. An error or an
 invalid card falls back to the app's snapshot, like apps without a card.
 
+**Working on a card:** the web editor and desktop app have a **Card** tab next to the app preview. It shows the
+card at both sizes, drawn like the hub draws it, updated on every build, from **test data** or **no data** (cards must
+handle both), with problems in plain words. With Show on iPhone on, the library's preview strip shows it too. New
+apps start with a working `src/card.tsx` and `card` block.
+
 ## Bridge protocol (v1)
 Envelope (both directions):
 ```ts

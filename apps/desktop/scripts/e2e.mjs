@@ -52,7 +52,7 @@ try {
   await win.getByLabel("Name").fill("Desktop Test");
   await win.getByRole("button", { name: "Create" }).click();
   await win.getByRole("heading", { name: "Desktop Test" }).waitFor();
-  await win.getByText("Changes in this folder (5)").waitFor();
+  await win.getByText("Changes in this folder (6)").waitFor(); // the template, starter card included
   const dir = path.join(scratch, "desktop-test");
   if (!existsSync(path.join(dir, ".euclid/types/node_modules/@euclid/sdk/index.d.ts"))) throw new Error("type definitions weren't written");
   if (JSON.parse(read(path.join(dir, "tsconfig.json"))).extends) throw new Error("the template's repo-relative tsconfig should have been replaced");
@@ -112,7 +112,7 @@ try {
   // An app made elsewhere shows up as "Not on this Mac"; download it.
   const elsewhere = await api("POST", "/v1/apps", { name: "Made Elsewhere" });
   const templateFiles = { "euclid.json": read(path.join(template, "euclid.json")), "index.html": read(path.join(template, "index.html")) };
-  for (const f of ["App.tsx", "main.tsx", "index.css"]) templateFiles[`src/${f}`] = read(path.join(template, "src", f));
+  for (const f of ["App.tsx", "main.tsx", "index.css", "card.tsx"]) templateFiles[`src/${f}`] = read(path.join(template, "src", f));
   await api("POST", `/v1/apps/${elsewhere.id}/deployments`, { files: templateFiles, message: "first" });
   await refocus();
   await win.getByRole("button", { name: /Made Elsewhere/ }).click();
@@ -177,6 +177,14 @@ try {
   writeFileSync(appFile, good);
   await win.getByText(/Doesn't build/).waitFor({ state: "detached", timeout: 10_000 });
   step("a broken save showed the error over the last good preview; fixing it cleared it");
+
+  // The card workbench: the template's starter card, drawn from test data at both library sizes.
+  await win.getByRole("tab", { name: "Card" }).click();
+  await win.getByText("Big: when it's the app you used last").waitFor({ timeout: 20_000 });
+  await win.getByRole("radio", { name: "No data" }).click();
+  await win.getByText("Nothing yet").first().waitFor({ timeout: 10_000 });
+  await shot("8-card");
+  step("the Card tab shows the app's card from test data and with no data");
 
   if (errors.length) throw new Error(`errors in the app:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);

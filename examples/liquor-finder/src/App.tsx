@@ -57,7 +57,12 @@ export function App() {
     try {
       const at = await find();
       setWhere(at.label);
-      setStores(await storesNear(at));
+      const found = await storesNear(at);
+      setStores(found);
+      // Remembered for the library card: the nearest few from your last search.
+      void euclid.data
+        .set("searches", "last", { where: at.label, at: new Date().toISOString(), nearest: found.slice(0, 3).map((s) => ({ name: s.name, km: s.km })) })
+        .catch(() => {});
     } catch (e) {
       setProblem((e as Error).message);
     } finally {

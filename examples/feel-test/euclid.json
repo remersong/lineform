@@ -3,7 +3,20 @@
   "icon": "🧪",
   "color": "#0f766e",
   "collections": {
-    "ratings": { "access": "private" }
+    "ratings": {
+      "access": "private"
+    }
   },
-  "device": ["location"]
+  "device": [
+    "location"
+  ],
+  "card": {
+    "data": {
+      "ratings": {
+        "collection": "ratings",
+        "orderBy": "-updatedAt",
+        "limit": 20
+      }
+    }
+  }
 }
