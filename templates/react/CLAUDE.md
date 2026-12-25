@@ -95,6 +95,32 @@ who wrote what. To let people address each other, store the other person's `id` 
 `{ to: id, text }`). In a `shared` collection people can only change their own documents, so record replies or
 reactions as new documents rather than editing someone else's.
 
+## Library card (optional, recommended)
+The hub's library shows each app as a card. Without one it shows a snapshot of the app's last screen, which is fine;
+a card shows what matters right now (today's dose, what's overdue, the latest message). Make one in `src/card.tsx`:
+```tsx
+/** @jsxImportSource @euclid/card */
+import { Card, Title, Caption, Pill, Dots, Row, Spacer, type CardInput, type Doc } from "@euclid/card";
+export default function card({ data, now, me }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
+  return (
+    <Card>
+      <Pill tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Pill>
+      <Title>Venlafaxine</Title>
+    </Card>
+  );
+}
+```
+and declare the data it reads in euclid.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer):
+```jsonc
+"card": { "data": { "today": { "collection": "doses", "id": "{date}" }, "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 } } }
+```
+- Only these pieces: `Card`, `Title`, `Value`, `Text`, `Caption`, `Row`, `Column`, `Spacer`, `Pill`, `Dots`,
+  `Progress`, `List`. Colors are tones: `accent` (your app's color), `good`, `warn`, `bad`, `muted`. No HTML, CSS or
+  React; imports only from `@euclid/card`, `date-fns` and your own plain code (e.g. `./model`).
+- Keep it glanceable: one title, a line of detail, maybe dots or a short list. It's drawn about 170 pt wide (or full
+  width when it's the app used last).
+- The function must be pure and fast: no fetch, timers or storage. Handle missing data (`null`, empty arrays).
+
 ## Data: always use the SDK
 Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
 don't persist at all. `fetch` to other sites is blocked unless the host is declared in `connects` (above).

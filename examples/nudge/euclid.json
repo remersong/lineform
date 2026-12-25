@@ -3,7 +3,23 @@
   "icon": "👋",
   "color": "#f43f5e",
   "collections": {
-    "nudges": { "access": "shared" },
-    "reactions": { "access": "shared" }
+    "nudges": {
+      "access": "shared"
+    },
+    "reactions": {
+      "access": "shared"
+    }
+  },
+  "card": {
+    "data": {
+      "forMe": {
+        "collection": "nudges",
+        "where": {
+          "to": "{me}"
+        },
+        "orderBy": "-createdAt",
+        "limit": 5
+      }
+    }
   }
 }

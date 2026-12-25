@@ -393,6 +393,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@euclid/card':
+        specifier: workspace:*
+        version: link:../../packages/card
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -449,6 +452,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@euclid/card':
+        specifier: workspace:*
+        version: link:../../packages/card
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -480,6 +486,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@euclid/card':
+        specifier: workspace:*
+        version: link:../../packages/card
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4

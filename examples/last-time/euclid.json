@@ -3,6 +3,17 @@
   "icon": "⏳",
   "color": "#3fb68b",
   "collections": {
-    "things": { "access": "shared" }
+    "things": {
+      "access": "shared"
+    }
+  },
+  "card": {
+    "data": {
+      "things": {
+        "collection": "things",
+        "orderBy": "-updatedAt",
+        "limit": 20
+      }
+    }
   }
 }

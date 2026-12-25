@@ -130,6 +130,7 @@ CLI prints.
 An app may have `src/card.tsx`: a function that returns the small live preview the library shows for it. It's built
 into `card.js` (an IIFE setting `globalThis.__euclidCard`) and may import only `@euclid/card` and `date-fns`.
 ```tsx
+/** @jsxImportSource @euclid/card */
 import { Card, Title, Caption, Dots, type CardInput, type Doc } from "@euclid/card";
 export default function card({ data, now, me, size }: CardInput<{ today: Doc<{ takenAt: string }> | null }>) {
   return <Card><Title tone={data.today ? "good" : "warn"}>{data.today ? "Taken" : "Not yet"}</Title></Card>;

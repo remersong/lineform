@@ -5,10 +5,10 @@
 //   export default function card({ data }: CardInput<{ today: Doc | null }>) {
 //     return <Card><Title>{data.today ? "Taken" : "Not yet"}</Title></Card>;
 //   }
-import type { CardNode, CardTone } from "@euclid/contracts";
+import type { CardNode, CardTone } from "./types";
 import { flatten, type Child } from "./children";
 
-export type { CardTone } from "@euclid/contracts";
+export type { CardNode, CardTone } from "./types";
 
 /** A document as the card receives it: your fields plus id, ownerId, createdAt and updatedAt. */
 export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string };

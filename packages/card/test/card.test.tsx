@@ -30,3 +30,9 @@ test("too-deep cards are refused", () => {
   const deep = <Card><Row><Row><Row><Row><Title>x</Title></Row></Row></Row></Row></Card>;
   expect(parseCard(deep)).toMatchObject({ ok: false });
 });
+
+test("the package's node types match the contract", () => {
+  type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+  const same: Same<import("../src/types").CardNode, import("@euclid/contracts").CardNode> = true;
+  expect(same).toBe(true);
+});

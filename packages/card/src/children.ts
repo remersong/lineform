@@ -1,4 +1,4 @@
-import type { CardNode } from "@euclid/contracts";
+import type { CardNode } from "./types";
 
 export type Child = CardNode | string | number | boolean | null | undefined | Child[];
 

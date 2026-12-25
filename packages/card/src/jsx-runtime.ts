@@ -1,5 +1,5 @@
 // JSX for cards: components are plain functions, so <Title>Hi</Title> is just Title({ children: "Hi" }).
-import type { CardNode } from "@euclid/contracts";
+import type { CardNode } from "./types";
 import { flatten, type Child } from "./children";
 
 type Component = (props: Record<string, unknown>) => unknown;

@@ -3,7 +3,28 @@
   "icon": "💊",
   "color": "#3d5afe",
   "collections": {
-    "doses": { "access": "private" },
-    "settings": { "access": "private" }
+    "doses": {
+      "access": "private"
+    },
+    "settings": {
+      "access": "private"
+    }
+  },
+  "card": {
+    "data": {
+      "today": {
+        "collection": "doses",
+        "id": "{date}"
+      },
+      "recent": {
+        "collection": "doses",
+        "orderBy": "-id",
+        "limit": 14
+      },
+      "settings": {
+        "collection": "settings",
+        "id": "me"
+      }
+    }
   }
 }
