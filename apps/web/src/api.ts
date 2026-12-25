@@ -38,6 +38,9 @@ export type App = {
   liveDeploymentNumber: number | null;
   /** What the live version connects to (shown to everyone who uses it). */
   capabilities: Capabilities;
+  ownerId: string;
+  /** Who made it ("From Alex"), or null for an org. */
+  ownerName: string | null;
   /** The icon maker's design (ADR-030), or null for the default icon. */
   iconDesign?: unknown;
   /** The live version has a library card (ADR-029). */
@@ -45,7 +48,7 @@ export type App = {
   /** What changed in the live version, in its maker's words (not the first version, and only if they wrote one). */
   liveNote?: { message: string; since: string } | null;
   /** A never-live version newer than every version that was ever live (the API decides); null for members. */
-  pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string } | null;
+  pendingDeployment: { id: string; number: number; status: Deployment["status"]; message: string | null; createdVia: string; createdAt: string } | null;
 };
 export type Deployment = {
   id: string;
@@ -82,6 +85,7 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
+export type Idea = { id: string; text: string; createdAt: string };
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
 
@@ -99,6 +103,10 @@ export const api = {
   appRequests: (appId: string) => req<{ requests: AppRequest[] }>("GET", `/v1/apps/${appId}/requests`),
   createRequest: (appId: string, text: string) => req<AppRequest>("POST", `/v1/apps/${appId}/requests`, { text }),
   setRequestStatus: (appId: string, id: string, status: AppRequest["status"]) => req<AppRequest>("PATCH", `/v1/apps/${appId}/requests/${id}`, { status }),
+  /** Your own list of app ideas (private to you). */
+  ideas: () => req<{ ideas: Idea[] }>("GET", "/v1/ideas"),
+  createIdea: (text: string) => req<Idea>("POST", "/v1/ideas", { text }),
+  deleteIdea: (id: string) => req<void>("DELETE", `/v1/ideas/${id}`),
   /** Every library card's data, read as you (ADR-029). `date` is your local date. */
   cards: (date: string) => req<{ cards: { appId: string; deploymentId: string; data: unknown }[] }>("GET", `/v1/cards?date=${date}`),
   /** A card's page (immutable per deployment). */

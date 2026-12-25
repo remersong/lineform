@@ -22,6 +22,7 @@ type AppRow = {
   role: Role;
   live_number: number | null;
   live_manifest: string | null;
+  owner_name: string | null; // the owning person's name, or null for an org
   live_note: string | null; // JSON { message, since } of the live version, when it has a message and isn't the first
   dev_build: string | null;
   pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
@@ -41,6 +42,8 @@ const toApp = (r: AppRow) => ({
   hasCard: r.has_card === 1,
   ownerType: r.owner_type,
   ownerId: r.owner_id,
+  // Who made it, in words ("From Alex" for apps shared with you).
+  ownerName: r.owner_name,
   liveDeploymentId: r.live_deployment_id,
   liveDeploymentNumber: r.live_number,
   // What changed in the live version, in its maker's words (its message), for "What's new" (everyone sees it).
@@ -57,6 +60,7 @@ const toApp = (r: AppRow) => ({
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
   a.created_at, m.role,
+  (select coalesce(display_name, substr(email, 1, instr(email, '@') - 1)) from accounts where a.owner_type = 'account' and id = a.owner_id) as owner_name,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
   (select json_object('message', message, 'since', coalesce(first_live_at, created_at)) from deployments

@@ -26,16 +26,19 @@ While it's open, Problems follow its builds.
 
 ## Look and layout
 A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`, trying blue) as
-an accent on neutral surfaces (light and dark), and the Euclid tile. `src/shell.tsx` is the frame: a slim bar with the
-**Library** (using apps) and the **Studio** (making them; everyone has it), search, and Account. It also loads what
-every page shares (apps, versions, errors, open requests) and hosts the ⌘K palette (`src/palette.tsx`).
+an accent on neutral surfaces (light and dark), and the Euclid tile. `src/shell.tsx` is the frame: a slim left nav on
+the page's own background (search with ⌘K, **Home**, **Apps**, **Requests**, recently opened apps, New app, Account)
+beside the page on a soft panel; on phones it folds into a bar at the top. It also loads what every page shares (apps,
+their cards, versions, errors, people, open requests) and hosts the ⌘K palette (`src/palette.tsx`). Apps open
+full-window, like a native app, never inside the site.
 
-- **Library** (`/`, `src/pages/Library.tsx`): every app once. A list on the left (big icons, and the maker's note
-  "New: …" when there is one); the selected app's home on the right: Open, its live card (ADR-029) large, what's new,
-  what it connects to, and its requests (anyone in the app can ask for a change). It opens on the app used last. On
-  phones the list opens apps directly. What's new can be turned off in Account.
-- **Studio** (`/studio`): requests people made (Done, Dismiss, Copy for Claude), versions to try (`/drafts`),
-  problems (`/problems`), the apps you make, and how to make a new one.
+- **Home** (`/`, `src/pages/Home.tsx`): your most recently opened apps as their live cards (ADR-029, `src/cards.tsx`
+  scales them to fill the columns), then Ideas (your own private list, `/v1/ideas`), Requests, Activity (versions to
+  try, What's new notes, errors, people joining) and People. A panel with nothing real in it doesn't show.
+- **Apps** (`/apps`): the full library, every app once as its card: yours, then shared with you ("From Alex"). Find by
+  name, sort by recent or name. Admins get a corner button to the app page.
+- **Requests** (`/requests`; `/studio` is its old address): ask for a change in any app, open requests (Done, Dismiss,
+  Withdraw), and recently done ones. Versions to try (`/drafts`) and problems (`/problems`) link from Activity and ⌘K.
 
 Designed icons are drawn by `src/icon.tsx` (ADR-030, the same drawing as the hub's `Icons.swift`). The runner and the
 code editor are full-window. Fonts and glyph data are copied into `public/hub/` at build time.

@@ -2,12 +2,14 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
-import { Library } from "./pages/Library";
+import { Apps } from "./pages/Apps";
+import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
-import { Drafts, Problems, Studio } from "./pages/Workbench";
+import { Requests } from "./pages/Requests";
+import { Drafts, Problems } from "./pages/Workbench";
 import { Workspace, WorkspaceProvider } from "./shell";
 import { match, navigate, usePath } from "./router";
 
@@ -74,8 +76,10 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
         <Account account={account} onSignedOut={onSignedOut} />
       </Workspace>
     );
-  if (path === "/studio") return <Studio />;
+  if (path === "/apps") return <Apps />;
+  // /studio is the Requests page's old address.
+  if (path === "/requests" || path === "/studio") return <Requests />;
   if (path === "/drafts") return <Drafts />;
   if (path === "/problems") return <Problems />;
-  return <Library />;
+  return <Home />;
 }

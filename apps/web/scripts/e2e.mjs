@@ -48,8 +48,8 @@ try {
   await page.goto(base);
   await page.getByLabel("Email").fill(`e2e-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // The Library, with the Studio next to it in the bar.
-  await page.getByRole("link", { name: /^Studio/ }).waitFor();
+  // Home, with Apps and Requests in the nav.
+  await page.getByRole("link", { name: "Apps", exact: true }).waitFor();
   errors.length = 0; // the signed-out /v1/me check before sign-in is an expected 401
   step("signed in");
 
@@ -78,9 +78,9 @@ try {
   // Version 2 arrives (e.g. Claude changed the heading). The owner sees it without visiting the app page.
   await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">My App<", ">Version Two<") }, "Rename the heading");
   await page.goto(base);
-  await page.getByRole("link", { name: /^Studio\s*1$/ }).waitFor(); // the Studio's count: a version to try
-  await shot("2-library-new-version");
-  await page.getByRole("button", { name: /Groceries/ }).first().click(); // phone width: the row opens the app
+  await page.getByText(/version 2 is ready to try/).waitFor(); // Home's Activity: a version to try
+  await shot("2-home-new-version");
+  await page.getByRole("link", { name: "Groceries", exact: true }).first().click(); // its card opens the app
   await page.getByText(/is ready to try/).waitFor();
   await shot("3-ready-to-try");
   await page.getByRole("button", { name: "Build and try" }).click();

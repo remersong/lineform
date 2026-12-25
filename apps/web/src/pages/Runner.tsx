@@ -145,7 +145,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
           to="/"
           className="flex h-9 items-center gap-0.5 rounded-[11px] bg-brand pr-3.5 pl-2 text-[15px] font-bold text-white shadow-[0_3px_10px_-4px_var(--brand)] transition hover:brightness-110 active:scale-[0.97]"
         >
-          <ChevronLeft className="size-4" strokeWidth={2.6} /> Library
+          <ChevronLeft className="size-4" strokeWidth={2.6} /> Home
         </Link>
         <span className="flex-1 truncate text-center text-[15px] font-semibold">{title ?? app?.name}</span>
         <button aria-label={`${app?.name ?? "App"} menu`} aria-expanded={showInfo} onClick={() => setShowInfo((v) => !v)} className="rounded-xl transition hover:scale-105 active:scale-95">

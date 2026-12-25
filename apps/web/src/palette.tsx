@@ -46,8 +46,10 @@ export function CommandPalette() {
     const go = (to: string) => () => navigate(to);
     const out: Item[] = sorted.map((a) => ({ id: `open-${a.id}`, group: "Apps", label: a.name, hint: "Open", icon: <AppIcon app={a} size={26} />, run: go(`/apps/${a.id}`) }));
     out.push(
-      { id: "library", group: "Go to", label: "Library", run: go("/") },
-      { id: "studio", group: "Go to", label: "Studio", keywords: "requests drafts problems make build", run: go("/studio") },
+      { id: "home", group: "Go to", label: "Home", keywords: "ideas activity people", run: go("/") },
+      { id: "apps", group: "Go to", label: "Apps", keywords: "library all", run: go("/apps") },
+      { id: "requests", group: "Go to", label: "Requests", keywords: "ask change", run: go("/requests") },
+      { id: "drafts", group: "Go to", label: "Drafts", keywords: "versions try", run: go("/drafts") },
       { id: "problems", group: "Go to", label: "Problems", keywords: "errors", run: go("/problems") },
       { id: "account", group: "Go to", label: "Account", keywords: "settings sign out", run: go("/account") },
       { id: "new", group: "Actions", label: "Make a new app", keywords: "create claude", run: newApp },

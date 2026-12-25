@@ -35,7 +35,7 @@ allows only the shell origins in config.
 ## Apps
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
+| `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `ownerName` (the owning person's name, or null for an org; "From Alex"), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign? }` → `App` (admin+). `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
@@ -150,7 +150,17 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 | `GET /v1/apps/:appId/requests?status=` | → `{ requests: Request[] }`, newest first. `Request` is `{ id, appId, appName, text, status, author: { id, name, isYou }, createdAt, updatedAt }` |
 | `POST /v1/apps/:appId/requests` | `{ text }` (1–500 characters) → `Request` (any member; at most 100 open per app) |
 | `PATCH /v1/apps/:appId/requests/:id` | `{ status: "open" \| "done" \| "dismissed" }` → `Request` (admin+, or the author dismissing their own) |
-| `GET /v1/requests?status=open` | → `{ requests }` across every app you're in (the Studio) |
+| `GET /v1/requests?status=open` | → `{ requests }` across every app you're in (the web's Home and Requests pages) |
+
+## Ideas (account auth; built 2026-12-25)
+Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
+and not tied to an app.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/ideas` | → `{ ideas: Idea[] }`, newest first. `Idea` is `{ id, text, createdAt }` |
+| `POST /v1/ideas` | `{ text }` (1–1000 characters) → `Idea` (at most 500 per person) |
+| `DELETE /v1/ideas/:id` | → `204`; `404` if it isn't yours |
 
 ## Bundles
 `GET /b/:sig/:deploymentId/*path` serves built files from KV. `sig` is an HMAC over

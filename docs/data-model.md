@@ -150,6 +150,12 @@ create table app_requests (id text primary key, app_id text references apps(id) 
   created_at text, updated_at text);
 ```
 
+### Ideas (D1 migration 0010)
+```sql
+create table ideas (id text primary key, account_id text references accounts(id) on delete cascade,
+  text text, created_at text);                                              -- 1–1000 characters; private to the account
+```
+
 ## Rules
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.
