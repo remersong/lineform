@@ -8,6 +8,8 @@
     // database_id is filled in after `wrangler d1 create euclid`. Local dev and tests don't need it.
     { "binding": "DB", "database_name": "euclid", "database_id": "local", "migrations_dir": "migrations" }
   ],
+  // App backends (ADR-031): each app's server code runs in its own isolate.
+  "worker_loaders": [{ "binding": "LOADER" }],
   "kv_namespaces": [
     { "binding": "FILES", "id": "local-files" },
     { "binding": "OAUTH_KV", "id": "local-oauth" }
@@ -40,6 +42,7 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
       ],
+      "worker_loaders": [{ "binding": "LOADER" }],
       "kv_namespaces": [
         { "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" },
         { "binding": "OAUTH_KV", "id": "5322bde6dfa847f6a345756c41bd2b87" }

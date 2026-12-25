@@ -17,6 +17,7 @@ import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
 import { appMemberRoutes, inviteRoutes, memberRoutes } from "./members";
 import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
+import { runServer } from "./server-runtime";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -80,6 +81,21 @@ app.post("/v1/tokens", requireAccount, async (c) => {
 app.route("/", authorizeRoutes as unknown as Hono<AppEnv>);
 setApiApp(app as unknown as Parameters<typeof setApiApp>[0]);
 
+// App backends (ADR-031). B0 spike: runs a fixed test server against a made-up app (no real data) to prove the isolate,
+// the scoped Euclid object and the egress rule on the deployed account. Signed-in only; removed in B2.
+app.get("/v1/dev/server-spike", requireAccount, async (c) => {
+  const code = `export default {
+    async fetch(request, env) {
+      const me = await env.EUCLID.whoami();
+      const count = await env.EUCLID.count("notes");
+      const allowed = await fetch("https://example.com/").then((r) => r.status, (e) => "error: " + e.message);
+      const blocked = await fetch("https://evil.example.org/").then(async (r) => r.status + " " + (await r.text()), (e) => "error: " + e.message);
+      return Response.json({ me, count, allowed, blocked, hasDB: typeof env.DB !== "undefined" });
+    },
+  };`;
+  return runServer(c.env, c.executionCtx as ExecutionContext, { id: "spike-1", code: async () => code, connects: ["example.com"], scope: { appId: "spike-app", env: "preview" } }, c.req.raw);
+});
+
 // /mcp needs an OAuth token (docs/cli-mcp.md); every other request goes to the API above, unchanged.
 export default new OAuthProvider<McpEnv>({
   apiRoute: "/mcp",
@@ -93,3 +109,6 @@ export default new OAuthProvider<McpEnv>({
   scopesSupported: ["apps"],
   resourceMetadata: { resource: (workerEnv as unknown as { MCP_RESOURCE: string }).MCP_RESOURCE },
 });
+
+// The server-code runtime's entrypoints (ADR-031); the Worker Loader reaches them through ctx.exports.
+export { EuclidBinding, Outbound } from "./server-runtime";

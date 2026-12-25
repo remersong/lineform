@@ -3,6 +3,8 @@ export interface Env {
   FILES: KVNamespace;
   /** The web shell's static files (also the shared runtime under /_runtime/). */
   ASSETS: Fetcher;
+  /** Loads apps' server code into their own isolates (ADR-031, Workers Paid). */
+  LOADER: WorkerLoader;
   DEV_AUTH: string;
   APP_TOKEN_SECRET: string;
   /** Encrypts owners' service keys (app_secrets). Separate from APP_TOKEN_SECRET so rotating one doesn't lose the other. */
