@@ -1,6 +1,6 @@
 # App backends (design, ADR-031)
 
-Status: proposed 2026-12-25, for review before building. Nothing here exists yet.
+Status: accepted 2026-12-25 (ADR-031). Building starts with B0 once the account is on Workers Paid.
 
 ## What a maker writes
 An optional `server/index.ts` next to `src/`. It exports handlers; each gets a `ctx` with the app's data and the
@@ -112,5 +112,10 @@ wrote, in every app.
 
 ## Open
 - Whether apps (not just servers) get `aggregate`. Probably yes later, since it respects the same access rules.
-- Per-app indexes on data fields, if queries get slow.
+- Speed: documents are already stored in SQL (SQLite in D1). When a collection gets big, add indexes on the data
+  fields it's queried by (SQLite expression indexes on `json_extract`), declared in euclid.json or added
+  automatically from slow queries. No change for apps.
+- Raw SQL, if people want it: give a server its own SQLite database (a Durable Object's built-in SQLite, on the paid
+  plan) as an extra beside documents, for tables, joins and migrations. An escape hatch, not a replacement: documents
+  keep the access rules, cards and exports.
 - Local, on-device data (roadmap "Later").
