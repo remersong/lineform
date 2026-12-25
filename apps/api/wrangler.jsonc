@@ -41,7 +41,11 @@
         { "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" },
         { "binding": "OAUTH_KV", "id": "5322bde6dfa847f6a345756c41bd2b87" }
       ],
-      "vars": { "DEV_AUTH": "0", "GOOGLE_CLIENT_ID": "", "MCP_RESOURCE": "https://euclid.euclid-spike-s3-mcp.workers.dev/mcp" }
+      "vars": {
+        "DEV_AUTH": "0",
+        "GOOGLE_CLIENT_ID": "411563433845-7v9huvqstbivumim8snojjh4rik31j20.apps.googleusercontent.com",
+        "MCP_RESOURCE": "https://euclid.remersong.workers.dev/mcp"
+      }
     }
   }
 }

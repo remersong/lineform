@@ -3,8 +3,10 @@
 Everything runs on the Cloudflare free plan (ADR-016): one Worker serves the API and the web shell.
 
 ## Production (`euclid` Worker)
-- URL: `https://euclid.<account subdomain>.workers.dev` (today `euclid.euclid-spike-s3-mcp.workers.dev`; the
-  account's workers.dev subdomain can be renamed in the Cloudflare dashboard under Workers & Pages → Account details).
+- URL: `https://euclid.remersong.workers.dev` (the account's workers.dev subdomain is set in the Cloudflare dashboard,
+  Workers & Pages → Account details; renaming it changes every Worker's address and the Google redirect URI).
+- Google OAuth client: project "Euclid" in Google Cloud, consent screen in Testing (add testers under Audience →
+  Test users). The downloaded client JSON lives outside the repo at `~/.config/euclid/google-oauth-client.json`.
 - D1 `euclid` and KV `FILES` (ids in `apps/api/wrangler.jsonc`, `env.production`).
 - Secrets: `APP_TOKEN_SECRET`, `SECRETS_KEY` (random 32-byte hex, set once; rotating `SECRETS_KEY` loses stored service
   keys, rotating `APP_TOKEN_SECRET` signs everyone out of running apps), `GOOGLE_CLIENT_SECRET`.

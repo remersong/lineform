@@ -21,3 +21,6 @@ spikes/*/results/*.log
 
 # Personal experiments (not part of the repo)
 examples/my-test/
+
+# Google OAuth client downloads (keep secrets out of the repo)
+client_secret*.json
