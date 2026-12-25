@@ -92,6 +92,17 @@ final class AppHost: ObservableObject {
     }
     @Published var bloom: Bloom?
 
+    /// Records the open for the library's recency order once the app covers the library, without animation, so the
+    /// tile doesn't jump to the top while it's zooming open.
+    private func noteOpened(_ id: String) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            var quiet = Transaction()
+            quiet.disablesAnimations = true
+            withTransaction(quiet) { state.opened(id) }
+        }
+    }
+
     func switchTo(_ app: AppSummary, from: CGPoint, session: Session) async {
         let began = Date()
         bloom = Bloom(id: app.id, design: app.design, from: from)
@@ -113,7 +124,7 @@ final class AppHost: ObservableObject {
 
     func open(_ app: AppSummary, session: Session, present: Bool = true) async {
         openError = nil
-        state.opened(app.id)
+        noteOpened(app.id)
         if let existing = running[app.id] {
             existing.lastUsed = Date()
             // Reopening from the library: if a newer version went live since, start fresh on it (nobody is mid-task
