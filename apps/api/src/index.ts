@@ -7,6 +7,7 @@ import { dataRoutes, dataViewerRoutes, errorRoutes, exportRoutes } from "./data"
 import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
+import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { inviteRoutes, memberRoutes } from "./members";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
@@ -17,6 +18,7 @@ app.onError(onError);
 app.notFound(onNotFound);
 
 app.route("/v1/auth", authRoutes);
+app.route("/v1/auth/google", googleRoutes);
 app.route("/v1/apps", appRoutes);
 app.route("/v1/apps", integrationRoutes);
 app.route("/v1/apps", dataViewerRoutes);

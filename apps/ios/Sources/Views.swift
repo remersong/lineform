@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import WebKit
 
@@ -9,6 +10,7 @@ struct SignInView: View {
     @State private var server = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var methods: API.Methods?
 
     var body: some View {
         VStack(spacing: 24) {
@@ -17,6 +19,20 @@ struct SignInView: View {
                 Text("Euclid").font(.largeTitle.bold())
                 Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
             }
+            if methods?.google == true {
+                Button {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        do { try await session.signInWithGoogle(server: server) } catch is CancellationError {} catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {} catch { self.error = error.localizedDescription }
+                    }
+                } label: {
+                    Text("Continue with Google").frame(maxWidth: .infinity).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy)
+            }
+            if methods?.dev != false {
             VStack(spacing: 12) {
                 TextField("Email", text: $email)
                     .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -35,12 +51,21 @@ struct SignInView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(busy || email.isEmpty)
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
             Text("Development sign-in, for a local server.").font(.caption).foregroundStyle(.tertiary)
+            } else {
+                TextField("Server", text: $server)
+                    .textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer()
         }
         .padding(28)
         .onAppear { server = session.serverURL }
+        // Which buttons to show depends on the server (Google in production, dev sign-in locally).
+        .task(id: server) {
+            try? await Task.sleep(for: .milliseconds(400))
+            methods = try? await (URL(string: server).map { API(baseURL: $0, token: nil) })?.methods()
+        }
     }
 }
 

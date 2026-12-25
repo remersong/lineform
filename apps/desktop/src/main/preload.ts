@@ -19,6 +19,8 @@ const methods: (keyof DesktopApi)[] = [
   "previewStart",
   "previewStop",
   "previewPhone",
+  "signInWithGoogle",
+  "signInMethods",
   "devConsole",
   "appErrors",
   "devToken",

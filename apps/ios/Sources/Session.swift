@@ -47,6 +47,21 @@ final class Session: ObservableObject {
         state = .signedIn
     }
 
+    /// Google sign-in (servers that offer it), through Apple's secure sign-in sheet.
+    func signInWithGoogle(server: String) async throws {
+        guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)) else {
+            throw APIError(status: 400, code: "invalid", message: "That server address isn't valid")
+        }
+        let token = try await GoogleSignIn.run(server: url)
+        let candidate = API(baseURL: url, token: token)
+        me = try await candidate.me()
+        Keychain.save(token)
+        UserDefaults.standard.set(server, forKey: "EuclidAPI")
+        serverURL = server
+        api = candidate
+        state = .signedIn
+    }
+
     func signOut() async {
         await api.logout()
         Keychain.delete()

@@ -19,7 +19,9 @@ import {
   LocalError,
   loadConfig,
   collectSource,
+  browserSignIn,
   loadSnapshot,
+  signInMethods,
   uploadDevBuild,
   locateFolder,
   promote,
@@ -252,6 +254,17 @@ const handlers: DesktopApi = {
       const me = await new Api(base, token).get<{ id: string; displayName: string | null }>("/v1/me");
       return { id: me.id, email, displayName: me.displayName, apiUrl: base };
     }),
+
+  signInWithGoogle: (apiUrl) =>
+    wrap(async () => {
+      const base = (apiUrl || DEFAULT_API).replace(/\/$/, "");
+      const { token, me } = await browserSignIn(base, (url) => shell.openExternal(url), "Euclid desktop");
+      saveConfig({ apiUrl: base, token, email: me.email });
+      win?.focus();
+      return { id: me.id, email: me.email, displayName: me.displayName, apiUrl: base };
+    }),
+
+  signInMethods: (apiUrl) => wrap(() => signInMethods((apiUrl || DEFAULT_API).replace(/\/$/, ""))),
 
   signOut: () =>
     wrap(() => {

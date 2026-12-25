@@ -110,6 +110,9 @@ final class API {
 
     // MARK: Account
 
+    struct Methods: Decodable { let dev: Bool; let google: Bool }
+    func methods() async throws -> Methods { try await send("GET", "/v1/auth/methods", timeout: 8) }
+
     func devLogin(email: String) async throws -> String {
         let r: DevLogin = try await send("POST", "/v1/auth/dev-login", body: ["email": email, "surface": "ios"])
         return r.token

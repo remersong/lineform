@@ -23,6 +23,19 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
   const [apiUrl, setApiUrl] = useState("http://localhost:8787");
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState<{ dev: boolean; google: boolean } | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => desktop.signInMethods(apiUrl).then((r) => setMethods(r.ok ? r.value : null)), 300);
+    return () => clearTimeout(timer);
+  }, [apiUrl]);
+  async function google() {
+    setBusy(true);
+    setError(null);
+    const r = await desktop.signInWithGoogle(apiUrl);
+    setBusy(false);
+    if (r.ok) onSignedIn(r.value);
+    else setError(r.error.message);
+  }
   return (
     <div className="drag grid h-full place-items-center">
       <form
@@ -40,16 +53,25 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
           <h1 className="text-2xl font-semibold">Euclid</h1>
           <p className="text-slate-500">Your apps, synced to folders on this Mac.</p>
         </div>
-        <Field label="Email">
-          <input required type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
         <Field label="Server">
           <input required value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
         </Field>
-        <Button primary className="w-full justify-center" disabled={busy}>
-          Sign in
-        </Button>
-        <p className="text-center text-xs text-slate-400">Development sign-in for a local server. Shares the CLI's sign-in.</p>
+        {methods?.google && (
+          <Button primary type="button" className="w-full justify-center" disabled={busy} onClick={google}>
+            {busy ? "Finish signing in in your browser…" : "Continue with Google"}
+          </Button>
+        )}
+        {(methods?.dev ?? true) && (
+          <>
+            <Field label="Email">
+              <input required type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Button primary={!methods?.google} className="w-full justify-center" disabled={busy}>
+              Sign in
+            </Button>
+            <p className="text-center text-xs text-slate-400">Development sign-in for a local server. Shares the CLI's sign-in.</p>
+          </>
+        )}
         {error && <ErrorNotice message={error} />}
       </form>
     </div>

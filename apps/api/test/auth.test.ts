@@ -64,7 +64,7 @@ describe("auth", () => {
   });
 
   it("reports the available sign-in methods", async () => {
-    expect((await call("GET", "/v1/auth/methods")).json).toEqual({ dev: true, google: false });
+    expect((await call("GET", "/v1/auth/methods")).json).toEqual({ dev: true, google: true });
   });
 
   it("validates dev-login input", async () => {

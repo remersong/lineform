@@ -22,6 +22,9 @@ export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 export interface DesktopApi {
   account(): Promise<Result<Account | null>>;
   signIn(email: string, apiUrl: string): Promise<Result<Account>>;
+  /** Sign in with Google in the browser (servers that offer it). */
+  signInWithGoogle(apiUrl: string): Promise<Result<Account>>;
+  signInMethods(apiUrl: string): Promise<Result<{ dev: boolean; google: boolean }>>;
   signOut(): Promise<Result<null>>;
   library(): Promise<Result<LibraryApp[]>>;
   /** Download to a folder you pick; returns the folder, or null if cancelled. */

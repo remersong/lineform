@@ -1,11 +1,13 @@
 // The euclid CLI: argument parsing and printing. The operations themselves live in @euclid/local (shared with the
 // desktop app).
+import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
   Api,
   apiFor,
+  browserSignIn,
   ConflictError,
   createProject,
   findProject,
@@ -18,6 +20,7 @@ import {
   Remote,
   saveConfig,
   saveProject,
+  signInMethods,
   status,
   VIA,
   type App,
@@ -27,7 +30,8 @@ const DEFAULT_API = "http://localhost:8787";
 
 const HELP = `euclid: build and deploy Euclid apps
 
-  euclid login --email <you@example.com> [--api <url>]   sign in (dev login until Google sign-in ships)
+  euclid login [--api <url>]                              sign in with Google in your browser
+  euclid login --email <you@example.com> [--api <url>]   dev sign-in (local API with DEV_AUTH=1)
   euclid whoami
   euclid create <name> [--dir <path>]                     new app from the template
   euclid link <app id or slug>                            link this folder to an existing app
@@ -48,8 +52,18 @@ function projectRemote() {
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async login(args) {
     const { values } = parseArgs({ args, options: { email: { type: "string" }, api: { type: "string" } } });
-    if (!values.email) throw new LocalError("Usage: euclid login --email <you@example.com> [--api <url>]");
     const apiUrl = (values.api ?? loadConfig().apiUrl ?? DEFAULT_API).replace(/\/$/, "");
+    if (!values.email) {
+      const methods = await signInMethods(apiUrl);
+      if (!methods.google) throw new LocalError("This server has no Google sign-in. Use: euclid login --email <you@example.com> (local dev)");
+      console.log("Opening your browser to sign in with Google…");
+      const { token, me } = await browserSignIn(apiUrl, (url) => {
+        spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+        console.log(`If it didn't open: ${url}`);
+      }, `CLI on ${hostname()}`);
+      saveConfig({ apiUrl, token, email: me.email });
+      return console.log(`Signed in as ${me.email} on ${apiUrl}`);
+    }
     const session = await new Api(apiUrl).post<{ token: string }>("/v1/auth/dev-login", { email: values.email, surface: "cli" }).catch((e) => {
       throw new LocalError(`${(e as Error).message}\n(Dev login only works on a local API with DEV_AUTH=1.)`);
     });
