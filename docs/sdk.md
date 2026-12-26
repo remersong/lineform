@@ -36,7 +36,8 @@ Integrations (ADR-025), all optional:
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
   "sharing": "together",                          // ADR-033: "together" (default), "pairs", "spaces" or "solo"; or
-                                                  // { "connect": "everyone"|"sharer"|"none", "invite": "everyone"|"admins" }
+                                                  // { "groups": "one"|"spaces", "connect": "everyone"|"sharer"|"none",
+                                                  //   "invite": "everyone"|"admins", "choose": ["sharer", "joiner"] }
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]

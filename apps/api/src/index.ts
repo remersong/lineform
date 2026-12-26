@@ -19,7 +19,7 @@ import { onError, onNotFound, parseJson } from "./errors";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
-import { appMemberRoutes, inviteRoutes, memberRoutes } from "./members";
+import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
 import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
@@ -38,6 +38,7 @@ app.route("/v1/apps", requestRoutes);
 app.route("/v1/requests", myRequestRoutes);
 app.route("/v1/ideas", ideaRoutes);
 app.route("/v1/connections", connectionRoutes);
+app.route("/v1/join-requests", myJoinRequestRoutes);
 app.route("/v1/apps", spaceRoutes);
 app.route("/v1/spaces", appSpaceRoutes);
 app.route("/v1/invites", inviteRoutes);

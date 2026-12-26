@@ -69,7 +69,19 @@ const res = await euclid.server.fetch("/tally");
   need a schema change). Plus, new and server-only at first:
   - `aggregate(collection, { where?, groupBy?, count?, sum?, avg?, min?, max? })`
   - `batch([...writes])`: all succeed or none do.
-- `ctx.members()`: the people in the app.
+- `ctx.members(spaceId?)`: the people in the caller's space ("spaces" apps), else in the app: `[{ id, name, role }]`.
+- `ctx.space`: `{ id }` in "spaces" apps; `ctx.data` reads and writes only inside it.
+- Sharing toolkit (ADR-033, built): the same building blocks Lineform's own screens use, so an app with its own rules
+  doesn't build a sharing system. People only ever join through invites they accept; these can move people who are
+  already in the app, never add strangers.
+  - `ctx.spaces.list(personId?)`, `create(name, ownerId?)`, `add(spaceId, personId, role?)`, `remove(spaceId, personId)`,
+    `rename(spaceId, name)`.
+  - `ctx.invites.create({ spaceId?, role?, expiresInDays?, maxUses?, code?, needsApproval?, connect?, from? })` →
+    `{ id, url, code?, expiresAt, needsApproval }`. `code` adds a short code people type on their People page;
+    `needsApproval` turns joining into a request. `spaceId: null` in a "spaces" app shares the app with a space of
+    their own. From the caller, else the app's owner.
+  - `ctx.invites.requests(spaceId?)`, `approve(id)`, `decline(id)`.
+  - `ctx.people.connect(a, b)`: two people in the app become connections (unless either removed the other).
 - `ctx.secret(name)`: a value from the app page, for keys the server uses itself (the `services` proxy still works
   too, and keeps keys out of code entirely).
 - `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or

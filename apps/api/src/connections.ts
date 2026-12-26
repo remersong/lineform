@@ -23,7 +23,7 @@ export async function assertCanShare(db: D1Database, appId: string, role: string
 }
 
 /** Connects two people unless either removed the other before. */
-async function connect(db: D1Database, x: string, y: string, appId: string) {
+export async function connect(db: D1Database, x: string, y: string, appId: string) {
   if (x === y) return;
   const [a, b] = pair(x, y);
   await db
@@ -39,17 +39,27 @@ async function connect(db: D1Database, x: string, y: string, appId: string) {
  * After someone joins an app: connect them by the app's mode (everyone in it, only whoever shared it, or nobody). In
  * "spaces" apps, "everyone" means everyone in the space they joined.
  */
-export async function connectOnJoin(db: D1Database, appId: string, joinerId: string, sharerId: string | null, spaceId?: string) {
+export async function connectOnJoin(db: D1Database, appId: string, joinerId: string, sharerId: string | null, spaceId?: string, choice: JoinChoice = {}) {
   const rules = await appSharing(db, appId);
   if (rules.connect === "none") return;
-  if (rules.connect === "sharer") {
-    if (sharerId) await connect(db, joinerId, sharerId, appId);
-    return;
-  }
+  if (sharerId) await connect(db, joinerId, sharerId, appId);
+  // With "choose", the sharer can narrow it to just them, and the joiner picks from whoever is left.
+  const mode = (rules.choose.includes("sharer") && choice.connect) || rules.connect;
+  if (mode !== "everyone") return;
+  const others = (await groupMembers(db, appId, spaceId)).filter((id) => id !== joinerId && id !== sharerId);
+  const chosen = rules.choose.includes("joiner") && choice.with ? others.filter((id) => choice.with!.includes(id)) : others;
+  for (const id of chosen) await connect(db, joinerId, id, appId);
+}
+
+/** What the person sharing (connect) and the person joining (with: account ids) chose, for apps with "choose". */
+export type JoinChoice = { connect?: "everyone" | "sharer" | null; with?: string[] };
+
+/** Everyone in the app, or in one space of a "spaces" app. */
+export async function groupMembers(db: D1Database, appId: string, spaceId?: string | null) {
   const { results } = spaceId
-    ? await db.prepare("select account_id from space_members where space_id = ? and account_id != ?").bind(spaceId, joinerId).all<{ account_id: string }>()
-    : await db.prepare("select account_id from app_members where app_id = ? and account_id != ?").bind(appId, joinerId).all<{ account_id: string }>();
-  for (const m of results) await connect(db, joinerId, m.account_id, appId);
+    ? await db.prepare("select account_id from space_members where space_id = ?").bind(spaceId).all<{ account_id: string }>()
+    : await db.prepare("select account_id from app_members where app_id = ?").bind(appId).all<{ account_id: string }>();
+  return results.map((r) => r.account_id);
 }
 
 export async function areConnected(db: D1Database, x: string, y: string) {

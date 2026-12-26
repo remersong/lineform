@@ -179,6 +179,15 @@ Every data query is scoped by `app_id + env + space_id`, with the space from the
 decides who can open the app; `space_members` decides whose data you're in. `opened_at` picks the space a session
 opens in when none is asked for.
 
+```sql
+-- migration 0014: invite choices, codes and approval (ADR-033)
+alter table invites add column connect text;              -- 'everyone' | 'sharer': what the sharer chose
+alter table invites add column code_hash text;            -- sha-256 of the normalized code; unique while set
+alter table invites add column needs_approval integer not null default 0;
+create table join_requests (id text primary key, invite_id text, app_id text, space_id text, account_id text,
+  connect_with text, created_at text, unique (invite_id, account_id));
+```
+
 A request needs both people in `app_id`. Asking someone who already asked you connects you; accepting clears both
 directions and any removal.
 

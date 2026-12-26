@@ -516,8 +516,10 @@ const people = await euclid.members();`}</Code>
           [<C>"sharing": "solo"</C>, "isn't possible: the app is personal", "journals, trackers"],
         ]}
       />
-      <H>Coming next</H>
-      <P>Letting the person sharing or joining choose who to connect with, and the same sharing toolkit for your app's server, so custom rules (join with a code, ask to join) take a few lines instead of your own sharing system.</P>
+      <H>Fine-tuning</H>
+      <P>Fine-tune it with an object, like <C>{`{ "connect": "everyone", "choose": ["sharer", "joiner"] }`}</C>: with <C>choose</C>, {NAME} asks instead of deciding. The person sharing picks "everyone here" or "just me", and the person joining ticks who else to connect with.</P>
+      <H>Your own rules, on the server</H>
+      <P>The app's server gets the same building blocks {NAME} uses: <C>ctx.spaces</C> (a space per project), <C>ctx.invites.create({`{ code: true, needsApproval: true }`})</C> (join with a code, ask to join, then <C>approve</C>), and <C>ctx.people.connect</C>. People still only join through invites they accept, and everything shows on their People pages.</P>
       <H>In your app</H>
       <P>Never build sharing screens: <C>euclid.people.invite()</C> opens {NAME}'s "Add people", <C>euclid.people.connect(id)</C> asks someone to connect, and <C>euclid.people.pick()</C> chooses someone ("Assign to…"). The app learns only the result. In a spaces app, <C>euclid.space</C> is the current space and <C>euclid.spaces</C> lists, makes and opens them.</P>
     </>

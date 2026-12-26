@@ -23,7 +23,7 @@ const SERVER = `export default {
 
 const WITH_SERVICE = JSON.stringify({ ...JSON.parse(MANIFEST), services: { movies: { url: "https://api.example-movies.com/v1", key: { query: "apikey" } } } });
 
-async function world(withServer = true, manifest = MANIFEST) {
+async function world(withServer = true, manifest = MANIFEST, code = SERVER) {
   const owner = await signIn("owner");
   const alice = await signIn("alice");
   const bob = await signIn("bob");
@@ -32,8 +32,8 @@ async function world(withServer = true, manifest = MANIFEST) {
   const bundle = await fakeBundle();
   if (withServer) {
     const { sha256Hex } = await import("@euclid/contracts");
-    const bytes = new TextEncoder().encode(SERVER);
-    bundle.files["server/index.js"] = SERVER;
+    const bytes = new TextEncoder().encode(code);
+    bundle.files["server/index.js"] = code;
     bundle.filesJson.push({ path: "server/index.js", sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });
   }
   expect((await uploadBundle(owner.token, dep.id, bundle)).status).toBe(200);
@@ -101,5 +101,58 @@ describe("app backends (ADR-031)", () => {
     const res = await server(app.id, "/count", (await launch(alice)).appToken);
     expect(res.status).toBe(404);
     expect((await res.json<{ error: { code: string } }>()).error.code).toBe("no_server");
+  });
+});
+
+// The sharing toolkit (ADR-033 P5): an app with its own rules (join with a code and approval, a space per project).
+const TOOLKIT = `export default {
+  async fetch(req, env) {
+    const e = env.EUCLID;
+    const url = new URL(req.url);
+    const q = (k) => url.searchParams.get(k);
+    try {
+      if (url.pathname === "/invite") return Response.json(await e.invitesCreate({ code: true, needsApproval: true, spaceId: null }));
+      if (url.pathname === "/requests") return Response.json(await e.invitesRequests());
+      if (url.pathname === "/approve") return Response.json(await e.invitesAnswer(q("id"), true));
+      if (url.pathname === "/members") return Response.json(await e.members(q("space") ?? undefined));
+      if (url.pathname === "/project") { const s = await e.spacesCreate("Project X"); await e.spacesAdd(s.id, q("who")); return Response.json(s); }
+      if (url.pathname === "/connect") { await e.peopleConnect(q("a"), q("b")); return new Response("ok"); }
+      if (url.pathname === "/spaces") return Response.json(await e.spacesList());
+    } catch (err) { return new Response(err.message, { status: 400 }); }
+    return new Response("nope", { status: 404 });
+  },
+};`;
+
+describe("server sharing toolkit (ADR-033)", () => {
+  const SPACES = JSON.stringify({ ...JSON.parse(MANIFEST), sharing: "spaces" });
+
+  it("codes with approval, a space per project, and connecting people, without the app's own tables", async () => {
+    const { owner, alice, bob, app, launch } = await world(true, SPACES, TOOLKIT);
+    const o = (await launch(owner)).appToken;
+    const made = (await (await server(app.id, "/invite", o)).json()) as { code: string; url: string };
+    expect(made.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(made.url).toContain("/invite/eu_inv_");
+
+    // A newcomer types the code in Lineform; the app's server lets them in.
+    const carol = await signIn("carol");
+    expect((await call("POST", `/v1/invites/code/${made.code}/accept`, { token: carol.token })).status).toBe(202);
+    const [req] = (await (await server(app.id, "/requests", o)).json()) as { id: string; person: { id: string } }[];
+    expect(req!.person.id).toBe(carol.accountId);
+    await server(app.id, `/approve?id=${req!.id}`, o);
+    const c = await launch(carol);
+    expect(c.space).toBeTruthy(); // in the app, with a space of their own
+
+    // A space per project, with Alice in it; the owner's server can't pull in someone who isn't in the app.
+    const project = (await (await server(app.id, `/project?who=${alice.accountId}`, o)).json()) as { id: string };
+    const inProject = (await (await server(app.id, `/members?space=${project.id}`, o)).json()) as { id: string }[];
+    expect(inProject.map((m) => m.id).sort()).toEqual([owner.accountId, alice.accountId].sort());
+    const stranger = await signIn("stranger");
+    expect((await server(app.id, `/project?who=${stranger.accountId}`, o)).status).toBe(400);
+
+    // Connecting two people in the app.
+    await server(app.id, `/connect?a=${alice.accountId}&b=${bob.accountId}`, o);
+    const aliceConnections = (await call("GET", "/v1/connections", { token: alice.token })).json.connections.map((x: { id: string }) => x.id);
+    expect(aliceConnections).toContain(bob.accountId);
+    expect((await server(app.id, `/connect?a=${alice.accountId}&b=${stranger.accountId}`, o)).status).toBe(400);
   });
 });

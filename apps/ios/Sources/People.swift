@@ -15,6 +15,9 @@ struct Connection: Decodable, Identifiable {
 
 struct ConnectionRequest: Decodable, Identifiable { let id: String; let name: String; let app: String?; let at: String }
 
+/** Someone asking to join an app (or space) you can let people into. */
+struct JoinRequest: Decodable, Identifiable { let id: String; let appId: String; let app: String; let space: String?; let name: String; let at: String }
+
 /// Someone in an app, with how you stand with them: "you", "connected", "requested", "incoming" or "none".
 struct AppPerson: Decodable, Identifiable { let id: String; let name: String; let role: String; let isYou: Bool; let connection: String }
 
@@ -52,6 +55,23 @@ extension API {
         let r: Created = try await send("POST", "/v1/apps/\(appId)/invites", body: body)
         guard let url = URL(string: r.url) else { throw APIError(status: 500, code: "invalid", message: "The server sent a bad invite link") }
         return url
+    }
+    func joinRequests() async throws -> [JoinRequest] {
+        struct R: Decodable { let requests: [JoinRequest] }
+        let r: R = try await send("GET", "/v1/join-requests")
+        return r.requests
+    }
+    func answerJoinRequest(_ r: JoinRequest, approve: Bool) async throws {
+        let _: AnyCodable = try await send("POST", "/v1/apps/\(r.appId)/join-requests/\(r.id)", body: ["approve": approve])
+    }
+    /// Joins with a typed code. → the app's name, and whether it only asked to join (the invite needs approval).
+    func joinWithCode(_ code: String) async throws -> (app: String, pending: Bool) {
+        struct View: Decodable { struct App: Decodable { let name: String }; let app: App }
+        struct Accepted: Decodable { let pending: Bool? }
+        let clean = code.uppercased().filter { $0.isLetter || $0.isNumber }
+        let view: View = try await send("GET", "/v1/invites/code/\(clean)")
+        let r: Accepted = try await send("POST", "/v1/invites/code/\(clean)/accept", body: [:])
+        return (view.app.name, r.pending ?? false)
     }
     func requestConnection(to: String, appId: String) async throws -> String {
         struct R: Decodable { let status: String }
@@ -95,10 +115,35 @@ struct PeoplePage: View {
     @State private var outgoing: [ConnectionRequest] = []
     @State private var error: String?
     @State private var removing: Connection?
+    @State private var joins: [JoinRequest] = []
+    @State private var code = ""
+    @State private var codeResult: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
+            codeField
+            if !joins.isEmpty {
+                SettingsGroup("Asking to join") {
+                    ForEach(Array(joins.enumerated()), id: \.element.id) { i, r in
+                        if i > 0 { Divider() }
+                        HStack(alignment: .top, spacing: 12) {
+                            PersonAvatar(id: r.id, name: r.name)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name).font(.hub(size: 16, weight: .semibold))
+                                Text(r.space.map { "\($0) in \(r.app)" } ?? r.app).font(.hub(size: 13)).foregroundStyle(.secondary)
+                                HStack(spacing: 8) {
+                                    pill("Let in", strong: true) { letIn(r, approve: true) }
+                                    pill("Decline", strong: false) { letIn(r, approve: false) }
+                                }
+                                .padding(.top, 8)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 12)
+                    }
+                }
+            }
             if !incoming.isEmpty {
                 SettingsGroup("Asking to connect") {
                     ForEach(Array(incoming.enumerated()), id: \.element.id) { i, r in
@@ -183,6 +228,39 @@ struct PeoplePage: View {
         .padding(.vertical, 12)
     }
 
+    private var codeField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                TextField("Have a code? ABCD-2345", text: $code)
+                    .font(.hub(size: 16)).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .submitLabel(.join).onSubmit(joinCode)
+                if !code.isEmpty { pill("Join", strong: true, joinCode) }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 52)
+            .background(Color.tile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
+            if let codeResult { Text(codeResult).font(.hub(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 4) }
+        }
+    }
+
+    private func joinCode() {
+        let typed = code
+        Task {
+            do {
+                let r = try await session.api.joinWithCode(typed)
+                code = ""
+                codeResult = r.pending ? "You've asked to join \(r.app). It shows up in your library once someone lets you in." : "You joined \(r.app). It's in your library."
+                NativeUI.notification("success", in: nil)
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func letIn(_ r: JoinRequest, approve: Bool) {
+        withAnimation { joins.removeAll { $0.id == r.id } }
+        Task { await run { try await session.api.answerJoinRequest(r, approve: approve) } }
+    }
+
     private func answer(_ r: ConnectionRequest, accept: Bool) {
         withAnimation { incoming.removeAll { $0.id == r.id } }
         Task { await run { accept ? try await session.api.acceptConnection(from: r.id) : try await session.api.dropConnectionRequest(r.id) } }
@@ -192,8 +270,10 @@ struct PeoplePage: View {
         do {
             async let list = session.api.connections()
             async let requests = session.api.connectionRequests()
-            let (l, r) = try await (list, requests)
+            async let waiting = session.api.joinRequests()
+            let (l, r, w) = try await (list, requests, waiting)
             people = l
+            joins = w
             incoming = r.incoming
             outgoing = r.outgoing
             error = nil

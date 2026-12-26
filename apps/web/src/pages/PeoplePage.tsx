@@ -2,7 +2,8 @@
 // with one of them in a tap; remove a connection without anyone leaving an app.
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, isAdmin, type Connection, type ConnectionRequest } from "../api";
+import { api, isAdmin, type Connection, type ConnectionRequest, type JoinRequest } from "../api";
+import { navigate } from "../router";
 import { Notice, Spinner } from "../components";
 import { AppIcon } from "../icon";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
@@ -19,11 +20,20 @@ export function People() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const [requests, setRequests] = useState<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>({ incoming: [], outgoing: [] });
+  const [joins, setJoins] = useState<JoinRequest[]>([]);
+  const [code, setCode] = useState("");
   const load = () =>
     Promise.all([
       api.connections().then((r) => setPeople(r.connections)),
       api.connectionRequests().then(setRequests),
+      api.joinRequests().then((r) => setJoins(r.requests)),
     ]).catch((e: Error) => setError(e.message));
+  const letIn = async (r: JoinRequest, approve: boolean) => {
+    setJoins((j) => j.filter((x) => x.id !== r.id));
+    await api.answerJoinRequest(r.appId, r.id, approve).catch((e: Error) => setError(e.message));
+    load();
+    reload();
+  };
   const answer = async (r: ConnectionRequest, accept: boolean) => {
     setRequests((q) => ({ incoming: q.incoming.filter((x) => x.id !== r.id), outgoing: q.outgoing.filter((x) => x.id !== r.id) }));
     await (accept ? api.acceptConnection(r.id) : api.dropConnectionRequest(r.id)).catch((e: Error) => setError(e.message));
@@ -59,6 +69,47 @@ export function People() {
           <p className="mt-1 text-[14px] text-muted">You're connected with the people you share apps with. Share another app with them here.</p>
         </div>
         {error && <Notice tone="error">{error}</Notice>}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (code.trim()) navigate(`/join/${encodeURIComponent(code.trim())}`);
+          }}
+          className="flex items-center gap-2 rounded-[16px] bg-tile p-2 pl-4 ring-1 ring-line"
+        >
+          <span className="text-[14px] font-semibold whitespace-nowrap">Have a code?</span>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            placeholder="ABCD-2345"
+            aria-label="Invite code"
+            className="h-9 min-w-0 flex-1 rounded-[10px] bg-surface px-3 font-mono text-[14px] tracking-wider uppercase outline-none focus:ring-2 focus:ring-brand/40"
+          />
+          <button disabled={!code.trim()} className="h-9 rounded-[10px] bg-brand px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-40">
+            Join
+          </button>
+        </form>
+        {joins.length > 0 && (
+          <section>
+            <h2 className="mb-2 text-[13px] font-semibold text-muted">Asking to join</h2>
+            <ul className="overflow-hidden rounded-[20px] bg-tile ring-1 ring-line">
+              {joins.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3.5 first:border-0">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full text-[15px] font-bold text-white" style={{ background: `hsl(${hue(r.id)} 55% 50%)` }}>
+                    {r.name.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{r.name}</p>
+                    <p className="text-[12.5px] text-muted">
+                      {r.space ? `${r.space} in ${r.app}` : r.app} · {since(r.at)}
+                    </p>
+                  </div>
+                  <button onClick={() => letIn(r, true)} className="h-9 rounded-[10px] bg-brand px-3.5 text-[13.5px] font-semibold text-white">Let in</button>
+                  <button onClick={() => letIn(r, false)} className="h-9 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted hover:text-ink">Decline</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {requests.incoming.length > 0 && (
           <section>
             <h2 className="mb-2 text-[13px] font-semibold text-muted">Asking to connect</h2>

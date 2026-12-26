@@ -62,15 +62,58 @@ describe("connections (ADR-033)", () => {
     expect(await names(alex)).toEqual([]);
   });
 
-  it("refuses modes that aren't built yet, with a clear message", async () => {
-    const robin = await signIn("robin");
-    const app = (await call("POST", "/v1/apps", { token: robin.token, body: { name: "Choose" } })).json;
-    const res = await call("POST", `/v1/apps/${app.id}/deployments`, {
-      token: robin.token,
-      body: { files: { "euclid.json": JSON.stringify({ name: "S", collections: {}, sharing: { connect: "sharer", choose: ["joiner"] } }), "src/main.tsx": "" } },
-    });
-    expect(res.status).toBe(400);
-    expect(JSON.stringify(res.json)).toMatch(/choose is coming soon/);
+  it("choose: the sharer can make it just them, and the joiner picks who else", async () => {
+    const [robin, alex, sam, dana] = [await signIn("robin"), await signIn("alex"), await signIn("sam"), await signIn("dana")];
+    const app = await appWith(robin, { connect: "everyone", choose: ["sharer", "joiner"] });
+    await join(alex, await invite(robin, app.id));
+    await join(sam, await invite(robin, app.id));
+    expect(await names(sam)).toEqual(["alex", "robin"]);
+
+    // The sharer picks "just me": Dana connects only with Robin, and isn't offered anyone else.
+    const justMe = (await call("POST", `/v1/apps/${app.id}/invites`, { token: robin.token, body: { role: "member", connect: "sharer" } })).json.url.split("/invite/")[1];
+    expect((await call("GET", `/v1/invites/${justMe}`, { token: dana.token })).json.connectChoices).toBeNull();
+    await join(dana, justMe);
+    expect(await names(dana)).toEqual(["robin"]);
+
+    // The joiner chooses: offered Alex and Sam, picks Alex.
+    const casey = await signIn("casey");
+    const link = await invite(robin, app.id);
+    const view = (await call("GET", `/v1/invites/${link}`, { token: casey.token })).json;
+    expect(view.connectChoices.map((p: { name: string }) => p.name.split("-")[0]).sort()).toEqual(["alex", "dana", "sam"]);
+    await call("POST", `/v1/invites/${link}/accept`, { token: casey.token, body: { connectWith: [alex.accountId] } });
+    expect(await names(casey)).toEqual(["alex", "robin"]);
+
+    // Apps that don't let the sharer choose refuse it.
+    const plain = await appWith(robin);
+    expect((await call("POST", `/v1/apps/${plain.id}/invites`, { token: robin.token, body: { role: "member", connect: "sharer" } })).status).toBe(400);
+  });
+
+  it("codes and asking to join", async () => {
+    const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
+    const app = await appWith(robin);
+    const made = (await call("POST", `/v1/apps/${app.id}/invites`, { token: robin.token, body: { role: "member", code: true, needsApproval: true } })).json;
+    expect(made.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    // Typed in lower case without the dash still works.
+    const typed = made.code.replace("-", "").toLowerCase();
+    expect((await call("GET", `/v1/invites/code/${typed}`, { token: alex.token })).json).toMatchObject({ needsApproval: true, app: { id: app.id } });
+    const asked = await call("POST", `/v1/invites/code/${typed}/accept`, { token: alex.token });
+    expect(asked.status).toBe(202);
+    expect(asked.json.pending).toBe(true);
+    expect((await call("POST", `/v1/apps/${app.id}/launch`, { token: alex.token, body: {} })).status).toBe(404); // not in yet
+
+    const requests = (await call("GET", `/v1/apps/${app.id}/join-requests`, { token: robin.token })).json.requests;
+    expect(requests.map((r: { person: { name: string } }) => r.person.name.split("-")[0])).toEqual(["alex"]);
+    await call("POST", `/v1/apps/${app.id}/join-requests/${requests[0].id}`, { token: robin.token, body: { approve: true } });
+    expect((await call("POST", `/v1/apps/${app.id}/launch`, { token: alex.token, body: {} })).status).toBe(200);
+    expect(await names(alex)).toEqual(["robin"]);
+
+    // Declined: nothing happens; and only admins see requests.
+    await call("POST", `/v1/invites/code/${typed}/accept`, { token: sam.token });
+    expect((await call("GET", `/v1/apps/${app.id}/join-requests`, { token: alex.token })).status).toBe(403);
+    const [samReq] = (await call("GET", `/v1/apps/${app.id}/join-requests`, { token: robin.token })).json.requests;
+    await call("POST", `/v1/apps/${app.id}/join-requests/${samReq.id}`, { token: robin.token, body: { approve: false } });
+    expect((await call("POST", `/v1/apps/${app.id}/launch`, { token: sam.token, body: {} })).status).toBe(404);
+    expect((await call("GET", `/v1/invites/code/ZZZZ-ZZZZ`, { token: sam.token })).status).toBe(404);
   });
 
   it("pairs: people in the app can ask to connect, and the other accepts", async () => {

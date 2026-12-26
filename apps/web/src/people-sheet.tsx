@@ -59,16 +59,17 @@ function PeopleSheet({ app, space, request, close }: { app: App; space: SpaceRef
   const [people, setPeople] = useState<AppPerson[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [canInvite, setCanInvite] = useState(false);
+  const [sharerChooses, setSharerChooses] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.appPeople(app.id, space?.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite)), (e: Error) => setError(e.message));
+    api.appPeople(app.id, space?.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite), setSharerChooses(!!r.sharerChooses)), (e: Error) => setError(e.message));
     if (request.kind !== "connect") api.connections().then((r) => setConnections(r.connections), () => {});
   }, [app.id, space?.id, request.kind]);
   const inApp = new Set(people?.map((p) => p.id));
   const outside = connections.filter((c) => !inApp.has(c.id));
 
   if (request.kind === "connect") return <ConnectSheet app={app} id={request.id} person={people?.find((p) => p.id === request.id)} error={error} done={(s) => (request.resolve(s), close())} />;
-  if (request.kind === "invite") return <InviteSheet app={app} space={space} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
+  if (request.kind === "invite") return <InviteSheet app={app} space={space} sharerChooses={sharerChooses} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
   return <PickSheet app={app} space={space} options={request.options} people={people} outside={canInvite && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
 }
 
@@ -139,10 +140,12 @@ function PickSheet(props: {
   );
 }
 
-function InviteSheet(props: { app: App; space: SpaceRef; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
-  const { app, space, outside, canInvite, error: loadError, done } = props;
+function InviteSheet(props: { app: App; space: SpaceRef; sharerChooses: boolean; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
+  const { app, space, sharerChooses, outside, canInvite, error: loadError, done } = props;
+  // Apps with "choose": ["sharer"]: whether joining connects them with everyone, or just you.
+  const [connect, setConnect] = useState<"everyone" | "sharer">("everyone");
   const [added, setAdded] = useState<string[]>([]);
-  const [link, setLink] = useState<{ url: string; own: boolean } | null>(null);
+  const [link, setLink] = useState<{ url: string; own: boolean; code?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(loadError);
   const add = async (c: Connection) => {
@@ -156,8 +159,9 @@ function InviteSheet(props: { app: App; space: SpaceRef; outside: Connection[]; 
   // In "spaces" apps a link brings people into this space, or (own) gives them the app with a space of their own.
   const makeLink = async (own = false) => {
     try {
-      const invite = await api.createInvite(app.id, "member", own ? { ownSpace: true } : { spaceId: space?.id });
-      setLink({ url: invite.url, own });
+      const where = own ? { ownSpace: true } : { spaceId: space?.id };
+      const invite = await api.createInvite(app.id, "member", { ...where, code: true, ...(sharerChooses && { connect }) });
+      setLink({ url: invite.url, own, code: (invite as { code?: string }).code });
       setCopied(false);
       await navigator.clipboard.writeText(invite.url).then(() => setCopied(true), () => {});
     } catch (e) {
@@ -185,6 +189,21 @@ function InviteSheet(props: { app: App; space: SpaceRef; outside: Connection[]; 
           })}
           <div className="mx-2.5 mt-3 rounded-[16px] bg-surface p-3">
             <p className="flex items-center gap-1.5 text-[14px] font-semibold"><Link2 className="size-4" /> Anyone else: send a link</p>
+            {sharerChooses && !link && (
+              <div className="mt-2 flex items-center gap-2 text-[13px]">
+                <span className="text-muted">Connect them with</span>
+                {(["everyone", "sharer"] as const).map((v) => (
+                  <button key={v} onClick={() => setConnect(v)} className={`h-7 rounded-full px-2.5 font-semibold ${connect === v ? "bg-ink text-surface" : "bg-tile ring-1 ring-line"}`}>
+                    {v === "everyone" ? "Everyone here" : "Just me"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {link?.code && (
+              <p className="mt-2 text-[13px] text-muted">
+                Or they type <span className="font-mono text-[15px] font-bold tracking-wider text-ink select-text">{link.code}</span> on their People page.
+              </p>
+            )}
             {link && (
               <button onClick={() => navigator.clipboard.writeText(link.url).then(() => setCopied(true))} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-tile px-3 py-2 text-left font-mono text-[12px] break-all ring-1 ring-line">
                 <span className="min-w-0 flex-1">{link.url}</span>

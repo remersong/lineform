@@ -82,6 +82,11 @@ export default {
 From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
 - `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
   In `"sharing": "spaces"` apps, `ctx.space` is the caller's space (`{ id }`) and `ctx.data` stays inside it.
+- **Custom sharing rules without your own tables:** `ctx.members()`; `ctx.spaces.list/create/add/remove/rename`
+  (a space per project, moving people between spaces); `ctx.invites.create({ code: true, needsApproval: true })`
+  (join with a code people type on their People page, "ask to join"), then `ctx.invites.requests()` and
+  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)`. People only join through invites they accept, and it all
+  shows in Lineform's own People pages.
 - `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
   Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
@@ -154,6 +159,11 @@ the first time someone opens the app. `euclid.space` is `{ id, name }`; offer a 
 `await euclid.spaces.list()` (`[{ id, name, people, current }]`), `await euclid.spaces.create(name)` and
 `await euclid.spaces.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current space, or shares
 the app so the other person gets a space of their own. See `examples/pantry`.
+
+Fine-tune with an object: `"sharing": { "groups": "one" | "spaces", "connect": "everyone" | "sharer" | "none",
+"invite": "everyone" | "admins", "choose": ["sharer", "joiner"] }`. With `choose`, Lineform asks people instead of
+deciding: `"sharer"` lets whoever shares pick "everyone here" or "just me", and `"joiner"` lets whoever joins tick
+who else to connect with.
 
 Otherwise everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
 `useMembers()` in components) gives `[{ id, name, role, isYou, connection }]`; `id` matches documents' `ownerId`, so

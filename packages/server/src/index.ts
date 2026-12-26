@@ -23,6 +23,42 @@ export type Data = {
   remove(collection: string, id: string): Promise<void>;
 };
 
+export type Person = { id: string; name: string; role: Role };
+export type SpaceSummary = { id: string; name: string; people: number; role?: Role };
+export type Invite = { id: string; url: string; code?: string; expiresAt: string; needsApproval: boolean };
+export type JoinRequest = { id: string; person: { id: string; name: string }; spaceId: string | null; at: string };
+
+/**
+ * Sharing building blocks (ADR-033), the same ones Lineform's own screens use, for apps with their own rules. People
+ * only ever join through invites they accept; these move people who are already in the app.
+ */
+export type People = {
+  /** Make two people in the app connections (unless either removed the other before). */
+  connect(a: string, b: string): Promise<void>;
+};
+export type Spaces = {
+  /** Every space in the app, or one person's. */
+  list(personId?: string): Promise<SpaceSummary[]>;
+  /** A new space; its owner (default: the caller) must be in the app. Needs "sharing": "spaces". */
+  create(name: string, ownerId?: string): Promise<{ id: string; name: string }>;
+  /** Put someone already in the app into a space, or change their role there. */
+  add(spaceId: string, personId: string, role?: Role): Promise<void>;
+  remove(spaceId: string, personId: string): Promise<void>;
+  rename(spaceId: string, name: string): Promise<void>;
+};
+export type Invites = {
+  /**
+   * A link to join (the caller's space in "spaces" apps; spaceId: null for the app with a space of their own). `code`
+   * adds a short code to type in Lineform; `needsApproval` makes joining a request you answer with approve/decline.
+   * From the caller, else the app's owner (`from` to choose someone in the app).
+   */
+  create(options?: { spaceId?: string | null; role?: "admin" | "member"; expiresInDays?: number; maxUses?: number; code?: boolean; needsApproval?: boolean; connect?: "everyone" | "sharer"; from?: string }): Promise<Invite>;
+  /** People waiting for approval: all, or one space's. */
+  requests(spaceId?: string | null): Promise<JoinRequest[]>;
+  approve(requestId: string): Promise<void>;
+  decline(requestId: string): Promise<void>;
+};
+
 export type Context = {
   /** Who called, for requests from the app (verified by Euclid). null for webhooks and schedules. */
   user: User | null;
@@ -30,6 +66,11 @@ export type Context = {
   env: "prod" | "preview";
   /** Apps with "sharing": "spaces" (ADR-033): the caller's space. `data` reads and writes only inside it. Else null. */
   space: { id: string } | null;
+  /** Everyone in the caller's space ("spaces" apps), else in the app; or one space's. */
+  members(spaceId?: string): Promise<Person[]>;
+  spaces: Spaces;
+  invites: Invites;
+  people: People;
   data: Data;
   /** Path parameters from route() patterns like "GET /posts/:id". */
   params: Record<string, string>;
@@ -72,7 +113,19 @@ export function route(table: Record<string, Handler>): Handler {
 
 // --- Used by the builder's generated entry; not for app code ---
 
-type Binding = Data & { whoami(): Promise<{ appId: string; env: "prod" | "preview"; space?: string | null }> };
+type Binding = Data & {
+  whoami(): Promise<{ appId: string; env: "prod" | "preview"; space?: string | null }>;
+  members(spaceId?: string): Promise<Person[]>;
+  spacesList(personId?: string): Promise<SpaceSummary[]>;
+  spacesCreate(name: string, ownerId?: string): Promise<{ id: string; name: string }>;
+  spacesAdd(spaceId: string, personId: string, role?: Role): Promise<void>;
+  spacesRemove(spaceId: string, personId: string): Promise<void>;
+  spacesRename(spaceId: string, name: string): Promise<void>;
+  invitesCreate(options: Parameters<Invites["create"]>[0]): Promise<Invite>;
+  invitesRequests(spaceId?: string | null): Promise<JoinRequest[]>;
+  invitesAnswer(requestId: string, approve: boolean): Promise<unknown>;
+  peopleConnect(a: string, b: string): Promise<void>;
+};
 
 /**
  * Turns the app's Server into the isolate's fetch handler. Euclid calls it with the kind of call and the verified
@@ -84,7 +137,29 @@ export function serve(server: Server) {
       const kind = request.headers.get("x-euclid-kind");
       const user = request.headers.get("x-euclid-user");
       const scope = await env.EUCLID.whoami();
-      const ctx: Context = { user: user ? (JSON.parse(user) as User) : null, env: scope.env, space: scope.space ? { id: scope.space } : null, data: env.EUCLID, params: {} };
+      const e = env.EUCLID;
+      const ctx: Context = {
+        user: user ? (JSON.parse(user) as User) : null,
+        env: scope.env,
+        space: scope.space ? { id: scope.space } : null,
+        data: e,
+        params: {},
+        members: (spaceId) => e.members(spaceId),
+        spaces: {
+          list: (personId) => e.spacesList(personId),
+          create: (name, ownerId) => e.spacesCreate(name, ownerId),
+          add: (spaceId, personId, role) => e.spacesAdd(spaceId, personId, role),
+          remove: (spaceId, personId) => e.spacesRemove(spaceId, personId),
+          rename: (spaceId, name) => e.spacesRename(spaceId, name),
+        },
+        invites: {
+          create: (options = {}) => e.invitesCreate(options),
+          requests: (spaceId) => e.invitesRequests(spaceId),
+          approve: async (id) => void (await e.invitesAnswer(id, true)),
+          decline: async (id) => void (await e.invitesAnswer(id, false)),
+        },
+        people: { connect: (a, b) => e.peopleConnect(a, b) },
+      };
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });
         if (kind === "hook") return server.hooks ? await server.hooks(request, { ...ctx, user: null }) : new Response("Not found", { status: 404 });

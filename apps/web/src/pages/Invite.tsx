@@ -1,29 +1,48 @@
 import { NAME } from "../brand";
+import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { api, type InviteInfo, type InviteRef } from "../api";
 import { AppIcon, buttonClass, Notice, Page, Spinner } from "../components";
 import { navigate } from "../router";
 
-/** /invite/<token>: who invited you to what, and Accept. (Signed-out visitors sign in first and land back here.) */
-export function Invite({ token }: { token: string }) {
-  const [info, setInfo] = useState<Awaited<ReturnType<typeof api.invite>> | null>(null);
+/**
+ * /invite/<token> or /join/<code>: who invited you to what, and Join. If the app lets joiners choose (ADR-033), pick who
+ * else to connect with; if the invite needs approval, joining asks instead. (Signed-out visitors sign in first.)
+ */
+export function Invite({ by }: { by: InviteRef }) {
+  const [info, setInfo] = useState<InviteInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [connectWith, setConnectWith] = useState<string[]>([]);
+  const key = "token" in by ? by.token : by.code;
 
   useEffect(() => {
-    api.invite(token).then(setInfo, (e: Error) => setError(e.message));
-  }, [token]);
+    api.invite(by).then(
+      (i) => {
+        setInfo(i);
+        setConnectWith(i.connectChoices?.map((p) => p.id) ?? []);
+      },
+      (e: Error) => setError(e.message),
+    );
+  }, [key]);
 
   async function accept() {
     setBusy(true);
     try {
-      const r = await api.acceptInvite(token);
-      navigate(`/apps/${r.appId}`, { replace: true });
+      const r = await api.acceptInvite(by, info?.connectChoices ? connectWith : undefined);
+      if (r.pending) {
+        setAsked(true);
+        setBusy(false);
+      } else navigate(`/apps/${r.appId}`, { replace: true });
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   }
+
+  const toggle = (id: string) => setConnectWith((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const where = info?.space ? `${info.space} in ${info.app.name}` : info?.app.name;
 
   return (
     <Page title="Invite" back="/">
@@ -37,23 +56,42 @@ export function Invite({ token }: { token: string }) {
             <AppIcon app={info.app} size={88} />
           </div>
           <div className="space-y-1">
-            <h2 className="text-2xl font-semibold">{info.app.name}</h2>
+            <h2 className="text-2xl font-semibold">{where}</h2>
             <p className="text-muted">
               {info.invitedBy} invited you {info.role === "admin" ? "to help run this app" : "to use this app"}.
             </p>
           </div>
-          {info.alreadyIn ? (
+          {asked ? (
+            <Notice>You've asked to join. You'll find {info.app.name} in your apps once someone lets you in.</Notice>
+          ) : info.alreadyIn ? (
             <button className={buttonClass} onClick={() => navigate(`/apps/${info.app.id}`, { replace: true })}>
               You're already in. Open it
             </button>
           ) : info.usable ? (
             <div className="space-y-3">
+              {info.connectChoices && info.connectChoices.length > 0 && (
+                <div className="rounded-2xl bg-tile p-3 text-left ring-1 ring-line">
+                  <p className="px-1 pb-2 text-[13.5px] text-muted">You'll be connected with {info.invitedBy}. Also connect with:</p>
+                  {info.connectChoices.map((p) => {
+                    const on = connectWith.includes(p.id);
+                    return (
+                      <button key={p.id} onClick={() => toggle(p.id)} className="flex w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left">
+                        <span className={`grid size-5 place-items-center rounded-md ${on ? "bg-brand text-white" : "ring-2 ring-line"}`}>{on && <Check className="size-3.5" strokeWidth={3} />}</span>
+                        <span className="font-medium">{p.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
-                {busy ? "Joining…" : `Join ${info.app.name}`}
+                {busy ? "Joining…" : info.needsApproval ? `Ask to join ${info.app.name}` : `Join ${info.app.name}`}
               </button>
-              <a href={`euclid://invite/${token}`} className="block text-sm text-muted underline">
-                Open in the {NAME} iPhone app
-              </a>
+              {info.needsApproval && <p className="text-[13px] text-muted">Someone in {info.app.name} lets you in.</p>}
+              {"token" in by && (
+                <a href={`euclid://invite/${by.token}`} className="block text-sm text-muted underline">
+                  Open in the {NAME} iPhone app
+                </a>
+              )}
             </div>
           ) : (
             <Notice>{info.reason}</Notice>

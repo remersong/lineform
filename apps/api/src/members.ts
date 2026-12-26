@@ -1,8 +1,9 @@
 // Sharing (G2/G3): who's in an app, and invite links. Roles: owner (one, can't be removed), admin (manages the app and
 // can change anything), member (uses the app; access modes decide what they see). docs/api.md
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { appSharing, areConnected, assertCanShare, connectionStatuses, connectOnJoin } from "./connections";
+import { answerJoinRequest, createInvite, findInvite, inviteView, joinRequests, joinWithInvite, type JoinResult } from "./invites";
 import { notifyPeople } from "./live";
 import { addToSpace, requireSpace, sessionSpace, spaceRole, type Space } from "./spaces";
 import { appForMember, requireAdmin } from "./apps";
@@ -11,9 +12,7 @@ import { requireAppToken, type DataEnv } from "./data";
 import { cors } from "hono/cors";
 import type { AppEnv } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
-import { hashToken, randomToken } from "./tokens";
 
-const INVITE_PREFIX = "eu_inv_";
 const Role = z.enum(["admin", "member"]);
 
 export const memberRoutes = new Hono<AppEnv>();
@@ -149,6 +148,8 @@ memberRoutes.get("/:appId/people", async (c) => {
   return c.json({
     people: await peopleIn(c.env.DB, app.id, me, space?.id),
     canInvite: rules.groups !== "none" && (role === "owner" || role === "admin" || rules.invite === "everyone"),
+    /** With "choose": ["sharer"], invites can say whether joining connects with everyone or just the sharer. */
+    sharerChooses: rules.choose.includes("sharer") && rules.connect !== "none",
     ...(space && { space: { id: space.id, name: space.name } }),
   });
 });
@@ -170,39 +171,48 @@ appMemberRoutes.get("/", async (c) => {
   return c.json({ members: await peopleIn(c.env.DB, claims.app, claims.sub, claims.space) });
 });
 
-// --- Invite links ---
+// --- Invite links (invites.ts) ---
+
+memberRoutes.use("/:appId/join-requests", requireAccount);
+memberRoutes.use("/:appId/join-requests/*", requireAccount);
 
 memberRoutes.post("/:appId/invites", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
   const body = await parseJson(
     c.req.raw,
-    z.object({ role: Role, expiresInDays: z.number().int().min(1).max(30).default(7), maxUses: z.number().int().min(1).max(100).optional(), spaceId: z.string().max(64).optional(), ownSpace: z.boolean().optional() }),
+    z.object({
+      role: Role,
+      expiresInDays: z.number().int().min(1).max(30).default(7),
+      maxUses: z.number().int().min(1).max(100).optional(),
+      spaceId: z.string().max(64).optional(),
+      ownSpace: z.boolean().optional(),
+      connect: z.enum(["everyone", "sharer"]).optional(),
+      code: z.boolean().optional(),
+      needsApproval: z.boolean().optional(),
+    }),
   );
+  const rules = await appSharing(c.env.DB, app.id);
+  if (body.connect && !rules.choose.includes("sharer")) throw invalid('This app decides connections itself (add "choose": ["sharer"] to its sharing to let people pick)');
   // In "spaces" apps a link brings people into one space (the one asked for, else the inviter's current one), or, with
   // ownSpace, gives them the app with a space of their own (sharing the app, not your data).
-  const spaces = (await appSharing(c.env.DB, app.id)).groups === "spaces";
-  const space = spaces && !body.ownSpace ? await spaceForRequest(c.env.DB, app.id, account.id, body.spaceId) : null;
+  const space = rules.groups === "spaces" && !body.ownSpace ? await spaceForRequest(c.env.DB, app.id, account.id, body.spaceId) : null;
   await requireCanInvite(c.env.DB, app, body.role, space);
-  const token = randomToken(INVITE_PREFIX);
-  const id = crypto.randomUUID();
-  const expiresAt = new Date(Date.now() + body.expiresInDays * 86400_000).toISOString();
-  await c.env.DB.prepare("insert into invites (id, app_id, role, token_hash, created_by, expires_at, max_uses, space_id) values (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, app.id, body.role, await hashToken(token), account.id, expiresAt, body.maxUses ?? null, space?.id ?? null)
-    .run();
-  // The link is shown once; only its hash is stored.
-  return c.json({ id, role: body.role, expiresAt, maxUses: body.maxUses ?? null, ...(space && { space: { id: space.id, name: space.name } }), url: `${new URL(c.req.url).origin}/invite/${token}` }, 201);
+  const invite = await createInvite(c.env.DB, new URL(c.req.url).origin, { ...body, appId: app.id, createdBy: account.id, spaceId: space?.id });
+  return c.json({ ...invite, ...(space && { space: { id: space.id, name: space.name } }) }, 201);
 });
 
 memberRoutes.get("/:appId/invites", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
   const { results } = await c.env.DB.prepare(
-    "select id, role, expires_at, max_uses, uses from invites where app_id = ? and expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') and (max_uses is null or uses < max_uses) order by expires_at",
+    "select id, role, expires_at, max_uses, uses, needs_approval, code_hash is not null as has_code from invites where app_id = ? and expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') and (max_uses is null or uses < max_uses) order by expires_at",
   )
     .bind(app.id)
-    .all<{ id: string; role: string; expires_at: string; max_uses: number | null; uses: number }>();
-  return c.json({ invites: results.map((r) => ({ id: r.id, role: r.role, expiresAt: r.expires_at, maxUses: r.max_uses, uses: r.uses })) });
+    .all<{ id: string; role: string; expires_at: string; max_uses: number | null; uses: number; needs_approval: number; has_code: number }>();
+  return c.json({
+    invites: results.map((r) => ({ id: r.id, role: r.role, expiresAt: r.expires_at, maxUses: r.max_uses, uses: r.uses, needsApproval: !!r.needs_approval, hasCode: !!r.has_code })),
+  });
 });
 
 memberRoutes.delete("/:appId/invites/:inviteId", async (c) => {
@@ -212,65 +222,98 @@ memberRoutes.delete("/:appId/invites/:inviteId", async (c) => {
   return c.body(null, 204);
 });
 
-// Accepting (mounted at /v1/invites). Signed in, because the invite becomes your membership.
+/** Who's asking to join (invites with approval): app owners and admins see all; in "spaces" apps, space owners and admins see their space's. */
+async function requestScope(db: D1Database, app: Awaited<ReturnType<typeof appForMember>>, me: string, spaceId: string | undefined) {
+  if (spaceId && (app.role === "owner" || app.role === "admin")) return spaceId; // app owners and admins can answer any
+  if (spaceId) {
+    const space = await requireSpace(db, app.id, spaceId, me);
+    if (space.role === "member") throw forbidden("Only the space's owner and admins can let people in");
+    return space.id;
+  }
+  requireAdmin(app);
+  return undefined;
+}
+
+memberRoutes.get("/:appId/join-requests", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  const scope = await requestScope(c.env.DB, app, me, c.req.query("space"));
+  return c.json({ requests: await joinRequests(c.env.DB, app.id, scope) });
+});
+
+memberRoutes.post("/:appId/join-requests/:requestId", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  const { approve } = await parseJson(c.req.raw, z.object({ approve: z.boolean() }));
+  const req = await c.env.DB.prepare("select space_id from join_requests where id = ? and app_id = ?").bind(c.req.param("requestId"), app.id).first<{ space_id: string | null }>();
+  if (!req) throw notFound("No such request");
+  await requestScope(c.env.DB, app, me, req.space_id ?? undefined);
+  return c.json(await answerJoinRequest(c.env, c.executionCtx, app.id, c.req.param("requestId"), approve));
+});
+
+// Accepting (mounted at /v1/invites), by link or by code. Signed in, because the invite becomes your membership.
 export const inviteRoutes = new Hono<AppEnv>();
 inviteRoutes.use("*", requireAccount);
 
-async function findInvite(db: D1Database, token: string) {
-  if (!token.startsWith(INVITE_PREFIX)) throw notFound("That invite link isn't valid");
-  const invite = await db
-    .prepare(
-      `select i.id, i.app_id, i.role, i.created_by, i.expires_at, i.max_uses, i.uses, i.space_id, s.name as space_name, a.name, a.icon, a.color, o.display_name as owner_name, o.email as owner_email
-       from invites i join apps a on a.id = i.app_id left join spaces s on s.id = i.space_id
-       join app_members m on m.app_id = a.id and m.role = 'owner' join accounts o on o.id = m.account_id
-       where i.token_hash = ?`,
-    )
-    .bind(await hashToken(token))
-    .first<{ id: string; app_id: string; role: string; created_by: string; space_id: string | null; space_name: string | null; expires_at: string; max_uses: number | null; uses: number; name: string; icon: string | null; color: string | null; owner_name: string | null; owner_email: string }>();
-  if (!invite) throw notFound("That invite link isn't valid, or it was revoked");
-  const expired = invite.expires_at < new Date().toISOString();
-  const used = invite.max_uses !== null && invite.uses >= invite.max_uses;
-  return { invite, usable: !expired && !used, why: expired ? "This invite link has expired" : used ? "This invite link has been used up" : null };
+const Accept = z.object({ connectWith: z.array(z.string().max(64)).max(100).optional() });
+/** The body is optional (older shells send none). */
+async function joinBody(raw: Request): Promise<z.infer<typeof Accept>> {
+  const text = await raw.text();
+  if (!text.trim()) return {};
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw invalid("The body must be JSON");
+  }
+  const parsed = Accept.safeParse(json);
+  if (!parsed.success) throw invalid("connectWith must be a list of account ids");
+  return parsed.data;
 }
 
-inviteRoutes.get("/:token", async (c) => {
-  const { invite, usable, why } = await findInvite(c.env.DB, c.req.param("token"));
-  const member = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(invite.app_id, c.get("account").id).first<{ role: string }>();
-  return c.json({
-    app: { id: invite.app_id, name: invite.name, icon: invite.icon, color: invite.color },
-    ...(invite.space_name && { space: invite.space_name }),
-    invitedBy: invite.owner_name ?? invite.owner_email,
-    role: invite.role,
-    usable,
-    reason: why,
-    alreadyIn: member?.role ?? null,
-  });
+inviteRoutes.get("/code/:code", async (c) => c.json(await inviteView(c.env.DB, await findInvite(c.env.DB, { code: c.req.param("code") }), c.get("account").id)));
+inviteRoutes.post("/code/:code/accept", async (c) => {
+  const { connectWith } = await joinBody(c.req.raw);
+  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { code: c.req.param("code") }), c.get("account").id, connectWith);
+  return joined(c, r);
 });
 
+inviteRoutes.get("/:token", async (c) => c.json(await inviteView(c.env.DB, await findInvite(c.env.DB, { token: c.req.param("token") }), c.get("account").id)));
 inviteRoutes.post("/:token/accept", async (c) => {
-  const accountId = c.get("account").id;
-  const { invite, usable, why } = await findInvite(c.env.DB, c.req.param("token"));
-  if (invite.space_id) {
-    // Into one space of a "spaces" app (and the app, if they aren't in it yet).
-    const inSpace = await spaceRole(c.env.DB, invite.space_id, accountId);
-    if (inSpace) return c.json({ appId: invite.app_id, spaceId: invite.space_id, role: inSpace, alreadyIn: true });
-    if (!usable) throw invalid(why!);
-    await addToSpace(c.env.DB, invite.app_id, invite.space_id, accountId, invite.role as "admin" | "member");
-    await c.env.DB.prepare("update invites set uses = uses + 1 where id = ?").bind(invite.id).run();
-    await connectOnJoin(c.env.DB, invite.app_id, accountId, invite.created_by, invite.space_id);
-    c.executionCtx.waitUntil(notifyPeople(c.env, invite.app_id, invite.space_id));
-    return c.json({ appId: invite.app_id, spaceId: invite.space_id, role: invite.role, alreadyIn: false }, 201);
-  }
-  const member = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(invite.app_id, accountId).first<{ role: string }>();
-  if (member) return c.json({ appId: invite.app_id, role: member.role, alreadyIn: true }); // never lowers a role
-  if (!usable) throw invalid(why!);
-  await assertCanShare(c.env.DB, invite.app_id, invite.role);
-  await c.env.DB.batch([
-    c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(invite.app_id, accountId, invite.role),
-    c.env.DB.prepare("update invites set uses = uses + 1 where id = ?").bind(invite.id),
-  ]);
-  await connectOnJoin(c.env.DB, invite.app_id, accountId, invite.created_by);
-  c.executionCtx.waitUntil(notifyPeople(c.env, invite.app_id));
-  return c.json({ appId: invite.app_id, role: invite.role, alreadyIn: false }, 201);
+  const { connectWith } = await joinBody(c.req.raw);
+  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { token: c.req.param("token") }), c.get("account").id, connectWith);
+  return joined(c, r);
+});
+
+/** The old shape (appId, role, alreadyIn), plus spaceId and pending for invites that need approval. */
+function joined(c: Context<AppEnv>, r: JoinResult) {
+  if (r.status === "pending") return c.json({ appId: r.appId, pending: true, requestId: r.requestId }, 202);
+  return c.json({ appId: r.appId, role: r.role, alreadyIn: r.status === "already", ...(r.spaceId && { spaceId: r.spaceId }) }, r.status === "joined" ? 201 : 200);
+}
+
+/** Requests to join any app (or space) you can let people into, for the People pages (mounted at /v1/join-requests). */
+export const myJoinRequestRoutes = new Hono<AppEnv>();
+myJoinRequestRoutes.use("*", requireAccount);
+myJoinRequestRoutes.get("/", async (c) => {
+  const me = c.get("account").id;
+  const { results } = await c.env.DB.prepare(
+    `select r.id, r.app_id, r.space_id, r.created_at, a.name as app_name, s.name as space_name, p.display_name, p.email
+     from join_requests r join apps a on a.id = r.app_id join accounts p on p.id = r.account_id left join spaces s on s.id = r.space_id
+     where exists (select 1 from app_members m where m.app_id = r.app_id and m.account_id = ? and m.role in ('owner', 'admin'))
+        or exists (select 1 from space_members sm where sm.space_id = r.space_id and sm.account_id = ? and sm.role in ('owner', 'admin'))
+     order by r.created_at`,
+  )
+    .bind(me, me)
+    .all<{ id: string; app_id: string; space_id: string | null; created_at: string; app_name: string; space_name: string | null; display_name: string | null; email: string }>();
+  return c.json({
+    requests: results.map((r) => ({
+      id: r.id,
+      appId: r.app_id,
+      app: r.app_name,
+      space: r.space_name,
+      name: r.display_name?.trim() || r.email.split("@")[0]!,
+      at: r.created_at,
+    })),
+  });
 });
 

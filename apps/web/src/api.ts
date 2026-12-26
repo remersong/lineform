@@ -89,6 +89,21 @@ export type AppRequest = {
 };
 export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none" };
 export type ConnectionRequest = { id: string; name: string; app: string | null; at: string };
+export type InviteRef = { token: string } | { code: string };
+const inviteBase = (by: InviteRef) => ("token" in by ? `/v1/invites/${by.token}` : `/v1/invites/code/${encodeURIComponent(by.code)}`);
+export type InviteInfo = {
+  app: Pick<App, "id" | "name" | "icon" | "color">;
+  space?: string;
+  invitedBy: string;
+  role: Role;
+  usable: boolean;
+  reason: string | null;
+  alreadyIn: Role | null;
+  needsApproval: boolean;
+  /** People the joiner may choose to connect with; null when it isn't theirs to choose. */
+  connectChoices: { id: string; name: string }[] | null;
+};
+export type JoinRequest = { id: string; appId: string; app: string; space: string | null; name: string; at: string };
 export type Connection = { id: string; name: string; since: string; via: string | null; apps: { id: string; name: string; icon: string | null; color: string | null }[] };
 export type Idea = { id: string; text: string; createdAt: string };
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
@@ -166,7 +181,7 @@ export const api = {
   removeConnection: (id: string) => req<void>("DELETE", `/v1/connections/${id}`),
   /** Everyone in an app with how you stand with each, and whether you can bring people in (any member may ask). */
   appPeople: (appId: string, spaceId?: string) =>
-    req<{ people: AppPerson[]; canInvite: boolean; space?: { id: string; name: string } }>("GET", `/v1/apps/${appId}/people${spaceId ? `?space=${spaceId}` : ""}`),
+    req<{ people: AppPerson[]; canInvite: boolean; sharerChooses?: boolean; space?: { id: string; name: string } }>("GET", `/v1/apps/${appId}/people${spaceId ? `?space=${spaceId}` : ""}`),
   requestConnection: (to: string, appId: string) => req<{ status: "connected" | "requested" }>("POST", "/v1/connections/requests", { to, appId }),
   connectionRequests: () => req<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>("GET", "/v1/connections/requests"),
   acceptConnection: (from: string) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept`),
@@ -174,12 +189,16 @@ export const api = {
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),
-  createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean } = {}) =>
+  createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean; connect?: "everyone" | "sharer"; code?: boolean; needsApproval?: boolean } = {}) =>
     req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role, ...where }),
   revokeInvite: (appId: string, inviteId: string) => req<void>("DELETE", `/v1/apps/${appId}/invites/${inviteId}`),
-  invite: (token: string) =>
-    req<{ app: Pick<App, "id" | "name" | "icon" | "color">; invitedBy: string; role: Role; usable: boolean; reason: string | null; alreadyIn: Role | null }>("GET", `/v1/invites/${token}`),
-  acceptInvite: (token: string) => req<{ appId: string; role: Role; alreadyIn: boolean }>("POST", `/v1/invites/${token}/accept`),
+  /** An invite by link token, or by typed code. */
+  invite: (by: InviteRef) => req<InviteInfo>("GET", inviteBase(by)),
+  acceptInvite: (by: InviteRef, connectWith?: string[]) =>
+    req<{ appId: string; role?: Role; alreadyIn?: boolean; pending?: boolean }>("POST", `${inviteBase(by)}/accept`, connectWith ? { connectWith } : undefined),
+  /** Requests to join apps or spaces you can let people into. */
+  joinRequests: () => req<{ requests: JoinRequest[] }>("GET", "/v1/join-requests"),
+  answerJoinRequest: (appId: string, id: string, approve: boolean) => req<unknown>("POST", `/v1/apps/${appId}/join-requests/${id}`, { approve }),
   tokens: () => req<{ tokens: { id: string; kind: "cli" | "mcp"; label: string | null; lastUsedAt: string | null; createdAt: string }[] }>("GET", "/v1/tokens"),
   revokeToken: (id: string) => req<void>("DELETE", `/v1/tokens/${id}`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),

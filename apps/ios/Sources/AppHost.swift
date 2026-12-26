@@ -296,7 +296,11 @@ final class AppHost: ObservableObject {
             return
         }
         do {
-            let appId = try await session.api.acceptInvite(token: token)
+            let (appId, pending) = try await session.api.acceptInvite(token: token)
+            if pending {
+                openError = "You've asked to join. The app shows up in your library once someone lets you in."
+                return
+            }
             let list = try await session.api.apps()
             if let app = (list.owned + list.shared).first(where: { $0.id == appId }) {
                 log("joined \(app.slug) from an invite")

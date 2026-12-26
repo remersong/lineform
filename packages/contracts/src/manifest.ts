@@ -97,7 +97,8 @@ export const Manifest = z
     // Other apps read exports without a space, so a "spaces" app has nothing it could export.
     if (rules.groups === "spaces" && Object.keys(m.exports ?? {}).length)
       ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with spaces can't export collections: each space's data is private to it" });
-    if (rules.choose.length) ctx.addIssue({ code: "custom", path: ["sharing", "choose"], message: "sharing.choose is coming soon; leave it out for now" });
+    if (rules.choose.length && rules.connect === "none")
+      ctx.addIssue({ code: "custom", path: ["sharing", "choose"], message: 'sharing.choose needs connections: leave it out with "connect": "none"' });
     for (const [name, q] of Object.entries(m.card?.data ?? {})) {
       if ("collection" in q && !m.collections[q.collection]) ctx.addIssue({ code: "custom", path: ["card", "data", name], message: `card.data.${name}: "${"collection" in q ? q.collection : ""}" isn't one of your collections` });
     }

@@ -208,6 +208,21 @@ app has at least one space; a personal one ("Robin's") is made the first time th
 
 Apps with spaces can't `exports` collections (other apps read without a space).
 
+## Invite choices, codes and asking to join (ADR-033, built 2026-12-25)
+`POST /v1/apps/:appId/invites` also takes:
+- `connect: "everyone" | "sharer"`: what joining does to connections, only when the app has `"choose": ["sharer"]`
+  (`400` otherwise). `GET /v1/apps/:appId/people` says `sharerChooses`.
+- `code: true`: the response adds `code` (`ABCD-2345`, 8 characters without 0/O/1/I/L), stored hashed like the link.
+- `needsApproval: true`: accepting makes a request instead of joining.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/invites/:token`, `GET /v1/invites/code/:code` | the invite page: adds `space?`, `needsApproval`, and `connectChoices: [{ id, name }]` (people the joiner may choose to connect with, when the app has `"choose": ["joiner"]`; else `null`). Codes ignore case and the dash |
+| `POST /v1/invites/:token/accept`, `POST /v1/invites/code/:code/accept` | optional `{ connectWith: [ids] }` from `connectChoices`. `201` joined; `200` already in; `202 { appId, pending: true, requestId }` when the invite needs approval |
+| `GET /v1/apps/:appId/join-requests?space=` | app owners/admins (or the space's owners/admins) → `{ requests: [{ id, person: { id, name }, spaceId, at }] }` |
+| `POST /v1/apps/:appId/join-requests/:id` | `{ approve: boolean }`. Approving joins them, with the invite's role, space and connection choices |
+| `GET /v1/join-requests` | every request you can answer, across apps: `{ requests: [{ id, appId, app, space, name, at }] }` (the People pages) |
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.

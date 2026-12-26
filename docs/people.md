@@ -1,6 +1,6 @@
 # People, connections and sharing (design, ADR-033)
 
-Status: accepted 2026-12-25 (ADR-033). P1–P3 built (connections, in-app people screens with connection requests, spaces).
+Status: accepted 2026-12-25 (ADR-033). P1–P5 built: connections, in-app people screens with connection requests, spaces, sharer/joiner choices, and the server toolkit (with join codes and approval).
 
 ## The idea
 Your Lineform account is your identity in every app: apps never have sign-up, passwords or their own accounts.
