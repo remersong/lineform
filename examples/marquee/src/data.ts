@@ -1,4 +1,4 @@
-// Couch's data layer. Each person's list ("titles") and diary ("watches") are private; what OMDb and TVmaze know
+// Marquee's data layer. Each person's list ("titles") and diary ("watches") are private; what OMDb and TVmaze know
 // about a title comes through the app's server (server/index.ts), which caches it.
 import { euclid, type Doc } from "@euclid/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -76,11 +76,36 @@ export function airLabel(airdate: string) {
 
 // --- Reading: every document, kept live ---
 
+// Writes show on screen at once and save in the background (optimistic). Each collection's screens register here;
+// a write patches them immediately, and refetches are held back until the write lands so nothing flickers back.
+type AnyDoc = Doc<Record<string, unknown>>;
+const stores = new Map<string, Set<{ patch: (fn: (items: AnyDoc[]) => AnyDoc[]) => void; reload: () => void }>>();
+const inFlight = new Map<string, number>();
+
+function patchLocal(collection: string, fn: (items: AnyDoc[]) => AnyDoc[]) {
+  stores.get(collection)?.forEach((s) => s.patch(fn));
+}
+
+/** Runs a save for a collection; when the last pending one lands (or fails), refetch the truth. */
+async function saving<R>(collection: string, work: Promise<R>): Promise<R> {
+  inFlight.set(collection, (inFlight.get(collection) ?? 0) + 1);
+  try {
+    return await work;
+  } finally {
+    const left = (inFlight.get(collection) ?? 1) - 1;
+    inFlight.set(collection, left);
+    if (!left) stores.get(collection)?.forEach((s) => s.reload());
+  }
+}
+
+const stamp = () => new Date().toISOString();
+
 /** All of a collection (paging past 100), refetched whenever it changes on any device. */
 function useAll<T>(collection: string, orderBy: string) {
   const [items, setItems] = useState<Doc<T>[] | null>(null);
   const ticket = useRef(0);
   const load = useCallback(async () => {
+    if (inFlight.get(collection)) return; // a save is on its way; its own refetch follows
     const mine = ++ticket.current;
     const all: Doc<T>[] = [];
     let cursor: string | undefined;
@@ -89,11 +114,25 @@ function useAll<T>(collection: string, orderBy: string) {
       all.push(...page.items);
       cursor = page.nextCursor;
     } while (cursor && all.length < 5000);
-    if (mine === ticket.current) setItems(all);
+    if (mine === ticket.current && !inFlight.get(collection)) setItems(all);
   }, [collection, orderBy]);
   useEffect(() => {
     euclid.ready().then(load, () => {});
-    return euclid.data.onChange(collection, () => void load());
+    const store = {
+      patch: (fn: (items: AnyDoc[]) => AnyDoc[]) => {
+        ticket.current++; // drop any fetch that started before this change
+        setItems((old) => (old ? (fn(old as unknown as AnyDoc[]) as unknown as Doc<T>[]) : old));
+      },
+      reload: () => void load(),
+    };
+    const set = stores.get(collection) ?? new Set();
+    set.add(store);
+    stores.set(collection, set);
+    const off = euclid.data.onChange(collection, () => void load());
+    return () => {
+      set.delete(store);
+      off();
+    };
   }, [collection, load]);
   return { items, reload: load };
 }
@@ -107,19 +146,25 @@ export const useWatches = () => useAll<Watch>("watches", "-date");
 const entryId = (imdbId: string) => `${imdbId}_${euclid.user.id}`;
 
 export function addTitle(r: SearchResult, list: List) {
-  return euclid.data.set<Entry>("titles", entryId(r.imdbId), {
+  const id = entryId(r.imdbId);
+  const data: Entry = {
     imdbId: r.imdbId,
     kind: r.kind,
     title: r.title,
     year: r.year,
     poster: r.poster,
     list,
-    addedAt: new Date().toISOString(),
+    addedAt: stamp(),
     ...(list === "watched" && { finishedAt: today() }),
-  });
+  };
+  patchLocal("titles", (items) => [{ ...data, id, ownerId: euclid.user.id, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== id)]);
+  return saving("titles", euclid.data.set<Entry>("titles", id, data));
 }
 
-export const updateEntry = (e: Doc<Entry>, patch: Partial<Entry>) => euclid.data.update<Entry>("titles", e.id, patch);
+export function updateEntry(e: Doc<Entry>, patch: Partial<Entry>) {
+  patchLocal("titles", (items) => items.map((x) => (x.id === e.id ? { ...x, ...patch, updatedAt: stamp() } : x)));
+  return saving("titles", euclid.data.update<Entry>("titles", e.id, patch));
+}
 
 export function moveTo(e: Doc<Entry>, list: List) {
   return updateEntry(e, { list, ...(list === "watched" && !e.finishedAt && { finishedAt: today() }) });
@@ -127,13 +172,42 @@ export function moveTo(e: Doc<Entry>, list: List) {
 
 export const rate = (e: Doc<Entry>, rating: Rating | null) => updateEntry(e, { rating, ...(rating === "gaveup" && { list: "watched" as List }) });
 
-/** Logs a sitting without an episode (a movie, or a show you don't track by episode). */
+/** Removes a title; returns a function that puts it back exactly as it was (for Undo). */
+export function removeEntry(e: Doc<Entry>) {
+  patchLocal("titles", (items) => items.filter((x) => x.id !== e.id));
+  const done = saving("titles", euclid.data.remove("titles", e.id));
+  return done.then(() => () => {
+    const { id, ownerId: _o, createdAt: _c, updatedAt: _u, ...data } = e;
+    patchLocal("titles", (items) => [e as unknown as AnyDoc, ...items]);
+    return saving("titles", euclid.data.set<Entry>("titles", id, data as Entry)).then(() => {});
+  });
+}
+
+function addWatch(w: Watch) {
+  const temp = { ...w, id: `local-${Math.random().toString(36).slice(2)}`, ownerId: euclid.user.id, createdAt: stamp(), updatedAt: stamp() };
+  patchLocal("watches", (items) => [temp as unknown as AnyDoc, ...items].sort((a, b) => String(b.date).localeCompare(String(a.date))));
+  return saving("watches", euclid.data.insert<Watch>("watches", w));
+}
+
+/** Deletes a diary entry; returns a function that adds it back (for Undo). */
+export function removeWatch(w: Doc<Watch>) {
+  patchLocal("watches", (items) => items.filter((x) => x.id !== w.id));
+  return saving("watches", euclid.data.remove("watches", w.id)).then(() => () => {
+    const { id: _i, ownerId: _o, createdAt: _c, updatedAt: _u, ...data } = w;
+    return addWatch(data as Watch).then(() => {});
+  });
+}
+
+/** Logs a sitting without an episode (a movie, or a show you don't track by episode). Resolves to an Undo. */
 export async function logWatch(e: Doc<Entry>, date: string) {
-  await euclid.data.insert<Watch>("watches", { imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date });
+  const before: Partial<Entry> = { lastWatched: e.lastWatched ?? null, list: e.list, finishedAt: e.finishedAt ?? null };
   const patch: Partial<Entry> = { lastWatched: !e.lastWatched || date > e.lastWatched ? date : e.lastWatched };
   if (e.kind === "movie") Object.assign(patch, { list: "watched", finishedAt: e.finishedAt ?? date });
   else if (e.list === "want") patch.list = "watching";
-  return updateEntry(e, patch);
+  const [watch] = await Promise.all([addWatch({ imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date }), updateEntry(e, patch)]);
+  return async () => {
+    await Promise.all([removeWatch(watch), updateEntry({ ...e, ...patch }, before)]);
+  };
 }
 
 // --- Episodes ---
@@ -257,7 +331,7 @@ export async function setSeen(
   changes: Episode[],
   watched: boolean,
   options: { date?: string; diary?: Episode | null; watches?: Doc<Watch>[] } = {},
-) {
+): Promise<() => Promise<void>> {
   const seen = seenSet(e, episodes);
   for (const x of changes) seen[watched ? "add" : "delete"](epKey(x.season, x.number));
   const bySeason: Record<string, number[]> = {};
@@ -267,8 +341,8 @@ export async function setSeen(
   }
   for (const list of Object.values(bySeason)) list.sort((a, b) => a - b);
   const date = options.date ?? today();
-  const draft: Entry = { ...e, seen: bySeason, trackEpisodes: false };
-  const p = progressOf(draft, episodes);
+  const p = progressOf({ ...e, seen: bySeason, trackEpisodes: false }, episodes);
+  const before: Partial<Entry> = { seen: e.seen ?? {}, progress: e.progress ?? null, lastWatched: e.lastWatched ?? null, list: e.list, trackEpisodes: e.trackEpisodes ?? false };
   const patch: Partial<Entry> = {
     seen: bySeason,
     trackEpisodes: false,
@@ -276,21 +350,26 @@ export async function setSeen(
   };
   const ep = options.diary;
   if (watched && ep) {
-    await euclid.data.insert<Watch>("watches", { imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date, season: ep.season, episode: ep.number, episodeName: ep.name });
     patch.lastWatched = !e.lastWatched || date > e.lastWatched ? date : e.lastWatched;
     if (e.list === "want") patch.list = "watching";
   }
-  if (!watched && options.watches) {
-    // Unchecking something logged today takes it back out of the diary.
-    for (const w of options.watches) {
-      if (w.imdbId === e.imdbId && w.date === today() && changes.some((x) => x.season === w.season && x.number === w.episode)) await removeWatch(w);
-    }
-  }
-  return updateEntry(e, patch);
+  const jobs: Promise<unknown>[] = [updateEntry(e, patch)];
+  const logged = watched && ep ? addWatch({ imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date, season: ep.season, episode: ep.number, episodeName: ep.name }) : null;
+  if (logged) jobs.push(logged);
+  // Unchecking something logged today takes it back out of the diary.
+  const takenOut = !watched
+    ? (options.watches ?? []).filter((w) => w.imdbId === e.imdbId && w.date === today() && changes.some((x) => x.season === w.season && x.number === w.episode))
+    : [];
+  const restores = takenOut.map((w) => removeWatch(w));
+  await Promise.all([...jobs, ...restores]);
+  return async () => {
+    const undo: Promise<unknown>[] = [updateEntry({ ...e, ...patch }, before)];
+    if (logged) undo.push(removeWatch(await logged));
+    for (const r of restores) undo.push((await r)());
+    await Promise.all(undo);
+  };
 }
 
-export const removeEntry = (e: Doc<Entry>) => euclid.data.remove("titles", e.id);
-export const removeWatch = (w: Doc<Watch>) => euclid.data.remove("watches", w.id);
 
 // --- The server: search and what's known about a title ---
 

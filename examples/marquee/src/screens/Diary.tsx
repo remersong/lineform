@@ -1,7 +1,7 @@
 // Diary: every sitting, newest first, by month. At the top, what you were watching on this day in years past.
 import { euclid, type Doc } from "@euclid/sdk";
 import { Screen, Scroll, SwipeRow, TAB_BAR_SPACE, useNavigator, useToast } from "@euclid/ui";
-import { useCouch } from "../App";
+import { useMarquee } from "../App";
 import { removeWatch, today, type Watch } from "../data";
 import { Empty, Header, Poster, RatingMark } from "../ui";
 import { TitleScreen } from "./Title";
@@ -28,7 +28,7 @@ function yearsAgo(watches: Doc<Watch>[]) {
 }
 
 export function Diary() {
-  const { watches, entries, openSearch } = useCouch();
+  const { watches, entries, openSearch } = useMarquee();
   const nav = useNavigator();
   const toast = useToast();
   const all = watches.items ?? [];
@@ -43,9 +43,11 @@ export function Diary() {
     const e = byId.get(imdbId);
     if (e) nav.push(<TitleScreen id={e.id} />, { title: e.title });
   };
-  const remove = async (w: Doc<Watch>) => {
+  const remove = (w: Doc<Watch>) => {
     euclid.haptics.impact("light");
-    await removeWatch(w).catch((e: Error) => toast(e.message));
+    const done = removeWatch(w);
+    done.catch((e: Error) => toast(e.message));
+    toast(`Deleted ${w.title}, ${parse(w.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
 
   return (

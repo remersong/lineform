@@ -1,4 +1,4 @@
-// Couch's own pieces: posters, rating marks, headers. Dark and poster-led: the artwork does the talking.
+// Marquee's own pieces: posters, rating marks, headers. Dark and poster-led: the artwork does the talking.
 import { Ban, Heart, Meh, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ratingLabel, type Rating } from "./data";
@@ -124,8 +124,9 @@ export function Check({ on, onClick, label, size = 34 }: { on: boolean; onClick:
         e.stopPropagation();
         onClick();
       }}
+      key={String(on)}
       className={`grid shrink-0 place-items-center rounded-full transition active:scale-90 ${on ? "bg-gold text-black" : "text-white/55 ring-2 ring-inset ring-white/25"}`}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, animation: on ? "check-pop 340ms cubic-bezier(0.3, 1.5, 0.5, 1)" : undefined }}
     >
       <svg width={size * 0.46} height={size * 0.46} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: on ? 1 : 0.55 }}>
         <path d="M5 12.5l4.5 4.5L19 7.5" />

@@ -133,7 +133,8 @@ app's content still overflows, `@euclid/sdk` lets the page scroll and logs a war
 and `ToastProvider`/`useToast`. Gestures are pointer events; springs come from Motion's core
 `animate()` (about 30 KB gzipped when used; Motion's React components would be 62 KB, so they aren't used). Inline
 styles only (library code isn't scanned for Tailwind classes), themed with `--euclid-screen`, `--euclid-sheet`,
-`--euclid-row` and `--euclid-accent`.
+`--euclid-row` and `--euclid-accent`. While a `TabBar` is showing it sets `--euclid-tab-bar` (its height) so toasts and
+other bottom-pinned pieces sit above it.
 
 The builder also injects a base stylesheet (in the lowest cascade layer), sets the viewport
 (`maximum-scale=1` stops zoom on focus), and returns warnings for webby patterns (`alert`/`confirm`,

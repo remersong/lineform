@@ -1,7 +1,7 @@
 // iOS-style controls: segmented control, switch, stepper and tab bar. Inline styles (see index.ts); colors follow the
 // text color and --euclid-accent, so they fit light and dark apps.
 import { euclid } from "@euclid/sdk";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 const font = "system-ui, -apple-system, sans-serif";
 const accent = "var(--euclid-accent, #007aff)";
@@ -132,6 +132,14 @@ export type Tab<T extends string> = { id: T; label: string; icon: ReactNode };
 
 /** A bottom tab bar. Put it after your content; it sits on the bottom edge above the home indicator and handle. */
 export function TabBar<T extends string>({ tabs, value, onChange }: { tabs: Tab<T>[]; value: T; onChange: (id: T) => void }) {
+  // While a tab bar is up, toasts and other bottom-pinned pieces sit above it (--euclid-tab-bar).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--euclid-tab-bar", "56px");
+    return () => {
+      root.style.removeProperty("--euclid-tab-bar");
+    };
+  }, []);
   return (
     <nav
       role="tablist"

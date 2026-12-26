@@ -8,9 +8,9 @@ import { Library } from "./screens/Library";
 import { SearchSheet } from "./screens/Search";
 import { UpNext } from "./screens/UpNext";
 
-type Couch = { entries: ReturnType<typeof useEntries>; watches: ReturnType<typeof useWatches>; openSearch: () => void };
-const CouchContext = createContext<Couch | null>(null);
-export const useCouch = () => useContext(CouchContext)!;
+type Marquee = { entries: ReturnType<typeof useEntries>; watches: ReturnType<typeof useWatches>; openSearch: () => void };
+const MarqueeContext = createContext<Marquee | null>(null);
+export const useMarquee = () => useContext(MarqueeContext)!;
 
 export function App() {
   const { ready, error } = useEuclid();
@@ -34,10 +34,10 @@ function Provider({ children }: { children: ReactNode }) {
   const watches = useWatches();
   const [searching, setSearching] = useState(false);
   return (
-    <CouchContext.Provider value={{ entries, watches, openSearch: () => setSearching(true) }}>
+    <MarqueeContext.Provider value={{ entries, watches, openSearch: () => setSearching(true) }}>
       {children}
       <SearchSheet open={searching} onClose={() => setSearching(false)} />
-    </CouchContext.Provider>
+    </MarqueeContext.Provider>
   );
 }
 

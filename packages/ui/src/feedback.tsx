@@ -129,7 +129,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               position: "fixed",
               left: 16,
               right: 16,
-              bottom: "calc(env(safe-area-inset-bottom) + 12px)",
+              bottom: "calc(env(safe-area-inset-bottom) + var(--euclid-tab-bar, 0px) + 12px)",
               zIndex: 2000,
               margin: "0 auto",
               maxWidth: 440,

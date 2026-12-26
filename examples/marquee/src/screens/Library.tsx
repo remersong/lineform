@@ -2,7 +2,7 @@
 import type { Doc } from "@euclid/sdk";
 import { Screen, Scroll, Segmented, TAB_BAR_SPACE, useNavigator } from "@euclid/ui";
 import { useState } from "react";
-import { useCouch } from "../App";
+import { useMarquee } from "../App";
 import { LISTS, type Entry, type List } from "../data";
 import { Bar, Empty, Header, Poster, RatingMark } from "../ui";
 import { TitleScreen } from "./Title";
@@ -20,7 +20,7 @@ const EMPTY: Record<List, string> = {
 };
 
 export function Library() {
-  const { entries, openSearch } = useCouch();
+  const { entries, openSearch } = useMarquee();
   const nav = useNavigator();
   const [list, setList] = useState<List>("watching");
   const shown = (entries.items ?? []).filter((e) => e.list === list).sort(ORDER[list]);

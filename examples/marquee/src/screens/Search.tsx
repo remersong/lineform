@@ -3,12 +3,12 @@ import { euclid } from "@euclid/sdk";
 import { Sheet, useToast } from "@euclid/ui";
 import { Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useCouch } from "../App";
+import { useMarquee } from "../App";
 import { addTitle, LISTS, moveTo, search, type List, type SearchResult } from "../data";
 import { Poster } from "../ui";
 
 export function SearchSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { entries } = useCouch();
+  const { entries } = useMarquee();
   const toast = useToast();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -56,8 +56,8 @@ export function SearchSheet({ open, onClose }: { open: boolean; onClose: () => v
     try {
       // Already on a list: move it, keeping its rating, progress and dates.
       const existing = entries.items?.find((e) => e.imdbId === r.imdbId);
+      // The result's label changes to the list at once; no toast needed.
       await (existing ? moveTo(existing, list) : addTitle(r, list));
-      toast(`Added to ${LISTS.find((l) => l.id === list)!.label}`);
     } catch (e) {
       toast((e as Error).message);
     }

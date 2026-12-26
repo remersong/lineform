@@ -13,7 +13,7 @@
   color-scheme: dark;
   background: #0f0f13;
   color: #f4f4f6;
-  /* The kit, in Couch's colors */
+  /* The kit, in Marquee's colors */
   --euclid-screen: #0f0f13;
   --euclid-sheet: #1a1a21;
   --euclid-row: #1a1a21;
@@ -23,4 +23,11 @@
 }
 body {
   padding-top: 0;
+}
+
+/* A check that's just been tapped pops, so marking an episode feels physical. */
+@keyframes check-pop {
+  0% { transform: scale(0.55); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
 }

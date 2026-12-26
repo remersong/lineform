@@ -1,4 +1,4 @@
-// Couch's backend: looks shows and movies up on OMDb (IMDb ratings, posters, plots, seasons) and TVmaze (whether a
+// Marquee's backend: looks shows and movies up on OMDb (IMDb ratings, posters, plots, seasons) and TVmaze (whether a
 // show is still running and when the next episode airs), and caches what it finds in "info" so the app is fast and
 // OMDb's free daily limit never matters. The OMDb key is the owner's, added by Euclid; it never reaches a phone.
 import { route, type Context, type Server } from "@euclid/server";

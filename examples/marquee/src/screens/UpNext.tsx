@@ -4,7 +4,7 @@
 import { euclid, type Doc } from "@euclid/sdk";
 import { Screen, Scroll, TAB_BAR_SPACE, useNavigator, useToast } from "@euclid/ui";
 import { CalendarCheck } from "lucide-react";
-import { useCouch } from "../App";
+import { useMarquee } from "../App";
 import {
   airLabel,
   epLabel,
@@ -26,7 +26,7 @@ import { TitleScreen } from "./Title";
 type Row = { e: Doc<Entry>; info?: Info; episodes?: Episode[]; p: Progress | null };
 
 export function UpNext() {
-  const { entries, openSearch } = useCouch();
+  const { entries, openSearch } = useMarquee();
   const nav = useNavigator();
   const toast = useToast();
   const all = entries.items ?? [];
@@ -46,25 +46,20 @@ export function UpNext() {
   const ready = rows.filter((r) => !caughtUp(r)).sort(recent);
   const waiting = rows.filter(caughtUp).sort((a, b) => (a.p?.upcoming?.airdate ?? "9").localeCompare(b.p?.upcoming?.airdate ?? "9"));
 
-  const check = async (r: Row) => {
+  // One tap: the row moves on to the next episode at once; the toast can take it back.
+  const check = (r: Row) => {
     if (!r.p?.next || !r.episodes) return;
     const ep = r.p.next;
     euclid.haptics.notification("success");
-    try {
-      await setSeen(r.e, r.episodes, [ep], true, { diary: ep });
-      toast(`${r.e.title}: ${epLabel(ep)} watched`);
-    } catch (x) {
-      toast((x as Error).message);
-    }
+    const done = setSeen(r.e, r.episodes, [ep], true, { diary: ep });
+    done.catch((x: Error) => toast(x.message));
+    toast(`${epLabel(ep)} of ${r.e.title} watched`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
-  const log = async (r: Row) => {
-    euclid.haptics.impact("medium");
-    try {
-      await logWatch(r.e, today());
-      toast(`Logged ${r.e.title} for today`);
-    } catch (x) {
-      toast((x as Error).message);
-    }
+  const log = (r: Row) => {
+    euclid.haptics.notification("success");
+    const done = logWatch(r.e, today());
+    done.catch((x: Error) => toast(x.message));
+    toast(`${r.e.title} logged for today`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
 
   return (
@@ -95,7 +90,7 @@ export function UpNext() {
                     ) : (
                       <button
                         aria-label={`Log ${r.e.title} for today`}
-                        onClick={(x) => (x.stopPropagation(), void log(r))}
+                        onClick={(x) => (x.stopPropagation(), log(r))}
                         className="grid size-[42px] shrink-0 place-items-center rounded-full text-gold ring-2 ring-inset ring-gold/40 active:scale-90"
                       >
                         <CalendarCheck size={19} strokeWidth={2.3} />

@@ -5,7 +5,7 @@ import { euclid, type Doc } from "@euclid/sdk";
 import { Screen, Scroll, Segmented, Sheet, useNavigator, useToast } from "@euclid/ui";
 import { CalendarClock, ChevronLeft, Clock, PartyPopper, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCouch } from "../App";
+import { useMarquee } from "../App";
 import {
   aired,
   airLabel,
@@ -32,7 +32,7 @@ import {
 import { Bar, Check, GoldButton, Poster, RatingIcon, ratingColor, Ring } from "../ui";
 
 export function TitleScreen({ id }: { id: string }) {
-  const { entries, watches } = useCouch();
+  const { entries, watches } = useMarquee();
   const entry = entries.items?.find((e) => e.id === id);
   if (!entry) return <Gone />;
   return <Title entry={entry} history={(watches.items ?? []).filter((w) => w.imdbId === entry.imdbId)} />;
@@ -62,7 +62,7 @@ const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short",
 function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[] }) {
   const nav = useNavigator();
   const toast = useToast();
-  const { watches } = useCouch();
+  const { watches } = useMarquee();
   const { info, error } = useInfo(e.imdbId);
   const episodes = useEpisodes(info);
   const series = e.kind === "series";
@@ -79,48 +79,41 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
     }
   };
 
-  /** Check an episode off (or back on). Offers to mark earlier unseen episodes when checking one far ahead. */
-  const toggle = async (ep: Episode, date = today()) => {
+  /**
+   * Check an episode off (or back on). Instant, with Undo in the toast. Checking one far ahead marks just that one
+   * and offers, in the same toast, to mark the earlier ones too: no dialog in the way.
+   */
+  const toggle = (ep: Episode, date = today()) => {
     if (!episodes) return;
-    const seen = p.seen.has(epKey(ep.season, ep.number));
-    if (seen) {
+    if (p.seen.has(epKey(ep.season, ep.number))) {
       euclid.haptics.selection();
-      return run(() => setSeen(e, episodes, [ep], false, { watches: watches.items ?? [] }));
+      void setSeen(e, episodes, [ep], false, { watches: watches.items ?? [] }).catch((x: Error) => toast(x.message));
+      return;
     }
+    euclid.haptics.impact("light");
     const at = episodes.indexOf(ep);
     const before = episodes.slice(0, at).filter((x) => aired(x) && !p.seen.has(epKey(x.season, x.number)));
-    let changes = [ep];
+    const done = setSeen(e, episodes, [ep], true, { date, diary: ep });
+    done.catch((x: Error) => toast(x.message));
+    const label = date === today() ? `${epLabel(ep)} watched` : `${epLabel(ep)} logged for ${whenLabel(date)}`;
     if (before.length) {
-      const answer = await euclid.ui.dialog({
-        kind: "sheet",
-        title: `Mark ${before.length === 1 ? "the episode" : `the ${before.length} episodes`} before it too?`,
-        message: `For when you've already seen everything up to ${epLabel(ep)}.`,
-        buttons: [
-          { id: "all", label: `Mark ${before.length + 1} as watched` },
-          { id: "one", label: "Just this one" },
-          { id: "cancel", label: "Cancel", style: "cancel" },
-        ],
+      toast(label, {
+        duration: 6000,
+        action: {
+          label: before.length === 1 ? "Also the one before" : `Also the ${before.length} before`,
+          // Based on the entry before this check, plus this episode and the ones before it.
+          onAction: () => void done.then(() => setSeen(e, episodes, [...before, ep], true)).catch((x: Error) => toast(x.message)),
+        },
       });
-      if (answer === "cancel" || answer === null) return;
-      if (answer === "all") changes = [...before, ep];
+    } else {
+      toast(label, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
     }
-    euclid.haptics.notification("success");
-    await run(() => setSeen(e, episodes, changes, true, { date, diary: ep }), date === today() ? `${epLabel(ep)} watched` : `${epLabel(ep)} logged for ${whenLabel(date)}`);
   };
 
-  const remove = async () => {
-    const answer = await euclid.ui.dialog({
-      kind: "sheet",
-      title: `Remove ${e.title}?`,
-      message: "It comes off your lists. Your diary keeps the dates you watched it.",
-      buttons: [
-        { id: "remove", label: "Remove", style: "destructive" },
-        { id: "cancel", label: "Cancel", style: "cancel" },
-      ],
-    });
-    if (answer !== "remove") return;
+  const remove = () => {
     nav.pop();
-    await run(() => removeEntry(e));
+    const done = removeEntry(e);
+    toast(`Removed ${e.title}`, { duration: 6000, action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
 
   const facts = [series ? "TV series" : "Movie", info?.year ?? e.year, series && info?.totalSeasons ? `${info.totalSeasons} season${info.totalSeasons > 1 ? "s" : ""}` : info?.runtime].filter(Boolean);
@@ -171,7 +164,15 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
             <>
               <Segmented label="List" value={e.list} onChange={(list) => run(() => moveTo(e, list))} options={LISTS.map((l) => ({ value: l.id, label: l.label }))} />
               <div className="space-y-2">
-                <GoldButton onClick={() => run(() => logWatch(e, today()), "Logged for today")}>Watched it today</GoldButton>
+                <GoldButton
+                  onClick={() => {
+                    euclid.haptics.notification("success");
+                    const done = logWatch(e, today());
+                    toast("Logged for today", { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
+                  }}
+                >
+                  Watched it today
+                </GoldButton>
                 <DateLine e={e} onPick={() => setPicking("log")} />
               </div>
             </>
@@ -200,7 +201,7 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
           )}
 
           <button onClick={remove} className="w-full py-2 text-[15px] font-semibold text-red-400">
-            Remove from Couch
+            Remove from Marquee
           </button>
         </div>
       </Scroll>
@@ -211,8 +212,11 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
         onPick={(d) => {
           const what = picking;
           setPicking(null);
-          if (what && what !== "log") void toggle(what, d);
-          else void run(() => logWatch(e, d), `Logged for ${whenLabel(d)}`);
+          if (what && what !== "log") toggle(what, d);
+          else {
+            const done = logWatch(e, d);
+            toast(`Logged for ${whenLabel(d)}`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
+          }
         }}
       />
     </Screen>
@@ -311,7 +315,7 @@ function NextUp(props: {
   return (
     <section className="rounded-[22px] bg-card p-4">
       <p className="text-[17px] font-bold">Where are you up to?</p>
-      <p className="mt-1 text-[14px] leading-snug text-muted">Check off the last episode you watched below, and Couch will always know what's next. Or just log the date.</p>
+      <p className="mt-1 text-[14px] leading-snug text-muted">Check off the last episode you watched below, and Marquee will always know what's next. Or just log the date.</p>
       <div className="mt-3 flex gap-2">
         {episodes[0] && (
           <button onClick={() => onCheck(episodes[0]!)} className="h-11 flex-1 rounded-xl bg-gold text-[15px] font-bold text-black">
@@ -416,29 +420,17 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
   );
 }
 
-/** The whole season at once: marking goes straight through (no diary entries); unmarking asks first. */
+/** The whole season at once: instant, with Undo (no per-episode diary entries). */
 function SeasonAction({ e, season, allSeen, aired: list, episodes }: { e: Doc<Entry>; season: number; allSeen: boolean; aired: Episode[]; episodes: Episode[] }) {
   const toast = useToast();
-  const go = async () => {
-    if (allSeen) {
-      const answer = await euclid.ui.dialog({
-        kind: "sheet",
-        title: `Unmark season ${season}?`,
-        buttons: [
-          { id: "unmark", label: `Unmark ${list.length} episodes`, style: "destructive" },
-          { id: "cancel", label: "Cancel", style: "cancel" },
-        ],
-      });
-      if (answer !== "unmark") return;
-    }
+  const go = () => {
     euclid.haptics.notification("success");
-    await setSeen(e, episodes, list, !allSeen).then(
-      () => toast(allSeen ? `Season ${season} unmarked` : `Season ${season} watched`),
-      (x: Error) => toast(x.message),
-    );
+    const done = setSeen(e, episodes, list, !allSeen);
+    done.catch((x: Error) => toast(x.message));
+    toast(allSeen ? `Season ${season} unmarked` : `Season ${season} watched`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
   return (
-    <button onClick={go} className="mt-2 w-full py-2.5 text-[14px] font-semibold text-gold">
+    <button onClick={go} className="mt-2 w-full py-2.5 text-[14px] font-semibold text-gold active:opacity-60">
       {allSeen ? `Unmark season ${season}` : `Mark season ${season} as watched`}
     </button>
   );
