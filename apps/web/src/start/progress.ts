@@ -7,6 +7,7 @@ import { useTicker } from "../build/ticker";
 import { navigate, useSearch } from "../router";
 
 export type PathId = "codex" | "claude-code" | "mcp" | "paste";
+export const isPath = (ai?: string): ai is PathId => ai === "codex" || ai === "claude-code" || ai === "mcp" || ai === "paste";
 export type Saved = {
   path: PathId | null;
   idea: string;
@@ -33,32 +34,32 @@ const fresh = (): Saved => ({ path: null, idea: "", looks: "", done: [], started
 /** A clean start on another app, with the AI they used last. */
 const another = (s: Saved): Saved => ({ ...fresh(), path: s.path, setUp: s.setUp });
 
-/** What the address asks for: ?new from "New app", ?app= to change one, ?path= to pick the AI. */
-function asked(s: Saved, search: string): Saved {
+/** What the address asks for: ?new for another app, ?app= to change one, and at /start/<ai> that AI's steps. */
+function asked(s: Saved, search: string, ai: PathId | null): Saved {
   const q = new URLSearchParams(search);
   if (q.has("new") && (s.finished || s.existing)) s = another(s);
   const app = q.get("app");
-  const path = q.get("path") as PathId | null;
   if (app && (app !== s.appId || !s.existing)) s = { ...another(s), appId: app, existing: true };
-  if (path && ["codex", "claude-code", "mcp", "paste"].includes(path)) s = { ...s, path };
+  if (ai && ai !== s.path) s = { ...s, path: ai };
   return s;
 }
 
-export function useSaved() {
+/** Start.tsx is mounted again for each address, so the AI never changes under this. */
+export function useSaved(ai: PathId | null) {
   const search = useSearch();
   const [saved, set] = useState<Saved>(() => {
     let s = fresh();
     try {
       s = { ...s, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>) };
     } catch {}
-    return asked(s, search);
+    return asked(s, search, ai);
   });
   // Also when it changes with this page already open.
   useEffect(() => {
     if (!search) return;
-    set((s) => asked(s, search));
+    set((s) => asked(s, search, ai));
     navigate(location.pathname, { replace: true });
-  }, [search]);
+  }, [search, ai]);
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(saved));

@@ -1,22 +1,23 @@
-// The walkthrough at /start (ADR-040): from no app to a live one, with the AI someone has. Works before signing in, and New
-// app opens it too.
-import { ChevronDown } from "lucide-react";
+// The walkthrough (ADR-040): from no app to a live one, with the AI someone has. /start compares the AIs, always, and each
+// one's steps are at /start/<ai>. Works before signing in, and New app opens it too.
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import type { Account } from "../api";
 import { NAME } from "../brand";
 import { AppIcon } from "../components";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
 import { CopyButton, primary, secondary } from "../start/parts";
 import { HowToDecide } from "../start/HowToDecide";
-import { useProgress, useSaved, type PathId } from "../start/progress";
+import { isPath, useProgress, useSaved, type Saved } from "../start/progress";
 import { add, CLAUDE_PRICE, PATHS, stepsFor, type Step } from "../start/steps";
 
-export function Start({ account, onSignedIn, onUpload }: { account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
-  const { saved, update, reset } = useSaved();
+export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the address; without one, the comparison. */ ai?: string; account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
+  const { saved, update, reset } = useSaved(isPath(ai) ? ai : null);
+  const chosen = isPath(ai) ? PATHS.find((p) => p.id === ai)! : null;
   const progress = useProgress(account, saved, update);
   const { app } = progress;
-  const steps = saved.path ? stepsFor(saved.path, { account, onSignedIn, saved, update, progress }) : [];
+  const steps = chosen ? stepsFor(chosen.id, { account, onSignedIn, saved, update, progress }) : [];
   // Something that ticks itself also ticks what came before it: an app that exists means the connecting worked.
   const reached = steps.reduce((last, s, i) => (s.auto && s.isDone && s.id !== "sign-in" ? i : last), -1);
   const isDone = (s: Step, i: number) => s.isDone || (i < reached && s.id !== "sign-in" && s.id !== "try" && s.id !== "change");
@@ -66,34 +67,31 @@ export function Start({ account, onSignedIn, onUpload }: { account: Account | nu
   );
   return (
     <div ref={top} className="mx-auto max-w-[720px] px-5 pt-9 pb-24 sm:px-8">
-      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">{saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"}</h1>
-      {!saved.path && <p className="mt-2 max-w-[560px] text-[16px] text-muted">An AI writes it. {NAME} runs it: the database, sign-in, sharing, and a place on your phone. Which AI do you want to use?</p>}
-
-      {!saved.path ? (
-        <Choose onChoose={(path) => update({ path })} />
+      {chosen && (
+        <Link to="/start" className="mb-3 -ml-1 inline-flex items-center gap-0.5 text-[15px] font-semibold text-muted hover:text-ink">
+          <ChevronLeft className="size-4" /> All four AIs
+        </Link>
+      )}
+      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
+        {saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"}{chosen && ` with ${chosen.id === "paste" ? "any chatbot" : chosen.name}`}
+      </h1>
+      {!chosen ? (
+        <>
+          <p className="mt-2 max-w-[560px] text-[16px] text-muted">An AI writes it. {NAME} runs it: the database, sign-in, sharing, and a place on your phone. Which AI do you want to use?</p>
+          <p className="mt-3 max-w-[560px] text-[16px]"><b>You only need the AI to make or change your app.</b> If you stop paying for one, your app keeps running, and {NAME} is free.</p>
+          <Unfinished saved={saved} name={app?.name} onReset={reset} />
+          <Choose saved={saved} />
+        </>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-2 gap-x-5 border-b border-line sm:grid-cols-4" role="radiogroup" aria-label="Which AI">
-            {PATHS.map((p) => (
-              <button key={p.id} role="radio" aria-checked={p.id === saved.path} onClick={() => update({ path: p.id })} className={`-mb-px border-b-2 pt-1.5 pb-2.5 text-left ${p.id === saved.path ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"}`}>
-                <span className="block text-[15px] font-semibold">{p.name}</span>
-                <span className="block text-[13.5px]">{p.cost}</span>
-              </button>
-            ))}
-          </div>
-          {!finished && (
-            <p className="border-b border-line py-4 text-[15px] leading-relaxed">
-              {PATHS.find((p) => p.id === saved.path)!.about}{" "}
-              <button onClick={() => update({ path: null })} className="font-semibold text-brand hover:underline dark:text-blue-400">Compare all four</button>
-            </p>
-          )}
-          {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={saved.path === "claude-code" ? undefined : () => (update({ path: "claude-code", existing: true, appId: app.id, idea: "", looks: "", done: [], tried: null, finished: false, startedAt: new Date().toISOString() }), top.current?.scrollIntoView())} />}
+          {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " You can stop paying once your app is made, and it keeps running."}</p>}
+          {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={chosen.id === "claude-code" ? undefined : () => navigate(`/start/claude-code?app=${app.id}`)} />}
           {!finished && (
             <>
               {!setUp && <h2 className="mt-7 text-[18px] font-bold">Set up, just this once</h2>}
-              {setUp && saved.path !== "paste" && (
+              {setUp && chosen.id !== "paste" && (
                 <button onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="mt-6 text-[15px] text-muted hover:text-ink">
-                  {PATHS.find((p) => p.id === saved.path)!.name} is set up. <span className="font-semibold">{showSetup ? "Hide those steps" : "Show those steps"}</span>
+                  {chosen.name} is set up. <span className="font-semibold">{showSetup ? "Hide those steps" : "Show those steps"}</span>
                 </button>
               )}
               {(!setUp || showSetup) && list(once)}
@@ -105,7 +103,7 @@ export function Start({ account, onSignedIn, onUpload }: { account: Account | nu
       )}
 
       <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
-        {saved.path && !finished && (app || saved.idea) && <button onClick={() => (reset(), top.current?.scrollIntoView())} className="font-semibold text-muted hover:text-ink">Start a different app</button>}
+        {chosen && !finished && (app || saved.idea) && <button onClick={() => (reset(), top.current?.scrollIntoView())} className="font-semibold text-muted hover:text-ink">Start a different app</button>}
         {onUpload && <button onClick={onUpload} className="font-semibold text-muted hover:text-ink">Upload an app's folder instead</button>}
         <a href="/start.md" target="_blank" rel="noreferrer" className="font-semibold text-muted hover:text-ink">See what your AI reads</a>
       </div>
@@ -127,13 +125,26 @@ function Level({ level, label }: { level: number; label: string }) {
   );
 }
 
-function Choose({ onChoose }: { onChoose: (p: PathId) => void }) {
+/** The way back to an app they were partway through. */
+function Unfinished({ saved, name, onReset }: { saved: Saved; name?: string; onReset: () => void }) {
+  if (!saved.path || saved.finished || !(saved.idea.trim() || (name && !saved.existing))) return null;
+  return (
+    <div className="mt-5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[14px] bg-surface px-4 py-3.5 ring-1 ring-line">
+      <p className="min-w-[200px] flex-1 text-[15px] leading-snug">You're partway through {saved.existing ? `changing ${name ?? "your app"}` : (name ?? "an app")} with {saved.path === "paste" ? "a chatbot" : PATHS.find((p) => p.id === saved.path)!.name}.</p>
+      <Link to={`/start/${saved.path}`} className={primary}>Carry on</Link>
+      <button onClick={onReset} className="text-[14px] font-semibold text-muted hover:text-ink">Start a different app</button>
+    </div>
+  );
+}
+
+/** Every AI side by side. */
+function Choose({ saved }: { saved: Saved }) {
   const [why, setWhy] = useState(false);
   const rows = (onComputer: boolean) => (
     <ul className="border-t border-line">
       {PATHS.filter((p) => p.onComputer === onComputer).map((p) => (
         <li key={p.id} className="border-b border-line">
-          <button onClick={() => onChoose(p.id)} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[170px_1fr_100px]">
+          <Link to={`/start/${p.id}${saved.finished ? "?new" : ""}`} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[170px_1fr_100px]">
             <span>
               <span className="block text-[18px] leading-snug font-bold">{p.name}</span>
               <Level level={p.level} label={p.expect} />
@@ -141,9 +152,10 @@ function Choose({ onChoose }: { onChoose: (p: PathId) => void }) {
             <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}</span>
             <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">
               {p.about}
-              <span className="mt-1 block text-muted">You need: {p.needs[0]!.toLowerCase() + p.needs.slice(1)}</span>
+              <span className="mt-1 block text-muted">{saved.setUp.includes(p.id) ? "You've already set this up." : `You need: ${p.needs[0]!.toLowerCase() + p.needs.slice(1)}`}</span>
+              {p.tip && !saved.setUp.includes(p.id) && <span className="mt-1 block">{p.tip}</span>}
             </span>
-          </button>
+          </Link>
         </li>
       ))}
     </ul>
@@ -158,7 +170,7 @@ function Choose({ onChoose }: { onChoose: (p: PathId) => void }) {
       {rows(true)}
       <h2 className="mt-9 mb-3 text-[18px] font-bold">Nothing to install</h2>
       {rows(false)}
-      <p className="mt-4 text-[14.5px] text-muted">{NAME} is free. What an AI costs goes to the company that makes it, and prices are for the US. You can switch at any point: they all work on the same app.</p>
+      <p className="mt-4 text-[14.5px] text-muted">What an AI costs goes to the company that makes it, and prices are for the US. You can switch at any point: they all work on the same app.</p>
     </div>
   );
 }

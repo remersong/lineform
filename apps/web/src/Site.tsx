@@ -24,13 +24,14 @@ import { Link, match, navigate } from "./router";
 const CodeEditor = lazy(() => import("./pages/CodeEditor"));
 
 export default function Site({ path, account, setAccount, loadAccount }: { path: string; account: AccountType | null; setAccount: (a: AccountType | null) => void; loadAccount: () => void }) {
-  if (account === null && path === "/start")
+  const start = path === "/start" ? {} : match("/start/:ai", path);
+  if (account === null && start)
     return (
       <div className="h-full overflow-y-auto bg-canvas">
         <div className="mx-auto max-w-[720px] px-5 pt-6 sm:px-8">
           <Mark size={24} />
         </div>
-        <Start account={null} onSignedIn={loadAccount} />
+        <Start key={path} ai={(start as { ai?: string }).ai} account={null} onSignedIn={loadAccount} />
       </div>
     );
   if (account === null && (path === "/docs" || path.startsWith("/docs/")))
@@ -86,6 +87,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
       </Workspace>
     );
   if (path === "/start") return <StartPage account={account} />;
+  if ((m = match("/start/:ai", path))) return <StartPage ai={m.ai} account={account} />;
   if (path === "/apps") return <Apps />;
   if (path === "/docs") return <Docs />;
   if ((m = match("/docs/:page", path))) return <Docs page={m.page} />;
@@ -113,11 +115,11 @@ function PublicFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function StartPage({ account }: { account: AccountType }) {
+function StartPage({ account, ai }: { account: AccountType; ai?: string }) {
   const { uploadApp } = useWorkspace();
   return (
     <Workspace>
-      <Start account={account} onSignedIn={() => {}} onUpload={uploadApp} />
+      <Start ai={ai} account={account} onSignedIn={() => {}} onUpload={uploadApp} />
     </Workspace>
   );
 }
