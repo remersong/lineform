@@ -13,15 +13,16 @@ const PAGES = [
   { group: "Basics", id: "start", title: "Getting started", body: Start },
   { group: "Basics", id: "files", title: "An app's files", body: Files },
   { group: "Basics", id: "versions", title: "Versions and testing", body: Versions },
-  { group: "Building", id: "data", title: "Data", body: Data },
-  { group: "Building", id: "live", title: "Live updates", body: Live },
-  { group: "Building", id: "backend", title: "Backend", body: Backend },
-  { group: "Building", id: "people", title: "People and sharing", body: People },
-  { group: "Building", id: "outside", title: "Other sites and services", body: Outside },
-  { group: "Building", id: "native", title: "Native features", body: Native },
-  { group: "Building", id: "cards", title: "Library cards", body: Cards },
-  { group: "Building", id: "reminders", title: "Reminders", body: Reminders },
-  { group: "Building", id: "kit", title: "UI kit", body: Kit },
+  { group: "Concepts", id: "accounts", title: "Accounts and people", body: Accounts },
+  { group: "Concepts", id: "data", title: "The database", body: Data },
+  { group: "Concepts", id: "access", title: "Who sees what", body: Access },
+  { group: "Concepts", id: "cards", title: "Library cards", body: Cards },
+  { group: "Concepts", id: "live", title: "Live updates", body: Live },
+  { group: "Concepts", id: "backend", title: "Backend", body: Backend },
+  { group: "Features", id: "outside", title: "Other sites and services", body: Outside },
+  { group: "Features", id: "native", title: "Native features", body: Native },
+  { group: "Features", id: "reminders", title: "Reminders", body: Reminders },
+  { group: "Features", id: "kit", title: "UI kit", body: Kit },
   { group: "Reference", id: "limits", title: "Limits", body: Limits },
   { group: "Reference", id: "help", title: "When something's wrong", body: Help },
 ] as const;
@@ -91,6 +92,16 @@ function Code({ children, lang }: { children: string; lang?: string }) {
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       </button>
     </div>
+  );
+}
+
+/** A diagram with a caption: concepts are easier to see than to read. */
+function Figure({ caption, children }: { caption: string; children: ReactNode }) {
+  return (
+    <figure className="my-6 rounded-[20px] bg-surface px-4 pt-6 pb-4 ring-1 ring-line">
+      {children}
+      <figcaption className="mt-4 text-center text-[13px] text-muted">{caption}</figcaption>
+    </figure>
   );
 }
 
@@ -190,65 +201,149 @@ function Versions() {
 function Data() {
   return (
     <>
-      <P>Data lives in collections of JSON documents. Declare each one in <C>euclid.json</C> with who can see it; {NAME} stores it and enforces the rule on every request.</P>
-      <Table
-        head={["Access", "Who reads", "Who writes", "For"]}
-        rows={[
-          [<C>private</C>, "each person, their own", "their own", "each person's notes"],
-          [<C>shared</C>, "everyone in the app", "their own; admins any", "the chores, and who did them"],
-          [<C>collect</C>, "their own; admins all", "their own; admins any", "a sign-up form"],
-          [<C>readonly</C>, "everyone", "owners and admins", "a menu or price list"],
-        ]}
-      />
-      <H>Read and write</H>
-      <P>Keep it in <C>src/data.ts</C>, like the template: types, hooks to read, functions to write. Screens just call them.</P>
-      <Code lang="src/data.ts">{`import { euclid } from "@euclid/sdk";
-import { useQuery } from "@euclid/sdk/react";
+      <P>Every app gets its own database, ready to use: nothing to set up, host or connect. It holds <b>collections</b> (like folders) of <b>documents</b> (small JSON objects). You list the collections in <C>euclid.json</C>; {NAME} stores them, keeps them in sync on every device and enforces <A to="/docs/access">who sees what</A>.</P>
+      <Figure caption="Turns' database: three collections, each full of documents">
+        <div className="mx-auto grid max-w-[560px] gap-3 sm:grid-cols-3">
+          {[
+            { name: "chores", note: "shared", docs: ["Dishes · 20:00", "Trash · 21:00", "Plants · 09:00"] },
+            { name: "done", note: "shared", docs: ["dishes-2026-12-25", "trash-2026-12-24"] },
+            { name: "notes", note: "private", docs: ["Buy dish soap"] },
+          ].map((c) => (
+            <div key={c.name} className="rounded-2xl bg-tile p-3 ring-1 ring-line">
+              <p className="font-mono text-[13px] font-bold">{c.name}</p>
+              <p className="text-[11.5px] text-muted">{c.note}</p>
+              <div className="mt-2 space-y-1.5">
+                {c.docs.map((d) => (
+                  <p key={d} className="truncate rounded-lg bg-surface px-2 py-1.5 font-mono text-[11.5px]">{d}</p>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Figure>
+      <H>A document</H>
+      <P>Whatever fields you save, plus four {NAME} adds:</P>
+      <div className="my-4 overflow-x-auto rounded-[16px] bg-[#16161a] px-5 py-4 font-mono text-[13px] leading-[1.75] text-[#e8e8ec]">
+        <p>{"{"}</p>
+        <p className="pl-4">"name": "Dishes",</p>
+        <p className="pl-4">"at": "20:00",</p>
+        {[
+          ["id", '"dishes"', "yours, or made up for you"],
+          ["ownerId", '"8f4c…"', "who wrote it"],
+          ["createdAt", '"2026-12-25T18:02:11Z"', ""],
+          ["updatedAt", '"2026-12-25T19:40:03Z"', ""],
+        ].map(([k, v, note], i, all) => (
+          <p key={k} className="pl-4">
+            <span className="text-amber-300">"{k}"</span>: {v}
+            {i < all.length - 1 ? "," : ""}
+            {note && <span className="text-white/40">{"  "}// {note}</span>}
+          </p>
+        ))}
+        <p>{"}"}</p>
+      </div>
+      <H>Reading and writing</H>
+      <Code lang="src/data.ts">{`// Read: re-renders by itself when anyone changes the collection
+const { data: chores } = useQuery<Chore>("chores", { orderBy: "at" });
 
-export type Chore = { name: string; at: string }; // "Dishes", "20:00"
-export type Done = { choreId: string; date: string };
-
-// Today in the person's time zone: "2026-12-25"
-const today = () => new Date().toLocaleDateString("sv");
-
-export const useChores = () =>
-  useQuery<Chore>("chores", { orderBy: "at" });
-export const useDoneToday = () =>
-  useQuery<Done>("done", { where: { date: today() } });
-
-export const addChore = (id: string, name: string, at: string) =>
-  euclid.data.set("chores", id, { name, at });
-export const moveChore = (id: string, at: string) =>
-  euclid.data.update("chores", id, { at });
-export const markDone = (choreId: string) =>
-  euclid.data.set("done", \`\${choreId}-\${today()}\`, { choreId, date: today() });
-export const removeChore = (id: string) =>
-  euclid.data.remove("chores", id);`}</Code>
-      <P><C>useQuery</C> is live: it updates when the collection changes on anyone's device, without refreshing (see <A to="/docs/live">Live updates</A>). Every document comes back with <C>id</C>, <C>ownerId</C> (who wrote it), <C>createdAt</C> and <C>updatedAt</C>.</P>
-      <H>Queries</H>
-      <Code lang="ts">{`// Every time the dishes were done this month, newest first
-const page = await euclid.data.query("done", {
+// Write
+await euclid.data.insert("notes", { text: "Buy dish soap" });      // a new document
+await euclid.data.set("chores", "dishes", { name: "Dishes", at: "20:00" }); // own id
+await euclid.data.update("chores", "dishes", { at: "20:30" });     // change some fields
+await euclid.data.remove("chores", "dishes");`}</Code>
+      <P>Keep these in <C>src/data.ts</C>, like the template, so screens just call them.</P>
+      <H>Finding things</H>
+      <Code lang="ts">{`const page = await euclid.data.query("done", {
   where: { choreId: "dishes", date: { gte: "2026-12-01" } },
   orderBy: "-date",
   limit: 50,
 });`}</Code>
-      <P>Conditions: a plain value means equal, or use <C>ne</C>, <C>gt</C>, <C>gte</C>, <C>lt</C>, <C>lte</C> and <C>in</C>. Sort by any field, with <C>-</C> for newest or largest first. Up to 100 at a time; <C>page.nextCursor</C> gets the next page.</P>
-      <H>Your own ids</H>
-      <P>Use <C>set</C> to create or replace a document with an id you choose. Turns gives each chore a readable id and records at most one "done" per chore per day:</P>
-      <Code lang="ts">{`await euclid.data.set("chores", "dishes", { name: "Dishes", at: "20:00" });
-await euclid.data.set("done", "dishes-2026-12-25", {
-  choreId: "dishes",
-  date: "2026-12-25",
-});`}</Code>
-      <P>Tapping Done twice just saves the same document again, and the id tells a reminder whether today's is done.</P>
-      <H>Good to know</H>
+      <P>A plain value means equal; or use <C>ne</C>, <C>gt</C>, <C>gte</C>, <C>lt</C>, <C>lte</C>, <C>in</C>. Sort with <C>-</C> for newest first. Up to 100 at a time, with <C>page.nextCursor</C> for more.</P>
+      <H>Real data and test data</H>
+      <Figure caption="Trying a draft never touches what people rely on">
+        <div className="mx-auto grid max-w-[520px] grid-cols-2 gap-3 text-center">
+          <div className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+            <p className="text-[13px] font-bold">The live version</p>
+            <p className="mt-1 text-[12px] text-muted">everyone uses it</p>
+            <p className="mt-3 rounded-lg bg-emerald-500/15 py-1.5 text-[12.5px] font-semibold text-emerald-600 dark:text-emerald-400">real data</p>
+          </div>
+          <div className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+            <p className="text-[13px] font-bold">A draft</p>
+            <p className="mt-1 text-[12px] text-muted">you're trying it</p>
+            <p className="mt-3 rounded-lg bg-amber-500/15 py-1.5 text-[12.5px] font-semibold text-amber-600 dark:text-amber-400">test data</p>
+          </div>
+        </div>
+      </Figure>
       <List
         items={[
-          <>Documents are up to 64 KB. Field names <C>id</C>, <C>ownerId</C>, <C>createdAt</C>, <C>updatedAt</C> and anything starting with <C>_</C> are taken.</>,
-          <>Documents have no fixed shape and outlive versions: when you change your types, old documents keep their old fields. Handle missing fields.</>,
-          <>Every collection you use must be listed in <C>euclid.json</C>, or reads and writes fail with <C>unknown_collection</C>.</>,
-          <>Don't keep app data in <C>localStorage</C>: it doesn't sync, and on the web it isn't kept at all.</>,
-          <>For logic across everyone's data (totals, rules, one-per-person), use a <A to="/docs/backend">backend</A>.</>,
+          <>Documents are up to 64 KB, and keep their shape when your code changes: old ones keep old fields, so handle missing ones.</>,
+          <>A collection that isn't in <C>euclid.json</C> fails with <C>unknown_collection</C>.</>,
+          <>Don't keep app data in <C>localStorage</C>: it doesn't sync, and on the web it isn't kept.</>,
+        ]}
+      />
+    </>
+  );
+}
+
+function Access() {
+  type Mode = "private" | "shared" | "collect" | "readonly";
+  const [mode, setMode] = useState<Mode>("shared");
+  const ABOUT: Record<Mode, string> = {
+    private: "Each person's own. Nobody else sees it, not even the app's owner.",
+    shared: "Everyone in the app sees everything; people change their own.",
+    collect: "People add their own; only owners and admins see all of it. Forms and sign-ups.",
+    readonly: "Owners and admins write it; everyone reads. A menu, a price list.",
+  };
+  const EXAMPLE: Record<Mode, string> = { private: "notes", shared: "chores", collect: "signups", readonly: "menu" };
+  // The same rules the server enforces on every request (apps/api/src/data.ts).
+  const rows: { who: string; see: boolean; change: boolean; add: boolean }[] = [
+    { who: "Sam, who wrote it", see: true, change: mode !== "readonly", add: mode !== "readonly" },
+    { who: "Alex, also in the app", see: mode === "shared" || mode === "readonly", change: false, add: mode !== "readonly" },
+    { who: "The app's owner or an admin", see: mode !== "private", change: mode !== "private", add: true },
+  ];
+  const Mark = ({ ok }: { ok: boolean }) => (
+    <span className={`inline-grid size-6 place-items-center rounded-full text-[13px] font-bold ${ok ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-ink/[0.06] text-muted"}`}>{ok ? "✓" : "–"}</span>
+  );
+  return (
+    <>
+      <P>Each collection has one <C>access</C> setting in <C>euclid.json</C>, and {NAME} enforces it on every read and write. Pick one to see what it means for a document Sam wrote:</P>
+      <div className="my-5 rounded-[20px] bg-tile p-4 ring-1 ring-line">
+        <div className="flex flex-wrap gap-1.5 rounded-xl bg-surface p-1">
+          {(["private", "shared", "collect", "readonly"] as Mode[]).map((m) => (
+            <button key={m} onClick={() => setMode(m)} className={`flex-1 rounded-lg px-3 py-2 font-mono text-[13px] font-semibold transition ${m === mode ? "bg-tile shadow-sm ring-1 ring-line" : "text-muted hover:text-ink"}`}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 px-1 text-[14.5px]">{ABOUT[mode]}</p>
+        <table className="mt-3 w-full text-left text-[14px]">
+          <thead>
+            <tr className="text-muted">
+              <th className="py-2 font-semibold"></th>
+              <th className="py-2 text-center font-semibold">See it</th>
+              <th className="py-2 text-center font-semibold">Change it</th>
+              <th className="py-2 text-center font-semibold">Add new ones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.who} className="border-t border-line">
+                <td className="py-2.5 pr-2">{r.who}</td>
+                <td className="text-center"><Mark ok={r.see} /></td>
+                <td className="text-center"><Mark ok={r.change} /></td>
+                <td className="text-center"><Mark ok={r.add} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-3 rounded-xl bg-[#16161a] px-4 py-3 font-mono text-[12.5px] text-[#e8e8ec]">
+          "collections": {"{"} "{EXAMPLE[mode]}": {"{"} "access": "<span className="text-amber-300">{mode}</span>" {"}"} {"}"}
+        </div>
+      </div>
+      <List
+        items={[
+          <>In <C>readonly</C>, members can't write at all, so documents there come from owners and admins.</>,
+          <>An app's <A to="/docs/backend">server</A> acts as the app and can see everything, so it can count private votes or check rules. It's yours to keep honest.</>,
+          <>Need finer rules ("only the person it's assigned to can tick it")? Write through the app's server, which checks before saving.</>,
         ]}
       />
     </>
@@ -362,10 +457,45 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
   );
 }
 
-function People() {
+function Accounts() {
+  const apps = [
+    { name: "Turns", color: "#0d9488" },
+    { name: "Ballot", color: "#7c3aed" },
+    { name: "Marquee", color: "#d99a1e" },
+  ];
   return (
     <>
-      <P>Everyone you share an app with is in it together. Share from the app page: add someone by email, or make an invite link.</P>
+      <P>Everyone has one {NAME} account, and it's their sign-in for every app. Apps never have sign-up screens, passwords or accounts of their own: the moment someone opens your app, you know who they are.</P>
+      <Figure caption="One account, signed in to every app it's shared with">
+        <div className="flex items-center justify-center gap-4">
+          <div className="flex items-center gap-2.5 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
+            <span className="grid size-9 place-items-center rounded-full bg-amber-500 font-bold text-white">A</span>
+            <div>
+              <p className="text-[14px] font-bold">Alex</p>
+              <p className="text-[12px] text-muted">{NAME} account</p>
+            </div>
+          </div>
+          <svg width="44" height="96" viewBox="0 0 44 96" className="shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M2 48 C 22 48, 22 12, 42 12" /><path d="M2 48 H 42" /><path d="M2 48 C 22 48, 22 84, 42 84" />
+          </svg>
+          <div className="space-y-2">
+            {apps.map((a) => (
+              <div key={a.name} className="flex items-center gap-2 rounded-xl bg-tile px-3 py-2 ring-1 ring-line">
+                <span className="size-5 rounded-md" style={{ background: a.color }} />
+                <span className="text-[13.5px] font-semibold">{a.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Figure>
+      <H>Who's using the app</H>
+      <Code lang="ts">{`euclid.user;          // { id, displayName }: always there, no sign-in code
+euclid.app.role;      // "owner", "admin" or "member"
+// Everyone in the app: [{ id, name, role, isYou }]
+const people = await euclid.members();`}</Code>
+      <P>Every document remembers who wrote it (<C>ownerId</C>), and it matches these ids, so showing "done by Sam" is one lookup.</P>
+      <H>Sharing an app</H>
+      <P>Share from the app page: add someone by email or make an invite link. Everyone who joins is in the app together, with a role:</P>
       <Table
         head={["Role", "Can"]}
         rows={[
@@ -374,12 +504,8 @@ function People() {
           ["Member", "use it, and ask for changes"],
         ]}
       />
-      <H>Who's here</H>
-      <Code lang="tsx">{`import { useMembers } from "@euclid/sdk/react";
-
-const people = useMembers();            // [{ id, name, role, isYou }]
-const doneBy = people?.find((p) => p.id === done.ownerId)?.name;   // who did the dishes`}</Code>
-      <P><C>euclid.user</C> is the person using the app, and <C>euclid.app.role</C> their role. In a <C>shared</C> collection people can change only their own documents, so record replies or reactions as new documents.</P>
+      <H>Coming next</H>
+      <P><b>Connections</b>: the people you know on {NAME}, remembered across apps, so sharing with them is one tap. And <b>sharing modes</b> you choose per app: everyone connected, only the person who invited you, or separate spaces (each household in a grocery app keeps its own list), with an option to let the person sharing or joining decide. Apps will be able to open a picker ("assign to…") and learn only who was picked.</P>
     </>
   );
 }
@@ -431,6 +557,9 @@ if (answer === "delete") …`}</Code>
       <P><C>alert</C> and <C>confirm</C> are blocked; use this. Add <C>kind: "sheet"</C> for an action sheet.</P>
       <H>Sharing</H>
       <Code lang="ts">{`await euclid.ui.share({ text: "Join our house on Turns", url: inviteLink });`}</Code>
+      <H>Links out</H>
+      <Code lang="ts">{`await euclid.ui.open("https://maps.google.com/?q=Hudson+Deli");`}</Code>
+      <P>Opens a website or map from a tap, in its own app if the phone has it. <C>target="_blank"</C> and <C>window.open</C> are blocked.</P>
       <H>Photos</H>
       <Code lang="ts">{`const [photo] = await euclid.photos.pick({ camera: true });   // a File, resized on iPhone`}</Code>
       <P>Call it from a tap. Storing photos is coming with file uploads; for now show them or send them to a service.</P>
@@ -441,34 +570,84 @@ if (answer === "delete") …`}</Code>
 }
 
 function Cards() {
+  // The library cuts a notch from each card's bottom-right corner for the app's icon (CARD_NOTCH in @euclid/contracts).
+  const Shape = ({ w, h, notch, label, size }: { w: number; h: number; notch: number; label: string; size: string }) => (
+    <div className="text-center">
+      <div className="relative" style={{ width: w, height: h }}>
+        <div className="absolute inset-0 overflow-hidden rounded-[18px] bg-gradient-to-br from-teal-500 to-teal-700 p-3 text-left text-white" style={{ clipPath: `polygon(0 0, 100% 0, 100% calc(100% - ${notch + 5}px), calc(100% - ${notch + 5}px) calc(100% - ${notch + 5}px), calc(100% - ${notch + 5}px) 100%, 0 100%)` }}>
+          <p className="text-[11px] font-semibold opacity-75">main area</p>
+          <p className="mt-1 font-bold leading-tight" style={{ fontSize: w > 200 ? 22 : 16 }}>Dishes</p>
+          <p className="text-[12px] opacity-80">20:00</p>
+          <p className="absolute bottom-3 left-3 text-[11px] opacity-80" style={{ right: notch + 10 }}>footer · 2 of 4 done</p>
+        </div>
+        <span className="absolute right-0 bottom-0 grid place-items-center rounded-[10px] bg-teal-900 text-[10px] font-bold text-white" style={{ width: notch, height: notch }}>icon</span>
+      </div>
+      <p className="mt-2 text-[12.5px] font-semibold">{label}</p>
+      <p className="text-[11.5px] text-muted">{size}</p>
+    </div>
+  );
+  const Step = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => (
+    <div className="flex gap-3">
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-brand text-[13px] font-bold text-white">{n}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-bold">{title}</p>
+        {children}
+      </div>
+    </div>
+  );
   return (
     <>
-      <P>The card is what your app shows in the library: one useful thing at a glance, like whose turn it is tonight. It's drawn in <C>src/card.tsx</C> with React and Tailwind, and nothing on it can be tapped.</P>
-      <Code lang="euclid.json">{`"card": { "data": {
+      <P>The library shows each app as a card: a small picture of the one thing that matters right now, like the chore that's next tonight. You draw it; nothing on it can be tapped. Without one, the library shows a snapshot of your app.</P>
+      <Figure caption="Two sizes. The app's icon sits in a notch the library cuts from the corner">
+        <div className="flex flex-wrap items-end justify-center gap-6">
+          <Shape w={280} h={189} notch={42} label="Wide" size="350 × 236, the app used last" />
+          <Shape w={134} h={157} notch={34} label="Small" size="167 × 196" />
+        </div>
+      </Figure>
+      <H>Make one in three steps</H>
+      <div className="my-4 space-y-5">
+        <Step n={1} title="Say what data it needs, in euclid.json">
+          <Code lang="euclid.json">{`"card": { "data": {
   "chores": { "collection": "chores", "orderBy": "at" },
   "today":  { "collection": "done", "where": { "date": "{date}" } }
 } }`}</Code>
-      <Code lang="src/card.tsx">{`import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+          <p className="text-[14px] text-muted">Up to 5 queries. <C>{"{date}"}</C> is today in the viewer's time zone and <C>{"{me}"}</C> is the viewer. The library fetches it all in one go, under the normal access rules.</p>
+        </Step>
+        <Step n={2} title="Draw it in src/card.tsx">
+          <Code lang="src/card.tsx">{`import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 
 type Chore = { name: string; at: string };
+type Data = {
+  chores: Doc<Chore>[] | null;
+  today: Doc<{ choreId: string }>[] | null;
+};
 
-type Data = { chores: Doc<Chore>[] | null; today: Doc<{ choreId: string }>[] | null };
-
-export default function Card({ data }: CardProps<Data>) {
-  const chores = data.chores ?? [];
+export default function Card({ data, size }: CardProps<Data>) {
   const done = new Set((data.today ?? []).map((d) => d.choreId));
-  const next = chores.find((c) => !done.has(c.id));
+  const next = (data.chores ?? []).find((c) => !done.has(c.id));
+  const big = size === "wide" ? "text-3xl" : "text-xl";
   return (
     <CardLayout
       className="bg-teal-600 text-white"
-      footer={<p>{done.size} of {chores.length} done today</p>}
+      footer={<p>{done.size} done today</p>}
     >
-      <p className="text-3xl font-bold">{next ? next.name : "All done"}</p>
-      {next && <p className="opacity-80">{next.at}</p>}
+      <p className={\`\${big} font-bold\`}>{next?.name ?? "All done"}</p>
     </CardLayout>
   );
 }`}</Code>
-      <P>Cards come in two sizes, 350×236 and 167×196. The app's icon sits in a notch at the bottom right; <C>CardLayout</C> keeps it clear. Preview the card in the code editor's preview, next to the app.</P>
+          <p className="text-[14px] text-muted"><C>CardLayout</C> keeps the notch clear and puts the footer beside the icon. React and Tailwind, with your app's own theme.</p>
+        </Step>
+        <Step n={3} title="Look at it">
+          <p className="text-[14px] text-muted">Open the code editor's preview and switch to the card, with test data or none. Save a version, and the library shows it.</p>
+        </Step>
+      </div>
+      <List
+        items={[
+          <>Handle empty data (<C>null</C>, <C>[]</C>) with an inviting card, not a blank one.</>,
+          <>Images only from hosts in <C>connects</C>. No buttons, no fetching, no effects: it's a picture.</>,
+          <>Full-bleed pictures (a map, a poster) can skip <C>CardLayout</C>; keep important things out of the corner.</>,
+        ]}
+      />
     </>
   );
 }

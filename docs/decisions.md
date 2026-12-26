@@ -35,6 +35,7 @@
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Accepted (2026-12-25) |
 | 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
+| 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks | Proposed (2026-12-25) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -426,4 +427,18 @@ apps that read through their server. Polling was considered and rejected: laggy,
 A connection outlives its token by at most the token's lifetime: the hub drops connections whose token has expired, and
 the SDK reconnects with a fresh one. Costs are per change (a Durable Object request per write and one message per
 connected device), included in Workers Paid at this scale.
+
+### ADR-033: People, connections and sharing modes
+**Context.** Sharing today: invite links or email, roles, and "the app is the group". Robert sees people as a core
+strength (no accounts inside apps) and wants a built-in connections system that developers can shape: connect with
+everyone, only with the sharer, or keep groups isolated, with prebuilt options and the choice optionally handed to the
+person sharing or joining. Lineform accounts stay the sign-in for every app, whatever the mode.
+**Decision.** See docs/people.md. Connections are a platform concept (pairs of accounts, with where they came from),
+visible to each person on a People page. Apps declare `"sharing"` in euclid.json: presets `together` (default, today's
+behavior plus connections), `pairs`, `spaces`, `solo`, or `{ groups, connect, choose }`. Spaces add `space_id` to
+documents and tokens; scoping stays "from the token, never the request". Apps reach people only through shell-owned
+UI (`euclid.people.pick`, `invite`), so they learn only who was picked. Servers get `ctx.space`, `ctx.members()` and
+explicit escape hatches for custom rules.
+**Consequences.** Existing apps keep working (one space each, `together`). The data model and tokens gain a space; the
+data API, live hubs and card queries become space-aware. Guest access and Sign in with Lineform are separate, later.
 
