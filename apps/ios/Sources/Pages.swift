@@ -4,7 +4,7 @@ import SwiftUI
 // your favorites.
 
 enum HubPageID: String, CaseIterable, Identifiable {
-    case library = "Library", requests = "Requests", ideas = "Ideas"
+    case library = "Library", requests = "Requests", people = "People", ideas = "Ideas"
     var id: String { rawValue }
 }
 
@@ -382,13 +382,13 @@ private struct Composer: View {
     }
 }
 
-private struct Quiet: View {
+struct Quiet: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View { Text(text).font(.hub(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 4) }
 }
 
-private extension View {
+extension View {
     func hubCard() -> some View {
         padding(.horizontal, 16)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -397,7 +397,7 @@ private extension View {
 }
 
 /// "2 hours ago" from the API's timestamps, with or without fractions of a second.
-private func ago(_ iso: String) -> String {
+func ago(_ iso: String) -> String {
     let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     var date = f.date(from: iso)

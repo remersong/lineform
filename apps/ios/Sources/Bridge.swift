@@ -141,6 +141,23 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             // Only the app on screen, and one page at a time: an app in the background can't send anyone anywhere.
             guard webView?.window != nil else { return reply(to: id, ["opened": false]) }
             NativeUI.open(url) { [weak self] opened in self?.reply(to: id, ["opened": opened]) }
+        case "people.pick", "people.invite", "people.connect":
+            // The hub's own screens (People.swift): the app gets only what the person chose. Only the app on screen.
+            guard webView?.window != nil else { return reply(to: id, ["error": ["code": "not_visible", "message": "Open the app first"]]) }
+            let request: PeopleRequest
+            switch type {
+            case "people.pick":
+                request = .pick(title: (payload?["title"] as? String).map { String($0.prefix(80)) }, multiple: payload?["multiple"] as? Bool ?? false,
+                                connections: payload?["include"] as? String == "connections")
+            case "people.invite":
+                request = .invite
+            default:
+                guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
+                    return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
+                }
+                request = .connect(id: person)
+            }
+            PeopleSheets.present(request, api: api, appId: appId, appName: appName) { [weak self] result in self?.reply(to: id, result) }
         case "reminders.list":
             Task {
                 let permission = await Reminders.shared.permission()

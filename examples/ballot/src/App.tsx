@@ -1,7 +1,7 @@
 import { euclid } from "@euclid/sdk";
 import { useEuclid, useMembers } from "@euclid/sdk/react";
 import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Toggle, ToastProvider, useNavigator, useToast } from "@euclid/ui";
-import { Check, ChevronRight, Clock, EyeOff, Lock, Plus, Users, X } from "lucide-react";
+import { Check, ChevronRight, Clock, EyeOff, Lock, Plus, UserPlus, Users, X } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { closePoll, createPoll, deletePoll, unvote, usePolls, vote, type PollView } from "./data";
 
@@ -111,6 +111,7 @@ function Home() {
       <Scroll>
         <PullToRefresh onRefresh={refresh}>
           <div className="space-y-6 px-4 pt-2 pb-28">
+            <PeopleRow />
             {error && <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
             {polls?.length === 0 && (
               <div className="pt-24 text-center">
@@ -132,6 +133,70 @@ function Home() {
         </button>
       </div>
       <NewPollSheet open={asking} onClose={() => setAsking(false)} />
+    </Screen>
+  );
+}
+
+// --- People: who votes here. Adding people and connecting are Lineform's own screens (euclid.people). ---
+
+function PeopleRow() {
+  const people = useMembers();
+  const nav = useNavigator();
+  if (!people) return null;
+  return (
+    <button onClick={() => nav.push(<PeopleScreen />, { title: "People" })} className="flex w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm active:bg-slate-50">
+      <Faces ids={people.map((p) => p.id)} max={5} />
+      <span className="flex-1 text-[15px] font-semibold">{people.length === 1 ? "Just you so far" : `${people.length} people vote here`}</span>
+      <ChevronRight size={18} className="text-slate-400" />
+    </button>
+  );
+}
+
+const CONNECTION_LABEL = { connected: "Connected", requested: "Asked", incoming: "Wants to connect", none: "", you: "" } as const;
+
+function PeopleScreen() {
+  const people = useMembers();
+  const toast = useToast();
+  const connect = async (id: string, name: string) => {
+    const status = await euclid.people.connect(id);
+    if (status === "connected") toast(`Connected with ${name}`);
+    else if (status === "requested") toast(`Asked ${name} to connect`);
+  };
+  return (
+    <Screen>
+      <Scroll>
+        <div className="space-y-4 px-4 pt-2 pb-10">
+          <button
+            onClick={() => euclid.people.invite()}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-semibold text-white active:scale-[0.98]"
+          >
+            <UserPlus size={19} /> Add people
+          </button>
+          <ul className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            {people?.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 border-t border-slate-100 px-4 py-3 first:border-0">
+                <span className="grid size-9 place-items-center rounded-full text-[14px] font-bold text-white" style={{ background: `hsl(${hue(p.id)} 55% 52%)` }}>
+                  {p.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{p.isYou ? `${p.name} (you)` : p.name}</span>
+                  <span className="block text-[13px] text-slate-500">
+                    {[p.role === "member" ? null : p.role === "owner" ? "Made this" : "Admin", CONNECTION_LABEL[p.connection]].filter(Boolean).join(" · ") || "In Ballot"}
+                  </span>
+                </span>
+                {(p.connection === "none" || p.connection === "incoming") && (
+                  <button onClick={() => connect(p.id, p.name)} className="h-8 rounded-full bg-brand/10 px-3.5 text-[13px] font-semibold text-brand">
+                    Connect
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="px-1 text-[13px] text-slate-500">
+            Joining Ballot connects you with whoever invited you. Connect with anyone else here to share other apps with them.
+          </p>
+        </div>
+      </Scroll>
     </Screen>
   );
 }

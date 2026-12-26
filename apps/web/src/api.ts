@@ -85,6 +85,8 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
+export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none" };
+export type ConnectionRequest = { id: string; name: string; app: string | null; at: string };
 export type Connection = { id: string; name: string; since: string; via: string | null; apps: { id: string; name: string; icon: string | null; color: string | null }[] };
 export type Idea = { id: string; text: string; createdAt: string };
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
@@ -158,6 +160,12 @@ export const api = {
   /** The people you know on Lineform (ADR-033), with the apps you share. */
   connections: () => req<{ connections: Connection[] }>("GET", "/v1/connections"),
   removeConnection: (id: string) => req<void>("DELETE", `/v1/connections/${id}`),
+  /** Everyone in an app with how you stand with each, and whether you can bring people in (any member may ask). */
+  appPeople: (appId: string) => req<{ people: AppPerson[]; canInvite: boolean }>("GET", `/v1/apps/${appId}/people`),
+  requestConnection: (to: string, appId: string) => req<{ status: "connected" | "requested" }>("POST", "/v1/connections/requests", { to, appId }),
+  connectionRequests: () => req<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>("GET", "/v1/connections/requests"),
+  acceptConnection: (from: string) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept`),
+  dropConnectionRequest: (other: string) => req<void>("DELETE", `/v1/connections/requests/${other}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),

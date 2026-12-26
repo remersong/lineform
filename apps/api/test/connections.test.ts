@@ -72,4 +72,60 @@ describe("connections (ADR-033)", () => {
     expect(res.status).toBe(400);
     expect(JSON.stringify(res.json)).toMatch(/spaces are coming soon/);
   });
+
+  it("pairs: people in the app can ask to connect, and the other accepts", async () => {
+    const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
+    const app = await appWith(robin, "pairs");
+    await join(alex, await invite(robin, app.id));
+    await join(sam, await invite(robin, app.id));
+    expect(await names(alex)).toEqual(["robin"]); // not connected with Sam
+
+    // In the app, Alex sees Sam is in it but not connected.
+    const alexApp = (await call("POST", `/v1/apps/${app.id}/launch`, { token: alex.token, body: {} })).json.appToken;
+    const people = (await call("GET", "/v1/members", { token: alexApp })).json.members as { name: string; connection: string }[];
+    expect(people.find((p) => p.name.startsWith("sam"))!.connection).toBe("none");
+
+    expect((await call("POST", "/v1/connections/requests", { token: alex.token, body: { to: sam.accountId, appId: app.id } })).json.status).toBe("requested");
+    const pending = (await call("GET", "/v1/connections/requests", { token: sam.token })).json;
+    expect(pending.incoming.map((r: { name: string; app: string }) => [r.name.split("-")[0], r.app])).toEqual([["alex", "Turns"]]);
+    expect((await call("POST", `/v1/connections/requests/${alex.accountId}/accept`, { token: sam.token })).json.status).toBe("connected");
+    expect(await names(sam)).toEqual(["alex", "robin"]);
+
+    // Strangers can't be asked: you have to share the app.
+    const stranger = await signIn("stranger");
+    expect((await call("POST", "/v1/connections/requests", { token: alex.token, body: { to: stranger.accountId, appId: app.id } })).status).toBe(404);
+  });
+
+  it("asking someone who already asked you connects you straight away; declining clears it", async () => {
+    const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
+    const app = await appWith(robin, "pairs");
+    await join(alex, await invite(robin, app.id));
+    await join(sam, await invite(robin, app.id));
+    await call("POST", "/v1/connections/requests", { token: alex.token, body: { to: sam.accountId, appId: app.id } });
+    expect((await call("POST", "/v1/connections/requests", { token: sam.token, body: { to: alex.accountId, appId: app.id } })).json.status).toBe("connected");
+    const other = await appWith(robin, "pairs");
+    await join(alex, await invite(robin, other.id));
+    const dana = await signIn("dana");
+    await join(dana, await invite(robin, other.id));
+    await call("POST", "/v1/connections/requests", { token: dana.token, body: { to: alex.accountId, appId: other.id } });
+    expect((await call("DELETE", `/v1/connections/requests/${dana.accountId}`, { token: alex.token })).status).toBe(204);
+    expect((await call("GET", "/v1/connections/requests", { token: dana.token })).json.outgoing).toEqual([]);
+  });
+
+  it("members can bring people in when the app lets everyone invite, but only as members", async () => {
+    const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
+    const app = await appWith(robin); // together: everyone can invite
+    await join(alex, await invite(robin, app.id));
+    expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: alex.token, body: { role: "member" } })).status).toBe(201);
+    expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: alex.token, body: { role: "admin" } })).status).toBe(403);
+    expect((await call("POST", `/v1/apps/${app.id}/members`, { token: alex.token, body: { email: sam.email, role: "member" } })).status).toBe(201);
+    const people = (await call("GET", `/v1/apps/${app.id}/people`, { token: alex.token })).json;
+    expect(people.canInvite).toBe(true);
+    expect(people.people.map((p: { connection: string }) => p.connection).sort()).toEqual(["connected", "connected", "you"]);
+
+    const locked = await appWith(robin, { invite: "admins" });
+    await join(alex, await invite(robin, locked.id));
+    expect((await call("POST", `/v1/apps/${locked.id}/invites`, { token: alex.token, body: { role: "member" } })).status).toBe(403);
+    expect((await call("GET", `/v1/apps/${locked.id}/people`, { token: alex.token })).json.canInvite).toBe(false);
+  });
 });

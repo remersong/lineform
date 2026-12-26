@@ -2,7 +2,7 @@
 // can change anything), member (uses the app; access modes decide what they see). docs/api.md
 import { Hono } from "hono";
 import { z } from "zod";
-import { areConnected, assertCanShare, connectOnJoin } from "./connections";
+import { appSharing, areConnected, assertCanShare, connectionStatuses, connectOnJoin } from "./connections";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { requireAppToken, type DataEnv } from "./data";
@@ -43,7 +43,6 @@ memberRoutes.get("/:appId/members", async (c) => {
 // Adding someone who already has an account. Otherwise, send them an invite link.
 memberRoutes.post("/:appId/members", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
-  requireAdmin(app);
   const me = c.get("account").id;
   // By email, or by one of your connections (sharing with someone you know is one tap).
   const body = await parseJson(
@@ -54,7 +53,7 @@ memberRoutes.post("/:appId/members", async (c) => {
     ]),
   );
   const role = body.role;
-  await assertCanShare(c.env.DB, app.id, role);
+  await requireCanInvite(c.env.DB, app, role);
   let account: { id: string } | null;
   if ("accountId" in body) {
     if (!(await areConnected(c.env.DB, me, body.accountId))) throw notFound("Not one of your connections");
@@ -94,6 +93,46 @@ memberRoutes.delete("/:appId/members/:accountId", async (c) => {
   return c.body(null, 204);
 });
 
+/**
+ * Bringing people in: owners and admins can add anyone in any role; other members can add members when the app lets
+ * everyone invite ("sharing" → invite, the default). Solo apps can't be shared with members at all.
+ */
+async function requireCanInvite(db: D1Database, app: { id: string; role: string }, role: "admin" | "member") {
+  await assertCanShare(db, app.id, role);
+  if (app.role === "owner" || app.role === "admin") return;
+  if (role !== "member" || (await appSharing(db, app.id)).invite !== "everyone") throw forbidden("Only the app's owners and admins can add people");
+}
+
+async function peopleIn(db: D1Database, appId: string, me: string) {
+  const { results } = await db
+    .prepare(
+      `select m.account_id, a.display_name, a.email, m.role from app_members m join accounts a on a.id = m.account_id
+       where m.app_id = ? order by m.added_at`,
+    )
+    .bind(appId)
+    .all<{ account_id: string; display_name: string | null; email: string; role: string }>();
+  const status = await connectionStatuses(db, me, results.map((r) => r.account_id));
+  return results.map((r) => ({
+    id: r.account_id,
+    name: r.display_name?.trim() || r.email.split("@")[0]!,
+    role: r.role,
+    isYou: r.account_id === me,
+    connection: status[r.account_id]!,
+  }));
+}
+
+/** Everyone in the app, with how you stand with each (for any member: no emails). Used by the shell's people screens. */
+memberRoutes.get("/:appId/people", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  const rules = await appSharing(c.env.DB, app.id);
+  const admin = app.role === "owner" || app.role === "admin";
+  return c.json({
+    people: await peopleIn(c.env.DB, app.id, me),
+    canInvite: rules.groups !== "none" && (admin || rules.invite === "everyone"),
+  });
+});
+
 // --- Who's in the app, for the app itself (app token; mounted at /v1/members) ---
 // Every member can see the others' names and roles, so shared apps can show who wrote what. No email addresses.
 export const appMemberRoutes = new Hono<DataEnv>();
@@ -102,20 +141,8 @@ appMemberRoutes.use("*", requireAppToken);
 
 appMemberRoutes.get("/", async (c) => {
   const claims = c.get("claims");
-  const { results } = await c.env.DB.prepare(
-    `select m.account_id, a.display_name, a.email, m.role from app_members m join accounts a on a.id = m.account_id
-     where m.app_id = ? order by m.added_at`,
-  )
-    .bind(claims.app)
-    .all<{ account_id: string; display_name: string | null; email: string; role: string }>();
-  return c.json({
-    members: results.map((r) => ({
-      id: r.account_id,
-      name: r.display_name?.trim() || r.email.split("@")[0]!,
-      role: r.role,
-      isYou: r.account_id === claims.sub,
-    })),
-  });
+  // connection: how the person using the app stands with each member ("connected", "requested", …).
+  return c.json({ members: await peopleIn(c.env.DB, claims.app, claims.sub) });
 });
 
 // --- Invite links ---
@@ -123,8 +150,8 @@ appMemberRoutes.get("/", async (c) => {
 memberRoutes.post("/:appId/invites", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
-  requireAdmin(app);
   const body = await parseJson(c.req.raw, z.object({ role: Role, expiresInDays: z.number().int().min(1).max(30).default(7), maxUses: z.number().int().min(1).max(100).optional() }));
+  await requireCanInvite(c.env.DB, app, body.role);
   const token = randomToken(INVITE_PREFIX);
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + body.expiresInDays * 86400_000).toISOString();

@@ -35,7 +35,8 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
-  "sharing": "together",                          // ADR-033: "together" (default), "pairs" or "solo"
+  "sharing": "together",                          // ADR-033: "together" (default), "pairs" or "solo"; or
+                                                  // { "connect": "everyone"|"sharer"|"none", "invite": "everyone"|"admins" }
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
@@ -105,6 +106,15 @@ const list = await euclid.reminders.list();
 
 // The app's own backend (server/index.ts, ADR-031): Euclid tells it who's calling
 const res = await euclid.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
+
+// People (ADR-033). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only
+// what the person chose and never sees anyone's connections.
+const members = await euclid.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
+const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "connections" also offers
+                                                                  // the person's connections, who join when picked
+await euclid.people.invite();                 // "Add people": connections to add, or an invite link. → how many joined
+await euclid.people.connect(sam.id);          // asks to connect (the shell confirms). → 'connected'|'requested'|'cancelled'
+euclid.people.onChange(refresh);              // after someone was added or connected from this app (useMembers refreshes)
 
 // Shell
 euclid.shell.home();                          // return to the library
@@ -191,6 +201,9 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `console` | app → shell | `{ level: 'log'|'info'|'warn'|'error', text }` | No reply. Sent only in previews (the SDK wraps console.*, ≤ 50 lines/s); shells show it in a console drawer, and the hub forwards phone previews' lines to `dev-build/console` |
 | `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `euclid.photos.pick()` uses a file input on the web |
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
+| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite) |
+| `people.invite` | app → shell | none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. Members can use it when the app's `sharing.invite` is `"everyone"` (the default) |
+| `people.connect` | app → shell | `{ id }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
 | `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 

@@ -164,6 +164,13 @@ create table connection_removals (account_id text, other_id text, created_at tex
 One row per pair, with the app it formed in. A removal stops automatic reconnection for that pair. The migration
 connected everyone already sharing an app (the default mode).
 
+```sql
+-- migration 0012: asking to connect, in apps that don't connect everyone
+create table connection_requests (from_id text, to_id text, app_id text, created_at text, primary key (from_id, to_id));
+```
+A request needs both people in `app_id`. Asking someone who already asked you connects you; accepting clears both
+directions and any removal.
+
 ## Rules
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.

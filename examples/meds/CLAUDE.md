@@ -146,8 +146,18 @@ Choose what sharing does with `"sharing"` in euclid.json: `"together"` (default:
 connected with everyone in it), `"pairs"` (joining connects you only with whoever shared it) or `"solo"` (a personal
 app that can't be shared). People's connections show on their People page, so sharing your app again is one tap.
 Everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
-`useMembers()` in components) gives `[{ id, name, role, isYou }]`; `id` matches documents' `ownerId`, so you can show
-who wrote what. To let people address each other, store the other person's `id` in a `shared` document (e.g.
+`useMembers()` in components) gives `[{ id, name, role, isYou, connection }]`; `id` matches documents' `ownerId`, so
+you can show who wrote what.
+
+Never build your own sharing screens. These open Lineform's, and the app gets only the result:
+- `await euclid.people.invite()`: an "Add people" button. Any member can use it unless euclid.json says
+  `"sharing": { "invite": "admins" }`.
+- `await euclid.people.connect(member.id)`: a "Connect" button next to someone whose `connection` is `"none"` or
+  `"incoming"`. Useful in `"pairs"` apps, where people aren't connected with everyone automatically.
+- `const [who] = await euclid.people.pick({ title: "Assign to" })`: choose someone in the app (`[]` if cancelled);
+  `include: "connections"` also offers the person's connections, who join the app when picked.
+
+`useMembers()` refreshes after any of these. To let people address each other, store the other person's `id` in a `shared` document (e.g.
 `{ to: id, text }`). In a `shared` collection people can only change their own documents, so record replies or
 reactions as new documents rather than editing someone else's.
 

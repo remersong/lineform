@@ -97,3 +97,99 @@ connectionRoutes.delete("/:id", async (c) => {
   await c.env.DB.prepare("insert or ignore into connection_removals (account_id, other_id) values (?, ?)").bind(me, other).run();
   return c.body(null, 204);
 });
+
+// --- Asking to connect (apps that don't connect everyone, ADR-033) ---
+
+export type ConnectionStatus = "you" | "connected" | "requested" | "incoming" | "none";
+
+/** How `me` stands with each of `others`, for member lists ("Connect" buttons). */
+export async function connectionStatuses(db: D1Database, me: string, others: string[]): Promise<Record<string, ConnectionStatus>> {
+  const out: Record<string, ConnectionStatus> = {};
+  for (const id of others) out[id] = id === me ? "you" : "none";
+  const { results: conns } = await db.prepare("select a, b from connections where a = ? or b = ?").bind(me, me).all<{ a: string; b: string }>();
+  for (const c of conns) {
+    const other = c.a === me ? c.b : c.a;
+    if (other in out) out[other] = "connected";
+  }
+  const { results: reqs } = await db.prepare("select from_id, to_id from connection_requests where from_id = ? or to_id = ?").bind(me, me).all<{ from_id: string; to_id: string }>();
+  for (const r of reqs) {
+    const other = r.from_id === me ? r.to_id : r.from_id;
+    if (out[other] === "none") out[other] = r.from_id === me ? "requested" : "incoming";
+  }
+  return out;
+}
+
+async function sharesApp(db: D1Database, x: string, y: string, appId: string) {
+  const { results } = await db.prepare("select account_id from app_members where app_id = ? and account_id in (?, ?)").bind(appId, x, y).all();
+  return results.length === 2;
+}
+
+/** Accepting is a deliberate choice, so it overrides an earlier removal. */
+async function acceptRequest(db: D1Database, me: string, from: string, appId: string | null) {
+  const [a, b] = pair(me, from);
+  await db.batch([
+    db.prepare("insert or ignore into connections (a, b, app_id) values (?, ?, ?)").bind(a, b, appId),
+    db.prepare("delete from connection_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(from, me, me, from),
+    db.prepare("delete from connection_removals where (account_id = ? and other_id = ?) or (account_id = ? and other_id = ?)").bind(me, from, from, me),
+  ]);
+}
+
+/** Asks `to` to connect, from an app you both use. If they'd already asked you, you're connected. */
+export async function requestConnection(db: D1Database, me: string, to: string, appId: string): Promise<"connected" | "requested"> {
+  if (me === to) throw forbidden("That's you");
+  if (!(await sharesApp(db, me, to, appId))) throw notFound("You don't share that app with them");
+  if (await areConnected(db, me, to)) return "connected";
+  const theirs = await db.prepare("select app_id from connection_requests where from_id = ? and to_id = ?").bind(to, me).first<{ app_id: string | null }>();
+  if (theirs) {
+    await acceptRequest(db, me, to, theirs.app_id ?? appId);
+    return "connected";
+  }
+  await db.prepare("insert or ignore into connection_requests (from_id, to_id, app_id) values (?, ?, ?)").bind(me, to, appId).run();
+  return "requested";
+}
+
+/** Requests waiting on you, and the ones you sent. */
+connectionRoutes.get("/requests", async (c) => {
+  const me = c.get("account").id;
+  const { results } = await c.env.DB.prepare(
+    `select r.from_id, r.to_id, r.created_at, a.name as app_name,
+       coalesce(nullif(trim(acc.display_name), ''), substr(acc.email, 1, instr(acc.email, '@') - 1)) as name
+     from connection_requests r
+     left join apps a on a.id = r.app_id
+     join accounts acc on acc.id = case when r.from_id = ? then r.to_id else r.from_id end
+     where r.from_id = ? or r.to_id = ?
+     order by r.created_at desc`,
+  )
+    .bind(me, me, me)
+    .all<{ from_id: string; to_id: string; created_at: string; app_name: string | null; name: string }>();
+  const shape = (r: (typeof results)[number], id: string) => ({ id, name: r.name, app: r.app_name, at: r.created_at });
+  return c.json({
+    incoming: results.filter((r) => r.to_id === me).map((r) => shape(r, r.from_id)),
+    outgoing: results.filter((r) => r.from_id === me).map((r) => shape(r, r.to_id)),
+  });
+});
+
+connectionRoutes.post("/requests", async (c) => {
+  const me = c.get("account").id;
+  const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; appId?: unknown };
+  if (typeof body.to !== "string" || typeof body.appId !== "string") throw notFound("Who, from which app?");
+  return c.json({ status: await requestConnection(c.env.DB, me, body.to, body.appId) });
+});
+
+connectionRoutes.post("/requests/:from/accept", async (c) => {
+  const me = c.get("account").id;
+  const from = c.req.param("from");
+  const req = await c.env.DB.prepare("select app_id from connection_requests where from_id = ? and to_id = ?").bind(from, me).first<{ app_id: string | null }>();
+  if (!req) throw notFound("No request from them");
+  await acceptRequest(c.env.DB, me, from, req.app_id);
+  return c.json({ status: "connected" });
+});
+
+/** Declines a request to you, or cancels one you sent. */
+connectionRoutes.delete("/requests/:other", async (c) => {
+  const me = c.get("account").id;
+  const other = c.req.param("other");
+  const res = await c.env.DB.prepare("delete from connection_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(me, other, other, me).run();
+  if (!res.meta.changes) throw notFound("No request between you");
+  return c.body(null, 204);
+});

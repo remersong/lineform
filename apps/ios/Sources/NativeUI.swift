@@ -98,7 +98,7 @@ enum NativeUI {
     }
 
     /// The view controller on top (the running app is itself presented full screen over the library).
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         var top = window?.rootViewController
         while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }

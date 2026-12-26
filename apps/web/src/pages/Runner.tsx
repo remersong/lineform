@@ -8,6 +8,7 @@ import { buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass } from 
 import { AppIcon } from "../icon";
 import { Link, navigate } from "../router";
 import { pendingVersion, previousVersion, recordOpened } from "../versions";
+import { usePeopleSheet } from "../people-sheet";
 
 const START_TIMEOUT_MS = 10_000;
 
@@ -26,6 +27,8 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const [showInfo, setShowInfo] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const preview = !!previewDeploymentId;
+  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app);
+  const peopleRef = useRef(peopleHandlers);
 
   // Names for "Reads data from", for the apps this person can see.
   useEffect(() => {
@@ -79,6 +82,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       onTitle: setTitle,
       onStarted: () => setStarted(true),
       onAppError: setAppError,
+      people: peopleRef.current,
     });
     // An app that never says hello failed to load or crashed while starting.
     const timer = setTimeout(() => setDidntStart(true), START_TIMEOUT_MS);
@@ -140,6 +144,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
 
   return (
     <div className="relative flex h-full flex-col">
+      {peopleSheet}
       {/* The hub's bar: the way back on the left, the app's name, and its icon, which opens the app's panel. */}
       <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
         <Link

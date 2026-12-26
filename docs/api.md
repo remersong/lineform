@@ -174,7 +174,15 @@ everyone in it; `pairs`: with whoever shared it; `solo`: the app can't be shared
 |---|---|
 | `GET /v1/connections` | → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
 | `DELETE /v1/connections/:id` | → `204`. Removes it for both people; nobody leaves an app, and sharing another app later won't reconnect you automatically |
-| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your connections (instead of `email`); `403` for `solo` apps |
+| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your connections (instead of `email`); `403` for `solo` apps. Members (not just admins) may add people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
+| `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection }], canInvite }`. `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
+| `GET /v1/connections/requests` | → `{ incoming: [{ id, name, app, at }], outgoing: [...] }`. `id` is the other person |
+| `POST /v1/connections/requests` | `{ to, appId }`: ask someone you share that app with (`404` otherwise) → `{ status: "requested" }`, or `"connected"` if they'd already asked you |
+| `POST /v1/connections/requests/:from/accept` | → `{ status: "connected" }`. Accepting overrides an earlier removal |
+| `DELETE /v1/connections/requests/:other` | decline one to you, or cancel one you sent → `204` |
+
+`GET /v1/members` (app token) now also returns `connection` for each member, from the point of view of the person
+using the app.
 
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account

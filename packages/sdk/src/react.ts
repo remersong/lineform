@@ -70,7 +70,11 @@ export function useMembers() {
     load();
     const onShow = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onShow);
-    return () => document.removeEventListener("visibilitychange", onShow);
+    const off = euclid.people.onChange(load);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      off();
+    };
   }, [ready]);
   return members;
 }

@@ -58,6 +58,14 @@ export type AppToShell = {
   "ui.open": { url: string };
   /** A console line from a preview (live data apps don't send these). No reply. */
   console: { level: "log" | "info" | "warn" | "error"; text: string };
+  // People (ADR-033). The shell owns these screens, so the app learns only what the person chose.
+  /** Pick people from this app (and, with `include: "connections"`, the person's other connections, who are added to the
+   * app when picked). Reply: `{ people }`, empty if cancelled. */
+  "people.pick": { title?: string; multiple?: boolean; include?: "members" | "connections" };
+  /** The shell's "add people" screen for this app: connections to add, or an invite link to share. Reply: `{ added }`. */
+  "people.invite": undefined;
+  /** Ask to connect with someone in this app, after the shell confirms. Reply: `{ status }`. */
+  "people.connect": { id: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
   "photos.pick": { source: "library" | "camera"; multiple?: boolean; maxDimension?: number };
 };
@@ -69,6 +77,10 @@ export type DialogOptions = { kind?: "alert" | "sheet"; title?: string; message?
 export type DialogReply = { buttonId: string | null };
 export type ShareReply = { completed: boolean };
 export type OpenReply = { opened: boolean };
+export type PickedPerson = { id: string; name: string };
+export type PeopleReply = { people: PickedPerson[] };
+export type InviteReply = { added: number };
+export type ConnectReply = { status: "connected" | "requested" | "cancelled" };
 export type PickedPhoto = { name: string; type: string; width: number; height: number; base64: string };
 export type PhotosReply = { photos: PickedPhoto[] };
 

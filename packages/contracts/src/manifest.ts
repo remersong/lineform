@@ -37,21 +37,28 @@ const SharingObject = z
   .object({
     groups: z.enum(["one", "spaces"]).optional(),
     connect: z.enum(["everyone", "sharer", "none"]).optional(),
+    /** Who can bring people in: any member (as members), or only owners and admins. */
+    invite: z.enum(["everyone", "admins"]).optional(),
     choose: z.array(z.enum(["sharer", "joiner"])).max(2).optional(),
   })
   .strict();
 export const Sharing = z.union([z.enum(SHARING_PRESETS), SharingObject]);
 export type Sharing = z.infer<typeof Sharing>;
-export type SharingRules = { groups: "one" | "spaces" | "none"; connect: "everyone" | "sharer" | "none"; choose: ("sharer" | "joiner")[] };
+export type SharingRules = {
+  groups: "one" | "spaces" | "none";
+  connect: "everyone" | "sharer" | "none";
+  invite: "everyone" | "admins";
+  choose: ("sharer" | "joiner")[];
+};
 
 /** A manifest's sharing as plain rules. No manifest (or no "sharing") means "together". */
 export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules {
   const s = m?.sharing ?? "together";
-  if (s === "together") return { groups: "one", connect: "everyone", choose: [] };
-  if (s === "pairs") return { groups: "one", connect: "sharer", choose: [] };
-  if (s === "spaces") return { groups: "spaces", connect: "everyone", choose: [] };
-  if (s === "solo") return { groups: "none", connect: "none", choose: [] };
-  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", choose: s.choose ?? [] };
+  if (s === "together") return { groups: "one", connect: "everyone", invite: "everyone", choose: [] };
+  if (s === "pairs") return { groups: "one", connect: "sharer", invite: "everyone", choose: [] };
+  if (s === "spaces") return { groups: "spaces", connect: "everyone", invite: "everyone", choose: [] };
+  if (s === "solo") return { groups: "none", connect: "none", invite: "admins", choose: [] };
+  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [] };
 }
 
 export const Manifest = z

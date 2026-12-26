@@ -1,7 +1,7 @@
 // The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
 // preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
 // window and validated before use.
-import type { InitPayload, Msg, Theme } from "@euclid/bridge";
+import type { ConnectReply, InitPayload, Msg, PickedPerson, Theme } from "@euclid/bridge";
 import { AppMessage } from "@euclid/bridge/schemas";
 import { showDialog } from "./dialog";
 
@@ -25,6 +25,12 @@ export type BridgeHostOptions = {
   onNotice?: (message: string) => void;
   /** Device features the app declared in euclid.json; undeclared ones are refused. */
   device?: readonly string[];
+  /** The shell's people screens (ADR-033). Without them (previews), apps get "unsupported". */
+  people?: {
+    pick: (options: { title?: string; multiple?: boolean; include?: "members" | "connections" }) => Promise<PickedPerson[]>;
+    invite: () => Promise<number>;
+    connect: (id: string) => Promise<ConnectReply["status"]>;
+  };
 };
 
 export const currentTheme = (): Theme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -137,6 +143,23 @@ export function hostBridge(opts: BridgeHostOptions) {
           reply(msg.id, { opened: !!opened });
         }
         break;
+      case "people.pick":
+      case "people.invite":
+      case "people.connect": {
+        const people = opts.people;
+        if (!people) {
+          replyError(msg.id, "unsupported", "People screens aren't available in previews; open the app");
+          break;
+        }
+        try {
+          if (msg.type === "people.pick") reply(msg.id, { people: await people.pick(msg.payload) });
+          else if (msg.type === "people.invite") reply(msg.id, { added: await people.invite() });
+          else reply(msg.id, { status: await people.connect(msg.payload.id) });
+        } catch (err) {
+          replyError(msg.id, "people_failed", (err as Error).message);
+        }
+        break;
+      }
       case "reminders.list":
         reply(msg.id, { supported: false, permission: "denied", reminders: [] });
         break;

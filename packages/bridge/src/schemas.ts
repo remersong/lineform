@@ -59,5 +59,11 @@ export const AppMessage = z.discriminatedUnion("type", [
     payload: z.object({ text: z.string().max(4000).optional(), url: z.url({ protocol: /^https?$/ }).max(2000).optional() }).refine((p) => p.text || p.url, "Share text or a URL"),
   }),
   Envelope.extend({ type: z.literal("ui.open"), payload: z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }) }),
+  Envelope.extend({
+    type: z.literal("people.pick"),
+    payload: z.object({ title: z.string().max(80).optional(), multiple: z.boolean().optional(), include: z.enum(["members", "connections"]).optional() }),
+  }),
+  Envelope.extend({ type: z.literal("people.invite") }),
+  Envelope.extend({ type: z.literal("people.connect"), payload: z.object({ id: z.string().min(1).max(64) }) }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

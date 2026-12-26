@@ -2,6 +2,10 @@ import type {
   AppToShell,
   ErrorReply,
   OpenReply,
+  ConnectReply,
+  InviteReply,
+  PeopleReply,
+  PickedPerson,
   ShareReply,
   DialogOptions,
   DialogReply,
@@ -38,7 +42,14 @@ export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: 
 export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
 export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
 /** Someone in this app. `id` matches documents' `ownerId`. */
-export type Member = { id: string; name: string; role: "owner" | "admin" | "member"; isYou: boolean };
+/** Someone in this app. `connection` is how the person using the app stands with them (ADR-033). */
+export type Member = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  isYou: boolean;
+  connection: "you" | "connected" | "requested" | "incoming" | "none";
+};
 
 export type CreateOptions = {
   transport?: Transport | null;
@@ -420,6 +431,38 @@ export function createEuclid(opts: CreateOptions = {}) {
   /** Everyone in this app (names and roles), so shared apps can show who did what. */
   const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
 
+  // People (ADR-033): the shell's own screens, so apps never build sharing and learn only what the person chose.
+  const peopleListeners = new Set<() => void>();
+  const peopleChanged = () => peopleListeners.forEach((l) => l());
+  const people = {
+    /**
+     * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "connections"` it also offers the
+     * person's other connections, who join the app when picked. Resolves to [] if cancelled.
+     */
+    pick: async (options: { title?: string; multiple?: boolean; include?: "members" | "connections" } = {}): Promise<PickedPerson[]> => {
+      const picked = (await request<PeopleReply>("people.pick", options, LONG_WAIT_MS)).people;
+      if (picked.length) peopleChanged();
+      return picked;
+    },
+    /** The shell's "add people" screen for this app: add connections, or share an invite link. Resolves to how many joined. */
+    invite: async (): Promise<number> => {
+      const added = (await request<InviteReply>("people.invite", undefined, LONG_WAIT_MS)).added;
+      if (added) peopleChanged();
+      return added;
+    },
+    /** Ask to connect with someone in this app (the shell confirms first). Resolves to "connected", "requested" or "cancelled". */
+    connect: async (id: string): Promise<ConnectReply["status"]> => {
+      const status = (await request<ConnectReply>("people.connect", { id }, LONG_WAIT_MS)).status;
+      if (status !== "cancelled") peopleChanged();
+      return status;
+    },
+    /** Called after the person adds people or connects from this app (useMembers refreshes on it). */
+    onChange(listener: () => void) {
+      peopleListeners.add(listener);
+      return () => void peopleListeners.delete(listener);
+    },
+  };
+
   const geo = {
     /** Where the device is. Declare `"device": ["location"]` in euclid.json; the system may ask the person first. */
     get: () => request<LocationReply>("device.location", undefined, 60_000),
@@ -522,6 +565,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     apps,
     location: geo,
     members,
+    people,
     haptics,
     ui,
     photos,

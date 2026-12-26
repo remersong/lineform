@@ -2,7 +2,7 @@
 // with one of them in a tap; remove a connection without anyone leaving an app.
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, isAdmin, type Connection } from "../api";
+import { api, isAdmin, type Connection, type ConnectionRequest } from "../api";
 import { Notice, Spinner } from "../components";
 import { AppIcon } from "../icon";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
@@ -18,7 +18,17 @@ export function People() {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = () => api.connections().then((r) => setPeople(r.connections), (e: Error) => setError(e.message));
+  const [requests, setRequests] = useState<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>({ incoming: [], outgoing: [] });
+  const load = () =>
+    Promise.all([
+      api.connections().then((r) => setPeople(r.connections)),
+      api.connectionRequests().then(setRequests),
+    ]).catch((e: Error) => setError(e.message));
+  const answer = async (r: ConnectionRequest, accept: boolean) => {
+    setRequests((q) => ({ incoming: q.incoming.filter((x) => x.id !== r.id), outgoing: q.outgoing.filter((x) => x.id !== r.id) }));
+    await (accept ? api.acceptConnection(r.id) : api.dropConnectionRequest(r.id)).catch((e: Error) => setError(e.message));
+    load();
+  };
   useEffect(() => {
     load();
   }, []);
@@ -49,6 +59,26 @@ export function People() {
           <p className="mt-1 text-[14px] text-muted">You're connected with the people you share apps with. Share another app with them here.</p>
         </div>
         {error && <Notice tone="error">{error}</Notice>}
+        {requests.incoming.length > 0 && (
+          <section>
+            <h2 className="mb-2 text-[13px] font-semibold text-muted">Asking to connect</h2>
+            <ul className="overflow-hidden rounded-[20px] bg-tile ring-1 ring-line">
+              {requests.incoming.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3.5 first:border-0">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full text-[15px] font-bold text-white" style={{ background: `hsl(${hue(r.id)} 55% 50%)` }}>
+                    {r.name.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{r.name}</p>
+                    <p className="text-[12.5px] text-muted">{r.app ? `From ${r.app}` : "Wants to connect"} · {since(r.at)}</p>
+                  </div>
+                  <button onClick={() => answer(r, true)} className="h-9 rounded-[10px] bg-brand px-3.5 text-[13.5px] font-semibold text-white">Connect</button>
+                  <button onClick={() => answer(r, false)} className="h-9 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted hover:text-ink">Decline</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {!people && !error && <Spinner />}
         {people?.length === 0 && (
           <div className="rounded-[20px] bg-tile p-6 text-center ring-1 ring-line">
@@ -112,6 +142,16 @@ export function People() {
               );
             })}
           </ul>
+        )}
+        {requests.outgoing.length > 0 && (
+          <p className="text-[13px] text-muted">
+            Waiting on {requests.outgoing.map((r) => r.name).join(", ")}.{" "}
+            {requests.outgoing.map((r) => (
+              <button key={r.id} onClick={() => answer(r, false)} className="mr-2 font-semibold text-ink underline-offset-2 hover:underline">
+                Cancel {r.name}
+              </button>
+            ))}
+          </p>
         )}
       </div>
     </Workspace>

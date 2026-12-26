@@ -147,6 +147,7 @@ struct LibraryView: View {
                     notices
                     switch page {
                     case .requests: RequestsPage(apps: all, requests: requests, reload: loadRequests)
+                    case .people: PeoplePage(apps: all, refresh: refreshes)
                     case .ideas: IdeasPage(refresh: refreshes)
                     case .library: if let apps {
                         let previews = all.filter { Self.recentPreview($0.devBuild) }
