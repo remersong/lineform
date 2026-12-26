@@ -333,6 +333,109 @@ function NextUp(props: {
 }
 
 /** Seasons as a scrubber with their own progress, and the chosen season's episodes. */
+type Paint = { from: number; to: number; mark: boolean };
+
+/**
+ * Drag along the checks to mark (or unmark) a run of episodes, like sliding across photos to select them in Photos.
+ * The first check decides: start on an unwatched episode to mark, on a watched one to unmark. The run always goes
+ * from where you started to where your finger is, so sliding back shrinks it. Each episode crossed ticks; nothing
+ * saves until you let go. Near the top or bottom edge the page scrolls along. Only the check column starts a drag,
+ * so scrolling the list anywhere else works as usual, and a plain tap still toggles one episode.
+ */
+function useDragMark(list: Episode[], p: Progress, commit: (eps: Episode[], mark: boolean) => void) {
+  const [paint, setPaint] = useState<Paint | null>(null);
+  const drag = useRef<{ id: number; from: number; to: number; mark: boolean; y0: number; x: number; y: number; active: boolean; raf: number; scroller: HTMLElement | null } | null>(null);
+  const justDragged = useRef(false);
+
+  const rowAt = (x: number, y: number) => {
+    // Held at (or past) the edge while the list scrolls: keep picking up the episode that's sliding under the edge.
+    const r = drag.current?.scroller?.getBoundingClientRect();
+    if (r) y = Math.min(Math.max(y, r.top + 4), r.bottom - 4);
+    const el = document.elementFromPoint(x, y)?.closest("[data-row]");
+    return el ? Number(el.getAttribute("data-row")) : null;
+  };
+  const follow = () => {
+    const d = drag.current;
+    if (!d) return;
+    const i = rowAt(d.x, d.y);
+    if (i !== null && i !== d.to) {
+      d.to = i;
+      euclid.haptics.selection();
+      setPaint({ from: d.from, to: i, mark: d.mark });
+    }
+  };
+  // Scroll along when the finger sits near the top or bottom edge, faster the closer it gets.
+  const tick = () => {
+    const d = drag.current;
+    if (!d?.active) return;
+    if (d.scroller) {
+      const r = d.scroller.getBoundingClientRect();
+      const edge = 80;
+      // Only once the finger has moved toward that edge: starting near the top shouldn't scroll by itself.
+      const up = d.y < r.top + edge && d.y < d.y0 - 12;
+      const down = d.y > r.bottom - edge && d.y > d.y0 + 12;
+      const speed = up ? -(r.top + edge - d.y) : down ? d.y - (r.bottom - edge) : 0;
+      if (speed) {
+        d.scroller.scrollTop += Math.max(-18, Math.min(18, speed / 4));
+        follow();
+      }
+    }
+    d.raf = requestAnimationFrame(tick);
+  };
+
+  const finish = (save: boolean) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    cancelAnimationFrame(d.raf);
+    if (!d.active) return;
+    justDragged.current = true;
+    setTimeout(() => (justDragged.current = false), 0);
+    setPaint(null);
+    if (!save) return;
+    const [a, b] = d.from <= d.to ? [d.from, d.to] : [d.to, d.from];
+    const changes = list.slice(a, b + 1).filter((x) => aired(x) && p.seen.has(epKey(x.season, x.number)) !== d.mark);
+    if (changes.length) commit(changes, d.mark);
+  };
+
+  const handlers = (index: number) => ({
+    onPointerDown: (ev: React.PointerEvent<HTMLElement>) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      const ep = list[index]!;
+      let scroller: HTMLElement | null = ev.currentTarget.parentElement;
+      while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      drag.current = { id: ev.pointerId, from: index, to: index, mark: !p.seen.has(epKey(ep.season, ep.number)), y0: ev.clientY, x: ev.clientX, y: ev.clientY, active: false, raf: 0, scroller };
+    },
+    onPointerMove: (ev: React.PointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d || ev.pointerId !== d.id) return;
+      d.x = ev.clientX;
+      d.y = ev.clientY;
+      if (!d.active) {
+        if (Math.abs(ev.clientY - d.y0) < 8) return; // still a tap
+        d.active = true;
+        // Capture only now: capturing on press would send a plain tap's click to this wrapper, not the check.
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+        euclid.haptics.selection();
+        setPaint({ from: d.from, to: d.from, mark: d.mark });
+        d.raf = requestAnimationFrame(tick);
+      }
+      follow();
+    },
+    onPointerUp: () => finish(true),
+    onPointerCancel: () => finish(false),
+  });
+
+  /** What a row shows while dragging: the drag's state inside the run, its own outside. */
+  const shown = (index: number, ep: Episode, seen: boolean) => {
+    if (!paint || !aired(ep)) return { on: seen, inRun: false };
+    const [a, b] = paint.from <= paint.to ? [paint.from, paint.to] : [paint.to, paint.from];
+    const inRun = index >= a && index <= b;
+    return { on: inRun ? paint.mark : seen, inRun };
+  };
+  return { handlers, shown, justDragged, dragging: !!paint };
+}
+
 function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episode[]; p: Progress; onToggle: (ep: Episode) => void }) {
   const seasons = useMemo(() => [...new Set(episodes.map((x) => x.season))], [episodes]);
   const start = p.next?.season ?? (p.caughtUp ? seasons.at(-1) : seasons[0]) ?? 1;
@@ -348,6 +451,14 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
   const seenHere = airedHere.filter((x) => p.seen.has(epKey(x.season, x.number)));
   const allSeen = airedHere.length > 0 && seenHere.length === airedHere.length;
   const pct = p.airedCount ? p.seenCount / p.airedCount : 0;
+  const toast = useToast();
+  const range = (eps: Episode[]) => (eps.length === 1 ? epLabel(eps[0]!) : `S${eps[0]!.season} E${eps[0]!.number}–E${eps.at(-1)!.number}`);
+  const drag = useDragMark(list, p, (eps, mark) => {
+    euclid.haptics.notification("success");
+    const done = setSeen(e, episodes, eps, mark);
+    done.catch((x: Error) => toast(x.message));
+    toast(`${mark ? "Marked" : "Unmarked"} ${range(eps)}`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
+  });
 
   return (
     <section>
@@ -382,13 +493,13 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
       </div>
 
       <ul className="overflow-hidden rounded-[22px] bg-card">
-        {list.map((ep) => {
+        {list.map((ep, index) => {
           const k = epKey(ep.season, ep.number);
-          const seen = p.seen.has(k);
+          const { on: seen, inRun } = drag.shown(index, ep, p.seen.has(k));
           const isNext = p.next && epKey(p.next.season, p.next.number) === k;
           const out = aired(ep);
           return (
-            <li key={k} className={`border-b border-white/[0.06] last:border-0 ${isNext ? "bg-gold/[0.07]" : ""}`}>
+            <li key={k} data-row={index} className={`border-b border-white/[0.06] transition-colors last:border-0 ${inRun ? "bg-gold/[0.12]" : isNext ? "bg-gold/[0.07]" : ""}`}>
               <div onClick={() => setOpen(open === k ? null : k)} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
                 {ep.image ? (
                   <img src={ep.image} alt="" className={`h-[54px] w-24 shrink-0 rounded-lg object-cover ${seen ? "opacity-45" : ""}`} />
@@ -405,7 +516,10 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
                   </p>
                 </div>
                 {out ? (
-                  <Check on={seen} label={`${seen ? "Unmark" : "Mark"} ${epLabel(ep)} watched`} onClick={() => onToggle(ep)} />
+                  // The check column is where drags start; touch-action keeps the page from scrolling under the finger.
+                  <span {...drag.handlers(index)} onClick={(x) => x.stopPropagation()} className="-my-2.5 -mr-3 py-2.5 pr-3 pl-2" style={{ touchAction: "none" }}>
+                    <Check on={seen} label={`${seen ? "Unmark" : "Mark"} ${epLabel(ep)} watched`} onClick={() => !drag.justDragged.current && onToggle(ep)} />
+                  </span>
                 ) : (
                   <span className="grid size-[34px] shrink-0 place-items-center text-white/30"><Clock size={18} /></span>
                 )}
@@ -415,6 +529,7 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
           );
         })}
       </ul>
+      {airedHere.length > 1 && !allSeen && <p className="pt-2.5 text-center text-[12.5px] text-muted">Slide along the checks to mark several at once</p>}
       {airedHere.length > 0 && <SeasonAction e={e} season={season} allSeen={allSeen} aired={airedHere} episodes={episodes} />}
     </section>
   );
