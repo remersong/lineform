@@ -36,6 +36,8 @@ grants, location on web and iPhone; example `examples/liquor-finder`), 4. **Shar
 Added 2026-12-25: 8. **App backends** (ADR-031, `docs/backends.md`): ~~B0–B2~~ (requests from the app, built), then
 live preview for servers, B3 webhooks and secrets, B4 schedules, B5 `aggregate`/`batch`, B6 data ownership.
 9. ~~**Live data**~~ (ADR-032, built 2026-12-25).
+Added 2026-12-26: 10. **Making apps with AI** (ADR-040): ~~walkthrough, helper, `check_build`, examples, app map, copy and paste~~ (built);
+then do each path for real as a first-time user, and add pictures to the steps from that.
 
 | # | Ticket | Acceptance |
 |---|---|---|

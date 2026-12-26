@@ -9,17 +9,24 @@ import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
+import { Start } from "./pages/Start";
 import { Runner } from "./pages/Runner";
 import { People } from "./pages/PeoplePage";
 import { FriendLink, Profile } from "./pages/Profile";
 import { Requests } from "./pages/Requests";
 import { Drafts, Problems } from "./pages/Workbench";
 import { YourName } from "./pages/YourName";
-import { Workspace, WorkspaceProvider } from "./shell";
-import { match, navigate, usePath } from "./router";
+import { Mark, useWorkspace, Workspace, WorkspaceProvider } from "./shell";
+import { Link, match, navigate, usePath } from "./router";
 
 // The editor pulls in Monaco (several MB), so it loads only when opened.
 const CodeEditor = lazy(() => import("./pages/CodeEditor"));
+// The site's front, for people who haven't signed in. Loads apart from the shell.
+const Landing = lazy(() => import("./pages/Landing"));
+const Download = lazy(() => import("./pages/Download"));
+
+/** Pages anyone can open, signed in or not. */
+const isDownload = (path: string) => path === "/download/iphone" || path === "/download/mac";
 
 export function App() {
   const path = usePath();
@@ -35,6 +42,8 @@ export function App() {
 
   useEffect(loadAccount, [loadAccount]);
 
+  if (isDownload(path) || path === "/landing" || (path === "/" && account === null))
+    return <Suspense fallback={<Spinner />}>{isDownload(path) ? <Download /> : <Landing />}</Suspense>;
   if (error) {
     return (
       <div className="mx-auto max-w-md p-6">
@@ -43,8 +52,26 @@ export function App() {
     );
   }
   if (account === undefined) return <Spinner />;
+  if (account === null && path === "/start")
+    return (
+      <div className="h-full overflow-y-auto bg-canvas">
+        <div className="mx-auto max-w-[720px] px-5 pt-6 sm:px-8">
+          <Mark size={24} />
+        </div>
+        <Start account={null} onSignedIn={loadAccount} />
+      </div>
+    );
+  if (account === null && (path === "/docs" || path.startsWith("/docs/")))
+    return (
+      <PublicFrame>
+        <Docs page={match("/docs/:page", path)?.page} />
+      </PublicFrame>
+    );
   if (account === null) return <Login onSignedIn={loadAccount} />;
   if (!account.displayName?.trim()) return <YourName onSaved={setAccount} />;
+
+  // Signed in: the address people came through isn't a page any more.
+  if (path === "/signin") navigate("/", { replace: true });
 
   return (
     <WorkspaceProvider account={account} setAccount={setAccount}>
@@ -86,6 +113,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
         <Account onSignedOut={onSignedOut} />
       </Workspace>
     );
+  if (path === "/start") return <StartPage account={account} />;
   if (path === "/apps") return <Apps />;
   if (path === "/docs") return <Docs />;
   if ((m = match("/docs/:page", path))) return <Docs page={m.page} />;
@@ -97,6 +125,29 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   if (path === "/drafts") return <Drafts />;
   if (path === "/problems") return <Problems />;
   return <Home />;
+}
+
+/** The docs before signing in: the site's name and the way in, instead of the shell's sidebar. */
+function PublicFrame({ children }: { children: ReactNode }) {
+  return (
+    <main className="h-full overflow-y-auto bg-canvas">
+      <div className="mx-auto flex h-[64px] max-w-[1180px] items-center gap-6 px-5 text-[15px] font-semibold sm:px-9">
+        <span className="mr-auto"><Mark size={24} /></span>
+        <Link to="/start" className="hover:underline">Make an app</Link>
+        <Link to="/signin" className="hover:underline">Sign in</Link>
+      </div>
+      {children}
+    </main>
+  );
+}
+
+function StartPage({ account }: { account: AccountType }) {
+  const { uploadApp } = useWorkspace();
+  return (
+    <Workspace>
+      <Start account={account} onSignedIn={() => {}} onUpload={uploadApp} />
+    </Workspace>
+  );
 }
 
 /** If a page throws while rendering, show that instead of a blank window, with a way out. */

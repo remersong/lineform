@@ -3,10 +3,12 @@ import { Code, Download, Hammer, KeyRound, Play, RotateCcw, Rocket, Trash2, Uplo
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
+import { useTicker } from "../build/ticker";
 import { downloadVersion } from "../code-transfer";
 import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass, Switch } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
+import { AppMap } from "./AppMap";
 import { DataViewer } from "./DataViewer";
 import { People } from "./People";
 import { Problems } from "./Problems";
@@ -36,6 +38,11 @@ export function Manage({ appId }: { appId: string }) {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // An AI may be saving versions right now, and waits for this page to build them, usually from a background tab.
+  useTicker(() => {
+    if (!building) api.deployments(appId).then((d) => setDeployments((now) => (JSON.stringify(now) === JSON.stringify(d) ? now : (void api.app(appId).then(setApp, () => {}), d))), () => {});
+  }, 5000, true);
 
   const build = useCallback(
     async (dep: Deployment) => {
@@ -120,7 +127,7 @@ export function Manage({ appId }: { appId: string }) {
             </div>
           </div>
           {deployments.length === 0 && (
-            <Notice>No versions yet. Ask Claude to build this app, or run `euclid deploy` from its folder.</Notice>
+            <Notice>No versions yet. When your AI saves one, it shows up here.</Notice>
           )}
           {groups.map(({ kind, title }) => {
             const items = deployments.filter((d) => versionKind(d, deployments) === kind);
@@ -190,6 +197,8 @@ export function Manage({ appId }: { appId: string }) {
             }}
           />
         )}
+
+        <AppMap app={app} deployments={deployments} />
 
         <Problems app={app} />
 

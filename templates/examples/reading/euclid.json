@@ -1,0 +1,10 @@
+{
+  "name": "Reading",
+  "icon": "book-open",
+  "color": "#b45309",
+  "sharing": "connections",
+  "collections": {
+    "books": { "access": "shared" },
+    "comments": { "on": "books" }
+  }
+}

@@ -29,7 +29,7 @@ export function Drafts() {
   return (
     <Frame title="Drafts" intro="New versions of your apps that nobody has made live yet. Try one with test data, then make it live.">
       {drafts.length === 0 ? (
-        <Empty icon={<FlaskConical className="size-6" />} text="No drafts waiting. When Claude, the CLI or the editor saves a version, it shows up here." />
+        <Empty icon={<FlaskConical className="size-6" />} text="No drafts waiting. When your AI or the editor saves a version, it shows up here." />
       ) : (
         <ul className="overflow-hidden rounded-[20px] bg-tile ring-1 ring-line">
           {drafts.map((app) => {
@@ -83,7 +83,7 @@ export function Problems() {
   const all = apps ? apps.owned.concat(apps.shared) : [];
   const withErrors = all.filter((a) => (errors[a.id]?.length ?? 0) > 0);
   return (
-    <Frame title="Problems" intro="Errors people hit in your apps over the last 30 days, newest first. Claude can read these too, to fix them.">
+    <Frame title="Problems" intro="Errors people hit in your apps over the last 30 days, newest first. Your AI can read these too, to fix them.">
       {withErrors.length === 0 ? (
         <Empty icon={<Bug className="size-6" />} text="No errors in the last 30 days." />
       ) : (

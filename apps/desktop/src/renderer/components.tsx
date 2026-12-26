@@ -49,7 +49,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-export const VIA: Record<string, string> = { mcp: "from Claude", cli: "from the CLI", web: "from the web" };
+export const VIA: Record<string, string> = { mcp: "from an AI chat", cli: "from a computer", web: "from the web" };
 
 export function relativeTime(iso: string) {
   const s = (Date.now() - Date.parse(iso)) / 1000;

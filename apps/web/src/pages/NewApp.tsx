@@ -1,7 +1,5 @@
-// Making a new app: with Claude (Lineform as a connector), or on your computer: download the template, change it with
-// Claude Code or any editor, then upload the folder or zip here. The upload becomes the app's version 1, a draft that the
-// app page builds, lets you try and makes live.
-import { NAME } from "../brand";
+// Making an app from a folder or zip: one you changed on your computer, starting from the template or a download. It becomes
+// version 1, a draft. For making one with an AI, see Start.tsx.
 import { validateSource } from "@euclid/contracts";
 import { Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -15,8 +13,6 @@ type Prepared = { files: Record<string, string>; problems: string[] };
 
 export function NewAppDialog({ onClose }: { onClose: () => void }) {
   const { reload } = useWorkspace();
-  const mcp = `${location.origin}/mcp`;
-  const [copied, setCopied] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -70,31 +66,18 @@ export function NewAppDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const step = "border-t border-line pt-5 first:border-0 first:pt-0";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onClick={onClose}>
       <div className="w-full max-w-[480px] space-y-5 rounded-[24px] bg-menu p-6 shadow-2xl ring-1 ring-line" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center">
-          <h2 className="flex-1 text-[20px] font-extrabold tracking-tight">New app</h2>
+          <h2 className="flex-1 text-[20px] font-extrabold tracking-tight">Upload an app</h2>
           <button aria-label="Close" onClick={onClose} className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink">
             <X className="size-[18px]" />
           </button>
         </div>
 
-        <section className={step}>
-          <p className="font-bold">With Claude</p>
-          <p className="mt-0.5 text-[13.5px] text-muted">Add {NAME} as a connector, then describe the app.</p>
-          <button
-            onClick={() => navigator.clipboard.writeText(mcp).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1400)))}
-            className="mt-2.5 block w-full rounded-[12px] bg-surface px-3 py-2.5 text-left font-mono text-[13px] break-all transition hover:ring-1 hover:ring-line"
-          >
-            {copied ? "Copied" : mcp}
-          </button>
-        </section>
-
-        <section className={step}>
-          <p className="font-bold">On your computer</p>
-          <p className="mt-0.5 text-[13.5px] text-muted">Change the template with Claude Code or any editor, then upload it.</p>
+        <section>
+          <p className="text-[14.5px] text-muted">For an app you wrote yourself. The template is a working one to start from.</p>
           <button
             onClick={() => downloadTemplate().catch((e: Error) => setError(e.message))}
             className="mt-2.5 flex h-10 items-center gap-2 rounded-[12px] bg-surface px-4 text-[14px] font-semibold ring-1 ring-line transition hover:ring-brand"

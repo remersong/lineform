@@ -1,11 +1,11 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
+import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { CARD_FILE } from "@euclid/contracts";
 import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
-import { BASE_CSS, nativeFeelWarnings, VIEWPORT } from "./native-feel";
+import { BASE_CSS, VIEWPORT } from "./native-feel";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
 
@@ -87,7 +87,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...manifestWarnings(checked.manifest), ...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
+  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...manifestWarnings(checked.manifest), ...result.warnings.map(formatMessage), ...sourceAdvice(input, checked.manifest)] };
 }
 
 /**
@@ -232,6 +232,24 @@ addEventListener("message", (e) => { if (e.data?.euclidCardInput) draw(e.data.eu
 `;
 }
 
+/** What to use in place of packages apps often reach for. */
+const INSTEAD: [RegExp, string][] = [
+  [/^(axios|ky|swr|@tanstack\/react-query)/, "Use fetch, or useQuery from @euclid/sdk/react for the app's own data."],
+  [/^react-router/, "Use Navigator and TabBar from @euclid/ui to move between screens."],
+  [/^(framer-motion|motion|gsap)/, "Use CSS transitions; the kit's Sheet, SwipeRow and Navigator already move."],
+  [/^(moment|dayjs|luxon)/, "Use date-fns."],
+  [/^(zustand|redux|@reduxjs\/toolkit|jotai)/, "Use React state, and useQuery for data."],
+  [/^(react-icons|@heroicons\/|@radix-ui\/react-icons)/, "Use lucide-react."],
+  [/^(@radix-ui\/|@\/components\/ui|@headlessui\/|vaul|sonner)/, "Use the controls in @euclid/ui."],
+  [/^(chart\.js|react-chartjs-2|d3|victory)/, "Use recharts."],
+  [/^(uuid|nanoid)/, "Leave the id out and Lineform makes one, or use crypto.randomUUID()."],
+  [/^(firebase|@supabase\/)/, "Lineform is the database: use euclid.data."],
+];
+function instead(specifier: string) {
+  const hit = INSTEAD.find(([p]) => p.test(specifier));
+  return hit ? ` ${hit[1]}` : "";
+}
+
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
 function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app"): Plugin {
@@ -261,7 +279,7 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         if (!allow.has(args.path)) {
           const list = kind === "card" ? CARD_IMPORTS : kind === "server" ? SERVER_IMPORTS : ALLOWED_IMPORTS;
           const what = kind === "card" ? "cards" : kind === "server" ? "an app's server" : "Lineform apps";
-          return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}). Allowed imports: ${list.join(", ")}` }] };
+          return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}).${instead(args.path)} Allowed imports: ${list.join(", ")}` }] };
         }
         return snap(snapshot.bare[args.path]!);
       });
@@ -328,7 +346,9 @@ type Message = { text: string; location?: { file: string; line: number; column: 
 
 function formatMessage(m: Message) {
   const loc = m.location && !m.location.file.startsWith("snap:") ? `${m.location.file.replace(/^app:\//, "")}:${m.location.line}:${m.location.column}: ` : "";
-  return loc + m.text;
+  // esbuild names the file inside the snapshot, which says nothing to whoever wrote the import.
+  const icon = m.text.match(/^No matching export in ".*lucide-react.*" for import "(\w+)"/)?.[1];
+  return loc + (icon ? `lucide-react has no icon called "${icon}". Use one that exists.` : m.text);
 }
 
 function dirname(p: string) {

@@ -2,8 +2,10 @@ import { NAME } from "../brand";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { buttonClass, Notice } from "../components";
+import { Link } from "../router";
 
-export function Login({ onSignedIn }: { onSignedIn: () => void }) {
+/** The ways to sign in, without the page around them. */
+export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [methods, setMethods] = useState<{ dev: boolean; google: boolean } | null>(null);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,16 +30,10 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <main className="grid min-h-full place-items-center px-6">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="space-y-1 text-center">
-          <img src="/logo.svg" width={72} height={72} alt="" className="mx-auto mb-4" />
-          <h1 className="text-3xl font-semibold tracking-tight">{NAME}</h1>
-          <p className="text-muted">Your apps, without the infrastructure.</p>
-        </div>
+    <div className="space-y-6">
         {methods?.google && (
           <a
-            href={`/v1/auth/google/start?surface=web&return=${encodeURIComponent(location.pathname + location.search)}`}
+            href={`/v1/auth/google/start?surface=web&return=${encodeURIComponent(location.pathname === "/signin" ? "/" : location.pathname + location.search)}`}
             className="flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-white px-4 py-2.5 font-medium text-ink hover:bg-tile active:bg-tile"
           >
             <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
@@ -56,7 +52,6 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
               <input
                 type="email"
                 required
-                autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-xl border border-line bg-transparent px-3 py-2.5"
@@ -70,6 +65,23 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
         )}
         {methods && !methods.dev && !methods.google && <Notice>Sign-in isn't set up on this server yet.</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
+export function Login({ onSignedIn }: { onSignedIn: () => void }) {
+  return (
+    <main className="grid min-h-full place-items-center px-6">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="space-y-1 text-center">
+          <img src="/logo.svg" width={72} height={72} alt="" className="mx-auto mb-4" />
+          <h1 className="text-3xl font-semibold tracking-tight">{NAME}</h1>
+          <p className="text-muted">Your apps, without the infrastructure.</p>
+        </div>
+        <SignIn onSignedIn={onSignedIn} />
+        <p className="text-center text-sm text-muted">
+          New here? <Link to="/start" className="font-semibold text-brand hover:underline">Make your first app</Link>
+        </p>
       </div>
     </main>
   );

@@ -40,7 +40,8 @@ allows only the shell origins in config.
 |---|---|
 | `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `ownerName` (the owning person's name, or null for an org; "From Alex"), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
-| `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus its `CLAUDE.md`, for the web's "Download the template" |
+| `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus the guides AI tools read: `AGENTS.md` and `CLAUDE.md` (the same text) and `EXAMPLES.md`. For the helper and the web's "Download the template" |
+| `GET /start.md`, `GET /lineform.mjs` | No sign-in. Setup steps for an AI coding tool, and the helper it downloads (`cli-mcp.md`), with this site's address in them |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
@@ -56,9 +57,9 @@ and gives `env=preview`.
 ## Deployments
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force` |
+| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force`. Until an app is first live, a Lucide `icon` in its `euclid.json` (other than the template's) becomes its tile if it has no design |
 | `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
-| `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[] }` (files.json) → `Deployment` (`ready`). Every entry must match an uploaded file's sha256 and size; the server sets content types |
+| `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[], warnings?: string[] }` (files.json) → `Deployment` (`ready`). `warnings`: what the build noticed, kept as its `buildLog`. Every entry must match an uploaded file's sha256 and size; the server sets content types |
 | `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
 | `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first), each with `live` and `wasLive` |
 | `GET /v1/deployments/:id` | → `Deployment & { buildLog, files }` (admin+) |

@@ -40,7 +40,7 @@ export function Account({ onSignedOut }: { onSignedOut: () => void }) {
         <section className="space-y-2">
           <h2 className="text-sm font-medium text-muted">Build apps by chatting</h2>
           <p className="text-sm text-muted">
-            In Claude, add a custom connector with this URL, then ask it to build or change an app. It makes drafts; you try them here and decide what
+            The steps are under New app. For Claude chat, add a custom connector with this URL. It makes drafts; you try them here and decide what
             goes live.
           </p>
           <code className="block overflow-x-auto rounded-xl bg-tile p-3 text-sm select-text">{location.origin}/mcp</code>

@@ -10,7 +10,7 @@ import { NewAppDialog } from "./pages/NewApp";
 import { CommandPalette } from "./palette";
 import { Avatar } from "./components";
 import { AppIcon } from "./icon";
-import { Link, usePath } from "./router";
+import { Link, navigate, usePath } from "./router";
 import { lastOpened } from "./versions";
 
 export type LoadedCard = { html: string; data: unknown };
@@ -36,12 +36,15 @@ export type WorkspaceData = {
   members: Record<string, Member[]>;
   /** Each app's library card (ADR-029), by app id, once loaded. */
   cards: Record<string, LoadedCard>;
-  /** Opens the "make a new app" guide (from the nav or ⌘K). */
+  /** Goes to the walkthrough (from the nav or ⌘K). */
   newApp: () => void;
+  /** Opens the dialog that makes an app from an uploaded folder or zip. */
+  uploadApp: () => void;
   reload: () => void;
 };
 
 const Ctx = createContext<WorkspaceData | null>(null);
+/** Only the docs are ever shown without one (before signing in), and they check. */
 export const useWorkspace = () => useContext(Ctx)!;
 
 export function WorkspaceProvider({ account, setAccount, children }: { account: Account; setAccount: (a: Account) => void; children: ReactNode }) {
@@ -55,7 +58,7 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
   const [invitations, setInvitations] = useState<WorkspaceData["invitations"]>({ incoming: [], outgoing: [] });
   const [members, setMembers] = useState<WorkspaceData["members"]>({});
   const [cards, setCards] = useState<WorkspaceData["cards"]>({});
-  const [building, setBuilding] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const reload = useCallback(() => {
     api.apps().then(
@@ -89,10 +92,10 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
   }, []);
 
   return (
-    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, invitations, setAccount, members, cards, reload, newApp: () => setBuilding(true) }}>
+    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, invitations, setAccount, members, cards, reload, newApp: () => navigate("/start?new"), uploadApp: () => setUploading(true) }}>
       {children}
       <CommandPalette />
-      {building && <NewAppDialog onClose={() => setBuilding(false)} />}
+      {uploading && <NewAppDialog onClose={() => setUploading(false)} />}
     </Ctx.Provider>
   );
 }
@@ -207,12 +210,12 @@ export function Workspace({ children }: { children: ReactNode }) {
         </Link>
       </aside>
 
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-menu px-3 md:hidden">
+      <header className="flex h-14 shrink-0 items-center gap-0.5 border-b border-line bg-menu px-3 md:hidden">
         <Link to="/" aria-label={`${NAME} home`} className="mr-1">
           <MarkTile size={26} />
         </Link>
         {places.map((p) => (
-          <Link key={p.to} to={p.to} className={`flex h-8 items-center gap-1 rounded-[9px] px-2.5 text-[13.5px] ${p.on ? "bg-surface font-bold" : "font-medium text-muted"}`}>
+          <Link key={p.to} to={p.to} className={`flex h-8 items-center gap-1 rounded-[9px] px-1.5 text-[13.5px] sm:px-2.5 ${p.on ? "bg-surface font-bold" : "font-medium text-muted"}`}>
             {p.label}
             {!!p.count && <span className="text-[11px] font-bold text-brand">{p.count}</span>}
           </Link>

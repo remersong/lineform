@@ -26,7 +26,7 @@ export function previousVersion(deployments: Deployment[], liveNumber: number | 
 /** A new version the owner hasn't acted on yet (drives "new version ready"). */
 export const pendingVersion = (app: App) => app.pendingDeployment;
 
-export const sourceLabel = (createdVia: string) => ({ mcp: "from Claude", cli: "from the CLI", web: "from the web" })[createdVia] ?? "";
+export const sourceLabel = (createdVia: string) => ({ mcp: "from an AI chat", cli: "from a computer", web: "from the web" })[createdVia] ?? "";
 
 export function relativeTime(iso: string) {
   const seconds = (Date.now() - Date.parse(iso)) / 1000;

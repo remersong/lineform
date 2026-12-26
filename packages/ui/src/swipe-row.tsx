@@ -11,6 +11,7 @@ const TONES = { destructive: "#ff3b30", neutral: "#8e8e93", accent: "#007aff" };
 
 export function SwipeRow({ actions, children }: { actions: SwipeAction[]; children: ReactNode }) {
   const front = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLDivElement>(null);
   const x = useRef(0);
   const anim = useRef<Stop | null>(null);
   const armed = useRef(false); // past the full-swipe point
@@ -20,6 +21,8 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
   const apply = (v: number) => {
     x.current = v;
     if (front.current) front.current.style.transform = `translate3d(${v}px,0,0)`;
+    // Closed, the actions are see-through (not hidden: keyboards and screen readers use them), or their color shows at rounded corners.
+    if (back.current) back.current.style.opacity = v < 0 ? "1" : "0";
   };
   const settle = (to: number, velocity = 0) => {
     anim.current?.();
@@ -69,7 +72,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
 
   return (
     <div style={{ position: "relative", overflow: "hidden" }}>
-      <div style={{ position: "absolute", inset: 0, display: "flex", justifyContent: "flex-end" }}>
+      <div ref={back} style={{ position: "absolute", inset: 0, display: "flex", justifyContent: "flex-end", opacity: 0 }}>
         {actions.map((a, i) => (
           <button
             key={i}

@@ -158,7 +158,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     send("hello", { sdkVersion: SDK_VERSION });
     setTimeout(() => !init && rejectReady(new EuclidError("not_in_shell", "The Lineform shell didn't respond")), opts.helloTimeoutMs ?? 5000);
   } else {
-    rejectReady(new EuclidError("not_in_shell", "Not running inside Lineform. Open this app from the Lineform hub or `euclid dev`."));
+    rejectReady(new EuclidError("not_in_shell", "Not running inside Lineform. Open this app in Lineform, or in a preview of it."));
   }
 
   function requireInit(): InitPayload {

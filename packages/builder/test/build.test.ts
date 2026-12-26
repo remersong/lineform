@@ -22,6 +22,18 @@ function readDir(dir: string, prefix = ""): Record<string, string> {
 const meds = readDir(path.join(here, "fixtures/meds"));
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
+describe("the guide's examples (templates/examples)", () => {
+  const templates = path.join(here, "../../../templates");
+  const base = readDir(path.join(templates, "react/src"), "src/");
+  it.each(["turns", "reading", "lunch"])("%s builds with nothing to fix", async (name) => {
+    const dir = path.join(templates, "examples", name);
+    const files = { "index.html": readFileSync(path.join(templates, "react/index.html"), "utf8"), "src/main.tsx": base["src/main.tsx"]!, "src/index.css": base["src/index.css"]!, ...readDir(dir) };
+    const r = await build(native, snapshot, files);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(r.warnings).toEqual([]);
+  });
+});
+
 describe("build (native esbuild)", () => {
   it("builds an app that uses the SDK, Tailwind and allowlisted packages", async () => {
     const r = await build(native, snapshot, meds);
@@ -65,6 +77,7 @@ describe("build (native esbuild)", () => {
     const cases: [Record<string, string>, RegExp][] = [
       [{ ...meds, "src/App.tsx": `import _ from "lodash";\nconsole.log(_);\n` + meds["src/App.tsx"] }, /"lodash" isn't available/],
       [{ ...meds, "src/App.tsx": `import { x } from "./nope";\nconsole.log(x);\n` + meds["src/App.tsx"] }, /Can't find "\.\/nope"/],
+      [{ ...meds, "src/App.tsx": `import { Bread } from "lucide-react";\nconsole.log(Bread);\n` + meds["src/App.tsx"] }, /^src\/App\.tsx:1:\d+: lucide-react has no icon called "Bread"/m],
       [{ ...meds, "src/App.tsx": meds["src/App.tsx"] + "\nexport const = ;\n" }, /src\/App\.tsx:\d+:\d+: /],
       [{ ...meds, "euclid.json": '{"name":"Meds"}' }, /euclid\.json/],
       [{ ...meds, "../escape.ts": "" }, /Invalid path/],

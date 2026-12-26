@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+/** What to type to run the tool: the downloaded helper is built with its own (packages/cli/scripts/build-helper.mjs). */
+export const COMMAND = process.env.LINEFORM_COMMAND ?? "euclid";
+
 /** An error meant for people: the message says what happened and what to do. */
 export class LocalError extends Error {}
 
@@ -32,7 +35,7 @@ export function findProject(from = process.cwd()): { dir: string; config: Projec
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     const file = path.join(dir, ".euclid", "project.json");
     if (existsSync(file)) return { dir, config: JSON.parse(readFileSync(file, "utf8")) as ProjectConfig };
-    if (dir === path.dirname(dir)) throw new LocalError("Not in a Lineform project. Run `euclid create <name>` or `euclid link <app>`.");
+    if (dir === path.dirname(dir)) throw new LocalError(COMMAND === "euclid" ? "Not in a Lineform project. Run `euclid create <name>` or `euclid link <app>`." : `This folder isn't a Lineform app. Make one with: ${COMMAND} new "App name"`);
   }
 }
 

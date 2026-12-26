@@ -1,0 +1,244 @@
+// The walkthrough at /start (ADR-040): from no app to a live one, with the AI someone has. Works before signing in, and New
+// app opens it too.
+import { ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { renderSVG } from "uqr";
+import type { Account } from "../api";
+import { NAME } from "../brand";
+import { AppIcon } from "../components";
+import { Link } from "../router";
+import { CopyButton, primary, secondary } from "../start/parts";
+import { HowToDecide } from "../start/HowToDecide";
+import { useProgress, useSaved, type PathId } from "../start/progress";
+import { add, CLAUDE_PRICE, PATHS, stepsFor, type Step } from "../start/steps";
+
+export function Start({ account, onSignedIn, onUpload }: { account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
+  const { saved, update, reset } = useSaved();
+  const progress = useProgress(account, saved, update);
+  const { app } = progress;
+  const steps = saved.path ? stepsFor(saved.path, { account, onSignedIn, saved, update, progress }) : [];
+  // Something that ticks itself also ticks what came before it: an app that exists means the connecting worked.
+  const reached = steps.reduce((last, s, i) => (s.auto && s.isDone && s.id !== "sign-in" ? i : last), -1);
+  const isDone = (s: Step, i: number) => s.isDone || (i < reached && s.id !== "sign-in" && s.id !== "try" && s.id !== "change");
+  const current = steps.findIndex((s, i) => !isDone(s, i));
+  const [open, setOpen] = useState<string | null>(null);
+  const currentId = steps[current]?.id;
+  useEffect(() => setOpen(null), [currentId, saved.path]); // moving on closes a step opened by hand
+
+  // Setting up is once; the rest is for every app, so its numbers start again at 1.
+  const once = steps.filter((s) => s.once);
+  const each = steps.filter((s) => !s.once);
+  const setUp = once.length > 0 && steps.every((s, i) => !s.once || isDone(s, i));
+  const [showSetup, setShowSetup] = useState(false);
+  useEffect(() => {
+    if (setUp && saved.path && saved.path !== "paste" && !saved.setUp.includes(saved.path)) update({ setUp: [...saved.setUp, saved.path] });
+  }, [setUp, saved.path, saved.setUp, update]);
+
+  const finished = steps.length > 0 && (current === -1 || steps.at(-1)!.isDone);
+  useEffect(() => {
+    if (finished && !saved.finished) update({ finished: true });
+  }, [finished, saved.finished, update]);
+  const top = useRef<HTMLDivElement>(null);
+  const wasFinished = useRef(finished);
+  useEffect(() => {
+    if (finished && !wasFinished.current) top.current?.scrollIntoView();
+    wasFinished.current = finished;
+  }, [finished]);
+  const list = (some: Step[]) => (
+    <ol className="mt-2 border-t border-line">
+      {some.map((s, n) => {
+        const i = steps.indexOf(s);
+        return (
+          <StepRow
+            key={s.id}
+            n={n + 1}
+            step={s}
+            done={isDone(s, i)}
+            current={i === current}
+            open={open === s.id || (open === null && i === current)}
+            onToggle={() => setOpen(open === s.id ? null : s.id)}
+            onDone={() => update({ done: add(saved.done, s.id) })}
+            blocked={s.id === "idea" && !saved.idea.trim()}
+          />
+        );
+      })}
+    </ol>
+  );
+  return (
+    <div ref={top} className="mx-auto max-w-[720px] px-5 pt-9 pb-24 sm:px-8">
+      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">{saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"}</h1>
+      {!saved.path && <p className="mt-2 max-w-[560px] text-[16px] text-muted">An AI writes it. {NAME} runs it: the database, sign-in, sharing, and a place on your phone. Which AI do you want to use?</p>}
+
+      {!saved.path ? (
+        <Choose onChoose={(path) => update({ path })} />
+      ) : (
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-x-5 border-b border-line sm:grid-cols-4" role="radiogroup" aria-label="Which AI">
+            {PATHS.map((p) => (
+              <button key={p.id} role="radio" aria-checked={p.id === saved.path} onClick={() => update({ path: p.id })} className={`-mb-px border-b-2 pt-1.5 pb-2.5 text-left ${p.id === saved.path ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+                <span className="block text-[15px] font-semibold">{p.name}</span>
+                <span className="block text-[13.5px]">{p.cost}</span>
+              </button>
+            ))}
+          </div>
+          {!finished && (
+            <p className="border-b border-line py-4 text-[15px] leading-relaxed">
+              {PATHS.find((p) => p.id === saved.path)!.about}{" "}
+              <button onClick={() => update({ path: null })} className="font-semibold text-brand hover:underline dark:text-blue-400">Compare all four</button>
+            </p>
+          )}
+          {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={saved.path === "claude-code" ? undefined : () => (update({ path: "claude-code", existing: true, appId: app.id, idea: "", looks: "", done: [], tried: null, finished: false, startedAt: new Date().toISOString() }), top.current?.scrollIntoView())} />}
+          {!finished && (
+            <>
+              {!setUp && <h2 className="mt-7 text-[18px] font-bold">Set up, just this once</h2>}
+              {setUp && saved.path !== "paste" && (
+                <button onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="mt-6 text-[15px] text-muted hover:text-ink">
+                  {PATHS.find((p) => p.id === saved.path)!.name} is set up. <span className="font-semibold">{showSetup ? "Hide those steps" : "Show those steps"}</span>
+                </button>
+              )}
+              {(!setUp || showSetup) && list(once)}
+              <h2 className="mt-8 text-[18px] font-bold">{saved.existing ? "Make the change" : app ? `Your app: ${app.name}` : "Make your app"}</h2>
+              {list(each)}
+            </>
+          )}
+        </>
+      )}
+
+      <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
+        {saved.path && !finished && (app || saved.idea) && <button onClick={() => (reset(), top.current?.scrollIntoView())} className="font-semibold text-muted hover:text-ink">Start a different app</button>}
+        {onUpload && <button onClick={onUpload} className="font-semibold text-muted hover:text-ink">Upload an app's folder instead</button>}
+        <a href="/start.md" target="_blank" rel="noreferrer" className="font-semibold text-muted hover:text-ink">See what your AI reads</a>
+      </div>
+    </div>
+  );
+}
+
+/** Four steps, the way signal strength is drawn. */
+function Level({ level, label }: { level: number; label: string }) {
+  return (
+    <span className="mt-1.5 flex items-center gap-2">
+      <span className="flex items-end gap-[3px]" aria-hidden>
+        {[8, 12, 16, 20].map((h, i) => (
+          <span key={h} style={{ height: h }} className={`w-[8px] rounded-[2px] ${i < level ? "bg-brand dark:bg-blue-400" : "bg-ink/12"}`} />
+        ))}
+      </span>
+      <span className={`text-[13.5px] leading-tight ${level === 4 ? "font-bold text-brand dark:text-blue-400" : "text-muted"}`}>{label}</span>
+    </span>
+  );
+}
+
+function Choose({ onChoose }: { onChoose: (p: PathId) => void }) {
+  const [why, setWhy] = useState(false);
+  const rows = (onComputer: boolean) => (
+    <ul className="border-t border-line">
+      {PATHS.filter((p) => p.onComputer === onComputer).map((p) => (
+        <li key={p.id} className="border-b border-line">
+          <button onClick={() => onChoose(p.id)} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[170px_1fr_100px]">
+            <span>
+              <span className="block text-[18px] leading-snug font-bold">{p.name}</span>
+              <Level level={p.level} label={p.expect} />
+            </span>
+            <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}</span>
+            <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">
+              {p.about}
+              <span className="mt-1 block text-muted">You need: {p.needs[0]!.toLowerCase() + p.needs.slice(1)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div>
+      <button onClick={() => setWhy(!why)} aria-expanded={why} aria-controls="how-to-decide" className="mt-2 inline-flex items-center gap-1 text-[16px] font-semibold text-brand hover:underline dark:text-blue-400">
+        How to decide <ChevronDown className={`size-4 transition ${why ? "rotate-180" : ""}`} />
+      </button>
+      {why && <HowToDecide />}
+      <div className="mt-6" />
+      {rows(true)}
+      <h2 className="mt-9 mb-3 text-[18px] font-bold">Nothing to install</h2>
+      {rows(false)}
+      <p className="mt-4 text-[14.5px] text-muted">{NAME} is free. What an AI costs goes to the company that makes it, and prices are for the US. You can switch at any point: they all work on the same app.</p>
+    </div>
+  );
+}
+
+function StepRow({ n, step, done, current, open, onToggle, onDone, blocked }: { n: number; step: Step; done: boolean; current: boolean; open: boolean; onToggle: () => void; onDone: () => void; blocked: boolean }) {
+  const row = useRef<HTMLLIElement>(null);
+  const first = useRef(true);
+  // Bring the next step into view when this one finishes, but not on the first look at the page.
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    if (current) row.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }, [current]);
+  return (
+    <li ref={row} aria-current={current ? "step" : undefined} className="grid scroll-mt-6 grid-cols-[30px_minmax(0,1fr)] gap-x-3 border-b border-line py-4 sm:grid-cols-[38px_minmax(0,1fr)]">
+      <span className={`pt-px text-[17px] font-extrabold ${current ? "text-brand dark:text-blue-400" : "text-muted/60"}`}>{n}</span>
+      <div className="min-w-0">
+        <button onClick={onToggle} aria-expanded={open} className={`w-full text-left text-[17px] leading-snug font-bold ${open || current ? "" : "text-ink/60 hover:text-ink"}`}>{step.title}{done && <span className="sr-only"> (done)</span>}</button>
+        {open && (
+          <div className="mt-2.5 text-[15.5px] leading-relaxed">
+            {step.body}
+            {step.see && <p className="mt-3 text-[14.5px] text-muted"><b>You'll see:</b> {step.see}</p>}
+            {step.note && <p className="mt-3 border-l-[3px] border-line pl-3 text-[14.5px] leading-relaxed"><b>{step.note.title}.</b> {step.note.text}</p>}
+            {!done && !step.auto && step.id !== "try" && <button onClick={onDone} disabled={blocked} className={`${secondary} mt-4`}>Next</button>}
+            {current && step.auto && <p className="mt-3 text-[14.5px] text-muted">This moves on by itself once it's done.</p>}
+            <Help step={step} onSkip={!done && step.auto && step.id === "change" ? onDone : undefined} />
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Help({ step, onSkip }: { step: Step; onSkip?: () => void }) {
+  return (
+    <div className="mt-4 text-[14.5px]">
+      <details className="group">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-semibold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+          This isn't what I see <ChevronDown className="size-4 transition group-open:rotate-180" />
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{step.help.map((h: ReactNode, i) => <li key={i}>{h}</li>)}</ul>
+        {step.ask && (
+          <div className="mt-3 space-y-2">
+            <p>Or send your AI this: <span className="text-muted">{step.ask}</span></p>
+            <CopyButton text={step.ask}>Copy</CopyButton>
+          </div>
+        )}
+      </details>
+      {onSkip && <button onClick={onSkip} className="mt-2 font-semibold text-muted hover:text-ink">Skip this step</button>}
+    </div>
+  );
+}
+
+function Finished({ app, onAgain, onStepUp }: { app: Parameters<typeof AppIcon>[0]["app"] & { id: string; name: string }; onAgain: () => void; /** Carry on with this app in Claude Code. */ onStepUp?: () => void }) {
+  const url = `${location.origin}/apps/${app.id}`;
+  const local = location.hostname === "localhost";
+  return (
+    <section className="flex flex-col gap-6 border-b border-line py-7 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3">
+          <AppIcon app={app} size={52} />
+          <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{app.name} is live</h2>
+        </div>
+        <p className="mt-3 text-[15.5px]">
+          {local ? "On your computer it's at the address below." : "Scan the code to open it on your phone."} To let other people use it, invite them from its page.
+        </p>
+        <p className="mt-1 text-[13.5px] break-all text-muted select-text">{url}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link to={`/apps/${app.id}`} className={primary}>Open {app.name}</Link>
+          <Link to={`/apps/${app.id}/manage`} className={secondary}>Share or change it</Link>
+          <button onClick={onAgain} className={secondary}>Make another</button>
+        </div>
+        {onStepUp && (
+          <p className="mt-6 max-w-[520px] text-[15px] leading-relaxed">
+            <b>Want {app.name} to be better?</b> You know the steps now, and they're the same in Claude Code. It's what we'd use to turn a first version into something you open every day. It needs Claude Pro, {CLAUDE_PRICE}.{" "}
+            <button onClick={onStepUp} className="font-semibold text-brand hover:underline dark:text-blue-400">Continue {app.name} in Claude Code</button>
+          </p>
+        )}
+      </div>
+      {/* The code must be dark on white to scan, whatever the theme. */}
+      {!local && <div role="img" aria-label={`A code that opens ${app.name}`} className="w-[150px] shrink-0 rounded-[14px] bg-white p-2.5 ring-1 ring-line [&_svg]:block [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: renderSVG(url, { border: 0 }) }} />}
+    </section>
+  );
+}

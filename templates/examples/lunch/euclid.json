@@ -1,0 +1,9 @@
+{
+  "name": "Lunch",
+  "icon": "vote",
+  "color": "#7c3aed",
+  "collections": {
+    "places": { "access": "shared" },
+    "votes": { "access": "private" }
+  }
+}

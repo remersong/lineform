@@ -9,10 +9,11 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { env as workerEnv } from "cloudflare:workers";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
+import { sourceAdvice, type Manifest } from "@euclid/contracts";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./auth";
 import type { AppEnv, Env } from "./env";
-import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
+import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 export type McpEnv = Env & { OAUTH_KV: KVNamespace; OAUTH_PROVIDER: OAuthHelpers };
@@ -50,7 +51,7 @@ const result = (value: unknown) => ({ content: [{ type: "text" as const, text: t
 const failure = (e: unknown) => ({ ...result((e as Error).message), isError: true });
 
 type App = { id: string; slug: string; name: string; role: string; liveDeploymentNumber: number | null };
-type Deployment = { id: string; number: number; status: string; message: string | null; createdVia: string; live: boolean; createdAt: string };
+type Deployment = { id: string; number: number; status: string; message: string | null; createdVia: string; live: boolean; createdAt: string; manifest: Manifest | null };
 
 async function deploymentByNumber(appId: string, number?: number) {
   const list = await api<Deployment[]>("GET", `/v1/apps/${appId}/deployments`);
@@ -69,10 +70,26 @@ function deployAllowed(appId: string) {
   return true;
 }
 
+// The four rules (ADR-040). They reach every client through the server's instructions, and lead the guide too. Anything more
+// about how to work with the person is left to the assistant.
+const RULES =
+  "1. Run check_build after every deploy, and fix what it reports, before saying it's done. " +
+  "2. Ask the person before you promote a version: that's what everyone else sees. " +
+  "3. Before that, tell them who will be able to see what people add. " +
+  "4. Never ask for passwords or API keys in the chat. Keys go on the app's page, under Connections.";
+
+const lines = (log: string | null) => (log ?? "").split("\n").filter(Boolean);
+
+/** How long check_build waits for the person's browser to build. Clients give up on slow tools, so not longer. */
+const BUILD_WAIT_MS = 20_000;
+
 const pageLink = (appId: string) => `${(getMcpAuthContext()?.props as Props).origin}/apps/${appId}/manage`;
 
 function createServer() {
-  const server = new McpServer({ name: "euclid", version: "1.0.0" });
+  const server = new McpServer(
+    { name: "euclid", version: "1.1.0" },
+    { instructions: `Lineform makes and hosts small apps that open on phones and the web. To make one: create_app, change the files it returns, deploy, check_build. To change one: get_app_source, read_guide, deploy, check_build.\n${RULES}` },
+  );
 
   server.registerResource(
     "app-guide",
@@ -83,18 +100,14 @@ function createServer() {
 
   server.registerPrompt(
     "build_app",
-    { title: "Build an app", description: "Plan, build and ship a Lineform app with the person.", argsSchema: z.object({ idea: z.string().describe("What the app should do") }) },
+    { title: "Build an app", description: "Make a Lineform app.", argsSchema: z.object({ idea: z.string().describe("What the app should do") }) },
     ({ idea }) => ({
       messages: [
         {
           role: "user",
           content: {
             type: "text",
-            text:
-              `I want a Lineform app: ${idea}\n\nPlease: 1) read the euclid://docs/sdk guide; 2) ask me the few questions that change the design; ` +
-              "3) create_app (or get_app_source to change an existing one); 4) write euclid.json (collections and access modes) and the React UI " +
-              "using @euclid/sdk and @euclid/ui; 5) deploy it as a draft and fix any errors; 6) give me the link to try it; 7) only promote it " +
-              "after I say it works.",
+            text: `Use Lineform to make me an app: ${idea}\n\n${RULES}`,
           },
         },
       ],
@@ -119,23 +132,32 @@ function createServer() {
     {
       description:
         "Create a new Lineform app. Its version 1 is the template (a small React + TypeScript + Tailwind app); the files are returned so you " +
-        "can change them and deploy. Read the euclid://docs/sdk guide first.",
+        "can change them and deploy, along with the guide to building Lineform apps.",
       inputSchema: z.object({
         name: z.string().min(1).max(40).describe("The app's name, as people will see it"),
-        icon: z.string().max(8).optional().describe("One emoji"),
+        icon: z.string().regex(/^[a-z0-9-]{1,40}$/, "Use a Lucide icon name, like \"repeat\"").optional().describe("A Lucide icon name, like \"repeat\" or \"shopping-basket\""),
         color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Tile color, #rrggbb"),
       }),
     },
     async ({ name, icon, color }) => {
       try {
         const app = await api<App>("POST", "/v1/apps", { name, icon, color });
-        const files = { ...TEMPLATE_FILES, "euclid.json": TEMPLATE_FILES["euclid.json"]!.replace('"My App"', JSON.stringify(name)) };
+        const files = { ...TEMPLATE_FILES, "euclid.json": JSON.stringify({ ...JSON.parse(TEMPLATE_FILES["euclid.json"]!), name, ...(icon && { icon }), ...(color && { color }) }, null, 2) + "\n" };
         const dep = await api<Deployment>("POST", `/v1/apps/${app.id}/deployments`, { files, message: "Template" });
-        return result({ appId: app.id, name: app.name, version: dep.number, files, next: "Change the files and call deploy with baseVersion 1." });
+        return result({ appId: app.id, name: app.name, version: dep.number, next: "Change the files and call deploy with baseVersion 1, then check_build. read_guide with examples: true has three complete apps.", files, guide: AGENT_GUIDE });
       } catch (e) {
         return failure(e);
       }
     },
+  );
+
+  server.registerTool(
+    "read_guide",
+    {
+      description: "How to build a Lineform app: files, euclid.json, data, sharing, the UI kit, allowed imports. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
+      inputSchema: z.object({ examples: z.boolean().default(false) }),
+    },
+    async ({ examples }) => result(examples ? `${AGENT_GUIDE}\n${EXAMPLES}` : AGENT_GUIDE),
   );
 
   server.registerTool(
@@ -160,8 +182,8 @@ function createServer() {
     {
       description:
         "Save a new version of an app as a DRAFT (people keep using the live version). Pass only changed files as { path: content }, or " +
-        "null to delete a file; the rest carry over from baseVersion. Returns validation errors to fix. The draft is built and can be tried " +
-        "from the returned link. Never promote without the person's go-ahead.",
+        "null to delete a file; the rest carry over from baseVersion. Returns mistakes to fix. The draft then builds " +
+        "in the person's browser, on the app's page: call check_build next to see whether it worked.",
       inputSchema: z.object({
         appId: z.string(),
         baseVersion: z.number().int().positive().describe("The version your edits are based on (from create_app or get_app_source)"),
@@ -174,12 +196,40 @@ function createServer() {
         if (!deployAllowed(appId)) throw new Error("Too many deploys for this app in the last hour (30). Wait a bit.");
         const base = await deploymentByNumber(appId, baseVersion);
         const dep = await api<Deployment>("POST", `/v1/apps/${appId}/deployments`, { baseDeploymentId: base.id, files, message });
+        const saved = await api<{ files: Record<string, string> }>("GET", `/v1/deployments/${dep.id}/source`);
+        const advice = dep.manifest ? sourceAdvice(saved.files, dep.manifest) : [];
         return result({
           version: dep.number,
-          status: "draft, not built yet",
+          status: "saved as a draft, not built yet",
+          ...(advice.length && { lookAt: advice }),
           tryIt: pageLink(appId),
-          note: "Ask the person to open the link: Lineform builds the draft there and offers Try it. Then, if they're happy, promote.",
+          next: `Call check_build with version ${dep.number}. It builds in the person's browser, so if they don't have Lineform open, give them the link.`,
         });
+      } catch (e) {
+        return failure(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "check_build",
+    {
+      description:
+        "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. If it's still waiting, the person needs to open the link; then call it again.",
+      inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
+    },
+    async ({ appId, version }) => {
+      try {
+        const until = Date.now() + BUILD_WAIT_MS;
+        const { id } = await deploymentByNumber(appId, version);
+        for (;;) {
+          const dep = await api<Deployment & { buildLog: string | null }>("GET", `/v1/deployments/${id}`);
+          if (dep.status === "ready") return result({ version: dep.number, status: dep.live ? "built, and live" : "built", ...(lines(dep.buildLog).length && { fixThese: lines(dep.buildLog) }), tryIt: `${(getMcpAuthContext()?.props as Props).origin}/apps/${appId}/preview/${dep.id}` });
+          if (dep.status === "failed") return result({ version: dep.number, status: "didn't build", errors: lines(dep.buildLog), next: `Fix these and deploy again with baseVersion ${dep.number}.` });
+          if (Date.now() >= until)
+            return result({ version: dep.number, status: "waiting to build", open: pageLink(appId), next: "Builds happen in the person's browser. Ask them to open this link and keep it open, then call check_build again." });
+          await new Promise((r) => setTimeout(r, 1500));
+        }
       } catch (e) {
         return failure(e);
       }
@@ -202,12 +252,13 @@ function createServer() {
   server.registerTool(
     "promote",
     {
-      description: "Make a built version live for everyone using the app. Only after the person confirmed they tried it and want it live.",
+      description: "Make a built version live for everyone using the app. Ask the person first, and tell them who will be able to see what people add.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive() }),
     },
     async ({ appId, version }) => {
       try {
         const dep = await deploymentByNumber(appId, version);
+        if (dep.status === "failed") throw new Error(`Version ${version} didn't build. check_build has the errors.`);
         if (dep.status !== "ready") throw new Error(`Version ${version} isn't built yet. Ask the person to open ${pageLink(appId)} first.`);
         await api("POST", `/v1/apps/${appId}/promote`, { deploymentId: dep.id });
         return result(`Version ${version} is live.`);

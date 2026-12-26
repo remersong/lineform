@@ -29,9 +29,10 @@ packages/builder    source → bundle; runs in the CLI, desktop app and web shel
 packages/glyphs     Lucide icons as SVG path data, for the iOS hub to draw natively (ADR-030)
 packages/shell-kit  the shell side of the bridge and live-preview packing, shared by web shell and desktop app
 packages/local      folder operations (status, push, get latest, create), shared by CLI and desktop app
-packages/cli        `euclid` CLI: argument parsing and printing over @euclid/local
+packages/cli        `euclid` CLI, and the `lineform.mjs` helper AI tools download (docs/cli-mcp.md), over @euclid/local
 
 templates/react     the only supported app template
+templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
 examples/           real apps built on the platform; use them to check platform changes
 spikes/             finished M0 experiments, kept for their READMEs; don't build on them
 docs/               product, architecture, contracts, decisions, roadmap, deploying
@@ -60,7 +61,7 @@ Deploying to production is in `docs/deploy.md`. Only do it when asked.
 | SDK, manifest or bridge messages | `docs/sdk.md`, in the same change. Bridge messages also need the Swift side in `apps/ios/Sources` |
 | CLI commands or MCP tools | `docs/cli-mcp.md` |
 | Database schema | A new numbered file in `apps/api/migrations` (never edit an applied one), and `docs/data-model.md` |
-| Anything in `templates/react` | `node apps/api/scripts/make-template.mjs`, and commit `apps/api/src/generated`. CI fails if it's stale |
+| Anything in `templates` | `node apps/api/scripts/make-template.mjs`, and commit `apps/api/src/generated`. CI fails if it's stale |
 | What apps can do (SDK, kit, cards, manifest) | `templates/react/CLAUDE.md`, or agents building apps won't know about it. Copy it over `examples/*/CLAUDE.md`, which are identical |
 | Runtime modules | Keep `packages/runtime/scripts/build.mjs` and `packages/builder/src/config.ts` in sync |
 | Dependencies | `node scripts/licenses.mjs check` (CI runs it), then `node scripts/licenses.mjs notices`. Permissive licenses only (ADR-027). Exact versions for libraries bundled into apps |

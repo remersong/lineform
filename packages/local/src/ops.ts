@@ -1,22 +1,16 @@
 // Operations on a local app folder, shared by the CLI and the desktop app. They return structured results and throw
 // typed errors; callers decide how to show them.
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { build, type Snapshot } from "@euclid/builder";
 import { diffSource, findConflictMarkers } from "@euclid/contracts";
-import * as esbuild from "esbuild";
 import { Api, ApiCallError, type App, type Deployment } from "./api";
-import { LocalError, loadConfig, saveProject, type ProjectConfig } from "./config";
+import { COMMAND, LocalError, loadConfig, saveProject, type ProjectConfig } from "./config";
+import { buildSource, templateFiles } from "./host";
 import { collectSource, writeSource } from "./source";
 
 export type Project = { dir: string; config: ProjectConfig };
 
-export const VIA: Record<string, string> = { mcp: "from Claude", cli: "from the CLI", web: "from the web" };
-
-export const TEMPLATE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../templates/react");
+export const VIA: Record<string, string> = { mcp: "from an AI chat", cli: "from a computer", web: "from the web" };
 
 export class ConflictError extends LocalError {
   constructor(
@@ -44,39 +38,8 @@ export class UnresolvedConflictsError extends LocalError {
 
 export function apiFor(apiUrl: string) {
   const config = loadConfig();
-  if (!config.token) throw new LocalError("Not signed in. Run `euclid login --email <you>`, or sign in from the desktop app.");
+  if (!config.token) throw new LocalError(`Not signed in. Run: ${COMMAND} login (or sign in from the desktop app)`);
   return new Api(apiUrl, config.token);
-}
-
-export function loadSnapshot(): Snapshot {
-  const require = createRequire(import.meta.url);
-  const builderDir = path.dirname(require.resolve("@euclid/builder/package.json"));
-  const file = path.join(builderDir, "dist/snapshot.json");
-  const read = () => JSON.parse(readFileSync(file, "utf8")) as Snapshot;
-  let snapshot: Snapshot | null = existsSync(file) ? read() : null;
-  // The snapshot embeds the SDK's, UI kit's and card pieces' source. If any changed since it was made, apps would ship the old
-  // one (and crash calling anything new), so rebuild it first.
-  if (!snapshot || sdkChanged(snapshot, builderDir)) {
-    try {
-      execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { cwd: builderDir, stdio: "ignore" });
-      snapshot = read();
-    } catch {
-      throw new LocalError("Couldn't build the builder's dependency snapshot. Run `pnpm --filter @euclid/builder snapshot` to see why.");
-    }
-  }
-  return snapshot;
-}
-
-function sdkChanged(snapshot: Snapshot, builderDir: string) {
-  return ["sdk", "ui", "card", "server"].some((pkg) => {
-    const src = path.resolve(builderDir, `../${pkg}/src`);
-    if (!existsSync(src)) return false; // not in the monorepo
-    const prefix = `../${pkg}/src/`;
-    const onDisk = readdirSync(src).filter((f) => /\.tsx?$/.test(f));
-    const inSnapshot = Object.keys(snapshot.files).filter((k) => k.startsWith(prefix));
-    if (onDisk.length !== inSnapshot.length) return true;
-    return onDisk.some((f) => snapshot.files[prefix + f] !== readFileSync(path.join(src, f), "utf8"));
-  });
 }
 
 /** Reads deployments and sources, caching sources (they never change: deployments are immutable). */
@@ -148,7 +111,7 @@ export async function push(
   // Build first: a broken build never becomes a deployment.
   step("Building");
   const started = Date.now();
-  const result = await build(esbuild, loadSnapshot(), local, { runtime: true });
+  const result = await buildSource(local, { runtime: true });
   if (!result.ok) throw new BuildFailedError(result.errors);
   const buildMs = Date.now() - started;
 
@@ -256,7 +219,7 @@ export async function buildVersion(remote: Remote, number: number) {
   const dep = (await remote.deployments()).find((d) => d.number === number);
   if (!dep) throw new LocalError(`There's no version ${number}`);
   if (dep.status !== "source_only") throw new LocalError(`Version ${number} is already ${dep.status === "ready" ? "built" : "marked as failed"}`);
-  const result = await build(esbuild, loadSnapshot(), await remote.source(dep.id), { runtime: true });
+  const result = await buildSource(await remote.source(dep.id), { runtime: true });
   if (!result.ok) {
     await remote.api.post(`/v1/deployments/${dep.id}/bundle/fail`, { buildLog: result.errors.join("\n") });
     throw new BuildFailedError(result.errors);
@@ -276,23 +239,26 @@ export async function promote(remote: Remote, number?: number) {
   return dep;
 }
 
-const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
+export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
 
-/** Copies the template into a new folder, named for the app. */
-function writeTemplate(target: string, name: string, slug: string, templateDir: string) {
-  cpSync(templateDir, target, { recursive: true, filter: (src) => !/[/\\](node_modules|\.euclid)([/\\]|$)/.test(src) });
-  const edit = (file: string, fn: (s: string) => string) => writeFileSync(path.join(target, file), fn(readFileSync(path.join(target, file), "utf8")));
-  edit("euclid.json", (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n");
-  edit("package.json", (s) => JSON.stringify({ ...JSON.parse(s), name: `@euclid-apps/${slug}` }, null, 2) + "\n");
-  edit("index.html", (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`));
+/** Writes the template's files into a folder, named for the app. */
+function writeTemplate(target: string, name: string, slug: string, template: Record<string, string>) {
+  const edits: Record<string, (s: string) => string> = {
+    "euclid.json": (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n",
+    "package.json": (s) => JSON.stringify({ ...JSON.parse(s), name: `@euclid-apps/${slug}` }, null, 2) + "\n",
+    "index.html": (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`),
+  };
+  mkdirSync(target, { recursive: true });
+  writeSource(target, Object.fromEntries(Object.entries(template).map(([p, content]) => [p, edits[p]?.(content) ?? content])));
 }
 
-/** Creates an app on Lineform and a folder for it from the template. */
-export async function createProject(api: Api, name: string, dir?: string, templateDir = TEMPLATE_DIR): Promise<Project & { app: App }> {
+/** Creates an app on Lineform and a folder for it from the template. `here`: the folder may exist already. */
+export async function createProject(api: Api, name: string, dir?: string, opts: { template?: Record<string, string>; here?: boolean } = {}): Promise<Project & { app: App }> {
   const target = path.resolve(dir ?? slugify(name));
-  if (existsSync(target)) throw new LocalError(`${target} already exists`);
+  if (!opts.here && existsSync(target)) throw new LocalError(`${target} already exists`);
+  const template = opts.template ?? (await templateFiles(api)); // before making the app, so a failure leaves nothing behind
   const app = await api.post<App>("/v1/apps", { name });
-  writeTemplate(target, name, app.slug, templateDir);
+  writeTemplate(target, name, app.slug, template);
   const config: ProjectConfig = { appId: app.id, apiUrl: api.baseUrl };
   saveProject(target, config);
   return { dir: target, config, app };
@@ -300,9 +266,10 @@ export async function createProject(api: Api, name: string, dir?: string, templa
 
 /**
  * Puts an existing app into a new folder: its newest version, or the template if it has none yet (ADR-023).
+ * `here`: the folder may exist already.
  */
-export async function downloadApp(api: Api, app: App, dir: string, templateDir = TEMPLATE_DIR): Promise<Project> {
-  if (existsSync(dir)) throw new LocalError(`${dir} already exists`);
+export async function downloadApp(api: Api, app: App, dir: string, template?: Record<string, string>, here = false): Promise<Project> {
+  if (!here && existsSync(dir)) throw new LocalError(`${dir} already exists`);
   const project: Project = { dir, config: { appId: app.id, apiUrl: api.baseUrl } };
   const remote = new Remote(api, app.id);
   if ((await remote.deployments()).length) {
@@ -310,7 +277,7 @@ export async function downloadApp(api: Api, app: App, dir: string, templateDir =
     saveProject(dir, project.config);
     await pull(project, remote, { discardLocal: true });
   } else {
-    writeTemplate(dir, app.name, app.slug, templateDir);
+    writeTemplate(dir, app.name, app.slug, template ?? (await templateFiles(api)));
     saveProject(dir, project.config);
   }
   return project;

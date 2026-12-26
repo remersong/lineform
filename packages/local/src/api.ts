@@ -1,4 +1,4 @@
-import { LocalError } from "./config";
+import { COMMAND, LocalError } from "./config";
 
 export type App = { id: string; slug: string; name: string; role: string; liveDeploymentId: string | null };
 export type Deployment = {
@@ -43,12 +43,12 @@ export class Api {
         body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
       });
     } catch (e) {
-      throw new LocalError(`Can't reach ${this.baseUrl} (${(e as Error).message}). Is the API running?`);
+      throw new LocalError(`Can't reach ${this.baseUrl} (${(e as Error).message}). ${COMMAND === "euclid" ? "Is the API running?" : "Check the internet connection, or allow this command to use the network."}`);
     }
     if (res.status === 204) return undefined as T;
     const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: string[] } & Record<string, unknown> } | null;
     if (!res.ok) {
-      if (res.status === 401) throw new LocalError("Not signed in, or your token was revoked. Run `euclid login`.");
+      if (res.status === 401) throw new LocalError(`Not signed in, or access was disconnected. Run: ${COMMAND} login`);
       const details = json?.error?.details?.map((d) => `  • ${d}`).join("\n");
       const message = (json?.error?.message ?? `HTTP ${res.status}`) + (details ? `\n${details}` : "");
       throw new ApiCallError(res.status, json?.error?.code ?? "http_error", message, json?.error ?? {});

@@ -2,7 +2,7 @@
 // with their own list on the left; the UI kit page runs every component live in a phone-sized frame.
 import { NAME } from "../brand";
 import { previewDocument } from "@euclid/shell-kit";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { buildInWorker } from "../build/client";
 import { KIT_DEMO_FILES } from "../docs/kit-demo";
 import { A, C, Code, Figure, H, List, P, Table } from "../docs/parts";
@@ -37,8 +37,10 @@ export function Docs({ page }: { page?: string }) {
   useEffect(() => {
     document.querySelector("main")?.scrollTo(0, 0);
   }, [current.id]);
+  // Before signing in there's no workspace: App.tsx puts its own frame around this.
+  const Frame = useWorkspace() ? Workspace : Fragment;
   return (
-    <Workspace>
+    <Frame>
       <div className="mx-auto flex max-w-[1180px] gap-10 px-5 py-7 sm:px-9">
         <nav className="sticky top-7 hidden w-[190px] shrink-0 self-start lg:block">
           {PAGES.map((p, i) => (
@@ -68,35 +70,41 @@ export function Docs({ page }: { page?: string }) {
           )}
         </article>
       </div>
-    </Workspace>
+    </Frame>
   );
 }
 
 function Start() {
-  const { newApp } = useWorkspace();
+  const uploadApp = useWorkspace()?.uploadApp;
   return (
     <>
       <P>A {NAME} app is a small React app, with an optional backend. {NAME} runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
       <P>The examples on these pages build one app, <b>Turns</b>: a household's chores and whose turn it is. Chores are shared, the app reminds you when it's your turn, the card shows tonight's chores, and when someone taps Done it disappears from everyone's list.</P>
-      <H>Make one with Claude</H>
-      <P>Add {NAME} to Claude as a connector, then describe the app. Claude builds it, saves it as a new version and can make it live and share it.</P>
-      <Code>{`${location.origin}/mcp`}</Code>
-      <H>Make one on your computer</H>
-      <P>
-        <button onClick={newApp} className="font-semibold text-brand hover:underline">New app</button> → <b>Download the template</b>. It's a working app with data already wired up, plus a
-        <C>CLAUDE.md</C> so Claude Code knows the rules. Change it, then drop the folder or zip back into New app. It becomes version 1, which {NAME} builds and you make live from the app page.
-      </P>
-      <P>If you use the terminal, the CLI does the same and keeps a folder in sync:</P>
-      <Code lang="terminal">{`euclid login
-euclid create "Turns"
-cd turns
-euclid deploy --promote     # build here, upload, and make it live
-euclid deploy               # or upload as a draft to try first`}</Code>
-      <P>The desktop app does all of this with buttons, plus a live preview as you edit.</P>
+      <H>Make one with an AI</H>
+      <P><A to="/start">Make an app</A> has the steps for each of these, and shows when each one worked.</P>
+      <Table
+        head={["With", "How it works"]}
+        rows={[
+          [<b>Codex or Claude Code</b>, <>Give it one message. It reads <C>/start.md</C>, downloads a helper (<C>lineform.mjs</C>, one file, needs Node), and makes the app in a folder on your computer.</>],
+          [<b>Claude chat</b>, <>Add {NAME} as a connector (MCP) at <C>{`${location.origin}/mcp`}</C>. Claude writes the files, and the app's page builds them in your browser.</>],
+          [<b>Any chatbot</b>, "Copy a message into it, and paste the answer back."],
+        ]}
+      />
+      <H>The helper's commands</H>
+      <P>Run them in the app's folder. They're for your AI, and work the same if you type them.</P>
+      <Code lang="terminal">{`node lineform.mjs login               # sign in, in the browser
+node lineform.mjs new "Turns"         # make an app, with its files here
+node lineform.mjs open turns          # get an app you already have
+node lineform.mjs check               # build it, list errors and warnings
+node lineform.mjs preview             # see it with test data as you edit
+node lineform.mjs save "Add chores"   # save a draft
+node lineform.mjs live                # make the newest draft live`}</Code>
+      <P>A new folder has the guide AI tools read, as <C>AGENTS.md</C> and <C>CLAUDE.md</C> (the same text), and three small complete apps in <C>EXAMPLES.md</C>. If you write the app yourself, they're the quickest way to see how things are done.</P>
+      <P>Or {uploadApp ? <button onClick={uploadApp} className="font-semibold text-brand hover:underline">upload a folder or zip</button> : "sign in and upload a folder or zip"}, starting from the template there.</P>
       <H>Change one in the browser</H>
       <P>Open an app's page from <A to="/apps">Apps</A> and choose <b>Edit code</b>. The editor shows a live preview as you type and saves a draft when you're ready.</P>
-      <H>See a complete example</H>
-      <P>Ballot, the polling app in the repo at <C>examples/ballot</C>, is a complete working app built from these pieces: a backend that counts private votes, live updates, the UI kit and a library card.</P>
+      <H>On iPhone</H>
+      <P>Apps open in any browser, phones included. The {NAME} app for iPhone is coming soon, and these pages say where something needs it.</P>
     </>
   );
 }
@@ -135,13 +143,13 @@ function Versions() {
     <>
       <P>Every save is a new version, numbered 1, 2, 3. Versions never change once saved, so you can always go back.</P>
       <H>Drafts</H>
-      <P>A new version starts as a draft. Nobody sees it until you make it live. Open it to try it first: drafts use <b>test data</b>, kept apart from the real data, so trying a version can't break anything people rely on. The app page shows each version, who saved it (you, Claude, the CLI) and its note.</P>
+      <P>A new version starts as a draft. Nobody sees it until you make it live. Open it to try it first: drafts use <b>test data</b>, kept apart from the real data, so trying a version can't break anything people rely on. The app page shows each version, where it was saved from and its note.</P>
       <H>Making it live</H>
       <P>On the app page, <b>Use this version</b> makes a draft live for everyone. If it breaks, <b>Go back to the previous version</b> puts the old one back in one tap; the broken version stays in the list.</P>
       <H>Test data</H>
       <P>The app page has a data viewer: look at real data (read only) or test data, which you can edit or reset. Your app's server runs against test data while you try a draft, too.</P>
       <H>Problems</H>
-      <P>Errors people hit are recorded with the version and how many people it affected, and shown on the app page and in Activity on <A to="/">Home</A>. Claude can read them too, to fix them.</P>
+      <P>Errors people hit are recorded with the version and how many people it affected, and shown on the app page and in Activity on <A to="/">Home</A>. Your AI can read them too, to fix them.</P>
       <H>Requests</H>
       <P>Anyone in an app can ask for a change on <A to="/requests">Requests</A>. The people who make the app see them there and mark them done.</P>
     </>
@@ -238,7 +246,7 @@ function Access() {
   type Mode = "private" | "shared" | "collect" | "readonly";
   const [mode, setMode] = useState<Mode>("shared");
   const ABOUT: Record<Mode, string> = {
-    private: "Each person's own. Nobody else sees it, not even the app's owner.",
+    private: "Each person's own: the app shows it to nobody else. The app's owner and admins can still find it in the app's saved data.",
     shared: "Everyone in the app sees everything; people change their own.",
     collect: "People add their own; only owners and admins see all of it. Forms and sign-ups.",
     readonly: "Owners and admins write it; everyone reads. A menu, a price list.",

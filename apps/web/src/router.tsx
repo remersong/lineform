@@ -12,12 +12,13 @@ const subscribe = (fn: () => void) => {
 };
 
 export function navigate(to: string, { replace = false } = {}) {
-  if (to === location.pathname) return;
+  if (to === location.pathname + location.search) return;
   history[replace ? "replaceState" : "pushState"](null, "", to);
   listeners.forEach((fn) => fn());
 }
 
 export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname);
+export const useSearch = () => useSyncExternalStore(subscribe, () => location.search);
 
 /** "/apps/:id/develop" matched against "/apps/abc/develop" → { id: "abc" }. */
 export function match(pattern: string, path: string): Record<string, string> | null {

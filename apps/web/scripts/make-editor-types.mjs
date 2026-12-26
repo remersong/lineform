@@ -40,6 +40,18 @@ copy("@types/react-dom/package.json", ["index.d.ts", "client.d.ts"], "@types/rea
 const reactTypesDir = path.dirname(require.resolve("@types/react/package.json"));
 copy(createRequire(path.join(reactTypesDir, "index.d.ts")).resolve("csstype/package.json"), ["index.d.ts"], "csstype");
 
+// lucide-react's own definitions are 2.6 MB of icon previews. Apps need the names: a made-up icon is a common mistake.
+const icons = Object.keys(createRequire(path.join(repo, "packages/builder/package.json"))("lucide-react")).filter((k) => /^[A-Z]/.test(k));
+types["file:///node_modules/lucide-react/index.d.ts"] = `import type { ComponentType, ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
+export type LucideProps = Omit<SVGProps<SVGSVGElement>, "ref"> & RefAttributes<SVGSVGElement> & { size?: string | number; absoluteStrokeWidth?: boolean };
+export type LucideIcon = ForwardRefExoticComponent<LucideProps>;
+export type IconNode = [string, Record<string, string>][];
+export declare const icons: Record<string, LucideIcon>;
+export declare function useLucideContext(): any;
+export declare function createLucideIcon(name: string, node: IconNode): LucideIcon;
+${icons.map((k) => `export declare const ${k}: ${/Provider|Context|^Icon$/.test(k) ? "ComponentType<any>" : "LucideIcon"};`).join("\n")}
+`;
+
 rmSync(tmp, { recursive: true, force: true });
 // Output folder: the web shell's public/editor by default; the desktop app passes its own.
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(import.meta.dirname, "../public/editor");

@@ -4,10 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { build } from "@euclid/builder";
 import { appCsp, contentTypeFor, findConflictMarkers } from "@euclid/contracts";
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
-import * as esbuild from "esbuild";
 import {
   Api,
   BuildFailedError,
@@ -20,7 +18,8 @@ import {
   loadConfig,
   collectSource,
   browserSignIn,
-  loadSnapshot,
+  buildSource,
+  readTemplate,
   signInMethods,
   uploadDevBuild,
   locateFolder,
@@ -177,7 +176,7 @@ async function rebuildPreview(appId: string) {
   const markers = findConflictMarkers(files);
   const result = markers.length
     ? { ok: false as const, errors: markers.map((m) => `Unresolved merge conflict at ${m}`), warnings: [] }
-    : await build(esbuild, loadSnapshot(), files);
+    : await buildSource(files);
   const event = result.ok
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       lastManifest.set(appId, result.manifest),
@@ -293,7 +292,7 @@ const handlers: DesktopApi = {
       const app = await api.get<App>(`/v1/apps/${appId}`);
       const parent = await pickDirectory(`Where should "${app.name}" go?`);
       if (!parent) return null;
-      const project = await downloadApp(api, app, freshFolder(parent, app.slug), TEMPLATE_DIR);
+      const project = await downloadApp(api, app, freshFolder(parent, app.slug), readTemplate(TEMPLATE_DIR));
       writeTypes(project.dir);
       track(appId, project.dir);
       return project.dir;
@@ -314,7 +313,7 @@ const handlers: DesktopApi = {
       const parent = await pickDirectory("Where should the app's folder go?");
       if (!parent) return null;
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "app";
-      const project = await createProject(signedIn(), name, freshFolder(parent, slug), TEMPLATE_DIR);
+      const project = await createProject(signedIn(), name, freshFolder(parent, slug), { template: readTemplate(TEMPLATE_DIR) });
       writeTypes(project.dir);
       track(project.config.appId, project.dir);
       return project.config.appId;

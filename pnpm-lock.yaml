@@ -742,6 +742,9 @@ importers:
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
+      typescript-js:
+        specifier: npm:typescript@5.9.3
+        version: typescript@5.9.3
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -763,9 +766,24 @@ importers:
 
   packages/cli:
     dependencies:
+      '@euclid/bridge':
+        specifier: workspace:*
+        version: link:../bridge
+      '@euclid/builder':
+        specifier: workspace:*
+        version: link:../builder
+      '@euclid/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@euclid/local':
         specifier: workspace:*
         version: link:../local
+      '@euclid/shell-kit':
+        specifier: workspace:*
+        version: link:../shell-kit
+      esbuild-wasm:
+        specifier: 0.28.2
+        version: 0.28.2
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -773,6 +791,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -1016,6 +1037,37 @@ importers:
       wrangler:
         specifier: ^4.177.0
         version: 4.177.0(@types/node@26.6.12)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
+
+  templates/examples:
+    dependencies:
+      '@euclid/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@euclid/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@euclid/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      date-fns:
+        specifier: 4.4.0
+        version: 4.4.0
+      lucide-react:
+        specifier: 1.96.0
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
 
   templates/react:
     dependencies:
@@ -2774,6 +2826,11 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   typescript@7.1.2:
     resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
     engines: {node: '>=16.20.0'}
@@ -4270,6 +4327,8 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
+
+  typescript@5.9.3: {}
 
   typescript@7.1.2:
     optionalDependencies:

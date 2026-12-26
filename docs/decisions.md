@@ -39,7 +39,8 @@
 | 034 | People, simpler: `sharing` is `everyone`, `groups` or `friends`; collections add `sent`, `on` another collection, and `"edit": "anyone"`; connections count in one app, and sharing connects two people only if both leave *Connect us* on. The system provides and never takes away: apps can use just the connections, or just the accounts | Accepted (2026-12-26) |
 | 038 | "Friends" are only Lineform friends. The setting is `"sharing": "connections"`, and people using an app see it as sharing: Share, Sharing with, Stop sharing | Accepted (2026-12-26) |
 | 039 | Deleting your account deletes your apps for everyone in them, after offering a copy. Nothing is kept | Accepted (2026-12-26) |
-| — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
+| 040 | Making apps with AI: our walkthrough teaches the person; the AI gets facts, tools that show it its own errors, and four rules | Accepted (2026-12-26) |
+| — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now (2026-12-26). Identifiers keep the old working name "Euclid" (CLAUDE.md, "The name"). No domain bought yet |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
@@ -533,3 +534,25 @@ app owner's. Groups you owned pass to someone else in them, as when leaving (ADR
 You confirm by typing your email. The command line and AI assistants can't do it.
 **Consequences.** There is no undo and no backup of ours to restore for someone. Signing in again with the same address starts a
 new, empty account.
+
+### ADR-040: Making apps with AI
+**Context.** People who don't write code should be able to make a good app with an AI they already have. Connecting one took
+knowledge nobody gave them, an AI chat never found out that its version didn't build, and our prompt scripted how the assistant
+should run the conversation.
+**Decision.** *We teach the person, not the AI.* A public walkthrough at `/start` covers Codex, Claude Code, Claude chat (MCP) and
+copying to and from any chatbot, one thing to do per step, and ticks steps by looking at what happened in Lineform.
+*The AI gets facts and tools.* The same guide everywhere (as `AGENTS.md` and `CLAUDE.md`, under the 32 KB some tools stop at), three
+complete examples that CI builds, errors that say the fix, and a way to see its own errors: `check` and `preview` in a helper it
+downloads (`lineform.mjs`), `check_build` over MCP. After the first real runs (one app per tool, same request): an AI that can't see its app makes a
+web page, so the helper takes pictures (`look`), and the code is checked for mistakes that only show when it runs. How an app looks
+is the person's to say, so the walkthrough asks them. The walkthrough says
+what each AI costs and which we'd pick: Codex to learn on for free, Claude Code for an app to keep, offered again once a first app is
+live. Copy and paste asks for one
+block with every file, and takes them one at a time too. And the app's folder is the person's from the start, somewhere they can find it, not in
+the AI tool's scratch space.
+*Four rules, and no more:* check that it works before saying it's done; ask before making a version live; say who will see what
+people add before that; never ask for passwords or keys in the chat. How it asks, plans, explains and designs is its own business.
+*No provider is preferred.* Every path works on the same app, so people can switch.
+**Consequences.** The helper needs Node, which some people will have to install (their AI helps). Versions from a chat only build
+while a Lineform page is open; both pages keep building from a background tab. A new app takes its first icon from `euclid.json`.
+The builder never runs on our servers (ADR-017 stands), and nothing here costs money.

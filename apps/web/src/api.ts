@@ -234,14 +234,15 @@ export const api = {
   token: (appId: string, deploymentId?: string, spaceId?: string) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, { deploymentId, spaceId }),
   deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),
-  deployment: (id: string) => req<Deployment & { buildLog: string | null }>("GET", `/v1/deployments/${id}`),
+  deployment: (id: string) => req<Deployment & { buildLog: string | null; files: FileEntry[] | null }>("GET", `/v1/deployments/${id}`),
   source: (id: string) => req<{ files: Record<string, string> }>("GET", `/v1/deployments/${id}/source`),
   createDeployment: (appId: string, body: { baseDeploymentId?: string; files: Record<string, string | null>; message?: string; force?: boolean }) =>
     req<Deployment>("POST", `/v1/apps/${appId}/deployments`, body),
   promote: (appId: string, deploymentId: string) => req<unknown>("POST", `/v1/apps/${appId}/promote`, { deploymentId }),
   uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
     req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),
-  complete: (deploymentId: string, files: FileEntry[]) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files }),
+  /** `warnings`: what the build noticed, for the AI that wrote it. */
+  complete: (deploymentId: string, files: FileEntry[], warnings: string[] = []) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files, warnings: warnings.slice(0, 40).map((w) => w.slice(0, 1000)) }),
   /** Live preview on the phone: replaces this person's preview build (files as base64). */
   devBuild: (appId: string, manifest: unknown, files: { path: string; base64: string }[]) =>
     req<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, { manifest, files }),

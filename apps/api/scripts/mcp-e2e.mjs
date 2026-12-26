@@ -60,20 +60,35 @@ const guide = (await rpc("resources/read", { uri: "euclid://docs/sdk" })).result
 if (!guide.includes("@euclid/ui")) fail("guide resource");
 step(`guide resource (${guide.length} chars)`);
 
-const created = await call("create_app", { name: "Chat-built tally", icon: "🧮" });
+const created = await call("create_app", { name: "Chat-built tally", icon: "calculator" });
 if (created.error) fail(created.text);
 const appId = created.json.appId;
+if (!created.json.guide?.includes("Four rules")) fail("create_app should return the guide");
 step(`create_app → version ${created.json.version} with ${Object.keys(created.json.files).length} template files`);
 
 const bad = await call("deploy", { appId, baseVersion: 1, files: { "../evil.ts": "x", "euclid.json": "{ not json" }, message: "broken" });
 if (!bad.error) fail("a bad deploy should fail");
 step(`deploy with mistakes → errors for the agent: ${bad.text.split("\n").slice(0, 2).join(" | ")}`);
 
-const manifest = JSON.stringify({ name: "Chat-built tally", icon: "🧮", color: "#7c3aed", collections: { taps: { access: "private" } } });
+const manifest = JSON.stringify({ name: "Chat-built tally", icon: "calculator", color: "#7c3aed", collections: { taps: { access: "private" } } });
 const app = `import { euclid } from "@euclid/sdk";\nimport { useQuery } from "@euclid/sdk/react";\nexport function App() {\n  const { data } = useQuery("taps");\n  return <button className="m-6 rounded-2xl bg-violet-600 px-6 py-4 text-2xl text-white" onClick={() => euclid.data.insert("taps", { at: Date.now() })}>Tally: {data?.length ?? 0}</button>;\n}\n`;
 const good = await call("deploy", { appId, baseVersion: 1, files: { "euclid.json": manifest, "src/App.tsx": app }, message: "A tally counter" });
 if (good.error) fail(good.text);
 step(`deploy → version ${good.json.version} (${good.json.status}), try it at ${good.json.tryIt}`);
+
+const asWeb = (method, path, body) => fetch(base + path, { method, headers: { Cookie: session, Origin: base, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+const waiting = await call("check_build", { appId });
+if (waiting.json?.status !== "waiting to build" || !waiting.json.open) fail(`check_build before a build: ${waiting.text}`);
+step("check_build before anyone opened the page → says to open the link");
+const typo = await call("deploy", { appId, baseVersion: 2, files: { "src/App.tsx": app.replace('useQuery("taps")', 'useQuery("tapps")') }, message: "A typo" });
+const noticed = typo.json?.lookAt?.find((l) => l.includes('"tapps"'));
+if (!noticed) fail(`deploy should notice an undeclared collection: ${typo.text}`);
+step(`deploy with an undeclared collection → "${noticed.slice(0, 70)}…"`);
+const v3 = (await (await asWeb("GET", `/v1/apps/${appId}/deployments`)).json())[0];
+setTimeout(() => void asWeb("POST", `/v1/deployments/${v3.id}/bundle/fail`, { buildLog: "src/App.tsx:4:9: Something is wrong" }), 2500);
+const broken = await call("check_build", { appId, version: 3 });
+if (broken.json?.errors?.[0] !== "src/App.tsx:4:9: Something is wrong") fail(`check_build after a failed build: ${broken.text}`);
+step("check_build waits, then returns the build's errors");
 
 const versions = await call("list_versions", { appId });
 step(`list_versions → ${versions.json.map((v) => `v${v.version} ${v.status}`).join(", ")}`);

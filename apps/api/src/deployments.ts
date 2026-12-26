@@ -4,6 +4,7 @@ import {
   bundlePathError,
   contentTypeFor,
   FilesJson,
+  IconDesign,
   Manifest,
   MAX_BUNDLE_FILE_BYTES,
   mergeSource,
@@ -19,6 +20,7 @@ import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
+import { TEMPLATE_FILES } from "./generated/template";
 import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
 import { sessionSpace, type Space } from "./spaces";
 import { APP_TOKEN_TTL_SECONDS, DEV_DEPLOYMENT, signAppToken } from "./tokens";
@@ -58,6 +60,14 @@ const toDeployment = (r: DeploymentRow) => ({
   // Built files' hashes (null until built): lets tools tell whether a rebuild would change anything.
   files: r.files_json ? (JSON.parse(r.files_json) as FileEntry[]).map((f) => ({ path: f.path, sha256: f.sha256 })) : null,
 });
+
+/** euclid.json's icon and color as a tile design. Null for the template's own icon, or one that isn't a Lucide name. */
+function manifestIcon(m: Manifest): IconDesign | null {
+  if (!m.icon || m.icon === TEMPLATE_ICON) return null;
+  const design = IconDesign.safeParse({ v: 3, mark: { kind: "glyph", name: m.icon }, fill: { kind: "solid", color: m.color ?? "#2563eb" } });
+  return design.success ? design.data : null;
+}
+const TEMPLATE_ICON = (JSON.parse(TEMPLATE_FILES["euclid.json"]!) as { icon: string }).icon;
 
 const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
 
@@ -144,6 +154,10 @@ deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
     .bind(id, app.id, base?.id ?? null, body.message ?? null, JSON.stringify(checked.manifest), account.id, c.get("via"), app.id)
     .run();
 
+  // A new app's tile: the icon its maker (often an AI) chose in euclid.json, until it's first live or someone designs one.
+  const icon = manifestIcon(checked.manifest);
+  if (icon) await DB.prepare("update apps set icon_design = ? where id = ? and icon_design is null and live_deployment_id is null").bind(JSON.stringify(icon), app.id).run();
+
   const row = await DB.prepare(`${SELECT_DEPLOYMENT} where d.id = ?`).bind(id).first<DeploymentRow>();
   return c.json(toDeployment(row!), 201);
 });
@@ -201,7 +215,7 @@ deploymentRoutes.post("/deployments/:id/bundle/complete", async (c) => {
   const { DB, FILES } = c.env;
   const row = await deploymentForAdmin(DB, c.req.param("id"), c.get("account").id);
   if (row.status !== "source_only") throw conflict(`Deployment is already ${row.status}`);
-  const { files } = await parseJson(c.req.raw, z.object({ files: FilesJson }));
+  const { files, warnings } = await parseJson(c.req.raw, z.object({ files: FilesJson, warnings: z.array(z.string().max(1000)).max(50).optional() }));
   const errors = validateFilesJson(files);
 
   // Every listed file must have been uploaded with exactly these bytes.
@@ -217,10 +231,10 @@ deploymentRoutes.post("/deployments/:id/bundle/complete", async (c) => {
   // The server decides content types.
   const verified: FileEntry[] = files.map((f) => ({ ...f, contentType: contentTypeFor(f.path)! }));
   const updated = await DB.prepare(
-    `update deployments set status = 'ready', files_json = ?, ready_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    `update deployments set status = 'ready', files_json = ?, build_log = ?, ready_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      where id = ? and status = 'source_only'`,
   )
-    .bind(JSON.stringify(verified), row.id)
+    .bind(JSON.stringify(verified), warnings?.length ? warnings.join("\n") : null, row.id)
     .run();
   if (!updated.meta.changes) throw conflict("Deployment changed while completing");
   const fresh = await DB.prepare(`${SELECT_DEPLOYMENT} where d.id = ?`).bind(row.id).first<DeploymentRow>();

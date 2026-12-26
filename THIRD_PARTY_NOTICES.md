@@ -9474,7 +9474,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## typescript 7.1.2
+## typescript 5.9.3, 7.1.2
 
 License: Apache-2.0  
 Source: https://www.typescriptlang.org/

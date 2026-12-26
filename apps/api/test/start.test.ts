@@ -1,0 +1,32 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { call, signIn } from "./helpers";
+
+describe("setting up an AI tool", () => {
+  it("serves the instructions to anyone, with this site's own address", async () => {
+    const res = await SELF.fetch("https://api.test/start.md");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/markdown");
+    const text = await res.text();
+    expect(text).toContain("https://api.test/lineform.mjs");
+    expect(text).toContain("node lineform.mjs login");
+  });
+
+  it("gives a new app the icon its maker chose, once, and never the template's", async () => {
+    const me = await signIn();
+    const app = (await call("POST", "/v1/apps", { token: me.token, body: { name: "Turns" } })).json;
+    const { files } = (await call("GET", "/v1/template", { token: me.token })).json;
+    const source = { "euclid.json": files["euclid.json"], "index.html": files["index.html"], "src/main.tsx": files["src/main.tsx"] };
+    const save = (icon?: string) =>
+      call("POST", `/v1/apps/${app.id}/deployments`, { token: me.token, body: { files: { ...source, ...(icon && { "euclid.json": JSON.stringify({ name: "Turns", icon, color: "#7c3aed", collections: { chores: { access: "shared" } } }) }) } } });
+    const icon = async () => (await call("GET", `/v1/apps/${app.id}`, { token: me.token })).json.iconDesign;
+    expect((await save()).status).toBe(201);
+    expect(await icon()).toBeNull();
+    expect((await save("🧮")).status).toBe(201); // not a Lucide name
+    expect(await icon()).toBeNull();
+    await save("repeat");
+    expect(await icon()).toMatchObject({ mark: { kind: "glyph", name: "repeat" }, fill: { color: "#7c3aed" } });
+    await save("vote");
+    expect((await icon()).mark.name).toBe("repeat");
+  });
+});

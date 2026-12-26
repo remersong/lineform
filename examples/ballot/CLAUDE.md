@@ -1,158 +1,159 @@
 # Building a Lineform app
 
-This is a Lineform app: a small React + TypeScript + Tailwind web app that runs inside the Lineform hub (iPhone) and
-web shell. Lineform provides data storage, sign-in and hosting. When the app needs logic on a server, it goes in
-`server/index.ts` (see "Backend" below); Lineform runs it, so there's still nothing to host.
+A Lineform app is a small React, TypeScript and Tailwind app that opens full screen inside Lineform, on iPhone and the web.
+Lineform provides the database, sign-in, sharing, hosting and an optional server, so there's nothing to set up or host.
+`EXAMPLES.md` has three complete small apps, one per way of sharing. Start from whichever is closest.
 
-## Keep `import "@euclid/sdk"` in src/main.tsx
-It connects the app to the Lineform shell. Without it, the shell assumes the app failed to start.
+## Four rules
+1. Check that it works before saying it's done: that it builds (`check`), and what it looks like (`look`).
+2. Ask the person before making a version live. Live is what everyone else sees.
+3. Before that, tell them who will be able to see what people add.
+4. Never ask for passwords or API keys in the chat. Keys go on the app's page in Lineform, under Connections.
 
-## Files that matter
-Only these are deployed: `euclid.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
-`server/**/*.{ts,js,json}`. The entry point is
-`src/main.tsx`. Other files (package.json, tsconfig.json, this file) stay local.
+## Commands
+**With files on this computer** (there's a `lineform.mjs` in the folder; it needs only Node):
+```sh
+node lineform.mjs check                  # build it, list mistakes. Saves nothing
+node lineform.mjs look                   # a picture of it at phone size (.euclid/look.png). Open it to see the app
+node lineform.mjs look --tap "Add" --type "Milk" --tap "Save"   # use it first, in order. --dark for dark mode
+node lineform.mjs preview                # http://localhost:4321: the app with test data, updating on every save. Keeps running
+node lineform.mjs save "Add reminders"   # save a draft. Prints a link to try it
+node lineform.mjs live                   # make the newest draft live
+```
+There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit and React, and every icon's name, are in `.euclid/types`. "Euclid" is Lineform's
+old name, and stays in the code (`euclid.json`, `@euclid/sdk`). People only ever see Lineform.
 
-The template is set up the way apps should be: `src/data.ts` is the app's data layer (its collections' types, hooks
-to read and functions to write), and screens like `src/App.tsx` only call those. Keep data access in `src/data.ts` (or
-`src/data/*.ts` as it grows) rather than scattered through components. The template shows both a `private`
-collection (`notes`) and a `shared` one (`board`, with who wrote each note); rename or remove them to fit the app.
+The folder is the person's own copy of the app. They can move it anywhere, and the commands still work from there.
+
+**Connected to Lineform (MCP):** `deploy` saves a draft, `check_build` says whether it built and what the errors are, and
+`promote` makes it live. The draft builds in the person's browser, so they need Lineform open.
+
+## Files
+Only these are part of the app: `euclid.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
+`server/**/*.{ts,js,json}`.
+- `src/main.tsx` starts the app. Keep `import "@euclid/sdk"` in it: without it, Lineform assumes the app failed to start.
+- `src/data.ts` is the data layer: types, hooks to read, functions to write. Screens call those, so keep data access there
+  (or in `src/data/*.ts` as it grows).
+- `src/App.tsx` has the screens, `src/card.tsx` the library card, `server/index.ts` the optional server.
+
+The template is a small notes app that shows the pieces. Replace its screens, collections, server and card with your own.
 
 ## euclid.json
 ```jsonc
 {
-  "name": "My App",          // ≤ 40 chars
-  "icon": "sparkles",        // a lucide icon name (repeat, book-open, dumbbell…); the hub draws it as the app icon
+  "name": "Turns",           // up to 40 characters
+  "icon": "repeat",          // a Lucide icon name
   "color": "#2563eb",
-  "collections": {            // every collection the app reads or writes must be declared
-    "notes": { "access": "private" },
-    "board": { "access": "shared" }
+  "sharing": "groups",       // who "shared" means: see People and sharing
+  "collections": {            // every collection the app reads or writes must be here
+    "chores": { "access": "shared", "edit": "anyone" },
+    "notes": { "access": "private" }
   }
 }
 ```
-Collection names: lowercase letters, digits and `_`, starting with a letter. Each says who sees its items:
-- `"access": "private"`: only the person who added it.
-- `"access": "shared"`: everyone in the app (or their group, or their connections: see People and sharing).
-- `"access": "sent"`: the person who added it and the people they send it to.
-- `"on": "<collection>"` instead of `access`: whoever can see the item it's on, like a comment on a photo.
-- `"access": "collect"`: people add and see their own; admins see and change everything (forms, submissions).
-- `"access": "readonly"`: everyone reads; only admins write.
+Collection names: lowercase letters, digits and `_`, starting with a letter. Each says who sees its items, and Lineform
+checks it on every read and write:
 
-People change only what they added (admins can change anything `shared`, except in "connections" apps). Add
-`"edit": "anyone"` to a `shared`, `sent` or `on` collection to let anyone who sees an item change it, like ticking off
-someone else's chore.
+| | Who sees an item |
+|---|---|
+| `"access": "private"` | only the person who added it |
+| `"access": "shared"` | everyone in the app (or their group, or their connections) |
+| `"access": "sent"` | the person who added it and the people they send it to |
+| `"access": "collect"` | the person who added it, and admins. For forms and sign-ups |
+| `"access": "readonly"` | everyone; only admins write |
+| `"on": "photos"` (instead of `access`) | whoever sees the item it's on, like a comment on a photo |
 
-## Talking to the outside world (no permission prompts; people see the list in the app's info)
-- **Public APIs without a secret key** (OpenStreetMap, open weather/transit data): list the hostnames in
-  `"connects": ["api.example.com"]` and call them with plain `fetch`. Anything not listed is blocked by the app's
-  security policy. Add `"*.example.com"` for subdomains (map tiles). Images from those hosts work too.
-- **APIs that need a secret key** (Google Maps, most paid APIs): never put keys in code. Declare
-  `"services": { "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } } }` (or
-  `"key": { "header": "Authorization", "prefix": "Bearer " }`) and call
-  `await euclid.services.fetch("maps", "/place/nearbysearch/json?location=...")`. It returns the API's own
-  `Response`. The owner pastes the key once on the app page (Connections). Until then calls fail with a 409
-  `missing_key` JSON error: show a friendly message.
-- **Another Lineform app's data**: that app must list the collection in `"exports": { "events": "read" }` (only
-  `shared` or `readonly` collections). This app lists its id in `"reads": ["<app id>"]` and calls
-  `euclid.apps.read(appId, "events", { orderBy: "-createdAt" })`. Apps with the same owner just work; otherwise that
-  app's owner allows this one on their app page.
-- **Location**: add `"device": ["location"]`, then `const { latitude, longitude } = await euclid.location.get()`.
-  It can throw (`permission_denied`, `location_unavailable`); offer a way to type a place instead.
+People change only what they added (admins can change anything `shared`, except in "connections" apps). `"edit": "anyone"`
+on a `shared`, `sent` or `on` collection lets anyone who sees an item change it, like ticking off someone else's chore.
 
-## Backend (`server/index.ts`, optional)
-Code here runs on Lineform's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
-shouldn't do itself: totals or rules across everyone's data, checks before saving, work with keys. The template's
-`GET /stats` counts every note, which no phone can do because notes are private.
+## Data
 ```ts
-import { route, type Server } from "@euclid/server";
+import { euclid } from "@euclid/sdk";
+import { useEuclid, useLive, useQuery } from "@euclid/sdk/react";
 
-export default {
-  requests: route({
-    // Who has done how many chores lately, so the app can say whose turn is fair.
-    "GET /tally": async (request, ctx) => {
-      const page = await ctx.data.query("done", { where: { date: { gte: "2026-12-01" } }, limit: 100 });
-      const counts: Record<string, number> = {};
-      for (const d of page.items) counts[d.ownerId] = (counts[d.ownerId] ?? 0) + 1;
-      return Response.json(counts);
-    },
-    // Mark a chore done for today: once, by the person who did it.
-    "POST /chores/:id/done": async (request, ctx) => {
-      if (!ctx.user) return new Response("Sign in", { status: 401 });
-      const chore = await ctx.data.get("chores", ctx.params.id!);
-      if (!chore) return Response.json({ message: "That chore is gone" }, { status: 404 });
-      const { date } = await request.json();
-      return Response.json(await ctx.data.set("done", `${chore.id}-${date}`, { choreId: chore.id, date }, { as: ctx.user.id }));
-    },
-  }),
-} satisfies Server;
+const { ready, error } = useEuclid();                    // wait for ready before using euclid.user
+euclid.user;                                             // { id, displayName, email, picture }
+euclid.app.role;                                         // "owner" | "admin" | "member"
+
+// Read in components. Live: re-renders whenever anyone changes the collection.
+const { data, loading, error } = useQuery<{ name: string; at: string }>("chores", { orderBy: "at" });
+
+// Write
+const note = await euclid.data.insert("notes", { text: "Buy dish soap" });  // → the fields plus id, ownerId, createdAt, updatedAt
+await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes" });  // create or replace, with your own id
+await euclid.data.update("notes", note.id, { done: true });                 // change some fields
+await euclid.data.remove("notes", note.id);
+
+const page = await euclid.data.query("done", {
+  where: { choreId: "dishes", date: { gte: "2026-12-01" }, by: { in: ["dishwasher", "hand"] } },
+  orderBy: "-createdAt",                                 // field, or -field for newest first
+  limit: 50,                                             // at most 100; page.nextCursor for more
+});                                                      // page.items has the documents
+useLive(["chores", "done"], refresh);                    // for data read another way, like through the server
 ```
-From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
-- `ctx.user` is who called (`{ id, name, role }`), verified by Lineform. `ctx.params` holds `:name` parts of the path.
-  In `"sharing": "groups"` apps, `ctx.group` is the caller's group (`{ id }`) and `ctx.data` stays inside it.
-- **Your own sharing rules:** `ctx.members()`; `ctx.groups.list/create/add/remove/rename`
-  (a group per project, moving people between groups); `ctx.invites.create({ code: true, needsApproval: true })`
-  (join with a code people type on their People page, "ask to join"), then `ctx.invites.requests()` and
-  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` (Lineform tells them both), `ctx.people.connections(id)`
-  and `ctx.people.blocked(id)` (who to keep apart from someone; don't tell them). People only join through invites they
-  accept, and it all shows in Lineform's own People pages.
-- `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
-  change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
-  When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
-  may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
-  app's owner. Collections must still be declared in euclid.json.
-- `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
-  `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
-  appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
-- Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
-- Drafts run their server against test data, like the app. The editor's live preview doesn't run the server yet:
-  save a draft and try it.
-- Keep each request quick (about 50 ms of CPU at most; waiting on data doesn't count).
-- Webhooks and scheduled jobs are coming; don't add them yet.
+- Conditions: a plain value means equal, or `ne`, `gt`, `gte`, `lt`, `lte`, `in`.
+- Items are JSON objects up to 64 KB. `id`, `ownerId`, `createdAt`, `updatedAt` and names starting with `_` are reserved.
+- **Items outlive versions.** Old items keep their old fields when the code changes, so handle missing ones.
+- No localStorage or IndexedDB: they don't sync, and on the web they aren't kept.
+- Use the person's own date for days: `format(new Date(), "yyyy-MM-dd")` from `date-fns`.
+- Change the screen first and save in the background; put it back if saving fails.
 
-## Feel native (people use these apps on iPhones)
-- **Haptics:** `euclid.haptics.impact("light" | "medium" | "heavy")` when something physical happens (marking done,
-  snapping into place), `euclid.haptics.notification("success" | "warning" | "error")` for outcomes,
-  `euclid.haptics.selection()` for changing a choice. Use them sparingly.
-- **Dialogs:** never `alert`/`confirm` (blocked). Use `await euclid.ui.dialog({ kind: "sheet", title, message,
-  buttons: [{ id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })`,
-  which resolves to the tapped button's id (null if dismissed). It's a real iOS alert or action sheet on iPhone.
-- **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
-- **Links out:** `await euclid.ui.open(url)` (from a tap) opens a website or Google Maps, in its own app if there is one.
-  `<a target="_blank">` and `window.open` are blocked.
-- **Photos:** `const files = await euclid.photos.pick({ camera?: true, multiple?: true })` (from a tap) gives `File`s:
-  the native picker or camera on iPhone, resized; a file picker on the web. Don't use `<input type="file">`.
-- **Top-right corner:** on iPhone the hub shows your app's icon (tap: menu and back to the library; hold: switch apps) in
-  the top-right of the row under the status bar. Keep it clear: either start content below that row
+## Allowed imports
+`react`, `react-dom`, `@euclid/sdk`, `@euclid/sdk/react`, `@euclid/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
+`zod/mini`. Anything else fails the build. Prefer `zod/mini` (`zod` adds about 440 KB), and call `z.config({ jitless: true })`
+in the app. `recharts` adds about 240 KB, so use it only for real charts.
+
+## Screens
+- **It's a phone app, not a web page.** The screen is about 390 by 844 points, held in one hand, opened from an icon by someone who
+  already knows what it's for. Hero banners, taglines, feature cards and small labels above headings belong to web pages. The first
+  screen is the thing they came to do.
+- **The page never scrolls.** Each screen fits the phone, and only the long part (a feed, a history) scrolls in its own area.
+  Use `<Screen>` (a full-height column) with `<Scroll>` (takes the space that's left), from `@euclid/ui`.
+- People use this on a phone: large tap targets, `active:` styles instead of `hover:`, an empty state that says what to do.
+- Give the app its own look: colors, type and icon that fit its subject. Tailwind v4; theme colors go in `@theme` in `src/index.css`.
+- **Top-right corner:** on iPhone Lineform puts the app's icon there. Either start below that row
   (`padding-top: max(24px, var(--euclid-capsule-height, 0px))`) or give your top row
-  `padding-right: var(--euclid-capsule-width, 0px)`. Both are 0 on the web. `@euclid/ui`'s Navigator already handles it.
-- Prefer optimistic updates: change the screen first, save in the background, and put it back if saving fails.
-- **Building blocks (`@euclid/ui`):** use these instead of hand-building gestures. They have iOS physics and
-  haptics built in. Style your own content with Tailwind; theme the kit with CSS variables `--euclid-screen`,
-  `--euclid-sheet`, `--euclid-row` (backgrounds) and `--euclid-accent`.
+  `padding-right: var(--euclid-capsule-width, 0px)`. The kit's `Navigator` already does.
+- **The kit (`@euclid/ui`)** has iOS physics and haptics built in. Use it instead of hand-built gestures and controls:
   ```tsx
-  import { Navigator, useNavigator, Sheet, SwipeRow } from "@euclid/ui";
-  // Screens: the root fills the screen; push() slides a screen in, with a back button and edge-swipe back.
+  import { Navigator, useNavigator, Sheet, SwipeRow, Segmented, Toggle, Stepper, PullToRefresh, ToastProvider, useToast, TabBar, TAB_BAR_SPACE } from "@euclid/ui";
+  // Screens that slide in, with a back button. With it, set body { padding-top: 0 }
   <div style={{ height: "100dvh" }}><Navigator title="Home"><Home /></Navigator></div>
   const nav = useNavigator(); nav.push(<Detail id={id} />, { title: "Detail" }); nav.pop();
-  // Bottom sheet with stops (fractions of the screen); drag or flick down to close.
+  // Bottom sheet; detents are fractions of the screen
   <Sheet open={open} onClose={() => setOpen(false)} detents={[0.5, 0.9]} label="Edit">…</Sheet>
-  // Swipe left for actions; a full swipe runs the first one.
-  <SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>…row…</SwipeRow>
-  // Controls (haptics included): use these instead of styled <select>/checkbox/number inputs.
+  // Swipe left for actions; a full swipe runs the first
+  <SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>…</SwipeRow>
   <Segmented value={v} onChange={setV} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />
   <Toggle checked={on} onChange={setOn} label="Reminders" />
   <Stepper value={n} onChange={setN} min={0} max={10} label="Servings" />
-  // Pull down to reload (resolve the promise when done).
-  <PullToRefresh onRefresh={reload}>…list…</PullToRefresh>
-  // Toasts: wrap the app in <ToastProvider>, then
-  const toast = useToast(); toast("Deleted", { action: { label: "Undo", onAction: restore } });
-  // Bottom tabs: <TabBar tabs={[{ id: "home", label: "Home", icon: <House /> }]} value={tab} onChange={setTab} />,
-  // and pad content with TAB_BAR_SPACE.
+  <PullToRefresh onRefresh={reload}>…</PullToRefresh>
+  const toast = useToast(); toast("Deleted", { action: { label: "Undo", onAction: restore } });  // inside <ToastProvider>
+  <TabBar tabs={[{ id: "home", label: "Home", icon: <House /> }]} value={tab} onChange={setTab} />  // pad content with TAB_BAR_SPACE
   ```
-  Theme extras: `--euclid-thumb` (segmented thumb), `--euclid-switch` (switch on color).
-  With `Navigator`, set `body { padding-top: 0 }` (its bar handles the top safe area).
-- The builder adds base styles (no tap flashes, text not selectable except in fields, no zoom on focus) and prints
-  warnings for webby patterns. Fix the warnings. Add `select-text` to text people may want to copy (an address,
-  a code).
+  Theme it with `--euclid-screen`, `--euclid-sheet`, `--euclid-row` (backgrounds), `--euclid-accent`, `--euclid-thumb`, `--euclid-switch`.
+- Dark mode: with your own dark colors, also set `:root { color-scheme: light dark }`, or the kit and the text boxes stay light.
+- Text isn't selectable by default. Add `select-text` to text people may want to copy.
+
+## The phone's own features
+- **Dialogs:** `alert` and `confirm` are blocked. `await euclid.ui.dialog({ kind: "sheet", title, message, buttons: [{ id: "delete",
+  label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })` gives the tapped id, or null.
+- **Haptics:** `euclid.haptics.impact("light" | "medium" | "heavy")`, `.notification("success" | "warning" | "error")`, `.selection()`.
+  Sparingly; the kit's controls already have them.
+- **Share sheet:** `await euclid.ui.share({ text, url })`.
+- **Links out:** `await euclid.ui.open(url)`, from a tap. `target="_blank"` and `window.open` are blocked.
+- **Photos:** `await euclid.photos.pick({ camera: true, multiple: true })`, from a tap, gives `File`s. Don't use a file input.
+- **Location:** `"device": ["location"]` in euclid.json, then `await euclid.location.get()` gives `{ latitude, longitude }`. It can throw
+  (`permission_denied`, `location_unavailable`): offer a way to type a place.
+
+## Other sites and services
+Everything not listed in euclid.json is blocked. People can see the list.
+- **No key needed** (OpenStreetMap, weather): `"connects": ["api.example.com", "*.tile.example.org"]`, then plain `fetch`. Images too.
+- **With a key:** `"services": { "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } } }` (or
+  `"key": { "header": "Authorization", "prefix": "Bearer " }`), then `await euclid.services.fetch("maps", "/place/nearbysearch/json?…")`.
+  The owner adds the key on the app's page. Until then calls answer 409 `missing_key`: show a friendly message.
+- **Another Lineform app's data:** that app lists `"exports": { "events": "read" }` (`shared` or `readonly` only); this one lists its id in
+  `"reads"` and calls `euclid.apps.read(appId, "events", { orderBy: "-createdAt" })`.
 
 ## People and sharing
 People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there. Lineform
@@ -225,7 +226,7 @@ the app's owner and admins, on their Requests page.
 group (data, members, live updates, `ctx.data`). `euclid.group` is `{ id, name }`; offer a switcher with
 `await euclid.groups.list()` (`[{ id, name, people, current }]`), `await euclid.groups.create(name)` and
 `await euclid.groups.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current group, or shares
-the app so the other person gets a group of their own. See `examples/pantry`.
+the app so the other person gets a group of their own. See Turns in EXAMPLES.md.
 
 **When these don't fit** (each post picks its own audience, public and private accounts), keep the data `private` and let
 the app's server decide who gets what, using `ctx.people.connections(id)` if you want Lineform's connections, or your own
@@ -233,6 +234,47 @@ collections if you don't. Leave out `ctx.people.blocked(id)`, which such rules h
 
 Older apps may use `"together"`, `"spaces"`, `"circles"`, `"friends"`, `euclid.space(s)` and `ctx.space(s)`: the old names of
 `"everyone"`, `"groups"`, `"connections"` (for both `"circles"` and `"friends"`), `euclid.group(s)` and `ctx.group(s)`.
+
+## Backend (`server/index.ts`, optional)
+Code here runs on Lineform's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
+shouldn't do itself: totals or rules across everyone's data, checks before saving, work with keys.
+```ts
+import { route, type Server } from "@euclid/server";
+
+export default {
+  requests: route({
+    // Mark a chore done for today: once, by the person who did it.
+    "POST /chores/:id/done": async (request, ctx) => {
+      if (!ctx.user) return new Response("Sign in", { status: 401 });
+      const chore = await ctx.data.get("chores", ctx.params.id!);
+      if (!chore) return Response.json({ message: "That chore is gone" }, { status: 404 });
+      const { date } = await request.json();
+      return Response.json(await ctx.data.set("done", `${chore.id}-${date}`, { choreId: chore.id, date }, { as: ctx.user.id }));
+    },
+  }),
+} satisfies Server;
+```
+From the app: `const res = await euclid.server.fetch("/chores/dishes/done", { method: "POST", body: JSON.stringify({ date }) })`.
+- `ctx.user` is who called (`{ id, name, role }`), verified by Lineform. `ctx.params` holds `:name` parts of the path.
+  In `"sharing": "groups"` apps, `ctx.group` is the caller's group (`{ id }`) and `ctx.data` stays inside it.
+- **Your own sharing rules:** `ctx.members()`; `ctx.groups.list/create/add/remove/rename`
+  (a group per project, moving people between groups); `ctx.invites.create({ code: true, needsApproval: true })`
+  (join with a code people type on their People page, "ask to join"), then `ctx.invites.requests()` and
+  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` (Lineform tells them both), `ctx.people.connections(id)`
+  and `ctx.people.blocked(id)` (who to keep apart from someone; don't tell them). People only join through invites they
+  accept, and it all shows in Lineform's own People pages.
+- `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
+  change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
+  When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
+  may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
+  app's owner. Collections must still be declared in euclid.json.
+- `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
+  `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
+  appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
+- Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
+- A saved draft runs its server against test data. Previews don't run the server: save a draft to try it.
+- Keep each request quick (about 50 ms of CPU at most; waiting on data doesn't count).
+- Webhooks and scheduled jobs are coming; don't add them yet.
 
 ## Reminders (iPhone)
 Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;
@@ -280,64 +322,11 @@ and declare the data it reads in euclid.json (at most 5 queries; `{date}` is tod
 - **Use `CardLayout`.** The library cuts a rounded notch from the bottom-right corner and puts your app's icon in
   it (52×52 on wide cards, 42×42 on small). `CardLayout` gives you a main part on top (a flex column; your content
   goes in it) and a `footer` line in the strip beside the icon, centered on it: a caption, a time, a row of dots.
-  Props: `className` (background, text color), `padding` (points, default 16), `footer`. The Card tab shows the
-  notch.
+  Props: `className` (background, text color), `padding` (points, default 16), `footer`.
 - Full-bleed pictures (a map, a photo) can skip `CardLayout` and let the notch cut into the picture; keep anything
   important out of the corner with `var(--euclid-card-notch)` (e.g. `right-[var(--euclid-card-notch)]`).
 - It's a picture: nothing can be tapped, no state, no effects. It gets its data passed in; it can't call the SDK or
   fetch. Images (photos, map tiles) only from hosts in `connects`.
 - Imports: `react`, `@euclid/card` (types and `CardLayout`), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
+- Each query gives at most 20 documents (`limit`).
 - Handle no data (`null`, `[]`): show an inviting empty state, not a blank card.
-- Preview it with the **Card** tab next to your app preview (test data or no data).
-
-## Data: always use the SDK
-Don't use localStorage, IndexedDB or fetch for app data. They aren't synced across devices, and on the web they
-don't persist at all. `fetch` to other sites is blocked unless the host is declared in `connects` (above).
-```ts
-import { euclid } from "@euclid/sdk";
-import { useEuclid, useQuery } from "@euclid/sdk/react";
-
-await euclid.ready();                                    // or useEuclid() in components
-euclid.user;                                             // { id, displayName, email }
-euclid.app.role;                                         // 'owner' | 'admin' | 'member'
-
-const note = await euclid.data.insert("notes", { text: "Buy dish soap" });  // → { id, ownerId, createdAt, updatedAt, ...fields }
-await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
-await euclid.data.update("notes", note.id, { done: true });     // shallow merge
-await euclid.data.remove("notes", note.id);
-const page = await euclid.data.query("done", {
-  where: { choreId: "dishes", date: { gte: "2026-12-01" }, by: { in: ["dishwasher", "hand"] } },
-  orderBy: "-createdAt",                                 // field or -field
-  limit: 50,                                             // max 100; page.nextCursor for more
-});
-
-// In components: live. Re-runs whenever the collection changes, here or on anyone else's device.
-const { data, loading, error } = useQuery<{ name: string; at: string }>("chores", { orderBy: "at" });
-
-// Data read another way (through the app's server): refetch when collections change anywhere.
-useLive(["chores", "done"], refresh);                    // from "@euclid/sdk/react"; or euclid.data.onChange(name, fn)
-```
-- Documents are JSON objects up to 64 KB. Field names `id`, `ownerId`, `createdAt`, `updatedAt` and anything
-  starting with `_` are reserved.
-- **Documents are schemaless and outlive deployments.** When you change a document's shape, older documents keep
-  the old shape. Handle missing or old fields in code; don't assume every document matches the current type.
-- Dates as keys: use the user's local date (`date-fns` `format(new Date(), "yyyy-MM-dd")`).
-
-## Allowed imports
-`react`, `react-dom`, `@euclid/sdk`, `@euclid/sdk/react`, `@euclid/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
-`zod/mini`. Anything else fails the build. Prefer `zod/mini` over `zod` (the full `z` namespace adds ~440 KB), and
-call `z.config({ jitless: true })` if you use zod. `recharts` adds ~240 KB, so only use it for real charts.
-
-## Look and feel
-- **Screens fit the phone; the page never scrolls.** Like a native app, each screen is laid out to fit, and only the
-  parts that are really long (a feed, a history) scroll, inside their own area. The page itself is fixed (the
-  builder's base styles). Build screens with `<Screen>` (a full-height column) and put long lists in `<Scroll>`
-  (takes the space that's left), both from `@euclid/ui`, or use `flex-1 min-h-0 overflow-y-auto` yourself. Make
-  things fit: smaller type, tighter spacing, fewer items shown. If a screen still overflows, the page falls back to
-  scrolling and the console warns; fix it.
-- It runs full screen on a phone: design mobile-first, with large tap targets, and respect safe areas (the
-  template's `index.css` pads `body` with `env(safe-area-inset-*)`).
-- Tailwind v4: theme colors go in `@theme` in `src/index.css`.
-
-## Deploying
-`euclid deploy` builds locally and uploads a preview; `euclid deploy --promote` (or `euclid promote`) makes it live.

@@ -25,7 +25,8 @@ import { friendRoutes } from "./friends";
 import { invitationRoutes } from "./invitations";
 import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
-import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
+import { startRoutes } from "./start";
+import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
 const app = new Hono<AppEnv>();
@@ -69,8 +70,11 @@ app.route("/v1/profiles", profileReportRoutes);
 app.route("/v1/friends", friendRoutes);
 app.route("/v1/invitations", invitationRoutes);
 
-// The template a new app starts from, plus the guide Claude reads (CLAUDE.md): for "Download the template" on the web.
-app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "CLAUDE.md": AGENT_GUIDE } }));
+// The template a new app starts from, plus the guides AI tools read: the same one under the two names they look for, and the
+// examples. For the helper, and "Download the template" on the web.
+app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "AGENTS.md": AGENT_GUIDE, "CLAUDE.md": AGENT_GUIDE, "EXAMPLES.md": EXAMPLES } }));
+
+app.route("/", startRoutes);
 
 // Connected tools and devices (CLI, desktop app, AI assistants via MCP): list and disconnect.
 app.get("/v1/tokens", requireAccount, async (c) => {

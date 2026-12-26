@@ -1,6 +1,37 @@
-# CLI and MCP
+# The helper, the CLI and MCP
 
-Both are thin clients over the HTTP API (`api.md`). Neither has privileges the API doesn't already grant.
+All three are thin clients over the HTTP API (`api.md`). None has privileges the API doesn't already grant. How they fit
+together, and what we tell AI tools, is ADR-040. The walkthrough at `/start` leads people through them.
+
+## The helper: `lineform.mjs`
+One file that AI coding tools (Codex, Claude Code) download from the site and run with Node 18 or newer. It's the CLI's
+operations (`@euclid/local`) packed by `packages/cli/scripts/build-helper.mjs`, with `src/site-host.ts` in place of the parts
+that need this repo: the builder (esbuild's wasm), the libraries, the types and the template come from the site.
+
+| Command | Does |
+|---|---|
+| `login [--email <you>]` | Signs in through the browser; keeps a token per site in `~/.lineform/config.json`. `--email` is for development servers |
+| `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.euclid/types`, and `.claude/launch.json` so Claude Code can show the preview |
+| `open <app> [--in <folder>]` | The same, for an app you already have |
+| `apps` | Your apps' short names |
+| `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Saves nothing |
+| `look [--tap <name>] [--type <text>] [--dark]` | A picture of the app at phone size, `.euclid/look.png`, after tapping and typing in the order given, with the text on the screen. Uses the Chrome or Edge on the computer, hidden |
+| `preview [--port N]` | The app at `http://localhost:4321` with test data, rebuilt on every save. Prints what the app logs. Server code doesn't run here |
+| `save "<what changed>" [--force]` | Builds, then saves a draft |
+| `live [n]` | Makes the newest built version (or `n`) live |
+| `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
+
+- `GET /start.md` has the setup steps an AI follows, `GET /lineform.mjs` the helper with the site's address written in, and
+  `/lineform.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`.
+- The app's folder is the person's to keep, so it's always somewhere they can find: the folder they opened the AI in if that's
+  empty, else a new one inside it with the app's name. If the AI was opened in a temporary or hidden folder, or inside another app, it
+  goes in `Documents/Lineform`. It can be moved: the link to the app and the helper are inside it.
+- The preview's page never gets the account's token: it asks the helper for short-lived preview tokens. The helper answers only
+  on `localhost`, and only to requests with its own header.
+- Unlike in the real shells, the preview's frame isn't sandboxed: AI tools' browsers show nothing in a sandboxed one.
+- The code check is `packages/builder/src/typecheck.ts`, packed with TypeScript into `/builder/typecheck.mjs`. The web shell runs it
+  too, for versions from a chat and for copy and paste.
+- Test it with `packages/cli/scripts/helper-e2e.sh <base url>` against a local API.
 
 ## CLI: `euclid`
 Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each project's link is stored in
@@ -29,46 +60,36 @@ The CLI builds locally with native esbuild before uploading (ADR-017), using the
 shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
 template depends on.
 
-## MCP server (built 2026-12-24)
-Implemented in `apps/api/src/mcp.ts`; `apps/api/scripts/mcp-e2e.mjs` plays a client end to end. Differences from the
-plan below: tools take `version` numbers (`baseVersion` in `deploy`); `list_deployments` is `list_versions`; approving
-creates an `mcp` access token (shown under Account → Connected, revocable) and every tool calls the regular API with
-it; drafts are built when the person opens the returned link (ADR-017), so `promote` refuses unbuilt versions.
-A remote MCP server at `${EUCLID_API_URL}/mcp` (Streamable HTTP), served by `apps/api`. Auth is OAuth 2.1. Claude.ai custom connectors register with a
-Client ID Metadata Document (seen in spike S3), and other clients use dynamic client registration, so support
-both (CIMD needs the `global_fetch_strictly_public` compatibility flag). Implement it with
-`@cloudflare/workers-oauth-provider`, using the shell login as the authorize step. Claude Code connects to the
-same URL.
+## MCP server
+A remote server at `/mcp` (Streamable HTTP), in `apps/api/src/mcp.ts`. `node apps/api/scripts/mcp-e2e.mjs <base url>` plays a
+client end to end (on a port other than 8787, start the API with `--var MCP_RESOURCE:http://localhost:<port>/mcp`).
+Auth is OAuth 2.1 through `@cloudflare/workers-oauth-provider`, with Lineform's sign-in as the authorize step. Claude.ai registers
+with a Client ID Metadata Document (needs `global_fetch_strictly_public`), others with dynamic registration. Approving creates an
+`mcp` access token (Account, Connected, revocable), and every tool calls the regular API with it.
 
 ### Tools
 | Tool | Input | Output |
 |---|---|---|
-| `list_apps` | none | apps with role and live deployment number |
-| `create_app` | `{ name, icon?, color? }` | app plus a deployment of the unmodified template |
-| `get_app_source` | `{ appId, deploymentNumber? }` | all source files (default: latest deployment) |
-| `deploy` | `{ appId, baseDeploymentNumber, files: {path: content \| null}, message }` | `{ deploymentNumber, status: "source_only", validationErrors, previewUrl }`. It is built when an admin opens it in the web shell (ADR-017) |
-| `promote` | `{ appId, deploymentNumber }` | confirmation |
-| `list_deployments` | `{ appId }` | number, status, message, created_via, live flag |
-| `get_runtime_errors` | `{ appId, deploymentNumber?, limit? }` | recent errors with stacks |
-| `query_data` | `{ appId, env, collection, limit? }` | **read-only** sample of documents, so the agent can see real data shapes |
-| `list_requests` | `{ appId?, status? }` | changes people asked for (open by default), across apps or for one |
-| `resolve_request` | `{ appId, requestId, status }` | mark a request done or dismissed, after the person agreed |
+| `list_apps` | none | apps with role and live version |
+| `create_app` | `{ name, icon?, color? }` (icon: a Lucide name) | the app, its template as version 1, and the guide |
+| `read_guide` | `{ examples? }` | the guide, and three complete apps |
+| `get_app_source` | `{ appId, version? }` | all source files (default: newest) |
+| `deploy` | `{ appId, baseVersion, files: {path: content \| null}, message }` | the draft's number, mistakes found by reading the code (`lookAt`), and a link |
+| `check_build` | `{ appId, version? }` | built (with `fixThese`: mistakes likely to break it when it runs), or the build's errors. Waits up to 20 seconds for the person's browser; if it's still waiting, a link for them to open |
+| `promote` | `{ appId, version }` | confirmation. Refuses versions that aren't built |
+| `list_versions` | `{ appId }` | number, status, message, where from, live |
+| `get_runtime_errors` | `{ appId }` | errors people hit in the last 30 days |
+| `query_data` | `{ appId, env, collection }` | a **read-only** sample of documents |
+| `list_requests`, `resolve_request` | | changes people asked for |
 
-Spike S3 showed that without these, an agent guesses: Claude wrote a manifest with no `collections` and used
-`localStorage` instead of the SDK. The docs resource, `create_app` returning the template, and `deploy` returning
-real build errors are what close that gap, so treat them as required for M2, not polish.
+Builds happen in the person's browser (ADR-017), on the app's page or the walkthrough. Both build new versions as they arrive, also from
+a background tab, and save the errors for `check_build`.
 
-### Resources and prompts
-- Resource `euclid://docs/sdk`: the contents of `sdk.md`'s app-facing sections, the template's `CLAUDE.md`
-  and the dependency allowlist.
-- Prompt `build_app`: a structured starting prompt (gather requirements → manifest → UI → deploy preview →
-  ask the user to try it → promote).
+### Resource, prompt and instructions
+- Resource `euclid://docs/sdk`: the guide (`templates/react/CLAUDE.md`).
+- Prompt `build_app`, and the server's `instructions`: the four rules in ADR-040, and nothing about how to talk to the person.
 
-### Agent safety rules (enforced by the server, not just by the prompt)
-- `deploy` always creates a **preview**. Only `promote` affects users. Tool descriptions tell agents to get the
-  user's confirmation before promoting.
-- `query_data` is read-only, and there are no data write or delete tools. Agents change data shape through
-  code, not by editing records.
-- A manifest change that removes a collection, or changes its access mode, produces a build **warning**, which
-  the agent has to show the user.
-- Write tools are rate limited (30 deploys per hour per app).
+### Safety rules (enforced by the server)
+- `deploy` always creates a draft. Only `promote` affects people.
+- `query_data` is read-only, and there are no tools to change or delete data.
+- 30 deploys per hour per app.
