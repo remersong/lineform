@@ -152,22 +152,19 @@ function PeopleRow() {
   );
 }
 
-const CONNECTION_LABEL = { connected: "Connected", requested: "Asked", incoming: "Wants to connect", none: "", you: "" } as const;
-
+/**
+ * Ballot draws its own people screen; Lineform keeps the connections. useMembers() says how you stand with each person,
+ * and euclid.people.request/accept act right away (Lineform shows a short notice). Ballot is "together", so joining
+ * already connects everyone; Connect shows up for anyone who removed a connection, or in a "circles" app.
+ */
 function PeopleScreen() {
   const people = useMembers();
-  const toast = useToast();
-  const connect = async (id: string, name: string) => {
-    const status = await euclid.people.connect(id);
-    if (status === "connected") toast(`Connected with ${name}`);
-    else if (status === "requested") toast(`Asked ${name} to connect`);
-  };
   return (
     <Screen>
       <Scroll>
         <div className="space-y-4 px-4 pt-2 pb-10">
           <button
-            onClick={() => euclid.people.invite()}
+            onClick={() => euclid.people.invite({ title: "Invite people to vote", message: "They'll see every poll and can start their own." })}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-semibold text-white active:scale-[0.98]"
           >
             <UserPlus size={19} /> Add people
@@ -180,21 +177,22 @@ function PeopleScreen() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{p.isYou ? `${p.name} (you)` : p.name}</span>
-                  <span className="block text-[13px] text-slate-500">
-                    {[p.role === "member" ? null : p.role === "owner" ? "Made this" : "Admin", CONNECTION_LABEL[p.connection]].filter(Boolean).join(" · ") || "In Ballot"}
-                  </span>
+                  <span className="block text-[13px] text-slate-500">{p.role === "owner" ? "Made this" : p.role === "admin" ? "Admin" : "Votes here"}</span>
                 </span>
-                {(p.connection === "none" || p.connection === "incoming") && (
-                  <button onClick={() => connect(p.id, p.name)} className="h-8 rounded-full bg-brand/10 px-3.5 text-[13px] font-semibold text-brand">
+                {p.connection === "incoming" && (
+                  <button onClick={() => euclid.people.accept(p.id)} className="h-8 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-white">
+                    Accept
+                  </button>
+                )}
+                {p.connection === "none" && (
+                  <button onClick={() => euclid.people.request(p.id)} className="h-8 rounded-full bg-brand/10 px-3.5 text-[13px] font-semibold text-brand">
                     Connect
                   </button>
                 )}
+                {p.connection === "requested" && <span className="text-[13px] font-medium text-slate-400">Asked</span>}
               </li>
             ))}
           </ul>
-          <p className="px-1 text-[13px] text-slate-500">
-            Joining Ballot connects you with whoever invited you. Connect with anyone else here to share other apps with them.
-          </p>
         </div>
       </Scroll>
     </Screen>

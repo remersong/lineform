@@ -127,7 +127,7 @@ async function peopleIn(db: D1Database, appId: string, me: string, spaceId?: str
     )
     .bind(spaceId ?? appId)
     .all<{ account_id: string; display_name: string | null; email: string; role: string }>();
-  const status = await connectionStatuses(db, me, results.map((r) => r.account_id));
+  const status = await connectionStatuses(db, me, results.map((r) => r.account_id), appId);
   return results.map((r) => ({
     id: r.account_id,
     name: r.display_name?.trim() || r.email.split("@")[0]!,
@@ -164,6 +164,20 @@ async function spaceForRequest(db: D1Database, appId: string, me: string, reques
 export const appMemberRoutes = new Hono<DataEnv>();
 appMemberRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET"], maxAge: 86400 }));
 appMemberRoutes.use("*", requireAppToken);
+
+/** Requests to connect involving the person using the app, made in this app (euclid.people.requests()). */
+appMemberRoutes.get("/requests", async (c) => {
+  const claims = c.get("claims");
+  const { results } = await c.env.DB.prepare(
+    `select r.from_id, r.to_id, r.created_at, a.display_name, a.email from connection_requests r
+     join accounts a on a.id = case when r.from_id = ? then r.to_id else r.from_id end
+     where r.app_id = ? and (r.from_id = ? or r.to_id = ?) order by r.created_at desc`,
+  )
+    .bind(claims.sub, claims.app, claims.sub, claims.sub)
+    .all<{ from_id: string; to_id: string; created_at: string; display_name: string | null; email: string }>();
+  const shape = (r: (typeof results)[number]) => ({ id: r.from_id === claims.sub ? r.to_id : r.from_id, name: r.display_name?.trim() || r.email.split("@")[0]!, at: r.created_at });
+  return c.json({ incoming: results.filter((r) => r.to_id === claims.sub).map(shape), outgoing: results.filter((r) => r.from_id === claims.sub).map(shape) });
+});
 
 appMemberRoutes.get("/", async (c) => {
   const claims = c.get("claims");

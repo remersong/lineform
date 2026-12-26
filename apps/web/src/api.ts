@@ -186,6 +186,8 @@ export const api = {
   connectionRequests: () => req<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>("GET", "/v1/connections/requests"),
   acceptConnection: (from: string) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept`),
   dropConnectionRequest: (other: string) => req<void>("DELETE", `/v1/connections/requests/${other}`),
+  /** Stop being connected in one app (the Lineform connection stays). */
+  disconnectIn: (other: string, appId: string) => req<void>("DELETE", `/v1/connections/${other}/apps/${appId}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),

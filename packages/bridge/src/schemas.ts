@@ -23,6 +23,8 @@ export const ReminderRule = z
   .strict();
 
 /** Every app → shell message, discriminated by type. */
+const SheetText = z.object({ title: z.string().max(80).optional(), message: z.string().max(300).optional() });
+
 export const AppMessage = z.discriminatedUnion("type", [
   Envelope.extend({ type: z.literal("hello"), payload: z.object({ sdkVersion: z.string().max(20) }) }),
   Envelope.extend({ type: z.literal("token.refresh") }),
@@ -63,8 +65,10 @@ export const AppMessage = z.discriminatedUnion("type", [
     type: z.literal("people.pick"),
     payload: z.object({ title: z.string().max(80).optional(), multiple: z.boolean().optional(), include: z.enum(["members", "connections"]).optional() }),
   }),
-  Envelope.extend({ type: z.literal("people.invite") }),
-  Envelope.extend({ type: z.literal("people.connect"), payload: z.object({ id: z.string().min(1).max(64) }) }),
+  Envelope.extend({ type: z.literal("people.invite"), payload: SheetText.optional() }),
+  Envelope.extend({ type: z.literal("people.connect"), payload: SheetText.extend({ id: z.string().min(1).max(64) }) }),
+  Envelope.extend({ type: z.literal("people.open"), payload: SheetText.optional() }),
+  Envelope.extend({ type: z.enum(["people.request", "people.accept", "people.decline", "people.disconnect"]), payload: z.object({ id: z.string().min(1).max(64) }) }),
   Envelope.extend({ type: z.literal("spaces.open"), payload: z.object({ id: z.string().min(1).max(64) }) }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

@@ -169,6 +169,7 @@ final class AppHost: ObservableObject {
             bridge = AppBridge(appId: app.id, appName: app.name, role: launch.role, deploymentNumber: cached.number, user: session.me,
                                apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: launch.appToken, expiresAt: launch.appTokenExpiresAt)
             bridge?.space = launch.space
+            bridge?.accent = app.design.fill.main
         } catch is CancellationError {
             return
         } catch let e as APIError where e.isOffline {

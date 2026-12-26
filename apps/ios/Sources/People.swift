@@ -35,6 +35,8 @@ extension API {
     func acceptConnection(from: String) async throws { let _: AnyCodable = try await send("POST", "/v1/connections/requests/\(from)/accept", body: [:]) }
     func dropConnectionRequest(_ other: String) async throws { try await sendNoContent("DELETE", "/v1/connections/requests/\(other)") }
     func removeConnection(_ id: String) async throws { try await sendNoContent("DELETE", "/v1/connections/\(id)") }
+    /// Stop being connected in one app; the Lineform connection stays.
+    func disconnect(_ id: String, inApp appId: String) async throws { try await sendNoContent("DELETE", "/v1/connections/\(id)/apps/\(appId)") }
     /// Shares an app with one of your connections, as a member.
     /// In "spaces" apps, `spaceId` shares that space (and the app, if they aren't in it).
     func addToApp(appId: String, accountId: String, spaceId: String? = nil) async throws {
@@ -95,11 +97,11 @@ struct PersonAvatar: View {
     }
 }
 
-private func pill(_ label: String, strong: Bool, _ act: @escaping () -> Void) -> some View {
+private func pill(_ label: String, strong: Bool, color: Color = .brand, _ act: @escaping () -> Void) -> some View {
     Button(action: act) {
         Text(label).font(.hub(size: 14, weight: .semibold)).foregroundStyle(strong ? Color.white : Color.primary)
             .padding(.horizontal, 14).frame(height: 34)
-            .background(strong ? Color.brand : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(strong ? color : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
     .buttonStyle(.plain)
 }
@@ -288,10 +290,20 @@ struct PeoplePage: View {
 
 // MARK: - Screens apps open
 
+/// An app's own wording for a sheet (the app's color is used too).
+struct SheetText { var title: String?; var message: String?
+    init(_ payload: [String: Any]?) {
+        title = (payload?["title"] as? String).map { String($0.prefix(80)) }
+        message = (payload?["message"] as? String).map { String($0.prefix(300)) }
+    }
+}
+
 enum PeopleRequest {
     case pick(title: String?, multiple: Bool, connections: Bool)
-    case invite
-    case connect(id: String)
+    case invite(SheetText)
+    case connect(id: String, SheetText)
+    /// The drop-in people screen (euclid.people.open).
+    case manage(SheetText)
 
     /// What the app hears if the person closes the sheet without choosing.
     var cancelled: [String: Any] {
@@ -299,6 +311,74 @@ enum PeopleRequest {
         case .pick: ["people": [Any]()]
         case .invite: ["added": 0]
         case .connect: ["status": "cancelled"]
+        case .manage: ["changed": false]
+        }
+    }
+    var text: SheetText? {
+        switch self {
+        case .invite(let t), .connect(_, let t), .manage(let t): t
+        case .pick: nil
+        }
+    }
+}
+
+extension NativeUI {
+    /// A short message at the bottom of the screen ("Connected with Sam"), over whatever is showing.
+    static func notice(_ text: String) {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        let label = PaddedLabel()
+        label.text = text
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = .systemBackground
+        label.backgroundColor = .label
+        label.layer.cornerRadius = 20
+        label.clipsToBounds = true
+        label.numberOfLines = 2
+        label.textAlignment = .center
+        label.alpha = 0
+        label.translatesAutoresizingMaskIntoConstraints = false
+        window.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            label.bottomAnchor.constraint(equalTo: window.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            label.widthAnchor.constraint(lessThanOrEqualTo: window.widthAnchor, constant: -40),
+        ])
+        UIAccessibility.post(notification: .announcement, argument: text)
+        UIView.animate(withDuration: 0.2) { label.alpha = 1 }
+        UIView.animate(withDuration: 0.3, delay: 2.4, options: []) { label.alpha = 0 } completion: { _ in label.removeFromSuperview() }
+    }
+}
+
+private final class PaddedLabel: UILabel {
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.insetBy(dx: 16, dy: 10)) }
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + 32, height: s.height + 20)
+    }
+}
+
+/// Apps' own people screens: do it now, with a notice (euclid.people.request/accept/decline/disconnect).
+enum PeopleActions {
+    @MainActor
+    static func run(_ kind: String, id: String, api: API, appId: String, appName: String) async throws -> [String: Any] {
+        let name = ((try? await api.appPeople(appId: appId))?.people.first { $0.id == id }?.name) ?? "them"
+        switch kind {
+        case "request":
+            let status = try await api.requestConnection(to: id, appId: appId)
+            NativeUI.notice(status == "connected" ? "Connected with \(name)" : "Asked \(name) to connect")
+            return ["status": status]
+        case "accept":
+            try await api.acceptConnection(from: id)
+            NativeUI.notice("Connected with \(name)")
+            return ["status": "connected"]
+        case "decline":
+            try await api.dropConnectionRequest(id)
+            NativeUI.notice("Declined \(name)")
+            return ["ok": true]
+        default:
+            try await api.disconnect(id, inApp: appId)
+            NativeUI.notice("No longer connected with \(name) in \(appName)")
+            return ["ok": true]
         }
     }
 }
@@ -326,7 +406,7 @@ private final class PeopleSheetController: UIHostingController<AnyView> {
 enum PeopleSheets {
     /// Shows the sheet for an app's request over whatever is on screen; `done` gets the reply for the app.
     @MainActor
-    static func present(_ request: PeopleRequest, api: API, appId: String, appName: String, space: SpaceRef?, done: @escaping ([String: Any]) -> Void) {
+    static func present(_ request: PeopleRequest, api: API, appId: String, appName: String, space: SpaceRef?, accent: String?, done: @escaping ([String: Any]) -> Void) {
         guard let presenter = NativeUI.topViewController() else { return done(request.cancelled) }
         let controller = PeopleSheetController(reply: request.cancelled, done: done)
         let finish: ([String: Any]?) -> Void = { [weak controller] reply in
@@ -335,7 +415,7 @@ enum PeopleSheets {
         }
         let setReply: ([String: Any]) -> Void = { [weak controller] reply in controller?.reply = reply }
         controller.rootView = AnyView(
-            PeopleSheetView(request: request, api: api, appId: appId, appName: appName, space: space, setReply: setReply, finish: finish)
+            PeopleSheetView(request: request, api: api, appId: appId, appName: appName, space: space, accent: accent.flatMap { Color(hex: $0) } ?? .brand, setReply: setReply, finish: finish)
                 .environment(\.font, .hub(size: 16))
         )
         if let sheet = controller.sheetPresentationController {
@@ -353,6 +433,8 @@ private struct PeopleSheetView: View {
     let appId: String
     let appName: String
     let space: SpaceRef?
+    /// The app's color, so the sheet feels like part of it.
+    let accent: Color
     let setReply: ([String: Any]) -> Void
     let finish: ([String: Any]?) -> Void
 
@@ -369,9 +451,12 @@ private struct PeopleSheetView: View {
             HStack {
                 Text(title).font(.hub(size: 19, weight: .bold))
                 Spacer()
-                Button(doneLabel) { finishTapped() }.font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.brandText)
+                Button(doneLabel) { finishTapped() }.font(.hub(size: 16, weight: .semibold)).foregroundStyle(accent)
             }
-            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 10)
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, request.text?.message == nil ? 10 : 4)
+            if let message = request.text?.message {
+                Text(message).font(.hub(size: 14)).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 10)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
@@ -386,15 +471,18 @@ private struct PeopleSheetView: View {
     }
 
     private var title: String {
-        switch request {
+        if let custom = request.text?.title { return custom }
+        return switch request {
         case .pick(let title, _, _): title ?? "Choose someone"
         case .invite: "Add people to \(space?.name ?? appName)"
-        case .connect(let id): person(id).map { $0.connection == "connected" ? "You're connected with \($0.name)" : "Connect with \($0.name)?" } ?? "Connect"
+        case .manage: "People in \(space?.name ?? appName)"
+        case .connect(let id, _): person(id).map { $0.connection == "connected" ? "You're connected with \($0.name)" : "Connect with \($0.name)?" } ?? "Connect"
         }
     }
     private var doneLabel: String {
         if case .pick(_, true, _) = request, !chosen.isEmpty { return "Choose \(chosen.count)" }
         if case .invite = request { return "Done" }
+        if case .manage = request { return "Done" }
         return "Cancel"
     }
     private func person(_ id: String) -> AppPerson? { people?.first { $0.id == id } }
@@ -403,7 +491,8 @@ private struct PeopleSheetView: View {
         switch request {
         case .pick(_, let multiple, let connections): pickList(multiple: multiple, connections: connections)
         case .invite: inviteList
-        case .connect(let id): connectView(id)
+        case .connect(let id, _): connectView(id)
+        case .manage: manageList
         }
     }
 
@@ -447,7 +536,7 @@ private struct PeopleSheetView: View {
                 }
                 Spacer(minLength: 0)
                 if multiple {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Color.brand : Color.primary.opacity(0.25))
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? accent : Color.primary.opacity(0.25))
                 }
             }
             .padding(.vertical, 10)
@@ -475,7 +564,7 @@ private struct PeopleSheetView: View {
                             if added.contains(c.id) {
                                 Text("Added").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
                             } else {
-                                pill("Add", strong: true) { Task { await add(c) } }
+                                pill("Add", strong: true, color: accent) { Task { await add(c) } }
                             }
                         }
                         .padding(.vertical, 10)
@@ -512,6 +601,63 @@ private struct PeopleSheetView: View {
         }
     }
 
+    // The drop-in people screen: requests, everyone with Connect, Add people.
+    @ViewBuilder private var manageList: some View {
+        if let people {
+            let others = people.filter { !$0.isYou }
+            let incoming = others.filter { $0.connection == "incoming" }
+            if !incoming.isEmpty {
+                SettingsGroup("Asking to connect") {
+                    ForEach(Array(incoming.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { Divider() }
+                        HStack(spacing: 12) {
+                            PersonAvatar(id: p.id, name: p.name, size: 36)
+                            Text(p.name).font(.hub(size: 16, weight: .semibold))
+                            Spacer(minLength: 0)
+                            pill("Connect", strong: true, color: accent) { Task { await manage("accept", p) } }
+                            pill("Decline", strong: false, color: accent) { Task { await manage("decline", p) } }
+                        }
+                        .padding(.vertical, 10)
+                    }
+                }
+            }
+            SettingsGroup("In \(space?.name ?? appName)") {
+                let rest = others.filter { $0.connection != "incoming" }
+                if rest.isEmpty { Text("Nobody else yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading) }
+                ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { Divider() }
+                    HStack(spacing: 12) {
+                        PersonAvatar(id: p.id, name: p.name, size: 36)
+                        Text(p.name).font(.hub(size: 16, weight: .semibold))
+                        Spacer(minLength: 0)
+                        switch p.connection {
+                        case "connected": Text("Connected").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                        case "requested": Text("Asked").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                        default: pill("Connect", strong: true, color: accent) { Task { await manage("request", p) } }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+            }
+            if canInvite {
+                Button { Task { await shareLink() } } label: {
+                    Label("Add people", systemImage: "person.badge.plus").font(.hub(size: 17, weight: .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 50)
+                        .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+    }
+
+    private func manage(_ kind: String, _ p: AppPerson) async {
+        do {
+            _ = try await PeopleActions.run(kind, id: p.id, api: api, appId: appId, appName: appName)
+            setReply(["changed": true])
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+
     // Connect: confirm, then ask.
     @ViewBuilder private func connectView(_ id: String) -> some View {
         if let p = person(id) {
@@ -526,7 +672,7 @@ private struct PeopleSheetView: View {
                         Text(p.connection == "incoming" ? "Connect" : p.connection == "requested" ? "Ask again" : "Send request")
                             .font(.hub(size: 17, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).frame(height: 50)
-                            .background(Color.brand, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -546,7 +692,7 @@ private struct PeopleSheetView: View {
     private func load() async {
         do {
             let r = try await api.appPeople(appId: appId, spaceId: space?.id)
-            if case .connect = request {} else {
+            if case .connect = request {} else if case .manage = request {} else {
                 let inApp = Set(r.people.map(\.id))
                 outside = ((try? await api.connections()) ?? []).filter { !inApp.contains($0.id) }
             }

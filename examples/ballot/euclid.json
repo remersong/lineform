@@ -2,7 +2,6 @@
   "name": "Ballot",
   "icon": "vote",
   "color": "#7c3aed",
-  "sharing": "pairs",
   "collections": {
     "polls": {
       "access": "shared"

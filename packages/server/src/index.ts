@@ -33,8 +33,10 @@ export type JoinRequest = { id: string; person: { id: string; name: string }; sp
  * only ever join through invites they accept; these move people who are already in the app.
  */
 export type People = {
-  /** Make two people in the app connections (unless either removed the other before). */
+  /** Make two people in the app connections, in this app and on Lineform (unless either removed the other before). */
   connect(a: string, b: string): Promise<void>;
+  /** Who someone is connected with in this app: in a circles app, whose shared data they see. ctx.data sees everything. */
+  connections(personId: string): Promise<string[]>;
 };
 export type Spaces = {
   /** Every space in the app, or one person's. */
@@ -125,6 +127,7 @@ type Binding = Data & {
   invitesRequests(spaceId?: string | null): Promise<JoinRequest[]>;
   invitesAnswer(requestId: string, approve: boolean): Promise<unknown>;
   peopleConnect(a: string, b: string): Promise<void>;
+  peopleConnections(personId: string): Promise<string[]>;
 };
 
 /**
@@ -158,7 +161,7 @@ export function serve(server: Server) {
           approve: async (id) => void (await e.invitesAnswer(id, true)),
           decline: async (id) => void (await e.invitesAnswer(id, false)),
         },
-        people: { connect: (a, b) => e.peopleConnect(a, b) },
+        people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId) },
       };
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });

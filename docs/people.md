@@ -1,6 +1,6 @@
 # People, connections and sharing (design, ADR-033)
 
-Status: accepted 2026-12-25 (ADR-033). P1–P5 built: connections, in-app people screens with connection requests, spaces, sharer/joiner choices, and the server toolkit (with join codes and approval).
+Status: accepted 2026-12-25 (ADR-033). Built: connections, connections per app, the presets below (together, community, circles, spaces, solo), in-app people screens at three levels (drop-in, worded, fully custom), sharer/joiner choices, and the server toolkit (with join codes and approval).
 
 ## The idea
 Your Lineform account is your identity in every app: apps never have sign-up, passwords or their own accounts.
@@ -81,6 +81,12 @@ the shell's own UI (People pages, share sheets), so people always see who's in w
 - Connections are stored once per pair with where they came from (which app, which mode). Removing a connection
   never removes anyone from an app.
 - Pickers and invites go through the shell's own UI, so an app can't add people or read connections behind your back.
+
+## Later
+- **Apps that use your Lineform connections.** Today circles go by connections made in each app, so connecting in a
+  book club app never shows your diary in another. Later, an app could opt in to start from all your Lineform
+  connections (a "my people" app, a shared calendar), with the person agreeing when they open it. Lineform-wide
+  connections barely do anything yet; this is where they could.
 
 ## Later, separately
 - **Guest links**: use part of an app without an account (vote from a link). Needs anonymous, revocable identities.

@@ -51,13 +51,17 @@ function List() {
             </button>
           </header>
           <div className="mt-2 flex items-center gap-2">
-            <span className="flex -space-x-1.5">
+            <button
+              aria-label="People in this household"
+              onClick={() => euclid.people.open({ title: `${euclid.space?.name ?? "Household"} people`, message: "Everyone here shares this list." })}
+              className="flex -space-x-1.5 active:opacity-70"
+            >
               {people?.map((p) => (
                 <span key={p.id} title={p.name} className="grid size-7 place-items-center rounded-full text-[12px] font-bold text-white ring-2 ring-[#f4f7f2]" style={{ background: `hsl(${hue(p.id)} 50% 45%)` }}>
                   {p.name.charAt(0).toUpperCase()}
                 </span>
               ))}
-            </span>
+            </button>
             <button onClick={() => euclid.people.invite()} className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-[#15803d] shadow-sm active:scale-95">
               <UserPlus size={15} /> Add people
             </button>

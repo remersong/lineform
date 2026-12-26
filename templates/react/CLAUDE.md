@@ -85,7 +85,7 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
 - **Custom sharing rules without your own tables:** `ctx.members()`; `ctx.spaces.list/create/add/remove/rename`
   (a space per project, moving people between spaces); `ctx.invites.create({ code: true, needsApproval: true })`
   (join with a code people type on their People page, "ask to join"), then `ctx.invites.requests()` and
-  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)`. People only join through invites they accept, and it all
+  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` and `ctx.people.connections(id)`. People only join through invites they accept, and it all
   shows in Lineform's own People pages.
 - `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
@@ -146,40 +146,54 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
   warnings for webby patterns. Fix the warnings. Add `select-text` to text people may want to copy (an address,
   a code).
 
-## People (shared apps)
-People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there.
-Choose what sharing does with `"sharing"` in euclid.json: `"together"` (default: everyone who joins is in the app and
-connected with everyone in it), `"pairs"` (joining connects you only with whoever shared it) or `"solo"` (a personal
-app that can't be shared). People's connections show on their People page, so sharing your app again is one tap.
+## People and sharing
+People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there. Lineform
+keeps who's in the app and who's connected with whom; you never build tables, invites or accounts for it.
 
-`"sharing": "spaces"` is for apps many separate groups use, like a grocery list each household keeps: each space has
-its own people and its own data, and the app only ever sees the current one (data, `euclid.members()`, live updates
-and `ctx.data` on the server all stay inside it), so the code is the same as a one-group app. A personal space is made
-the first time someone opens the app. `euclid.space` is `{ id, name }`; offer a switcher with
+**1. Pick what kind of app it is** with `"sharing"` in euclid.json:
+
+| `"sharing"` | Who sees `shared` collections | Joining connects you with | For |
+|---|---|---|---|
+| `"together"` (default) | everyone in the app | everyone in it | a family list, a group's polls |
+| `"community"` | everyone in the app | whoever shared it with you | an open, growing community |
+| `"circles"` | you, and people you're connected with **in this app** | whoever shared it with you | a closed community: people connect inside the app to see each other's posts |
+| `"spaces"` | everyone in the same space; each space has its own people and data | everyone in the space | many separate groups, like each household's grocery list |
+| `"solo"` | just you (it can't be shared) | nobody | journals, trackers |
+
+The code is the same in every mode: read and write with the SDK as usual, and Lineform decides what each person
+sees. `private`, `collect` and `readonly` collections work the same everywhere. Fine-tune with an object instead:
+`{ "groups": "one" | "spaces", "see": "everyone" | "connections", "connect": "everyone" | "sharer" | "none",
+"invite": "everyone" | "admins", "choose": ["sharer", "joiner"] }`. With `choose`, Lineform asks instead of deciding:
+the person sharing picks "everyone here" or "just me", and the person joining ticks who else to connect with.
+
+**2. Let people add and connect inside the app.** `const people = useMembers()` (or `await euclid.members()`) gives
+`[{ id, name, role, isYou, connection }]`, where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
+`"incoming"` (they asked) or `"none"`, and `id` matches documents' `ownerId`. It refreshes by itself when people join,
+leave or connect. Then pick how much of the screen you draw:
+- **Lineform's screen, one call:** `euclid.people.open()` shows everyone in the app, requests to answer, Connect
+  buttons and Add people. `euclid.people.invite()` opens just "Add people" (connections to add, or a link/code).
+- **Lineform's screens in your words:** all of these take `{ title, message }`, and use your app's color:
+  `euclid.people.open({ title: "Your club", message: "Connect to see each other's picks." })`. Also
+  `euclid.people.connect(id, { title, message })` (asks after a confirmation) and
+  `const [who] = await euclid.people.pick({ title: "Assign to" })` (choose someone; `[]` if cancelled;
+  `include: "connections"` also offers the person's Lineform connections, who join when picked).
+- **Your own screen, no Lineform UI:** draw the list from `useMembers()` and call `await euclid.people.request(id)`
+  (→ `"requested"`, or `"connected"` if they'd asked you), `accept(id)`, `decline(id)` and `disconnect(id)` (in this app
+  only). They act at once; Lineform shows a short notice like "Connected with Sam" so nothing happens unseen.
+  `await euclid.people.requests()` gives `{ incoming, outgoing }` made in this app.
+
+Any member can add people unless `"invite": "admins"`. In `shared` collections people change only their own
+documents, so record replies or reactions as new documents rather than editing someone else's. To let people address
+each other, store the other person's `id` in a document (e.g. `{ to: id, text }`).
+
+**Spaces:** a personal space is made the first time someone opens the app, and the app only ever sees the current
+space (data, members, live updates, `ctx.data`). `euclid.space` is `{ id, name }`; offer a switcher with
 `await euclid.spaces.list()` (`[{ id, name, people, current }]`), `await euclid.spaces.create(name)` and
-`await euclid.spaces.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current space, or shares
-the app so the other person gets a space of their own. See `examples/pantry`.
+`await euclid.spaces.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current space, or
+shares the app so the other person gets a space of their own. See `examples/pantry`.
 
-Fine-tune with an object: `"sharing": { "groups": "one" | "spaces", "connect": "everyone" | "sharer" | "none",
-"invite": "everyone" | "admins", "choose": ["sharer", "joiner"] }`. With `choose`, Lineform asks people instead of
-deciding: `"sharer"` lets whoever shares pick "everyone here" or "just me", and `"joiner"` lets whoever joins tick
-who else to connect with.
-
-Otherwise everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
-`useMembers()` in components) gives `[{ id, name, role, isYou, connection }]`; `id` matches documents' `ownerId`, so
-you can show who wrote what.
-
-Never build your own sharing screens. These open Lineform's, and the app gets only the result:
-- `await euclid.people.invite()`: an "Add people" button. Any member can use it unless euclid.json says
-  `"sharing": { "invite": "admins" }`.
-- `await euclid.people.connect(member.id)`: a "Connect" button next to someone whose `connection` is `"none"` or
-  `"incoming"`. Useful in `"pairs"` apps, where people aren't connected with everyone automatically.
-- `const [who] = await euclid.people.pick({ title: "Assign to" })`: choose someone in the app (`[]` if cancelled);
-  `include: "connections"` also offers the person's connections, who join the app when picked.
-
-`useMembers()` refreshes after any of these. To let people address each other, store the other person's `id` in a `shared` document (e.g.
-`{ to: id, text }`). In a `shared` collection people can only change their own documents, so record replies or
-reactions as new documents rather than editing someone else's.
+**On your server**, `ctx.data` sees every document whatever the mode, so a server that hands out circles data should
+filter it with `await ctx.people.connections(ctx.user.id)` (who they're connected with in this app).
 
 ## Reminders (iPhone)
 Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;

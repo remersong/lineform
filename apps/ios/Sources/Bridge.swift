@@ -23,6 +23,8 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
 
     /// "prod", or "preview" for live-preview sessions.
     var env = "prod"
+    /// The app's color (people sheets use it).
+    var accent: String?
     /// The space this session is in, for apps with "sharing": "spaces" (ADR-033).
     var space: SpaceRef?
     /// Reopens the app in another space (set by AppHost).
@@ -145,7 +147,22 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             // Only the app on screen, and one page at a time: an app in the background can't send anyone anywhere.
             guard webView?.window != nil else { return reply(to: id, ["opened": false]) }
             NativeUI.open(url) { [weak self] opened in self?.reply(to: id, ["opened": opened]) }
-        case "people.pick", "people.invite", "people.connect":
+        case "people.request", "people.accept", "people.decline", "people.disconnect":
+            // Apps' own people screens: done right away, with a notice so it never happens unseen.
+            guard webView?.window != nil else { return reply(to: id, ["error": ["code": "not_visible", "message": "Open the app first"]]) }
+            guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
+                return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
+            }
+            Task {
+                do {
+                    reply(to: id, try await PeopleActions.run(String(type.dropFirst("people.".count)), id: person, api: api, appId: appId, appName: appName))
+                } catch let e as APIError {
+                    reply(to: id, ["error": ["code": e.code, "message": e.message]])
+                } catch {
+                    reply(to: id, ["error": ["code": "failed", "message": error.localizedDescription]])
+                }
+            }
+        case "people.pick", "people.invite", "people.connect", "people.open":
             // The hub's own screens (People.swift): the app gets only what the person chose. Only the app on screen.
             guard webView?.window != nil else { return reply(to: id, ["error": ["code": "not_visible", "message": "Open the app first"]]) }
             let request: PeopleRequest
@@ -154,14 +171,16 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 request = .pick(title: (payload?["title"] as? String).map { String($0.prefix(80)) }, multiple: payload?["multiple"] as? Bool ?? false,
                                 connections: payload?["include"] as? String == "connections")
             case "people.invite":
-                request = .invite
+                request = .invite(SheetText(payload))
+            case "people.open":
+                request = .manage(SheetText(payload))
             default:
                 guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
                     return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
                 }
-                request = .connect(id: person)
+                request = .connect(id: person, SheetText(payload))
             }
-            PeopleSheets.present(request, api: api, appId: appId, appName: appName, space: space) { [weak self] result in self?.reply(to: id, result) }
+            PeopleSheets.present(request, api: api, appId: appId, appName: appName, space: space, accent: accent) { [weak self] result in self?.reply(to: id, result) }
         case "spaces.open":
             guard let space = payload?["id"] as? String, !space.isEmpty, space.count <= 64 else {
                 return reply(to: id, ["error": ["code": "invalid", "message": "Which space? Pass an id from euclid.spaces.list()"]])

@@ -508,10 +508,11 @@ const people = await euclid.members();`}</Code>
       <P>Sharing connects people. Everyone sees their connections on their People page and can share any app with them in a tap, or remove one (nobody leaves an app). Apps never get a list of anyone's connections.</P>
       <H>What sharing does, per app</H>
       <Table
-        head={["In euclid.json", "Joining the app…", "For"]}
+        head={["In euclid.json", "What people see", "For"]}
         rows={[
-          [<C>"sharing": "together"</C>, "connects you with everyone in it (the default)", "family lists, a group's polls"],
-          [<C>"sharing": "pairs"</C>, "connects you only with whoever shared it; people can ask to connect with others", "clubs, acquaintances"],
+          [<C>"sharing": "together"</C>, "everyone sees everything, and everyone's connected (the default)", "family lists, a group's polls"],
+          [<C>"sharing": "community"</C>, "everyone sees everything; you're connected with whoever shared it", "open, growing communities"],
+          [<C>"sharing": "circles"</C>, "you see your own data and your connections' in the app; connect inside the app to see more", "closed communities"],
           [<C>"sharing": "spaces"</C>, "puts you in someone's space: its own people and data, like one household's list", "groceries, budgets"],
           [<C>"sharing": "solo"</C>, "isn't possible: the app is personal", "journals, trackers"],
         ]}
@@ -521,7 +522,7 @@ const people = await euclid.members();`}</Code>
       <H>Your own rules, on the server</H>
       <P>The app's server gets the same building blocks {NAME} uses: <C>ctx.spaces</C> (a space per project), <C>ctx.invites.create({`{ code: true, needsApproval: true }`})</C> (join with a code, ask to join, then <C>approve</C>), and <C>ctx.people.connect</C>. People still only join through invites they accept, and everything shows on their People pages.</P>
       <H>In your app</H>
-      <P>Never build sharing screens: <C>euclid.people.invite()</C> opens {NAME}'s "Add people", <C>euclid.people.connect(id)</C> asks someone to connect, and <C>euclid.people.pick()</C> chooses someone ("Assign to…"). The app learns only the result. In a spaces app, <C>euclid.space</C> is the current space and <C>euclid.spaces</C> lists, makes and opens them.</P>
+      <P>Pick how much you draw. <C>euclid.people.open()</C> is {NAME}'s whole people screen in one call. Pass <C>{`{ title, message }`}</C> to put it in your words (it uses your app's color). Or draw your own from <C>useMembers()</C> and call <C>euclid.people.request(id)</C>, <C>accept</C>, <C>decline</C> and <C>disconnect</C>: they act at once, and {NAME} shows a short notice. <C>euclid.people.pick()</C> chooses someone ("Assign to…"). Connections and requests are always {NAME}'s, so there's nothing to store. In a spaces app, <C>euclid.space</C> is the current space and <C>euclid.spaces</C> lists, makes and opens them.</P>
     </>
   );
 }

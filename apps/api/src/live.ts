@@ -55,11 +55,12 @@ export async function notifyChange(env: Env, app: string, appEnv: string, collec
 }
 
 /**
- * Someone joined or left: apps refresh their member lists (SDK: euclid.people.onChange, useMembers). "_people" can't
- * be a collection name, so it never collides with one.
+ * Someone joined, left or connected: apps refresh their member lists (euclid.people.onChange, useMembers, which
+ * listen for "_people") and their data, since in a circles app who you're connected with decides what you see. "*"
+ * means "everything changed" to the SDK, so it covers both.
  */
 export async function notifyPeople(env: Env, app: string, space?: string | null) {
-  await Promise.all(["prod", "preview"].map((e) => notifyChange(env, app, e, "_people", space ?? undefined)));
+  await Promise.all(["prod", "preview"].map((e) => notifyChange(env, app, e, "*", space ?? undefined)));
 }
 
 /** GET /v1/live with `Upgrade: websocket`. The app token comes as the second subprotocol: ["euclid", token]. */

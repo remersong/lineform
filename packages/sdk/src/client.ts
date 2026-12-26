@@ -6,6 +6,7 @@ import type {
   InviteReply,
   PeopleReply,
   PickedPerson,
+  SheetText,
   ShareReply,
   DialogOptions,
   DialogReply,
@@ -434,6 +435,11 @@ export function createEuclid(opts: CreateOptions = {}) {
   // People (ADR-033): the shell's own screens, so apps never build sharing and learn only what the person chose.
   const peopleListeners = new Set<() => void>();
   const peopleChanged = () => peopleListeners.forEach((l) => l());
+  const act = async <R = { ok: boolean },>(type: "people.request" | "people.accept" | "people.decline" | "people.disconnect", id: string) => {
+    const r = await request<R>(type, { id }, 30_000);
+    peopleChanged();
+    return r;
+  };
   const people = {
     /**
      * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "connections"` it also offers the
@@ -444,18 +450,34 @@ export function createEuclid(opts: CreateOptions = {}) {
       if (picked.length) peopleChanged();
       return picked;
     },
-    /** The shell's "add people" screen for this app: add connections, or share an invite link. Resolves to how many joined. */
-    invite: async (): Promise<number> => {
-      const added = (await request<InviteReply>("people.invite", undefined, LONG_WAIT_MS)).added;
+    /** Lineform's "Add people" screen for this app (your own title and message, if you like). Resolves to how many joined. */
+    invite: async (text?: SheetText): Promise<number> => {
+      const added = (await request<InviteReply>("people.invite", text, LONG_WAIT_MS)).added;
       if (added) peopleChanged();
       return added;
     },
-    /** Ask to connect with someone in this app (the shell confirms first). Resolves to "connected", "requested" or "cancelled". */
-    connect: async (id: string): Promise<ConnectReply["status"]> => {
-      const status = (await request<ConnectReply>("people.connect", { id }, LONG_WAIT_MS)).status;
+    /** Ask to connect with someone in this app (Lineform confirms first). Resolves to "connected", "requested" or "cancelled". */
+    connect: async (id: string, text?: SheetText): Promise<ConnectReply["status"]> => {
+      const status = (await request<ConnectReply>("people.connect", { id, ...text }, LONG_WAIT_MS)).status;
       if (status !== "cancelled") peopleChanged();
       return status;
     },
+    /** Lineform's drop-in people screen: everyone in the app, requests to accept, Connect buttons and Add people. */
+    open: async (text?: SheetText): Promise<void> => {
+      const { changed } = await request<{ changed: boolean }>("people.open", text, LONG_WAIT_MS);
+      if (changed) peopleChanged();
+    },
+
+    // Your own people screen: useMembers() gives everyone with `connection`; these act right away (Lineform shows a
+    // short notice so nothing happens unseen) and member lists refresh.
+    /** Requests to connect made in this app: to you (incoming) and from you (outgoing). `id` is the other person. */
+    requests: () => api<{ incoming: { id: string; name: string; at: string }[]; outgoing: { id: string; name: string; at: string }[] }>("GET", "/v1/members/requests", undefined, true),
+    /** Ask someone in the app to connect (or connect, if they'd asked you). */
+    request: (id: string) => act<{ status: "connected" | "requested" }>("people.request", id).then((r) => r.status),
+    accept: (id: string) => act("people.accept", id).then(() => undefined),
+    decline: (id: string) => act("people.decline", id).then(() => undefined),
+    /** Stop being connected in this app (in a circles app, you stop seeing each other's shared data). */
+    disconnect: (id: string) => act("people.disconnect", id).then(() => undefined),
     /** Called when people join or leave, here or anywhere (useMembers refreshes on it). */
     onChange(listener: () => void) {
       peopleListeners.add(listener);

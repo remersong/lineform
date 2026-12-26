@@ -28,6 +28,8 @@ export function tilePath(s: number) {
 }
 
 const mainColor = (f: IconDesign["fill"]) => (f.kind === "gradient" ? f.to : f.color);
+/** The app's color, from its icon (what the shell's sheets use as the app's accent). */
+export const appColor = (app: IconApp) => mainColor(designOf(app).fill);
 const lightBackground = (f: IconDesign["fill"]) =>
   f.kind === "solid" ? luminance(f.color) > 0.5 : f.kind === "gradient" ? (luminance(f.from) + luminance(f.to)) / 2 > 0.5 : f.kind === "light";
 

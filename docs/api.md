@@ -223,6 +223,19 @@ Apps with spaces can't `exports` collections (other apps read without a space).
 | `POST /v1/apps/:appId/join-requests/:id` | `{ approve: boolean }`. Approving joins them, with the invite's role, space and connection choices |
 | `GET /v1/join-requests` | every request you can answer, across apps: `{ requests: [{ id, appId, app, space, name, at }] }` (the People pages) |
 
+## Circles: connections per app (ADR-033, built 2026-12-25)
+In apps with `"sharing": "circles"` (or `"see": "connections"`), a `shared` collection returns only the caller's
+documents and those of people they're connected with **in that app** (`app_connections`). Being connected on
+Lineform alone doesn't count, so connecting in one app never opens up another. Connections in an app form on joining
+(by the app's mode), by accepting a request made in it, or by the app's server (`ctx.people.connect`).
+
+- Member `connection` statuses (`GET /v1/members`, `GET /v1/apps/:appId/people`) are per app.
+- `POST /v1/connections/requests` connects you straight away only if you're already connected in that app.
+- `DELETE /v1/connections/:id/apps/:appId` → `204`: stop being connected in one app (the Lineform connection stays).
+  `DELETE /v1/connections/:id` removes the connection everywhere, including every app.
+- `GET /v1/members/requests` (app token) → `{ incoming: [{ id, name, at }], outgoing }`: requests made in this app.
+- Joins, leaves and connections send `"*"` on the app's live channel, so open apps refetch their data and members.
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.

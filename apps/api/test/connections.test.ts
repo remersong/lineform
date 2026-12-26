@@ -241,3 +241,44 @@ describe("spaces (ADR-033)", () => {
     expect((await call("GET", `/v1/apps/${app.id}/spaces`, { token: sam.token })).json.spaces).toEqual([]);
   });
 });
+
+describe("circles (ADR-033)", () => {
+  const launch = async (u: User, appId: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: {} })).json.appToken as string;
+  const post = (t: string, title: string) => call("POST", "/v1/data/chores", { token: t, body: { title } });
+  const seen = async (t: string) => ((await call("POST", "/v1/data/chores/query", { token: t, body: {} })).json.items as { title: string }[]).map((d) => d.title).sort();
+
+  it("you see your own data and your in-app connections', and connecting inside the app opens it up", async () => {
+    const [robin, alex, sam, dana] = [await signIn("robin"), await signIn("alex"), await signIn("sam"), await signIn("dana")];
+    // Alex and Dana know each other from another app; that mustn't open up this one.
+    const other = await appWith(robin);
+    await join(alex, await invite(robin, other.id));
+    await join(dana, await invite(robin, other.id));
+
+    const app = await appWith(robin, "circles");
+    for (const u of [alex, sam, dana]) await join(u, await invite(robin, app.id));
+    const [r, a, s, d] = [await launch(robin, app.id), await launch(alex, app.id), await launch(sam, app.id), await launch(dana, app.id)];
+    await post(r, "robin"); await post(a, "alex"); await post(s, "sam"); await post(d, "dana");
+
+    expect(await seen(r)).toEqual(["alex", "dana", "robin", "sam"]); // connected with everyone they shared with
+    expect(await seen(a)).toEqual(["alex", "robin"]); // not Dana, though they're Lineform connections
+    expect(await seen(s)).toEqual(["robin", "sam"]);
+
+    // Sam's documents are invisible to Alex, by id too.
+    const samDoc = (await call("POST", "/v1/data/chores/query", { token: s, body: {} })).json.items.find((x: { title: string }) => x.title === "sam");
+    expect((await call("GET", `/v1/data/chores/${samDoc.id}`, { token: a })).status).toBe(404);
+
+    // In the app, Alex sees Dana as already known on Lineform but not connected here, and asks.
+    const members = (await call("GET", "/v1/members", { token: a })).json.members as { name: string; connection: string }[];
+    expect(members.find((m) => m.name.startsWith("dana"))!.connection).toBe("none");
+    await call("POST", "/v1/connections/requests", { token: alex.token, body: { to: sam.accountId, appId: app.id } });
+    expect((await call("GET", "/v1/members/requests", { token: s })).json.incoming.map((x: { name: string }) => x.name.split("-")[0])).toEqual(["alex"]);
+    await call("POST", `/v1/connections/requests/${alex.accountId}/accept`, { token: sam.token });
+    expect(await seen(a)).toEqual(["alex", "robin", "sam"]);
+
+    // Disconnecting in this app stops it here; the Lineform connection stays.
+    expect((await call("DELETE", `/v1/connections/${sam.accountId}/apps/${app.id}`, { token: alex.token })).status).toBe(204);
+    expect(await seen(a)).toEqual(["alex", "robin"]);
+    expect(await names(alex)).toContain("sam");
+  });
+});
+

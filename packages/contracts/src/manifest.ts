@@ -32,11 +32,18 @@ const ServiceKey = z.union([
 ]);
 
 // Sharing (ADR-033, docs/people.md): what joining an app does. Presets cover most apps; the object fine-tunes.
-export const SHARING_PRESETS = ["together", "pairs", "spaces", "solo"] as const;
+/**
+ * ADR-033. together: one small group, everyone connected. community: everyone with the app sees everything; joining
+ * connects you with whoever shared it ("pairs" is its old name). circles: closed; you see your own data and that of
+ * people you're connected with in the app. spaces: separate groups. solo: personal.
+ */
+export const SHARING_PRESETS = ["together", "community", "circles", "pairs", "spaces", "solo"] as const;
 const SharingObject = z
   .object({
     groups: z.enum(["one", "spaces"]).optional(),
     connect: z.enum(["everyone", "sharer", "none"]).optional(),
+    /** Who sees "shared" collections: everyone in the group, or each person's connections in the app (circles). */
+    see: z.enum(["everyone", "connections"]).optional(),
     /** Who can bring people in: any member (as members), or only owners and admins. */
     invite: z.enum(["everyone", "admins"]).optional(),
     choose: z.array(z.enum(["sharer", "joiner"])).max(2).optional(),
@@ -47,6 +54,7 @@ export type Sharing = z.infer<typeof Sharing>;
 export type SharingRules = {
   groups: "one" | "spaces" | "none";
   connect: "everyone" | "sharer" | "none";
+  see: "everyone" | "connections";
   invite: "everyone" | "admins";
   choose: ("sharer" | "joiner")[];
 };
@@ -54,11 +62,13 @@ export type SharingRules = {
 /** A manifest's sharing as plain rules. No manifest (or no "sharing") means "together". */
 export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules {
   const s = m?.sharing ?? "together";
-  if (s === "together") return { groups: "one", connect: "everyone", invite: "everyone", choose: [] };
-  if (s === "pairs") return { groups: "one", connect: "sharer", invite: "everyone", choose: [] };
-  if (s === "spaces") return { groups: "spaces", connect: "everyone", invite: "everyone", choose: [] };
-  if (s === "solo") return { groups: "none", connect: "none", invite: "admins", choose: [] };
-  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [] };
+  const base = { see: "everyone", invite: "everyone", choose: [] } as const;
+  if (s === "together") return { ...base, groups: "one", connect: "everyone", choose: [] };
+  if (s === "community" || s === "pairs") return { ...base, groups: "one", connect: "sharer", choose: [] };
+  if (s === "circles") return { ...base, groups: "one", connect: "sharer", see: "connections", choose: [] };
+  if (s === "spaces") return { ...base, groups: "spaces", connect: "everyone", choose: [] };
+  if (s === "solo") return { ...base, groups: "none", connect: "none", invite: "admins", choose: [] };
+  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", see: s.see ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [] };
 }
 
 export const Manifest = z
@@ -94,6 +104,11 @@ export const Manifest = z
   .superRefine((m, ctx) => {
     const rules = sharingOf(m);
     // Being built in order (docs/people.md); say so rather than accept something that doesn't work yet.
+    if (rules.see === "connections" && rules.groups === "spaces")
+      ctx.addIssue({ code: "custom", path: ["sharing", "see"], message: '"see": "connections" works with one group; spaces already keep groups apart' });
+    // Circles' shared data is per person, so another app can't read it as a whole.
+    if (rules.see === "connections" && Object.keys(m.exports ?? {}).some((c) => m.collections[c]?.access === "shared"))
+      ctx.addIssue({ code: "custom", path: ["exports"], message: "In a circles app, shared collections are seen only by each person's connections, so they can't be exported" });
     // Other apps read exports without a space, so a "spaces" app has nothing it could export.
     if (rules.groups === "spaces" && Object.keys(m.exports ?? {}).length)
       ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with spaces can't export collections: each space's data is private to it" });

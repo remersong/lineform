@@ -1,7 +1,7 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env + space_id from the verified app token, never from the request. space_id is
 // '' in apps with one group; in "spaces" apps it's the space the token was issued for (ADR-033).
-import { fillCardQuery, type AccessMode, type CardQuery, type Manifest } from "@euclid/contracts";
+import { fillCardQuery, sharingOf, type AccessMode, type CardQuery, type Manifest } from "@euclid/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -26,9 +26,31 @@ const isAdmin = (role: Role) => role === "owner" || role === "admin";
 
 // --- Access rules (docs/data-model.md) ---
 
-const canReadAll = (mode: AccessMode, role: Role) => mode === "shared" || mode === "readonly" || (mode === "collect" && isAdmin(role));
-const canCreate = (mode: AccessMode, role: Role) => mode !== "readonly" || isAdmin(role);
-function canModify(mode: AccessMode, role: Role, isOwner: boolean) {
+/**
+ * "circle" is how a "shared" collection behaves in a circles app (ADR-033): each person reads their own documents and
+ * those of people they're connected with in the app; changing works like "shared".
+ */
+type Mode = AccessMode | "circle";
+
+const canReadAll = (mode: Mode, role: Role) => mode === "shared" || mode === "readonly" || (mode === "collect" && isAdmin(role));
+const canCreate = (mode: Mode, role: Role) => mode !== "readonly" || isAdmin(role);
+
+/** Owner is the caller, or someone they're connected with in this app. As SQL over `owner_id`, without listing ids. */
+const CIRCLE_SQL = "(owner_id = ? or owner_id in (select case when a = ? then b else a end from app_connections where app_id = ? and (a = ? or b = ?)))";
+const circleParams = (claims: { sub: string; app: string }) => [claims.sub, claims.sub, claims.app, claims.sub, claims.sub];
+
+/** Whose documents a read may return: everyone's, the caller's only, or the caller's circle. */
+type ReadLimit = { owner: string } | { circle: { sub: string; app: string } } | undefined;
+function readLimit(mode: Mode, claims: AppTokenClaims): ReadLimit {
+  if (mode === "circle") return { circle: claims };
+  return canReadAll(mode, claims.role) ? undefined : { owner: claims.sub };
+}
+
+/** In a circles app, "shared" collections become "circle". */
+function effectiveMode(mode: AccessMode, sharing: unknown): Mode {
+  return mode === "shared" && sharingOf({ sharing } as Partial<Manifest>).see === "connections" ? "circle" : mode;
+}
+function canModify(mode: Mode, role: Role, isOwner: boolean) {
   if (mode === "private") return isOwner;
   if (mode === "readonly") return isAdmin(role);
   return isOwner || isAdmin(role);
@@ -56,20 +78,24 @@ export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promi
   return row?.manifest ? JSON.parse(row.manifest) : null;
 }
 
-async function accessMode(db: D1Database, claims: AppTokenClaims, collection: string): Promise<AccessMode> {
+async function accessMode(db: D1Database, claims: AppTokenClaims, collection: string): Promise<Mode> {
   // Live-preview sessions use the manifest from the person's working copy; everything else, the deployment's.
+  const cols = "json_extract(manifest, '$.collections.' || ? || '.access') as mode, json_extract(manifest, '$.sharing') as sharing";
   const row =
     claims.dep === DEV_DEPLOYMENT
-      ? await db
-          .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from dev_manifests where app_id = ? and account_id = ?")
-          .bind(collection, claims.app, claims.sub)
-          .first<{ mode: AccessMode | null }>()
-      : await db
-          .prepare("select json_extract(manifest, '$.collections.' || ? || '.access') as mode from deployments where id = ? and app_id = ?")
-          .bind(collection, claims.dep, claims.app)
-          .first<{ mode: AccessMode | null }>();
+      ? await db.prepare(`select ${cols} from dev_manifests where app_id = ? and account_id = ?`).bind(collection, claims.app, claims.sub).first<{ mode: AccessMode | null; sharing: string | null }>()
+      : await db.prepare(`select ${cols} from deployments where id = ? and app_id = ?`).bind(collection, claims.dep, claims.app).first<{ mode: AccessMode | null; sharing: string | null }>();
   if (!row?.mode) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
-  return row.mode;
+  // json_extract gives a preset as plain text and an object as JSON text.
+  let sharing: unknown = row.sharing;
+  if (typeof sharing === "string" && sharing.startsWith("{")) sharing = JSON.parse(sharing);
+  return effectiveMode(row.mode, sharing);
+}
+
+async function inCircle(db: D1Database, claims: AppTokenClaims, ownerId: string) {
+  if (ownerId === claims.sub) return true;
+  const [a, b] = claims.sub < ownerId ? [claims.sub, ownerId] : [ownerId, claims.sub];
+  return !!(await db.prepare("select 1 from app_connections where app_id = ? and a = ? and b = ?").bind(claims.app, a, b).first());
 }
 
 // --- Live data (ADR-032): tell everyone with the app open that a collection changed ---
@@ -135,10 +161,15 @@ async function getRow(db: D1Database, claims: AppTokenClaims, collection: string
 }
 
 /** A document the caller is allowed to see; others look like they don't exist. */
-async function visibleRow(db: D1Database, claims: AppTokenClaims, mode: AccessMode, collection: string, id: string) {
+async function visibleRow(db: D1Database, claims: AppTokenClaims, mode: Mode, collection: string, id: string) {
   const row = await getRow(db, claims, collection, id);
-  if (!row || (!canReadAll(mode, claims.role) && row.owner_id !== claims.sub)) throw notFound("No such document");
+  if (!row || !(await canSee(db, claims, mode, row.owner_id))) throw notFound("No such document");
   return row;
+}
+
+async function canSee(db: D1Database, claims: AppTokenClaims, mode: Mode, ownerId: string) {
+  if (mode === "circle") return inCircle(db, claims, ownerId);
+  return canReadAll(mode, claims.role) || ownerId === claims.sub;
 }
 
 async function insertDoc(db: D1Database, claims: AppTokenClaims, collection: string, id: string, text: string) {
@@ -234,12 +265,15 @@ function decodeCursor(cursor: string | undefined) {
 
 type Scope = { app: string; env: string; space?: string };
 
-/** One page of a collection. `ownerId` limits it to that person's documents (private and collect modes). */
-async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.infer<typeof Query>, ownerId?: string) {
+/** One page of a collection. `whose` narrows whose documents: one person's (private, collect) or a circle's. */
+async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.infer<typeof Query>, whose?: ReadLimit) {
   const { clauses, params } = buildWhere(q.where);
-  if (ownerId) {
+  if (whose && "owner" in whose) {
     clauses.push("owner_id = ?");
-    params.push(ownerId);
+    params.push(whose.owner);
+  } else if (whose) {
+    clauses.push(CIRCLE_SQL);
+    params.push(...circleParams(whose.circle));
   }
   const orderBy = q.orderBy ?? "-createdAt";
   const desc = orderBy.startsWith("-");
@@ -358,7 +392,8 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
       out[name] = results.map((r) => ({ id: r.account_id, name: r.display_name?.trim() || r.email.split("@")[0]!, isYou: r.account_id === claims.sub }));
       continue;
     }
-    const mode = manifest.collections[q.collection]?.access;
+    const declared = manifest.collections[q.collection]?.access;
+    const mode = declared && effectiveMode(declared, manifest.sharing);
     if (!mode) {
       out[name] = null;
       continue;
@@ -366,9 +401,9 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
     try {
       if ("id" in q) {
         const row = DOC_ID.test(q.id) ? await getRow(db, claims, q.collection, q.id) : null;
-        out[name] = row && (canReadAll(mode, claims.role) || row.owner_id === claims.sub) ? toDoc(row) : null;
+        out[name] = row && (await canSee(db, claims, mode, row.owner_id)) ? toDoc(row) : null;
       } else {
-        const page = await runQuery(db, claims, q.collection, { where: q.where, orderBy: q.orderBy, limit: q.limit ?? 20 }, canReadAll(mode, claims.role) ? undefined : claims.sub);
+        const page = await runQuery(db, claims, q.collection, { where: q.where, orderBy: q.orderBy, limit: q.limit ?? 20 }, readLimit(mode, claims));
         out[name] = page.items.map(toDoc);
       }
     } catch {
@@ -404,7 +439,7 @@ dataRoutes.post("/:collection/query", async (c) => {
   const collection = collectionName(c.req.param("collection"));
   const mode = await accessMode(c.env.DB, claims, collection);
   const q = await parseJson(c.req.raw, Query);
-  const page = await runQuery(c.env.DB, claims, collection, q, canReadAll(mode, claims.role) ? undefined : claims.sub);
+  const page = await runQuery(c.env.DB, claims, collection, q, readLimit(mode, claims));
   return c.json({ ...page, items: page.items.map(toDoc) });
 });
 
@@ -440,7 +475,7 @@ dataRoutes.put("/:collection/:id", async (c) => {
     changed(c, claims, collection);
     return c.json(doc, 201);
   }
-  if (!canReadAll(mode, claims.role) && existing.owner_id !== claims.sub) throw forbidden("That id belongs to someone else's document");
+  if (!(await canSee(c.env.DB, claims, mode, existing.owner_id))) throw forbidden("That id belongs to someone else's document");
   if (!canModify(mode, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
   const doc = toDoc(await replaceData(c.env.DB, claims, collection, id, text));
   changed(c, claims, collection);

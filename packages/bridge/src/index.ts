@@ -65,9 +65,20 @@ export type AppToShell = {
    * app when picked). Reply: `{ people }`, empty if cancelled. */
   "people.pick": { title?: string; multiple?: boolean; include?: "members" | "connections" };
   /** The shell's "add people" screen for this app: connections to add, or an invite link to share. Reply: `{ added }`. */
-  "people.invite": undefined;
+  "people.invite": SheetText | undefined;
   /** Ask to connect with someone in this app, after the shell confirms. Reply: `{ status }`. */
-  "people.connect": { id: string };
+  "people.connect": { id: string } & SheetText;
+  /** The shell's drop-in people screen: everyone in the app, requests, Connect, Add people. Reply: `{ changed }`. */
+  "people.open": SheetText | undefined;
+  /**
+   * For apps' own people screens: the shell does it right away (no sheet) and shows a short notice, so it never
+   * happens unseen. request → `{ status: "connected" | "requested" }`; accept → `{ status: "connected" }`; decline and
+   * disconnect (in this app only) → `{ ok }`.
+   */
+  "people.request": { id: string };
+  "people.accept": { id: string };
+  "people.decline": { id: string };
+  "people.disconnect": { id: string };
   /** Reopen the app in another of the person's spaces (shell checks they're in it). Reply `{ ok }`, then the app reloads. */
   "spaces.open": { id: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
@@ -82,6 +93,8 @@ export type DialogReply = { buttonId: string | null };
 export type ShareReply = { completed: boolean };
 export type OpenReply = { opened: boolean };
 export type PickedPerson = { id: string; name: string };
+/** Apps' own wording on the shell's people screens (the app's color is used too). */
+export type SheetText = { title?: string; message?: string };
 export type PeopleReply = { people: PickedPerson[] };
 export type InviteReply = { added: number };
 export type ConnectReply = { status: "connected" | "requested" | "cancelled" };

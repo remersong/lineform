@@ -1,7 +1,7 @@
 // The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
 // preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
 // window and validated before use.
-import type { ConnectReply, InitPayload, Msg, PickedPerson, Theme } from "@euclid/bridge";
+import type { ConnectReply, InitPayload, Msg, PickedPerson, SheetText, Theme } from "@euclid/bridge";
 import { AppMessage } from "@euclid/bridge/schemas";
 import { showDialog } from "./dialog";
 
@@ -31,8 +31,12 @@ export type BridgeHostOptions = {
   /** The shell's people screens (ADR-033). Without them (previews), apps get "unsupported". */
   people?: {
     pick: (options: { title?: string; multiple?: boolean; include?: "members" | "connections" }) => Promise<PickedPerson[]>;
-    invite: () => Promise<number>;
-    connect: (id: string) => Promise<ConnectReply["status"]>;
+    invite: (text?: SheetText) => Promise<number>;
+    connect: (id: string, text?: SheetText) => Promise<ConnectReply["status"]>;
+    /** The drop-in people screen. Resolves to whether anything changed. */
+    open: (text?: SheetText) => Promise<boolean>;
+    /** Apps' own screens: do it now, and tell the person (a short notice). */
+    act: (kind: "request" | "accept" | "decline" | "disconnect", id: string) => Promise<Record<string, unknown>>;
   };
 };
 
@@ -161,7 +165,12 @@ export function hostBridge(opts: BridgeHostOptions) {
         break;
       case "people.pick":
       case "people.invite":
-      case "people.connect": {
+      case "people.connect":
+      case "people.open":
+      case "people.request":
+      case "people.accept":
+      case "people.decline":
+      case "people.disconnect": {
         const people = opts.people;
         if (!people) {
           replyError(msg.id, "unsupported", "People screens aren't available in previews; open the app");
@@ -169,8 +178,10 @@ export function hostBridge(opts: BridgeHostOptions) {
         }
         try {
           if (msg.type === "people.pick") reply(msg.id, { people: await people.pick(msg.payload) });
-          else if (msg.type === "people.invite") reply(msg.id, { added: await people.invite() });
-          else reply(msg.id, { status: await people.connect(msg.payload.id) });
+          else if (msg.type === "people.invite") reply(msg.id, { added: await people.invite(msg.payload) });
+          else if (msg.type === "people.connect") reply(msg.id, { status: await people.connect(msg.payload.id, msg.payload) });
+          else if (msg.type === "people.open") reply(msg.id, { changed: await people.open(msg.payload) });
+          else reply(msg.id, await people.act(msg.type.slice("people.".length) as "request" | "accept" | "decline" | "disconnect", msg.payload.id));
         } catch (err) {
           replyError(msg.id, "people_failed", (err as Error).message);
         }

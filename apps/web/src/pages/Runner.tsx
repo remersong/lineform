@@ -29,7 +29,15 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const preview = !!previewDeploymentId;
   /** "spaces" apps: the space to open in (undefined: the one opened last). */
   const [spaceId, setSpaceId] = useState<string | undefined>();
-  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app, launch?.space);
+  // A short message from the shell over the app ("Connected with Sam", "Copied to the clipboard").
+  const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
+  const showNotice = useCallback((text: string) => setNotice({ text, key: Date.now() }), []);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 2600);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app, launch?.space, showNotice);
   const peopleRef = useRef(peopleHandlers);
 
   // Names for "Reads data from", for the apps this person can see.
@@ -85,6 +93,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       onStarted: () => setStarted(true),
       onAppError: setAppError,
       people: peopleRef.current,
+      onNotice: showNotice,
       space: launch.space,
       openSpace: async (id) => {
         await api.launch(app.id, previewDeploymentId, id); // checks they're in it before reloading
@@ -153,6 +162,11 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   return (
     <div className="relative flex h-full flex-col">
       {peopleSheet}
+      {notice && (
+        <div key={notice.key} role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+          <p className="rounded-full bg-ink px-4 py-2.5 text-[14px] font-semibold text-surface shadow-xl">{notice.text}</p>
+        </div>
+      )}
       {/* The hub's bar: the way back on the left, the app's name, and its icon, which opens the app's panel. */}
       <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
         <Link

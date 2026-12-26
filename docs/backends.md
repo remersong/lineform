@@ -82,6 +82,8 @@ const res = await euclid.server.fetch("/tally");
     their own. From the caller, else the app's owner.
   - `ctx.invites.requests(spaceId?)`, `approve(id)`, `decline(id)`.
   - `ctx.people.connect(a, b)`: two people in the app become connections (unless either removed the other).
+  - `ctx.people.connections(id)`: who someone is connected with in this app. `ctx.data` sees everything, so a server
+    that returns circles data should filter with it.
 - `ctx.secret(name)`: a value from the app page, for keys the server uses itself (the `services` proxy still works
   too, and keeps keys out of code entirely).
 - `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or

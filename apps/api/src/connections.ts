@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { requireAccount } from "./auth";
 import type { AppEnv } from "./env";
 import { forbidden, notFound } from "./errors";
+import { notifyPeople } from "./live";
 
 const pair = (x: string, y: string) => (x < y ? [x, y] : [y, x]);
 
@@ -33,6 +34,24 @@ export async function connect(db: D1Database, x: string, y: string, appId: strin
     )
     .bind(a, b, appId, x, y, y, x)
     .run();
+  // Connected in this app too (circles apps show you the data of people you're connected with there).
+  await db
+    .prepare("insert or ignore into app_connections (app_id, a, b) select ?, ?, ? where exists (select 1 from connections where a = ? and b = ?)")
+    .bind(appId, a, b, a, b)
+    .run();
+}
+
+/** Connected in this app (what circles apps go by). */
+export async function areConnectedIn(db: D1Database, appId: string, x: string, y: string) {
+  const [a, b] = pair(x, y);
+  return !!(await db.prepare("select 1 from app_connections where app_id = ? and a = ? and b = ?").bind(appId, a, b).first());
+}
+
+/** Stops sharing circles data in one app; the Lineform connection stays. */
+export async function disconnectIn(db: D1Database, appId: string, x: string, y: string) {
+  const [a, b] = pair(x, y);
+  const res = await db.prepare("delete from app_connections where app_id = ? and a = ? and b = ?").bind(appId, a, b).run();
+  return res.meta.changes > 0;
 }
 
 /**
@@ -109,6 +128,7 @@ connectionRoutes.delete("/:id", async (c) => {
   const [a, b] = pair(me, other);
   const res = await c.env.DB.prepare("delete from connections where a = ? and b = ?").bind(a, b).run();
   if (!res.meta.changes) throw notFound("Not one of your connections");
+  await c.env.DB.prepare("delete from app_connections where a = ? and b = ?").bind(a, b).run(); // and in every app
   await c.env.DB.prepare("insert or ignore into connection_removals (account_id, other_id) values (?, ?)").bind(me, other).run();
   return c.body(null, 204);
 });
@@ -117,11 +137,11 @@ connectionRoutes.delete("/:id", async (c) => {
 
 export type ConnectionStatus = "you" | "connected" | "requested" | "incoming" | "none";
 
-/** How `me` stands with each of `others`, for member lists ("Connect" buttons). */
-export async function connectionStatuses(db: D1Database, me: string, others: string[]): Promise<Record<string, ConnectionStatus>> {
+/** How `me` stands with each of `others` in an app, for member lists ("Connect" buttons). */
+export async function connectionStatuses(db: D1Database, me: string, others: string[], appId: string): Promise<Record<string, ConnectionStatus>> {
   const out: Record<string, ConnectionStatus> = {};
   for (const id of others) out[id] = id === me ? "you" : "none";
-  const { results: conns } = await db.prepare("select a, b from connections where a = ? or b = ?").bind(me, me).all<{ a: string; b: string }>();
+  const { results: conns } = await db.prepare("select a, b from app_connections where app_id = ? and (a = ? or b = ?)").bind(appId, me, me).all<{ a: string; b: string }>();
   for (const c of conns) {
     const other = c.a === me ? c.b : c.a;
     if (other in out) out[other] = "connected";
@@ -144,6 +164,7 @@ async function acceptRequest(db: D1Database, me: string, from: string, appId: st
   const [a, b] = pair(me, from);
   await db.batch([
     db.prepare("insert or ignore into connections (a, b, app_id) values (?, ?, ?)").bind(a, b, appId),
+    ...(appId ? [db.prepare("insert or ignore into app_connections (app_id, a, b) values (?, ?, ?)").bind(appId, a, b)] : []),
     db.prepare("delete from connection_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(from, me, me, from),
     db.prepare("delete from connection_removals where (account_id = ? and other_id = ?) or (account_id = ? and other_id = ?)").bind(me, from, from, me),
   ]);
@@ -153,7 +174,7 @@ async function acceptRequest(db: D1Database, me: string, from: string, appId: st
 export async function requestConnection(db: D1Database, me: string, to: string, appId: string): Promise<"connected" | "requested"> {
   if (me === to) throw forbidden("That's you");
   if (!(await sharesApp(db, me, to, appId))) throw notFound("You don't share that app with them");
-  if (await areConnected(db, me, to)) return "connected";
+  if (await areConnectedIn(db, appId, me, to)) return "connected";
   const theirs = await db.prepare("select app_id from connection_requests where from_id = ? and to_id = ?").bind(to, me).first<{ app_id: string | null }>();
   if (theirs) {
     await acceptRequest(db, me, to, theirs.app_id ?? appId);
@@ -188,7 +209,9 @@ connectionRoutes.post("/requests", async (c) => {
   const me = c.get("account").id;
   const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; appId?: unknown };
   if (typeof body.to !== "string" || typeof body.appId !== "string") throw notFound("Who, from which app?");
-  return c.json({ status: await requestConnection(c.env.DB, me, body.to, body.appId) });
+  const status = await requestConnection(c.env.DB, me, body.to, body.appId);
+  c.executionCtx.waitUntil(notifyPeople(c.env, body.appId));
+  return c.json({ status });
 });
 
 connectionRoutes.post("/requests/:from/accept", async (c) => {
@@ -197,10 +220,19 @@ connectionRoutes.post("/requests/:from/accept", async (c) => {
   const req = await c.env.DB.prepare("select app_id from connection_requests where from_id = ? and to_id = ?").bind(from, me).first<{ app_id: string | null }>();
   if (!req) throw notFound("No request from them");
   await acceptRequest(c.env.DB, me, from, req.app_id);
+  if (req.app_id) c.executionCtx.waitUntil(notifyPeople(c.env, req.app_id));
   return c.json({ status: "connected" });
 });
 
 /** Declines a request to you, or cancels one you sent. */
+/** Stops being connected in one app (circles data stops being shared there); the Lineform connection stays. */
+connectionRoutes.delete("/:id/apps/:appId", async (c) => {
+  const me = c.get("account").id;
+  if (!(await disconnectIn(c.env.DB, c.req.param("appId"), me, c.req.param("id")))) throw notFound("You're not connected in that app");
+  c.executionCtx.waitUntil(notifyPeople(c.env, c.req.param("appId")));
+  return c.body(null, 204);
+});
+
 connectionRoutes.delete("/requests/:other", async (c) => {
   const me = c.get("account").id;
   const other = c.req.param("other");

@@ -188,6 +188,13 @@ create table join_requests (id text primary key, invite_id text, app_id text, sp
   connect_with text, created_at text, unique (invite_id, account_id));
 ```
 
+```sql
+-- migration 0015: connections per app (circles)
+create table app_connections (app_id text, a text, b text, created_at text, primary key (app_id, a, b), check (a < b));
+```
+Backfilled for every Lineform connection in every app both people were already in, so nothing changed for existing
+apps. `connections` stays the Lineform-wide list (People page); `app_connections` is what circles apps go by.
+
 A request needs both people in `app_id`. Asking someone who already asked you connects you; accepting clears both
 directions and any removal.
 

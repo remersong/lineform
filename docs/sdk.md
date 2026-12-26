@@ -35,8 +35,10 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
-  "sharing": "together",                          // ADR-033: "together" (default), "pairs", "spaces" or "solo"; or
-                                                  // { "groups": "one"|"spaces", "connect": "everyone"|"sharer"|"none",
+  "sharing": "together",                          // ADR-033: "together" (default), "community", "circles", "spaces",
+                                                  // "solo" ("pairs" = old name for "community"); or
+                                                  // { "groups": "one"|"spaces", "see": "everyone"|"connections",
+                                                  //   "connect": "everyone"|"sharer"|"none",
                                                   //   "invite": "everyone"|"admins", "choose": ["sharer", "joiner"] }
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
@@ -113,9 +115,15 @@ const res = await euclid.server.fetch("/leaderboard");      // or { method: "POS
 const members = await euclid.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
 const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "connections" also offers
                                                                   // the person's connections, who join when picked
-await euclid.people.invite();                 // "Add people": connections to add, or an invite link. → how many joined
-await euclid.people.connect(sam.id);          // asks to connect (the shell confirms). → 'connected'|'requested'|'cancelled'
-euclid.people.onChange(refresh);              // when people join or leave, here or anywhere (useMembers refreshes)
+await euclid.people.open({ title, message }); // the drop-in people screen: everyone, requests, Connect, Add people
+await euclid.people.invite({ title, message });  // "Add people": connections to add, or a link/code. → how many joined
+await euclid.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
+// Apps' own screens: act at once, and the shell shows a short notice ("Connected with Sam").
+await euclid.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
+await euclid.people.accept(sam.id); await euclid.people.decline(sam.id);
+await euclid.people.disconnect(sam.id);       // in this app only (circles data stops being shared)
+await euclid.people.requests();               // { incoming: [{ id, name, at }], outgoing } made in this app
+euclid.people.onChange(refresh);              // when people join, leave or connect, here or anywhere (useMembers refreshes)
 
 // Spaces ("sharing": "spaces"): separate groups in one app, each with its own people and data. Data, members, live
 // updates and the app's server all act inside the current space; nothing else in the app changes.
@@ -209,9 +217,11 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `console` | app → shell | `{ level: 'log'|'info'|'warn'|'error', text }` | No reply. Sent only in previews (the SDK wraps console.*, ≤ 50 lines/s); shells show it in a console drawer, and the hub forwards phone previews' lines to `dev-build/console` |
 | `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `euclid.photos.pick()` uses a file input on the web |
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
+| `people.open` | app → shell | `{ title?, message? }` | Reply `{ changed }`. The drop-in people screen, in the app's color |
+| `people.request`, `people.accept`, `people.decline`, `people.disconnect` | app → shell | `{ id }` | Done at once by the shell (no sheet), which shows a short notice. Replies `{ status }` (request, accept) or `{ ok }` |
 | `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite) |
-| `people.invite` | app → shell | none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. Members can use it when the app's `sharing.invite` is `"everyone"` (the default) |
-| `people.connect` | app → shell | `{ id }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
+| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. Members can use it when the app's `sharing.invite` is `"everyone"` (the default) |
+| `people.connect` | app → shell | `{ id, title?, message? }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
 | `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that space (it must be one of the person's) |
 | `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
