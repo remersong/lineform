@@ -62,7 +62,7 @@ export function CardWorkbench(props: {
       <div style={{ padding: 20, color: dark ? "#ddd" : "#333", fontSize: 13, lineHeight: 1.5, overflow: "auto", height: "100%", boxSizing: "border-box" }}>
         <p style={{ margin: "0 0 8px", fontWeight: 600, fontSize: 15 }}>{appName} has no card yet</p>
         <p style={{ margin: "0 0 12px", color: muted }}>
-          The library shows a snapshot of the app until it has one. A card is a small picture you draw with React and Tailwind, like a widget: today's dose,
+          The library shows a snapshot of the app until it has one. A card is a small picture you draw with React and Tailwind, like a widget: whose turn it is tonight,
           what's overdue, the latest post, stores on a map. Add <code>src/card.tsx</code>:
         </p>
         <pre style={{ background: panel, padding: 12, borderRadius: 8, overflow: "auto", fontSize: 12, margin: "0 0 12px" }}>{STARTER}</pre>

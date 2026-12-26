@@ -8,38 +8,42 @@ Every write a server makes reaches everyone's screen live (ADR-032). Ballot (`ex
 An optional `server/index.ts` next to `src/`. It exports handlers; each gets a `ctx` with the app's data and the
 verified caller.
 
+The running example is **Turns**, a household's chores and whose turn it is (the same app the Docs page uses).
 ```ts
 // server/index.ts
 import { route, type Server } from "@euclid/server";
 
 export default {
-  // Requests from the app: euclid.server.fetch("/leaderboard")
+  // Requests from the app: euclid.server.fetch("/tally")
   requests: route({
-    "GET /leaderboard": async (req, ctx) => {
-      const totals = await ctx.data.aggregate("workouts", { groupBy: "ownerId", sum: "weight" });
-      return Response.json(totals.sort((a, b) => b.sum - a.sum).slice(0, 10));
+    // Who has done how many chores this month, so the app can say whose turn is fair.
+    "GET /tally": async (req, ctx) => {
+      return Response.json(await ctx.data.aggregate("done", { where: { date: { gte: monthAgo() } }, groupBy: "ownerId", count: true }));
     },
-    "POST /check-in": async (req, ctx) => {
+    // Mark a chore done for today: once, by the person who did it.
+    "POST /chores/:id/done": async (req, ctx) => {
       if (!ctx.user) return new Response("Sign in", { status: 401 });
-      const { gym } = await req.json();
-      return Response.json(await ctx.data.insert("checkins", { gym }, { as: ctx.user.id }));
+      const chore = await ctx.data.get("chores", ctx.params.id);
+      if (!chore) return Response.json({ message: "That chore is gone" }, { status: 404 });
+      const { date } = await req.json();
+      return Response.json(await ctx.data.set("done", `${chore.id}-${date}`, { choreId: chore.id, date }, { as: ctx.user.id }));
     },
   }),
 
-  // Webhooks: https://<euclid>/hooks/<appId>/stripe. Nobody is signed in; verify the sender yourself.
+  // Webhooks: https://<euclid>/hooks/<appId>/dishwasher. Nobody is signed in; verify the sender yourself.
   hooks: route({
-    "POST /stripe": async (req, ctx) => {
-      const event = await verifyStripe(req, await ctx.secret("stripe_webhook"));
-      await ctx.data.set("payments", event.id, { amount: event.data.object.amount });
+    "POST /dishwasher": async (req, ctx) => {
+      if (req.headers.get("x-key") !== (await ctx.secret("dishwasher_key"))) return new Response("No", { status: 401 });
+      await ctx.data.set("done", `dishes-${today()}`, { choreId: "dishes", date: today(), by: "dishwasher" });
       return new Response("ok");
     },
   }),
 
   // Scheduled jobs, by the names declared in euclid.json "schedules".
   schedules: {
-    "weekly-summary": async (ctx) => {
-      const week = await ctx.data.query("workouts", { where: { createdAt: { gte: daysAgo(7) } } });
-      await ctx.data.insert("summaries", { count: week.items.length });
+    "weekly-tally": async (ctx) => {
+      const week = await ctx.data.count("done", { createdAt: { gte: daysAgo(7) } });
+      await ctx.data.insert("weeks", { done: week });
     },
   },
 } satisfies Server;
@@ -47,13 +51,13 @@ export default {
 
 ```jsonc
 // euclid.json additions
-"schedules": { "weekly-summary": "0 9 * * 1" },   // cron, in the owner's time zone
-"secrets": ["stripe_webhook"]                     // values set on the app page, never in code
+"schedules": { "weekly-tally": "0 9 * * 1" },     // cron, in the owner's time zone
+"secrets": ["dishwasher_key"]                     // values set on the app page, never in code
 ```
 
 From the app:
 ```ts
-const res = await euclid.server.fetch("/leaderboard");
+const res = await euclid.server.fetch("/tally");
 ```
 
 ## What `ctx` has
@@ -110,7 +114,7 @@ wrote, in every app.
 | B2 | Requests: `/v1/server/:appId/*`, `euclid.server.fetch`, scoped data object, logs and errors | The template app shows a value computed by its server, on web and iPhone |
 | B3 | Webhooks and secrets (app page UI) | A test webhook writes a document |
 | B4 | Schedules (cron trigger fan-out) | A schedule runs on time against prod, and against test data for drafts |
-| B5 | `aggregate` and `batch` (server first, maybe the app later) | Leaderboard example |
+| B5 | `aggregate` and `batch` (server first, maybe the app later) | Turns' monthly tally with `aggregate` |
 | B6 | Data ownership: member self-export, delete on leave, account deletion | Each rule has a test |
 
 ## Open

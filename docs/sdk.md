@@ -18,12 +18,13 @@ CLAUDE.md          agent instructions for building on Euclid (shipped with the t
 ## Manifest: `euclid.json`
 ```jsonc
 {
-  "name": "Gym Tracker",
-  "icon": "dumbbell",            // a lucide icon name (an emoji works but shows as a monogram)
-  "color": "#2563eb",
+  "name": "Turns",
+  "icon": "repeat",              // a lucide icon name (an emoji works but shows as a monogram)
+  "color": "#0d9488",
   "collections": {
-    "machines": { "access": "private" },
-    "workouts": { "access": "private" }
+    "chores": { "access": "shared" },   // { name, at }: what needs doing and when
+    "done": { "access": "shared" },     // one per chore per day: "dishes-2026-12-25"
+    "notes": { "access": "private" }    // each person's own reminders to self
   }
 }
 ```
@@ -46,8 +47,8 @@ Library card (ADR-029), optional: what `src/card.tsx` reads, at most 5 queries. 
 person's local date) and `{me}` (their account id):
 ```jsonc
   "card": { "data": {
-    "today": { "collection": "doses", "id": "{date}" },                       // one document or null
-    "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 }        // up to 20 documents
+    "dishes": { "collection": "done", "id": "dishes-{date}" },              // one document or null
+    "today": { "collection": "done", "where": { "date": "{date}" } }          // up to 20 documents
   } }
 ```
 
@@ -66,12 +67,12 @@ euclid.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'
 euclid.surface;     // 'ios' | 'web'
 
 // Data
-const w = await euclid.data.insert("workouts", { machine: "Leg Press", weight: 180, reps: 12 });
-await euclid.data.update("workouts", w.id, { reps: 10 });     // shallow merge
-await euclid.data.remove("workouts", w.id);
-const one  = await euclid.data.get("workouts", w.id);
-const page = await euclid.data.query("workouts", {
-  where:   { machine: "Leg Press", weight: { gte: 150 } },    // ops: eq (bare value), ne, gt, gte, lt, lte, in
+const n = await euclid.data.insert("notes", { text: "Buy dish soap" });
+await euclid.data.update("notes", n.id, { done: true });      // shallow merge
+await euclid.data.remove("notes", n.id);
+const one  = await euclid.data.get("chores", "dishes");
+const page = await euclid.data.query("done", {
+  where:   { choreId: "dishes", date: { gte: "2026-12-01" } }, // ops: eq (bare value), ne, gt, gte, lt, lte, in
   orderBy: "-createdAt",                                      // field or -field; createdAt/updatedAt or a data field
   limit:   50,                                                // max 100
   cursor:  undefined,
@@ -80,24 +81,24 @@ const page = await euclid.data.query("workouts", {
 // Cursors are offsets: exact for unchanging data, but pages can shift if documents are added between requests.
 // Documents written by earlier deployments may have an older shape: handle missing or old fields in code.
 
-await euclid.data.set("doses", "2026-12-23", { takenAt: "…" });  // create-or-replace with your own id
+await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
 
 // Reminders (iOS only; on web, euclid.reminders.supported === false and calls are no-ops)
 await euclid.reminders.set({
-  id: "daily-dose",                           // unique within the app
-  title: "Venlafaxine",
-  body: "Time to take 75 mg",
-  firstAt: "09:00",                           // local time, daily
+  id: "dishes",                               // unique within the app: a-z, 0-9 and -
+  title: "Your turn: dishes",
+  body: "Tap Done when they're put away",
+  firstAt: "20:00",                           // local time, daily
   repeatEveryMinutes: 30,                     // re-notify until done
-  maxPerDay: 8,
-  doneWhen: { collection: "doses", id: "{date}" },              // done if this doc exists
+  maxPerDay: 4,
+  doneWhen: { collection: "done", id: "dishes-{date}" },        // done if this doc exists
   action: {                                                     // lock-screen button
-    label: "Taken",
-    set: { collection: "doses", id: "{date}", data: { takenAt: "{now}", via: "notification" } },
+    label: "Done",
+    set: { collection: "done", id: "dishes-{date}", data: { choreId: "dishes", date: "{date}", at: "{now}" } },
   },
 });
-await euclid.reminders.markDone("daily-dose");    // cancels the rest of today; call after writing the doc
-await euclid.reminders.remove("daily-dose");
+await euclid.reminders.markDone("dishes");        // cancels the rest of today; call after writing the doc
+await euclid.reminders.remove("dishes");
 const list = await euclid.reminders.list();
 // Templates: {date} = local YYYY-MM-DD for the occurrence, {now} = ISO timestamp when the action runs.
 

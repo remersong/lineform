@@ -21,7 +21,7 @@ collection (`notes`) and a `shared` one (`board`, with who wrote each note); ren
 ```jsonc
 {
   "name": "My App",          // ≤ 40 chars
-  "icon": "sparkles",        // a lucide icon name (pill, book-open, dumbbell…); the hub draws it as the app icon
+  "icon": "sparkles",        // a lucide icon name (repeat, book-open, dumbbell…); the hub draws it as the app icon
   "color": "#2563eb",
   "collections": {            // every collection the app reads or writes must be declared
     "notes": { "access": "private" },
@@ -61,19 +61,25 @@ import { route, type Server } from "@euclid/server";
 
 export default {
   requests: route({
-    "GET /leaderboard": async (request, ctx) => {
-      const page = await ctx.data.query("scores", { orderBy: "-points", limit: 10 });
-      return Response.json(page.items);
+    // Who has done how many chores lately, so the app can say whose turn is fair.
+    "GET /tally": async (request, ctx) => {
+      const page = await ctx.data.query("done", { where: { date: { gte: "2026-12-01" } }, limit: 100 });
+      const counts: Record<string, number> = {};
+      for (const d of page.items) counts[d.ownerId] = (counts[d.ownerId] ?? 0) + 1;
+      return Response.json(counts);
     },
-    "POST /check-in": async (request, ctx) => {
+    // Mark a chore done for today: once, by the person who did it.
+    "POST /chores/:id/done": async (request, ctx) => {
       if (!ctx.user) return new Response("Sign in", { status: 401 });
-      const { gym } = await request.json();
-      return Response.json(await ctx.data.insert("checkins", { gym }, { as: ctx.user.id }));
+      const chore = await ctx.data.get("chores", ctx.params.id!);
+      if (!chore) return Response.json({ message: "That chore is gone" }, { status: 404 });
+      const { date } = await request.json();
+      return Response.json(await ctx.data.set("done", `${chore.id}-${date}`, { choreId: chore.id, date }, { as: ctx.user.id }));
     },
   }),
 } satisfies Server;
 ```
-From the app: `const res = await euclid.server.fetch("/leaderboard")` (or `{ method: "POST", body: JSON.stringify(…) }`).
+From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
 - `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
 - `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
@@ -137,18 +143,38 @@ who wrote what. To let people address each other, store the other person's `id` 
 `{ to: id, text }`). In a `shared` collection people can only change their own documents, so record replies or
 reactions as new documents rather than editing someone else's.
 
+## Reminders (iPhone)
+Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;
+on the web `euclid.reminders.supported` is false and the calls do nothing.
+```ts
+await euclid.reminders.set({
+  id: "dishes",                                          // a-z, 0-9 and -, unique within the app
+  title: "Your turn: dishes",
+  body: "Tap Done when they're put away",
+  firstAt: "20:00",                                      // local time, every day
+  repeatEveryMinutes: 30,                                // again until done
+  maxPerDay: 4,
+  doneWhen: { collection: "done", id: "dishes-{date}" }, // done once this document exists
+  action: { label: "Done", set: { collection: "done", id: "dishes-{date}", data: { choreId: "dishes", date: "{date}" } } },
+});
+await euclid.reminders.markDone("dishes");               // after the app writes the document itself
+await euclid.reminders.remove("dishes");
+```
+`{date}` is the local date of that day's reminder and `{now}` the time the button was tapped. Use ids you choose
+(`set` with `dishes-{date}`) so the reminder can tell when it's done.
+
 ## Library card (optional, recommended)
 The hub's library shows each app as a card: a small, non-interactive picture, like a widget. Without one it shows a
-snapshot of the app's last screen. A card shows the one thing that matters right now, visually: today's pill, the
-overdue chore, the latest message, stores on a map. You draw it, in `src/card.tsx`, with React and Tailwind (your
+snapshot of the app's last screen. A card shows the one thing that matters right now, visually: whose turn it is
+tonight, what's overdue, the latest message, stores on a map. You draw it, in `src/card.tsx`, with React and Tailwind (your
 `src/index.css` theme applies):
 ```tsx
 import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 
-export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
+export default function Card({ data, size, now, me }: CardProps<{ dishes: Doc<{ date: string }> | null }>) {
   return (
-    <CardLayout className={data.today ? "bg-emerald-500 text-white" : "bg-zinc-100"} footer={<span className="text-sm">Venlafaxine</span>}>
-      <div className="grid flex-1 place-items-center text-4xl font-bold">{data.today ? "Taken" : "Not yet"}</div>
+    <CardLayout className={data.dishes ? "bg-teal-600 text-white" : "bg-zinc-100"} footer={<span className="text-sm">Dishes · 8 pm</span>}>
+      <div className="grid flex-1 place-items-center text-4xl font-bold">{data.dishes ? "Done" : "Not yet"}</div>
     </CardLayout>
   );
 }
@@ -156,7 +182,7 @@ export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ t
 and declare the data it reads in euclid.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer;
 `{ "members": true }` gives everyone's `{ id, name, isYou }`):
 ```jsonc
-"card": { "data": { "today": { "collection": "doses", "id": "{date}" }, "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 } } }
+"card": { "data": { "dishes": { "collection": "done", "id": "dishes-{date}" }, "today": { "collection": "done", "where": { "date": "{date}" } } } }
 ```
 - Sizes: `size` is `"wide"` (350×236, the app used last) or `"small"` (167×196). Fill the whole frame
   (`h-full`, your own background); the library rounds the corners. Design for both.
@@ -184,21 +210,21 @@ await euclid.ready();                                    // or useEuclid() in co
 euclid.user;                                             // { id, displayName, email }
 euclid.app.role;                                         // 'owner' | 'admin' | 'member'
 
-const doc = await euclid.data.insert("items", { text: "hi" });   // → { id, ownerId, createdAt, updatedAt, ...fields }
-await euclid.data.set("doses", "2026-12-24", { takenAt });       // create-or-replace with your own id
-await euclid.data.update("items", doc.id, { done: true });       // shallow merge
-await euclid.data.remove("items", doc.id);
-const page = await euclid.data.query("items", {
-  where: { done: false, count: { gte: 2 }, tag: { in: ["a", "b"] } },
+const note = await euclid.data.insert("notes", { text: "Buy dish soap" });  // → { id, ownerId, createdAt, updatedAt, ...fields }
+await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
+await euclid.data.update("notes", note.id, { done: true });     // shallow merge
+await euclid.data.remove("notes", note.id);
+const page = await euclid.data.query("done", {
+  where: { choreId: "dishes", date: { gte: "2026-12-01" }, by: { in: ["dishwasher", "hand"] } },
   orderBy: "-createdAt",                                 // field or -field
   limit: 50,                                             // max 100; page.nextCursor for more
 });
 
 // In components: live. Re-runs whenever the collection changes, here or on anyone else's device.
-const { data, loading, error } = useQuery<{ text: string }>("items", { orderBy: "-createdAt" });
+const { data, loading, error } = useQuery<{ name: string; at: string }>("chores", { orderBy: "at" });
 
 // Data read another way (through the app's server): refetch when collections change anywhere.
-useLive(["polls", "votes"], refresh);                    // from "@euclid/sdk/react"; or euclid.data.onChange(name, fn)
+useLive(["chores", "done"], refresh);                    // from "@euclid/sdk/react"; or euclid.data.onChange(name, fn)
 ```
 - Documents are JSON objects up to 64 KB. Field names `id`, `ownerId`, `createdAt`, `updatedAt` and anything
   starting with `_` are reserved.

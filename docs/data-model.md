@@ -160,7 +160,7 @@ create table ideas (id text primary key, account_id text references accounts(id)
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.
 - `documents.id` is a ULID (so ids sort by creation time) unless the caller picks one with `PUT`. Picking your own
-  id makes a write idempotent, like one dose per date.
+  id makes a write idempotent, like one `done` per chore per day (`dishes-2026-12-25`).
 - Each document's `data` is capped at **64 KB**. Fields starting with `_` are reserved for the platform.
 - The API returns documents as `{ id, ownerId, createdAt, updatedAt, ...data }`.
 - `preview` env data can be wiped by the owner at any time (`DELETE /v1/apps/:id/data?env=preview`).
@@ -168,7 +168,7 @@ create table ideas (id text primary key, account_id text references accounts(id)
 ## Collection access modes (declared in `euclid.json`)
 | Mode | Read | Create | Update / delete | Use case |
 |---|---|---|---|---|
-| `private` | own docs | any member | own docs | gym tracker: each user's workouts |
+| `private` | own docs | any member | own docs | each person's own notes |
 | `shared` | all docs | any member | own docs; admin+ any | shared lists |
 | `collect` | own docs; admin+ all | any member | own docs; admin+ any | quote tool: employees submit, owner sees everything |
 | `readonly` | all docs | admin+ | admin+ | price list or catalog maintained by the owner |

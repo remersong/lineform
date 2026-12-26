@@ -55,7 +55,7 @@ function StepperDemo() {
 }
 
 function SwipeDemo() {
-  const [items, setItems] = useState(["Milk", "Eggs", "Bread", "Coffee"]);
+  const [items, setItems] = useState(["Dishes", "Trash", "Laundry", "Plants"]);
   return (
     <div className="p-4">
       <p className="pb-2 text-sm text-slate-500">Swipe a row left</p>
@@ -92,12 +92,12 @@ function List() {
   const nav = useNavigator();
   return (
     <div className="p-4">
-      <Group>{["Leg press", "Bench", "Rows"].map((m) => <button key={m} onClick={() => nav.push(<Detail name={m} />, { title: m })} className="block w-full text-left"><Row><span className="flex-1">{m}</span><span className="text-slate-300">›</span></Row></button>)}</Group>
+      <Group>{["Dishes", "Trash", "Plants"].map((m) => <button key={m} onClick={() => nav.push(<Detail name={m} />, { title: m })} className="block w-full text-left"><Row><span className="flex-1">{m}</span><span className="text-slate-300">›</span></Row></button>)}</Group>
     </div>
   );
 }
 function NavigatorDemo() {
-  return <div style={{ height: "100dvh" }}><Navigator title="Machines"><List /></Navigator></div>;
+  return <div style={{ height: "100dvh" }}><Navigator title="Chores"><List /></Navigator></div>;
 }
 
 function TabBarDemo() {
@@ -112,7 +112,7 @@ function TabBarDemo() {
 
 function ToastButton() {
   const toast = useToast();
-  return <Button onClick={() => toast("Note deleted", { action: { label: "Undo", onAction: () => {} } })}>Delete a note</Button>;
+  return <Button onClick={() => toast("Chore deleted", { action: { label: "Undo", onAction: () => {} } })}>Delete a chore</Button>;
 }
 function ToastDemo() {
   return <ToastProvider><div className="grid h-full place-items-center"><ToastButton /></div></ToastProvider>;

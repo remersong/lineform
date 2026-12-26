@@ -116,6 +116,7 @@ function Start() {
   return (
     <>
       <P>A {NAME} app is a small React app, with an optional backend. {NAME} runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
+      <P>The examples on these pages build one app, <b>Turns</b>: a household's chores and whose turn it is. Chores are shared, the app reminds you when it's your turn, the card shows tonight's chores, and when someone taps Done it disappears from everyone's list.</P>
       <H>Make one with Claude</H>
       <P>Add {NAME} to Claude as a connector, then describe the app. Claude builds it, saves it as a new version and can make it live and share it.</P>
       <Code>{`${location.origin}/mcp`}</Code>
@@ -126,15 +127,15 @@ function Start() {
       </P>
       <P>If you use the terminal, the CLI does the same and keeps a folder in sync:</P>
       <Code lang="terminal">{`euclid login
-euclid create "Gym Tracker"
-cd gym-tracker
+euclid create "Turns"
+cd turns
 euclid deploy --promote     # build here, upload, and make it live
 euclid deploy               # or upload as a draft to try first`}</Code>
       <P>The desktop app does all of this with buttons, plus a live preview as you edit.</P>
       <H>Change one in the browser</H>
       <P>Open an app's page from <A to="/apps">Apps</A> and choose <b>Edit code</b>. The editor shows a live preview as you type and saves a draft when you're ready.</P>
       <H>See a complete example</H>
-      <P>Ballot, the polling app, uses most of what's here: a backend that counts private votes, live updates, the UI kit and a library card. Its code is in the repo at <C>examples/ballot</C>.</P>
+      <P>Ballot, the polling app in the repo at <C>examples/ballot</C>, is a complete working app built from these pieces: a backend that counts private votes, live updates, the UI kit and a library card.</P>
     </>
   );
 }
@@ -152,12 +153,13 @@ server/index.ts  the app's backend (optional)`}</Code>
       <P>Only <C>euclid.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@euclid/sdk</C>, <C>@euclid/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
       <H>euclid.json</H>
       <Code lang="euclid.json">{`{
-  "name": "Gym Tracker",
-  "icon": "dumbbell",
-  "color": "#2563eb",
+  "name": "Turns",
+  "icon": "repeat",
+  "color": "#0d9488",
   "collections": {
-    "workouts": { "access": "private" },
-    "machines": { "access": "readonly" }
+    "chores": { "access": "shared" },
+    "done": { "access": "shared" },
+    "notes": { "access": "private" }
   }
 }`}</Code>
       <P><C>icon</C> is a Lucide icon name. Design a fancier icon in the {NAME} app on iPhone: tap the app's icon in the library.</P>
@@ -192,8 +194,8 @@ function Data() {
       <Table
         head={["Access", "Who reads", "Who writes", "For"]}
         rows={[
-          [<C>private</C>, "each person, their own", "their own", "a workout log"],
-          [<C>shared</C>, "everyone in the app", "their own; admins any", "a family list"],
+          [<C>private</C>, "each person, their own", "their own", "each person's notes"],
+          [<C>shared</C>, "everyone in the app", "their own; admins any", "the chores, and who did them"],
           [<C>collect</C>, "their own; admins all", "their own; admins any", "a sign-up form"],
           [<C>readonly</C>, "everyone", "owners and admins", "a menu or price list"],
         ]}
@@ -203,24 +205,42 @@ function Data() {
       <Code lang="src/data.ts">{`import { euclid } from "@euclid/sdk";
 import { useQuery } from "@euclid/sdk/react";
 
-export type Workout = { machine: string; weight: number; reps: number };
+export type Chore = { name: string; at: string }; // "Dishes", "20:00"
+export type Done = { choreId: string; date: string };
 
-export const useWorkouts = () =>
-  useQuery<Workout>("workouts", { orderBy: "-createdAt", limit: 50 });
+// Today in the person's time zone: "2026-12-25"
+const today = () => new Date().toLocaleDateString("sv");
 
-export const logWorkout = (w: Workout) => euclid.data.insert("workouts", w);
-export const fixReps = (id: string, reps: number) => euclid.data.update("workouts", id, { reps });
-export const deleteWorkout = (id: string) => euclid.data.remove("workouts", id);`}</Code>
+export const useChores = () =>
+  useQuery<Chore>("chores", { orderBy: "at" });
+export const useDoneToday = () =>
+  useQuery<Done>("done", { where: { date: today() } });
+
+export const addChore = (id: string, name: string, at: string) =>
+  euclid.data.set("chores", id, { name, at });
+export const moveChore = (id: string, at: string) =>
+  euclid.data.update("chores", id, { at });
+export const markDone = (choreId: string) =>
+  euclid.data.set("done", \`\${choreId}-\${today()}\`, { choreId, date: today() });
+export const removeChore = (id: string) =>
+  euclid.data.remove("chores", id);`}</Code>
       <P><C>useQuery</C> is live: it updates when the collection changes on anyone's device, without refreshing (see <A to="/docs/live">Live updates</A>). Every document comes back with <C>id</C>, <C>ownerId</C> (who wrote it), <C>createdAt</C> and <C>updatedAt</C>.</P>
       <H>Queries</H>
-      <Code lang="ts">{`const page = await euclid.data.query("workouts", {
-  where: { machine: "Leg Press", weight: { gte: 150 } },  // eq, ne, gt, gte, lt, lte, in
-  orderBy: "-createdAt",
-  limit: 50,                                              // up to 100; page.nextCursor for more
+      <Code lang="ts">{`// Every time the dishes were done this month, newest first
+const page = await euclid.data.query("done", {
+  where: { choreId: "dishes", date: { gte: "2026-12-01" } },
+  orderBy: "-date",
+  limit: 50,
 });`}</Code>
+      <P>Conditions: a plain value means equal, or use <C>ne</C>, <C>gt</C>, <C>gte</C>, <C>lt</C>, <C>lte</C> and <C>in</C>. Sort by any field, with <C>-</C> for newest or largest first. Up to 100 at a time; <C>page.nextCursor</C> gets the next page.</P>
       <H>Your own ids</H>
-      <P>Use <C>set</C> to create or replace a document with an id you choose, like one per day:</P>
-      <Code lang="ts">{`await euclid.data.set("doses", "2026-12-25", { takenAt: new Date().toISOString() });`}</Code>
+      <P>Use <C>set</C> to create or replace a document with an id you choose. Turns gives each chore a readable id and records at most one "done" per chore per day:</P>
+      <Code lang="ts">{`await euclid.data.set("chores", "dishes", { name: "Dishes", at: "20:00" });
+await euclid.data.set("done", "dishes-2026-12-25", {
+  choreId: "dishes",
+  date: "2026-12-25",
+});`}</Code>
+      <P>Tapping Done twice just saves the same document again, and the id tells a reminder whether today's is done.</P>
       <H>Good to know</H>
       <List
         items={[
@@ -243,8 +263,8 @@ function Live() {
       <P>If your app reads through its server (or keeps its own copy), refetch when collections change anywhere:</P>
       <Code lang="tsx">{`import { useLive } from "@euclid/sdk/react";
 
-useLive(["polls", "votes"], refresh);   // refresh when either collection changes`}</Code>
-      <P>Outside React: <C>{"const off = euclid.data.onChange(\"polls\", refresh)"}</C>, and call <C>off()</C> to stop.</P>
+useLive(["chores", "done"], refresh);   // refresh when either collection changes`}</Code>
+      <P>Outside React: <C>{"const off = euclid.data.onChange(\"done\", refresh)"}</C>, and call <C>off()</C> to stop.</P>
       <H>How it works</H>
       <List
         items={[
@@ -261,25 +281,40 @@ useLive(["polls", "votes"], refresh);   // refresh when either collection change
 function Backend() {
   return (
     <>
-      <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. {NAME} runs it in its own sandbox, never on people's phones. The template's server counts every note, which no phone can do because notes are private.</P>
+      <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. {NAME} runs it in its own sandbox, never on people's phones. Turns uses one to keep score fairly and to record each chore once a day.</P>
       <Code lang="server/index.ts">{`import { route, type Server } from "@euclid/server";
 
 export default {
   requests: route({
-    "GET /leaderboard": async (request, ctx) => {
-      const page = await ctx.data.query("scores", { orderBy: "-points", limit: 10 });
-      return Response.json(page.items);
+    // Who has done how many chores this month, so the app can say whose turn is fair
+    "GET /tally": async (request, ctx) => {
+      const page = await ctx.data.query("done", {
+        where: { date: { gte: "2026-12-01" } },
+        limit: 100,
+      });
+      const counts: Record<string, number> = {};
+      for (const d of page.items) counts[d.ownerId] = (counts[d.ownerId] ?? 0) + 1;
+      return Response.json(counts);
     },
-    "POST /check-in": async (request, ctx) => {
+    // Mark a chore done for today: once, by the person who did it
+    "POST /chores/:id/done": async (request, ctx) => {
       if (!ctx.user) return new Response("Sign in", { status: 401 });
-      const { gym } = await request.json();
-      return Response.json(await ctx.data.insert("checkins", { gym }, { as: ctx.user.id }));
+      const chore = await ctx.data.get("chores", ctx.params.id!);
+      if (!chore) return Response.json({ message: "Gone" }, { status: 404 });
+      const { date } = await request.json();
+      const done = await ctx.data.set(
+        "done",
+        \`\${chore.id}-\${date}\`,
+        { choreId: chore.id, date },
+        { as: ctx.user.id },   // it's theirs: they did it
+      );
+      return Response.json(done);
     },
   }),
 } satisfies Server;`}</Code>
       <P>Call it from the app:</P>
-      <Code lang="ts">{`const res = await euclid.server.fetch("/leaderboard");
-const top = await res.json();`}</Code>
+      <Code lang="ts">{`const res = await euclid.server.fetch("/tally");
+const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
       <H>What the server gets</H>
       <Table
         head={["", "What it is"]}
@@ -291,21 +326,21 @@ const top = await res.json();`}</Code>
         ]}
       />
       <H>Sending data both ways</H>
-      <Code lang="src/data.ts">{`export async function checkIn(gym: string) {
-  const res = await euclid.server.fetch("/check-in", {
+      <Code lang="src/data.ts">{`export async function markDone(choreId: string) {
+  const res = await euclid.server.fetch(\`/chores/\${choreId}/done\`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ gym }),
+    body: JSON.stringify({ date: today() }),
   });
-  if (!res.ok) throw new Error((await res.json()).message ?? "Couldn't check in");
+  if (!res.ok) throw new Error((await res.json()).message ?? "Couldn't mark it done");
   return res.json();
 }`}</Code>
-      <P>Return errors as JSON with a status, like <C>{"Response.json({ message: \"Pick one\" }, { status: 400 })"}</C>, and show the message in the app. Paths can have parameters: <C>"POST /polls/:id/vote"</C> puts the id in <C>ctx.params.id</C>.</P>
+      <P>Return errors as JSON with a status, like <C>{"Response.json({ message: \"Pick one\" }, { status: 400 })"}</C>, and show the message in the app. Paths can have parameters: <C>"POST /chores/:id/done"</C> puts the id in <C>ctx.params.id</C>.</P>
       <H>Patterns</H>
       <List
         items={[
-          <><b>One per person:</b> save with an id made from the thing and the person, like <C>{"ctx.data.set(\"votes\", `${pollId}_${ctx.user.id}`, …)"}</C>. Saving again replaces it.</>,
-          <><b>Private data, shared totals:</b> keep entries in a <C>private</C> collection; the server counts them all and returns only the totals. This is how Ballot keeps votes secret.</>,
+          <><b>Once each:</b> save with an id made from what it's about, like <C>{"`${chore.id}-${date}`"}</C> for once a day, or <C>{"`${pollId}_${ctx.user.id}`"}</C> for once per person. Saving again replaces it.</>,
+          <><b>Private data, shared totals:</b> keep entries in a <C>private</C> collection; the server counts them all and returns only the totals. Ballot keeps votes secret this way.</>,
           <><b>Rules before saving:</b> check the input and the caller, then write with <C>{"{ as: ctx.user.id }"}</C>. Writes from the app itself can't be stopped by the server, so for strict rules have the app write only through the server.</>,
           <><b>Cleaning up:</b> when something is deleted, the server can delete what belongs to it, even other people's private documents.</>,
         ]}
@@ -343,7 +378,7 @@ function People() {
       <Code lang="tsx">{`import { useMembers } from "@euclid/sdk/react";
 
 const people = useMembers();            // [{ id, name, role, isYou }]
-const author = people?.find((p) => p.id === note.ownerId)?.name;`}</Code>
+const doneBy = people?.find((p) => p.id === done.ownerId)?.name;   // who did the dishes`}</Code>
       <P><C>euclid.user</C> is the person using the app, and <C>euclid.app.role</C> their role. In a <C>shared</C> collection people can change only their own documents, so record replies or reactions as new documents.</P>
     </>
   );
@@ -359,7 +394,10 @@ function Outside() {
       <H>Services with a key</H>
       <P>Declare the service, then add the key on the app page. {NAME} keeps the key and adds it to each request, so it never reaches the app or anyone's phone.</P>
       <Code lang="euclid.json">{`"services": {
-  "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
+  "weather": {
+    "url": "https://api.example.com",
+    "key": { "header": "Authorization", "prefix": "Bearer " }
+  }
 }`}</Code>
       <Code lang="ts">{`const res = await euclid.services.fetch("weather", "/forecast?city=Boston");`}</Code>
       <H>Other apps' data</H>
@@ -376,14 +414,14 @@ function Native() {
     <>
       <P>On iPhone these are the real system features; on the web {NAME} does the closest thing.</P>
       <H>Haptics</H>
-      <Code lang="ts">{`euclid.haptics.impact("light");          // something physical: marking done, snapping into place
+      <Code lang="ts">{`euclid.haptics.impact("light");          // something physical: tapping Done
 euclid.haptics.notification("success");  // an outcome: success, warning, error
 euclid.haptics.selection();              // changing a choice`}</Code>
       <P>Use them sparingly. The <A to="/docs/kit">UI kit</A>'s controls already include them.</P>
       <H>Dialogs</H>
       <Code lang="ts">{`const answer = await euclid.ui.dialog({
-  title: "Delete this poll?",
-  message: "Its votes are deleted too.",
+  title: "Delete this chore?",
+  message: "Its history goes too.",
   buttons: [
     { id: "cancel", label: "Cancel", style: "cancel" },
     { id: "delete", label: "Delete", style: "destructive" },
@@ -392,7 +430,7 @@ euclid.haptics.selection();              // changing a choice`}</Code>
 if (answer === "delete") …`}</Code>
       <P><C>alert</C> and <C>confirm</C> are blocked; use this. Add <C>kind: "sheet"</C> for an action sheet.</P>
       <H>Sharing</H>
-      <Code lang="ts">{`await euclid.ui.share({ text: "Vote on dinner", url: "https://…" });`}</Code>
+      <Code lang="ts">{`await euclid.ui.share({ text: "Join our house on Turns", url: inviteLink });`}</Code>
       <H>Photos</H>
       <Code lang="ts">{`const [photo] = await euclid.photos.pick({ camera: true });   // a File, resized on iPhone`}</Code>
       <P>Call it from a tap. Storing photos is coming with file uploads; for now show them or send them to a service.</P>
@@ -405,17 +443,28 @@ if (answer === "delete") …`}</Code>
 function Cards() {
   return (
     <>
-      <P>The card is what your app shows in the library: one useful thing at a glance, like the next dose or today's count. It's drawn in <C>src/card.tsx</C> with React and Tailwind, and nothing on it can be tapped.</P>
+      <P>The card is what your app shows in the library: one useful thing at a glance, like whose turn it is tonight. It's drawn in <C>src/card.tsx</C> with React and Tailwind, and nothing on it can be tapped.</P>
       <Code lang="euclid.json">{`"card": { "data": {
-  "today":  { "collection": "doses", "id": "{date}" },
-  "recent": { "collection": "doses", "orderBy": "-id", "limit": 14 }
+  "chores": { "collection": "chores", "orderBy": "at" },
+  "today":  { "collection": "done", "where": { "date": "{date}" } }
 } }`}</Code>
-      <Code lang="src/card.tsx">{`import { CardLayout, type CardProps } from "@euclid/card";
+      <Code lang="src/card.tsx">{`import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 
-export default function Card({ data, size }: CardProps<{ today: object | null }>) {
+type Chore = { name: string; at: string };
+
+type Data = { chores: Doc<Chore>[] | null; today: Doc<{ choreId: string }>[] | null };
+
+export default function Card({ data }: CardProps<Data>) {
+  const chores = data.chores ?? [];
+  const done = new Set((data.today ?? []).map((d) => d.choreId));
+  const next = chores.find((c) => !done.has(c.id));
   return (
-    <CardLayout className="bg-violet-600 text-white" footer={<p>{data.today ? "Taken" : "Due 9:00"}</p>}>
-      <p className="text-5xl font-bold">{data.today ? "✓" : "9:00"}</p>
+    <CardLayout
+      className="bg-teal-600 text-white"
+      footer={<p>{done.size} of {chores.length} done today</p>}
+    >
+      <p className="text-3xl font-bold">{next ? next.name : "All done"}</p>
+      {next && <p className="opacity-80">{next.at}</p>}
     </CardLayout>
   );
 }`}</Code>
@@ -427,16 +476,32 @@ export default function Card({ data, size }: CardProps<{ today: object | null }>
 function Reminders() {
   return (
     <>
-      <P>On iPhone, apps can set daily reminders that repeat until they're done, with a button right on the lock screen. On the web these calls do nothing.</P>
+      <P>On iPhone, apps can set daily reminders that repeat until something's done, with a button right on the lock screen. In Turns: at 8 pm, "Your turn: dishes", again every half hour until someone taps Done.</P>
       <Code lang="ts">{`await euclid.reminders.set({
-  id: "daily-dose",
-  title: "Venlafaxine",
-  body: "Time to take 75 mg",
-  firstAt: "09:00",
+  id: "dishes",                                          // a-z, 0-9 and -
+  title: "Your turn: dishes",
+  body: "Tap Done when they're put away",
+  firstAt: "20:00",                                      // every day, local time
   repeatEveryMinutes: 30,
-  doneWhen: { collection: "doses", id: "{date}" },
-  action: { label: "Taken", set: { collection: "doses", id: "{date}", data: { takenAt: "{now}" } } },
+  maxPerDay: 4,
+  doneWhen: { collection: "done", id: "dishes-{date}" }, // stops once this exists
+  action: {
+    label: "Done",
+    set: {
+      collection: "done",
+      id: "dishes-{date}",
+      data: { choreId: "dishes", date: "{date}" },
+    },
+  },
 });`}</Code>
+      <List
+        items={[
+          <><C>{"{date}"}</C> becomes that day's date and <C>{"{now}"}</C> the moment the button is tapped.</>,
+          <>Tapping Done on the lock screen writes the document without opening the app, and everyone's list updates.</>,
+          <>When the app marks it done itself, call <C>{"euclid.reminders.markDone(\"dishes\")"}</C> to stop today's repeats. <C>remove</C> deletes the reminder.</>,
+          <>On the web these calls do nothing; <C>euclid.reminders.supported</C> is false there.</>,
+        ]}
+      />
     </>
   );
 }
@@ -516,14 +581,14 @@ function Demo({ id }: { id: string }) {
 
 const KIT: { id: string; name: string; text: ReactNode; code: string }[] = [
   { id: "screen", name: "Screen and Scroll", text: "A screen that fits the phone and never scrolls itself; the Scroll inside takes the space that's left.", code: `<Screen className="p-4">\n  <h1>Today</h1>\n  <Scroll>{entries}</Scroll>\n  <AddButton />\n</Screen>` },
-  { id: "navigator", name: "Navigator", text: "A stack of screens: push one in from the right, drag from the left edge to go back.", code: `const nav = useNavigator();\nnav.push(<Detail id={id} />, { title: "Leg press" });` },
+  { id: "navigator", name: "Navigator", text: "A stack of screens: push one in from the right, drag from the left edge to go back.", code: `const nav = useNavigator();\nnav.push(<Chore id={id} />, { title: "Dishes" });` },
   { id: "sheet", name: "Sheet", text: "A bottom sheet with stops. Drag between them, flick down to close.", code: `<Sheet open={open} onClose={close} detents={[0.45, 0.9]}>\n  …\n</Sheet>` },
   { id: "swipe", name: "SwipeRow", text: "Actions behind a list row, like Mail. A full swipe runs the first.", code: `<SwipeRow actions={[{ label: "Delete", tone: "destructive", onAction: remove }]}>\n  <Row />\n</SwipeRow>` },
   { id: "tabbar", name: "TabBar", text: "Tabs on the bottom edge, above the home indicator.", code: `<TabBar value={tab} onChange={setTab}\n  tabs={[{ id: "home", label: "Home", icon: <House /> }, …]} />` },
   { id: "segmented", name: "Segmented", text: "One of a few options, with a sliding thumb.", code: `<Segmented value={range} onChange={setRange}\n  options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }]} />` },
   { id: "toggle", name: "Toggle", text: "An on/off switch.", code: `<Toggle checked={on} onChange={setOn} label="Reminders" />` },
   { id: "stepper", name: "Stepper", text: "Plus and minus for small numbers.", code: `<Stepper value={cups} onChange={setCups} min={0} max={12} />` },
-  { id: "toast", name: "Toasts", text: "A short message with an optional action, like Undo.", code: `const toast = useToast();   // inside <ToastProvider>\ntoast("Note deleted", { action: { label: "Undo", onAction: undo } });` },
+  { id: "toast", name: "Toasts", text: "A short message with an optional action, like Undo.", code: `const toast = useToast();   // inside <ToastProvider>\ntoast("Chore deleted", { action: { label: "Undo", onAction: undo } });` },
   { id: "pull", name: "PullToRefresh", text: "Drag down at the top to refresh.", code: `<PullToRefresh onRefresh={reload}>{list}</PullToRefresh>` },
 ];
 
@@ -533,7 +598,10 @@ function Kit() {
       <P>
         <C>@euclid/ui</C> has the pieces that make an app feel native on iPhone: real gestures and springs, haptics on the phone, and light and dark built in. Everything here is running; try it. Import what you need:
       </P>
-      <Code lang="tsx">{`import { Screen, Scroll, Navigator, Sheet, SwipeRow, TabBar, Segmented, Toggle, Stepper, ToastProvider, useToast, PullToRefresh } from "@euclid/ui";`}</Code>
+      <Code lang="tsx">{`import {
+  Screen, Scroll, Navigator, useNavigator, Sheet, SwipeRow, TabBar,
+  Segmented, Toggle, Stepper, ToastProvider, useToast, PullToRefresh,
+} from "@euclid/ui";`}</Code>
       <P>Theme it from your CSS: <C>--euclid-accent</C> (buttons, selection), <C>--euclid-screen</C> and <C>--euclid-sheet</C> (backgrounds), <C>--euclid-row</C>, <C>--euclid-switch</C> and <C>--euclid-thumb</C>.</P>
       <div className="space-y-12 pt-4 xl:w-[860px]">
         {KIT.map((k) => (
