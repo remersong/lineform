@@ -138,7 +138,7 @@ export const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
   const header = c.req.header("Authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
   if (!token) throw unauthorized("App token required");
-  if (!looksLikeJwt(token)) throw forbidden("Data endpoints only accept app tokens from the Euclid shell");
+  if (!looksLikeJwt(token)) throw forbidden("Data endpoints only accept app tokens from the Lineform shell");
   const claims = await verifyAppToken(token, c.env.APP_TOKEN_SECRET);
   if (!claims) throw unauthorized("App token expired or invalid");
   c.set("claims", claims);

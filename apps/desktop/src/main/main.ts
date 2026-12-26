@@ -97,7 +97,7 @@ function freshFolder(parent: string, slug: string) {
 
 function requireProject(dir: string) {
   const project = readProject(dir);
-  if (!project) throw new LocalError("This folder isn't linked to a Euclid app.");
+  if (!project) throw new LocalError("This folder isn't linked to a Lineform app.");
   return project;
 }
 
@@ -249,7 +249,7 @@ const handlers: DesktopApi = {
     wrap(async () => {
       const base = (apiUrl || DEFAULT_API).replace(/\/$/, "");
       const session = await new Api(base).post<{ token: string }>("/v1/auth/dev-login", { email, surface: "cli" });
-      const { token } = await new Api(base, session.token).post<{ token: string }>("/v1/tokens", { label: "Euclid desktop" });
+      const { token } = await new Api(base, session.token).post<{ token: string }>("/v1/tokens", { label: "Lineform desktop" });
       saveConfig({ apiUrl: base, token, email });
       const me = await new Api(base, token).get<{ id: string; displayName: string | null; picture?: string | null }>("/v1/me");
       return { id: me.id, email, displayName: me.displayName, picture: me.picture, apiUrl: base };
@@ -258,7 +258,7 @@ const handlers: DesktopApi = {
   signInWithGoogle: (apiUrl) =>
     wrap(async () => {
       const base = (apiUrl || DEFAULT_API).replace(/\/$/, "");
-      const { token, me } = await browserSignIn(base, (url) => shell.openExternal(url), "Euclid desktop");
+      const { token, me } = await browserSignIn(base, (url) => shell.openExternal(url), "Lineform desktop");
       saveConfig({ apiUrl: base, token, email: me.email });
       win?.focus();
       return { id: me.id, email: me.email, displayName: me.displayName, picture: me.picture, apiUrl: base };
@@ -425,9 +425,9 @@ const handlers: DesktopApi = {
 
   openUrl: (url) =>
     wrap(() => {
-      // Only Euclid's own pages.
+      // Only Lineform's own pages.
       const allowed = new URL(loadConfig().apiUrl ?? DEFAULT_API).origin;
-      if (new URL(url).origin !== allowed) throw new LocalError("That link isn't a Euclid page.");
+      if (new URL(url).origin !== allowed) throw new LocalError("That link isn't a Lineform page.");
       shell.openExternal(url);
       return null;
     }),
@@ -443,7 +443,7 @@ function createWindow() {
     height: 780,
     minWidth: 760,
     minHeight: 480,
-    title: "Euclid",
+    title: "Lineform",
     titleBarStyle: "hiddenInset",
     // Automated tests run the window hidden so it can't take the keyboard from whoever is using the Mac.
     show: !process.env.EUCLID_DESKTOP_HIDDEN,

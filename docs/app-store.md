@@ -31,7 +31,7 @@ The answers could change the design, so get them before building most of the lis
 
 ### Accounts and safety
 - [ ] Offer Sign in with Apple, or an equivalent private login, alongside Google (4.8)
-- [ ] Account deletion inside the app, including what happens to owned apps and shared data (5.1.1(v))
+- [x] Account deletion inside the app, including what happens to owned apps and shared data (5.1.1(v)): ADR-039
 - [ ] Filter objectionable names, pictures, text and apps (1.2, 4.7.1)
 - [ ] Finish and test reporting and blocking on iPhone (1.2, 4.7.1)
 - [ ] Let moderators take down a whole app or account, and commit to a response time

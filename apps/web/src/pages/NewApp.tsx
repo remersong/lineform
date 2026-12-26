@@ -1,4 +1,4 @@
-// Making a new app: with Claude (Euclid as a connector), or on your computer: download the template, change it with
+// Making a new app: with Claude (Lineform as a connector), or on your computer: download the template, change it with
 // Claude Code or any editor, then upload the folder or zip here. The upload becomes the app's version 1, a draft that the
 // app page builds, lets you try and makes live.
 import { NAME } from "../brand";

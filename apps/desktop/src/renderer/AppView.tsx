@@ -23,7 +23,7 @@ function NotOnThisMac({ app, onLibraryChanged }: { app: LibraryApp; onLibraryCha
   };
   return (
     <Shell title={app.name} subtitle="Not on this Mac">
-      <p className="text-slate-600 dark:text-slate-400">Get this app's code onto your Mac to edit it in any editor. Euclid keeps the folder in sync.</p>
+      <p className="text-slate-600 dark:text-slate-400">Get this app's code onto your Mac to edit it in any editor. Lineform keeps the folder in sync.</p>
       <div className="flex gap-2">
         <Button primary onClick={() => run("download")}>
           <Download className="size-4" /> Download to this Mac…
@@ -130,7 +130,7 @@ function OnThisMac({ app, account, status, onRefresh, onLibraryChanged }: { app:
           <Button onClick={() => desktop.reveal(app.id)} title="Show in Finder" aria-label="Show in Finder">
             <FolderOpen className="size-4" />
           </Button>
-          <Button onClick={() => open(`/apps/${app.id}`)} title="Open in Euclid" aria-label="Open in Euclid" disabled={!status?.live}>
+          <Button onClick={() => open(`/apps/${app.id}`)} title="Open in Lineform" aria-label="Open in Lineform" disabled={!status?.live}>
             <ExternalLink className="size-4" />
           </Button>
           <Button onClick={onRefresh} title="Check for changes" aria-label="Refresh">

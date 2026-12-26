@@ -35,7 +35,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 
-    /// docs/security.md: the policy for caches saved before the server sent one (only the Euclid API).
+    /// docs/security.md: the policy for caches saved before the server sent one (only the Lineform API).
     static func csp(apiUrl: String) -> String {
         [
             "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",

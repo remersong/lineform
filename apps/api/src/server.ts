@@ -30,7 +30,7 @@ serverRoutes.all("/:appId/*", async (c) => {
   const prefix = `/v1/server/${claims.app}`;
   const url = new URL(incoming.url);
   const headers = new Headers();
-  // Pass the content headers through; never the caller's credentials or anything claiming to come from Euclid.
+  // Pass the content headers through; never the caller's credentials or anything claiming to come from Lineform.
   for (const [k, v] of incoming.headers) if (!/^(authorization|cookie|x-euclid-.*|host|cf-.*)$/i.test(k)) headers.set(k, v);
   headers.set("x-euclid-kind", "request");
   headers.set("x-euclid-user", JSON.stringify({ id: claims.sub, name: account?.display_name?.trim() || account?.email.split("@")[0] || "", role: claims.role }));

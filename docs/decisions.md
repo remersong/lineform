@@ -31,16 +31,17 @@
 | 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
 | 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
-| 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
+| 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Lineform tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Accepted (2026-12-25) |
 | 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
 | 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks; servers get the same toolkit | Superseded by 034 (accounts, shell-owned screens and the server toolkit still apply) |
 | 034 | People, simpler: `sharing` is `everyone`, `groups` or `friends`; collections add `sent`, `on` another collection, and `"edit": "anyone"`; connections count in one app, and sharing connects two people only if both leave *Connect us* on. The system provides and never takes away: apps can use just the connections, or just the accounts | Accepted (2026-12-26) |
 | 038 | "Friends" are only Lineform friends. The setting is `"sharing": "connections"`, and people using an app see it as sharing: Share, Sharing with, Stop sharing | Accepted (2026-12-26) |
+| 039 | Deleting your account deletes your apps for everyone in them, after offering a copy. Nothing is kept | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
-| — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
+| — | Product name and domain | **Lineform**, for now (2026-12-26). Identifiers keep the old working name "Euclid" (CLAUDE.md, "The name"). No domain bought yet |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
 | — | Pricing and free-tier limits | Later (after S4) |
 | — | Return-to-hub gesture | Open (prototype in M1) |
@@ -220,7 +221,7 @@ stop apps leaking data. But your own apps are written by you, and the owner of a
 save in it, so prompts would add friction without protecting much. What's actually new is data reaching a third party
 or tracking, and API keys being stolen from app code. Those call for transparency and keeping keys on the server.
 **Decision.** Apps declare their connections in euclid.json. People aren't asked; they can see the list ("Connects
-to", "Through Euclid", "Reads data from", "Uses your location") in the app's info on the web and iPhone.
+to", "Through Lineform", "Reads data from", "Uses your location") in the app's info on the web and iPhone.
 - **`connects`**: public hostnames (no IPs, localhost, ports or paths; `*.` for subdomains) added to the app's CSP
   `connect-src` and `img-src`. Undeclared hosts stay blocked, so a stray dependency can't phone home.
 - **`services`**: `{ name: { url, key? } }`. Apps call `/v1/services/<name>/<path>` with their app token. The server
@@ -238,7 +239,7 @@ jobs) and per-person account links (OAuth to someone's Google or Spotify) are la
 own consent screen. The proxy costs only waiting time on Workers, which the free plan allows.
 
 ### ADR-026: Native feel is the platform's job
-**Context.** On a real iPhone, Euclid apps feel close to native, but the tells are clear (Feel Test): hand-built
+**Context.** On a real iPhone, Lineform apps feel close to native, but the tells are clear (Feel Test): hand-built
 gestures, no edge-swipe back, no haptics, the form bar above the keyboard. Asking every app (mostly written by Claude)
 to rebuild what UIKit gives native apps would be a grind, and a custom framework compiled to React wouldn't help: feel
 comes from runtime behavior, and a new language would cost AI fluency, tooling and upkeep. React Native is ruled out
@@ -269,7 +270,7 @@ page scroll again (and warns in the console) when an app's content is taller tha
 unreachable.
 
 ### ADR-027: Borrowing third-party code
-**Context.** Euclid will be published, and the native-feel work (ADR-026) can either rebuild solved problems or
+**Context.** Lineform will be published, and the native-feel work (ADR-026) can either rebuild solved problems or
 use existing open-source work (Capacitor, Motion, Ionic, Telegram's mini-app API).
 **Decision.** Own the contracts, borrow the implementations: the bridge protocol, SDK, `@euclid/ui` component API,
 hub, builder and design are ours; gesture physics, sheet mechanics and platform quirks come from proven projects,
@@ -370,7 +371,7 @@ the corner), **ink** (near-black, the mark glowing in the color) and **tint** (p
 thin/regular/bold and a size. No emoji: apps whose manifest icon is an emoji get a monogram. v1 designs aren't
 accepted; shells that can't read a design fall back to the default.
 
-**Amended (2026-12-24): the Euclid tile.** Every icon has one shape, rounded with the bottom-right corner cut (as if
+**Amended (2026-12-24): the Lineform tile.** Every icon has one shape, rounded with the bottom-right corner cut (as if
 drawn with a ruler), and by default a faint construction grid behind the mark; patterns are a choice (grid, a compass
 circle, a compass arc swung from the cut, the vesica, none). Default icons are the app's first letter in Geist on a
 color picked from a curated palette by a hash of the app id (identical in every shell), with a mark color chosen by
@@ -393,7 +394,7 @@ services, and scheduled jobs. Running many people's server code safely needs one
 - **Where it runs.** An app may have `server/index.ts`. It's built on the device with the rest of the app (ADR-017
   still holds for building) and stored with the deployment, so it's immutable and versioned with the app. The API
   Worker loads it into its own isolate with Cloudflare's Worker Loader (Dynamic Workers), passing no bindings except a
-  scoped Euclid object, and routing all outbound traffic through the API so `connects` and `services` still apply.
+  scoped Lineform object, and routing all outbound traffic through the API so `connects` and `services` still apply.
   This needs Workers Paid ($5/month for the whole account, approved 2026-12-25). Staying free was considered: one
   deployed Worker per app on our account (100-script cap, and an account-wide deploy key inside the API) or each
   maker's own Cloudflare account (free and isolated, but every maker needs one). Leaving Cloudflare was considered
@@ -404,13 +405,13 @@ services, and scheduled jobs. Running many people's server code safely needs one
   and write every document in its app and env, which is why only admins can deploy server code, as today). The model
   grows where people would otherwise want SQL: totals and group-by, batches of writes that succeed or fail together,
   and indexes when needed. A hosted MongoDB was considered: it would add a second vendor, a network hop and a bill,
-  and it wouldn't remove our layer, because that layer is mostly Euclid's own rules (access modes, prod/preview,
+  and it wouldn't remove our layer, because that layer is mostly Lineform's own rules (access modes, prod/preview,
   cards, app-to-app reads). The storage under it stays replaceable (ADR-005).
 - **People own their data, and only theirs.** Owners and admins can download all of an app's data (as today). Anyone
   else can download only documents they wrote themselves, never anyone else's, even in shared collections. Leaving an
   app deletes your private and collect documents in it; deleting your account deletes everything you wrote.
 **Consequences.** The platform gains a paid dependency and a new attack surface (untrusted server code), contained by
-the isolate, the scoped Euclid object, outbound filtering and per-app limits. Builds and the bundle checks don't
+the isolate, the scoped Lineform object, outbound filtering and per-app limits. Builds and the bundle checks don't
 change. Lifting the 10 ms CPU limit also lets the server do work that had to happen on devices, though builds stay on
 devices for now. Local, on-device storage for an app's data is a later option (roadmap "Later").
 
@@ -522,3 +523,13 @@ it's described by what it does: Share, Sharing with Sam, Stop sharing, and a *Sh
 **Consequences.** `"friends"` still builds, with a warning, and live versions that use it behave the same. The bridge and HTTP API keep
 their names (`people.connect`, `connectUs`, `include: "connections"`), since installed hubs and apps use them. Hubs from before this
 keep the old words.
+
+### ADR-039: Deleting your account
+**Context.** People must be able to delete their account in the app (App Store 5.1.1(v)). Their apps may have other people in them.
+**Decision.** Deleting is immediate and for good. *Your apps go*, for everyone in them, with all their data. The screen lists them
+and offers their code and data to download first. Nothing is handed to someone else, because nobody agreed to run it.
+*Other people's apps stay*, without what you added and anything on it (comments on your photo). Versions you made there become the
+app owner's. Groups you owned pass to someone else in them, as when leaving (ADR-037).
+You confirm by typing your email. The command line and AI assistants can't do it.
+**Consequences.** There is no undo and no backup of ours to restore for someone. Signing in again with the same address starts a
+new, empty account.

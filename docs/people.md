@@ -116,6 +116,9 @@ link or typing a code is already a yes, and so is asking a friend for an app.
 Anyone can remove an app from their apps, except its owner, who can only delete it. That ends their groups and connections in
 it; what they added stays. After declining or leaving, they can be invited again.
 
+**Deleting your account** (Account, on the web or iPhone) deletes the apps you own for everyone in them, and what you added in other
+apps. Lineform offers a copy of your apps first and keeps none itself.
+
 ## Friends and profiles
 
 Friends are for all of Lineform, with or without an app in common. You add someone with your link or QR code, or by asking a

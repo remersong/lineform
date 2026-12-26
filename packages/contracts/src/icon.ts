@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Designed app icons (ADR-030, v3): sleek and minimal, on the fixed Euclid tile. A mark (a Lucide glyph, letters,
+// Designed app icons (ADR-030, v3): sleek and minimal, on the fixed Lineform tile. A mark (a Lucide glyph, letters,
 // your own drawing, or a photo) with a layout, a background fill, and a faint pattern. Stored on the app (not in a
 // deployment), so changing an icon never needs a new version. Without one, shells draw defaultIconDesign.
 
@@ -8,7 +8,7 @@ const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colors are #rrggbb");
 
 export const ICON_WEIGHTS = ["thin", "regular", "bold"] as const;
 /** Faint geometry behind the mark, like a figure in Euclid's Elements. The tile's shape (rounded, bottom-right corner
- * cut) is fixed: it's what makes an icon a Euclid icon. */
+ * cut) is fixed: it's what makes an icon a Lineform icon. */
 export const ICON_PATTERNS = ["grid", "circle", "compass", "vesica", "none"] as const;
 /** Typefaces for letters, bundled by the shells (SIL OFL). "system" is the platform's own. */
 export const ICON_FONTS = ["system", "geist", "geist-mono", "sora", "instrument-serif", "bricolage", "unbounded", "fraunces", "syne"] as const;

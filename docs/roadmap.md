@@ -49,7 +49,7 @@ live preview for servers, B3 webhooks and secrets, B4 schedules, B5 `aggregate`/
 | CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
 | CT7 | Account-centric desktop app (ADR-023) and overwrite-only syncing everywhere (ADR-022) | Every account app listed; download, locate, push, get latest, and the two-choice conflict all work from the desktop app |
 | ↳ CT7 | **Done** (2026-12-24). Merging removed from the CLI, web editor and desktop app | |
-| CT8 | GitHub integration: connect an app to a repo; pushes to a branch become versions, Euclid versions can be committed back; GitHub is the source of truth for teams who want branches, PRs and merging | Design first (two-way sync rules, auth via a GitHub App); then build |
+| CT8 | GitHub integration: connect an app to a repo; pushes to a branch become versions, Lineform versions can be committed back; GitHub is the source of truth for teams who want branches, PRs and merging | Design first (two-way sync rules, auth via a GitHub App); then build |
 | CT6 | Spike: live preview in the web editor without uploading each change | Decide the approach |
 | ↳ CT5, CT6 | **Done** (2026-12-24, ADR-024). Desktop: about 200 ms save-to-preview. Web editor: updates as you type (about 0.75 s) | |
 
@@ -165,7 +165,7 @@ privacy nutrition labels · onboarding · App Store submission.
 
 ## Later
 Purchased domain → per-app subdomains (ADR-008) · file uploads (R2 on the paid plan; photos shrunk on the device before upload, files follow their collection's access rules; plan to be written, discussed 2026-12-25) together with content safety for shared apps (report, block, removal; Apple Guideline 1.2, also in M4), which photos make pressing · push notifications · haptics and camera bridge
-capabilities · offline writes (ADR-010) · local data storage: an option for an app's data to live on the person's own device instead of (or before) Euclid's servers (asked for 2026-12-25; related to ADR-010) · server code for apps (webhooks, scheduled jobs; being designed 2026-12-25, moving up) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
+capabilities · offline writes (ADR-010) · local data storage: an option for an app's data to live on the person's own device instead of (or before) Lineform's servers (asked for 2026-12-25; related to ADR-010) · server code for apps (webhooks, scheduled jobs; being designed 2026-12-25, moving up) and per-person account links (OAuth) beyond ADR-025 · built-in conversational builder ·
 code viewer · Git sync · Android shell.
 
 Open hub questions (to revisit):

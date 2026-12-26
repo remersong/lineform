@@ -139,7 +139,7 @@ export function App() {
               : "Nice. Reminders are off for today."
             : euclid.reminders.supported
               ? `Reminders ${s.nagMinutes ? `every ${s.nagMinutes} minutes` : ""} from ${formatTime(s.time)} until you do.`
-              : "Open Meds in Euclid on your iPhone for reminders."}
+              : "Open Meds in Lineform on your iPhone for reminders."}
         </p>
       </section>
 

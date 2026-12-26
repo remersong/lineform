@@ -1,7 +1,7 @@
 // Google sign-in (ADR-018): OAuth 2.0 authorization code flow with PKCE, done by the server. The browser goes to
 // Google and comes back to /v1/auth/google/callback; the server swaps the code for an ID token (directly with Google,
 // over TLS, with our client secret, so its claims can be trusted without checking the signature, per OpenID Connect)
-// and starts an Euclid session for the surface that asked:
+// and starts a Lineform session for the surface that asked:
 //   web → session cookie, then back to the page you started from
 //   ios → euclid://auth?token=… (ASWebAuthenticationSession delivers it only to the hub)
 //   cli → http://127.0.0.1:<port>/callback?token=… (the CLI or desktop app listens on that port)

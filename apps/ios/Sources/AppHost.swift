@@ -345,6 +345,17 @@ final class AppHost: ObservableObject {
         running.values.forEach(close)
     }
 
+    /// Removes what this phone kept for these apps: reminders, pictures and what they stored. For a deleted account.
+    func forget(_ apps: [AppSummary]) async {
+        closeAll()
+        cache.saveLibrary([])
+        for a in apps {
+            await Reminders.shared.removeAll(appId: a.id)
+            snapshots.remove(a.id)
+        }
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     private func evictIfNeeded(keeping current: String) {
         while running.count > Self.keepAlive {
             guard let oldest = running.values.filter({ $0.id != current }).min(by: { $0.lastUsed < $1.lastUsed }) else { return }

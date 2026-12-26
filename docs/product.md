@@ -37,7 +37,7 @@ someone has to run.
   A built-in conversational builder comes later.
 
 ## Scope decisions (current)
-- **Apps cannot call external APIs.** Network access is limited to the Euclid API. (Revisit after M3.)
+- **Apps cannot call external APIs.** Network access is limited to the Lineform API. (Revisit after M3.)
 - **No offline writes.** Apps open offline from cache; saving needs a connection. (Revisit after M3.)
 - **Mini apps can't be monetized.** This also sidesteps App Store in-app purchase rules.
 - **One template:** Vite + React + TypeScript + Tailwind, with an allowlist of dependencies.
@@ -74,8 +74,8 @@ code) and the **user** (someone an app is shared with). The asker and the user a
    installable desktop app.
 
 ## Foundation apps
-The first apps built on Euclid are chosen to exercise the platform, not just to demo it (ADR-014):
-1. **Feedback.** Bug reports and ideas about Euclid, filed from inside the hub. It uses `collect` mode
+The first apps built on Lineform are chosen to exercise the platform, not just to demo it (ADR-014):
+1. **Feedback.** Bug reports and ideas about Lineform, filed from inside the hub. It uses `collect` mode
    (members see their own reports, the owner sees all), which is the same shape as the quote tool. The builder
    uses it daily, and later it becomes the default way testers report problems.
 2. **Meds.** A private daily tracker for the builder's medication (venlafaxine). It nags with iOS notifications until the day's dose is marked taken, including from a lock-screen button. It also introduces the first native capability, reminders (ADR-015).

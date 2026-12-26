@@ -516,7 +516,7 @@ struct NotchedCard: Shape {
     }
 }
 
-/// A menu card: rounded, with the bottom-right corner cut like the Euclid tile.
+/// A menu card: rounded, with the bottom-right corner cut like the Lineform tile.
 struct CutCard: Shape {
     var radius: CGFloat = 22
     var cut: CGFloat = 26

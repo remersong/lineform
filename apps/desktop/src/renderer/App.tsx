@@ -50,7 +50,7 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
         }}
       >
         <div className="text-center">
-          <h1 className="text-2xl font-semibold">Euclid</h1>
+          <h1 className="text-2xl font-semibold">Lineform</h1>
           <p className="text-slate-500">Your apps, synced to folders on this Mac.</p>
         </div>
         <Field label="Server">
@@ -245,7 +245,7 @@ function NewAppDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
         <Field label="Name">
           <input required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <p className="text-slate-500">Next you'll choose where its folder goes. It starts from the Euclid template.</p>
+        <p className="text-slate-500">Next you'll choose where its folder goes. It starts from the Lineform template.</p>
         {error && <ErrorNotice message={error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>

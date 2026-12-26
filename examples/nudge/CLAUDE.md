@@ -1,11 +1,11 @@
-# Building a Euclid app
+# Building a Lineform app
 
-This is a Euclid app: a small React + TypeScript + Tailwind web app that runs inside the Euclid hub (iPhone) and
-web shell. Euclid provides data storage, sign-in and hosting. When the app needs logic on a server, it goes in
-`server/index.ts` (see "Backend" below); Euclid runs it, so there's still nothing to host.
+This is a Lineform app: a small React + TypeScript + Tailwind web app that runs inside the Lineform hub (iPhone) and
+web shell. Lineform provides data storage, sign-in and hosting. When the app needs logic on a server, it goes in
+`server/index.ts` (see "Backend" below); Lineform runs it, so there's still nothing to host.
 
 ## Keep `import "@euclid/sdk"` in src/main.tsx
-It connects the app to the Euclid shell. Without it, the shell assumes the app failed to start.
+It connects the app to the Lineform shell. Without it, the shell assumes the app failed to start.
 
 ## Files that matter
 Only these are deployed: `euclid.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
@@ -51,7 +51,7 @@ someone else's chore.
   `await euclid.services.fetch("maps", "/place/nearbysearch/json?location=...")`. It returns the API's own
   `Response`. The owner pastes the key once on the app page (Connections). Until then calls fail with a 409
   `missing_key` JSON error: show a friendly message.
-- **Another Euclid app's data**: that app must list the collection in `"exports": { "events": "read" }` (only
+- **Another Lineform app's data**: that app must list the collection in `"exports": { "events": "read" }` (only
   `shared` or `readonly` collections). This app lists its id in `"reads": ["<app id>"]` and calls
   `euclid.apps.read(appId, "events", { orderBy: "-createdAt" })`. Apps with the same owner just work; otherwise that
   app's owner allows this one on their app page.
@@ -59,7 +59,7 @@ someone else's chore.
   It can throw (`permission_denied`, `location_unavailable`); offer a way to type a place instead.
 
 ## Backend (`server/index.ts`, optional)
-Code here runs on Euclid's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
+Code here runs on Lineform's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
 shouldn't do itself: totals or rules across everyone's data, checks before saving, work with keys. The template's
 `GET /stats` counts every note, which no phone can do because notes are private.
 ```ts
@@ -86,7 +86,7 @@ export default {
 } satisfies Server;
 ```
 From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
-- `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
+- `ctx.user` is who called (`{ id, name, role }`), verified by Lineform. `ctx.params` holds `:name` parts of the path.
   In `"sharing": "groups"` apps, `ctx.group` is the caller's group (`{ id }`) and `ctx.data` stays inside it.
 - **Your own sharing rules:** `ctx.members()`; `ctx.groups.list/create/add/remove/rename`
   (a group per project, moving people between groups); `ctx.invites.create({ code: true, needsApproval: true })`
@@ -100,7 +100,7 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
   may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
   app's owner. Collections must still be declared in euclid.json.
 - `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
-  `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Euclid adds the owner's key on the way out, so the key never
+  `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
   appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
 - Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
 - Drafts run their server against test data, like the app. The editor's live preview doesn't run the server yet:

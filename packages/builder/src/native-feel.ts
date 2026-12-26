@@ -52,10 +52,10 @@ export const VIEWPORT = "width=device-width, initial-scale=1, maximum-scale=1, v
 type Rule = { pattern: RegExp; files: RegExp; message: string };
 
 const RULES: Rule[] = [
-  { pattern: /(?<![.\w])(?:window\.)?(alert|confirm|prompt)\s*\(/, files: /\.(tsx?|jsx?)$/, message: "$1() is blocked in Euclid apps. Use euclid.ui.dialog() for a native dialog." },
+  { pattern: /(?<![.\w])(?:window\.)?(alert|confirm|prompt)\s*\(/, files: /\.(tsx?|jsx?)$/, message: "$1() is blocked in Lineform apps. Use euclid.ui.dialog() for a native dialog." },
   { pattern: /navigator\.vibrate\??\.?\s*\(/, files: /\.(tsx?|jsx?)$/, message: "navigator.vibrate doesn't work on iPhone. Use euclid.haptics.impact() / .notification() / .selection()." },
   { pattern: /\b(localStorage|sessionStorage|indexedDB)\b/, files: /\.(tsx?|jsx?)$/, message: "$1 doesn't sync between devices and may be cleared. Save data with euclid.data." },
-  { pattern: /target=["'{]_blank|window\.open\s*\(/, files: /\.(tsx?|jsx?|html)$/, message: "Links that open other pages don't work inside Euclid. Use euclid.ui.open(url) from a tap." },
+  { pattern: /target=["'{]_blank|window\.open\s*\(/, files: /\.(tsx?|jsx?|html)$/, message: "Links that open other pages don't work inside Lineform. Use euclid.ui.open(url) from a tap." },
 ];
 
 /** Warnings ("file:line: message") for webby patterns in the app's own source. */

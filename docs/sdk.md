@@ -10,9 +10,9 @@ index.html
 src/main.tsx
 src/App.tsx
 src/data.ts        the app's data layer: collection types, hooks to read, functions to write
-server/index.ts    optional backend, run by Euclid in its own sandbox (ADR-031, docs/backends.md)
+server/index.ts    optional backend, run by Lineform in its own sandbox (ADR-031, docs/backends.md)
 src/**/*.ts(x), src/**/*.css
-CLAUDE.md          agent instructions for building on Euclid (shipped with the template)
+CLAUDE.md          agent instructions for building on Lineform (shipped with the template)
 ```
 
 ## Manifest: `euclid.json`
@@ -31,7 +31,7 @@ CLAUDE.md          agent instructions for building on Euclid (shipped with the t
 Integrations (ADR-025), all optional:
 ```jsonc
   "connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"], // fetch() these directly
-  "services": {                                  // called through Euclid, which adds the owner's key
+  "services": {                                  // called through Lineform, which adds the owner's key
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
@@ -113,7 +113,7 @@ await euclid.reminders.remove("dishes");
 const list = await euclid.reminders.list();
 // Templates: {date} = local YYYY-MM-DD for the occurrence, {now} = ISO timestamp when the action runs.
 
-// The app's own backend (server/index.ts, ADR-031): Euclid tells it who's calling
+// The app's own backend (server/index.ts, ADR-031): Lineform tells it who's calling
 const res = await euclid.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
 
 // People (ADR-034). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only

@@ -1,5 +1,5 @@
 // The experiments. `kind` says what the honest expectation is, shown after you rate so it doesn't bias you:
-// "web-strength" works as well as native, "bridge" needed the Euclid hub's native help, "gap" is a known weakness.
+// "web-strength" works as well as native, "bridge" needed the Lineform hub's native help, "gap" is a known weakness.
 export type Test = { id: string; title: string; try: string; kind: "web-strength" | "bridge" | "gap" | "mixed"; why: string };
 
 export const TESTS: Test[] = [
@@ -69,7 +69,7 @@ export const TESTS: Test[] = [
   {
     id: "offline",
     title: "Offline",
-    try: "Turn on Airplane Mode, go back to the Euclid library, reopen this app. Then try rating something.",
+    try: "Turn on Airplane Mode, go back to the Lineform library, reopen this app. Then try rating something.",
     kind: "mixed",
     why: "The hub saves apps on the phone, so they open offline. Saving data offline isn't supported yet (ADR-010), so writes fail until you're back online.",
   },
@@ -104,9 +104,9 @@ export const TESTS: Test[] = [
 ];
 
 export const NEVER = [
-  ["Home Screen widgets, Live Activities, Dynamic Island", "Need native extensions. Euclid can't run app code outside the hub."],
+  ["Home Screen widgets, Live Activities, Dynamic Island", "Need native extensions. Lineform can't run app code outside the hub."],
   ["Work in the background (timers, syncing, tracking)", "Web views are suspended when you leave the app."],
   ["Push notifications", "Possible through the hub (planned: reminders now, push later), not from the app alone."],
   ["Face ID, Bluetooth, NFC, HealthKit, Siri", "Each would need the hub to add a bridge feature; HealthKit and Siri also need a paid developer account."],
-  ["Its own App Store listing and icon", "Apps live inside the Euclid hub."],
+  ["Its own App Store listing and icon", "Apps live inside the Lineform hub."],
 ];

@@ -152,7 +152,7 @@ export async function push(
   if (!result.ok) throw new BuildFailedError(result.errors);
   const buildMs = Date.now() - started;
 
-  // Same source can still build differently when Euclid's SDK or kit changed; only skip if the output is the same.
+  // Same source can still build differently when Lineform's SDK or kit changed; only skip if the output is the same.
   let rebuiltOnly = false;
   if (base && !Object.keys(changes).length && !opts.force) {
     const same = base.files && base.files.length === result.filesJson.length && result.filesJson.every((f) => base.files!.some((b) => b.path === f.path && b.sha256 === f.sha256));
@@ -166,7 +166,7 @@ export async function push(
     dep = await remote.api.post<Deployment>(`/v1/apps/${remote.appId}/deployments`, {
       ...(base && { baseDeploymentId: base.id }),
       files: changes,
-      ...((opts.message || rebuiltOnly) && { message: opts.message ?? "Rebuilt with the latest Euclid SDK and kit" }),
+      ...((opts.message || rebuiltOnly) && { message: opts.message ?? "Rebuilt with the latest Lineform SDK and kit" }),
       ...(opts.force && { force: true }),
     });
   } catch (e) {
@@ -287,7 +287,7 @@ function writeTemplate(target: string, name: string, slug: string, templateDir: 
   edit("index.html", (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`));
 }
 
-/** Creates an app on Euclid and a folder for it from the template. */
+/** Creates an app on Lineform and a folder for it from the template. */
 export async function createProject(api: Api, name: string, dir?: string, templateDir = TEMPLATE_DIR): Promise<Project & { app: App }> {
   const target = path.resolve(dir ?? slugify(name));
   if (existsSync(target)) throw new LocalError(`${target} already exists`);

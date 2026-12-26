@@ -201,7 +201,7 @@ export function hostBridge(opts: BridgeHostOptions) {
       case "reminders.set":
       case "reminders.markDone":
       case "reminders.remove":
-        replyError(msg.id, "unsupported", "Reminders are only available in the Euclid iPhone app");
+        replyError(msg.id, "unsupported", "Reminders are only available in the Lineform iPhone app");
         break;
     }
   }

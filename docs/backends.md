@@ -104,12 +104,12 @@ other service ──────────────▶ API Worker /hooks/:a
 cron trigger (every minute) ▶ API Worker: which schedules are due?
                                   │
                                   ▼  Worker Loader: get("<deploymentId>", () => server bundle)
-                          the app's isolate  (no bindings except a scoped Euclid object;
+                          the app's isolate  (no bindings except a scoped Lineform object;
                                               all outbound fetch goes back through the API)
 ```
 - The isolate is keyed by deployment id, so a new version gets a fresh isolate and old ones age out. Deployments are
   immutable, so a loaded isolate never goes stale.
-- The scoped Euclid object is an RPC stub created per call with `app_id`, `env` and the caller fixed by the API, so
+- The scoped Lineform object is an RPC stub created per call with `app_id`, `env` and the caller fixed by the API, so
   server code can't reach another app's data even if it tries (same invariant as today: scope from the token, never
   from the request).
 - Limits per call: CPU and wall time caps, request and response size caps, and per-app request and schedule rate

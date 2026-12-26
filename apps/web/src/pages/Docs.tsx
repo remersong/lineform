@@ -1,4 +1,4 @@
-// Docs: how to make Euclid apps, for people (Claude reads the same rules from the template's CLAUDE.md). Guides as pages
+// Docs: how to make Lineform apps, for people (Claude reads the same rules from the template's CLAUDE.md). Guides as pages
 // with their own list on the left; the UI kit page runs every component live in a phone-sized frame.
 import { NAME } from "../brand";
 import { previewDocument } from "@euclid/shell-kit";

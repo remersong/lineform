@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Instructions for agents working on the Euclid platform itself. For building an app *with* Euclid, the guide is
+Instructions for agents working on the Lineform platform itself. For building an app *with* Lineform, the guide is
 `templates/react/CLAUDE.md`.
 
 ## Read first
@@ -79,7 +79,11 @@ Never edit generated output by hand: `apps/api/src/generated`, `THIRD_PARTY_NOTI
 - Syncing is overwrite-only (ADR-022). Don't add merging.
 - Keep the SDK surface small. Adding an SDK method needs a reason tied to a real app.
 
-## Renaming
-"Euclid" is temporary. Keep the name confined to: the `@euclid/*` package scope, the `euclid` CLI binary, the
-`euclid://` URL scheme, the `EUCLID_*` env var prefix, and display strings. Do not bake it into database
-column names, token claim names, or bridge message types.
+## The name
+People see **Lineform** (for now; it may change again). Use it in every screen, message, doc and comment. The web shell
+takes it from `apps/web/src/brand.ts` and the iPhone app from `Brand.name`.
+
+"Euclid" was the working name and stays only where installed apps, hubs, tools or accounts depend on it: `euclid.json`, the
+`@euclid/*` packages, the `euclid` object and command, the `euclid://` scheme, `EUCLID_*` variables, `--euclid-*` CSS
+variables, the Worker and its address, and the iPhone bundle id. Don't put either name in database columns, token claims
+or bridge message types.

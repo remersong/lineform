@@ -1,4 +1,4 @@
-// Plays an MCP client like Claude against a running API with dev sign-in (local): discovery → registration → Euclid
+// Plays an MCP client like Claude against a running API with dev sign-in (local): discovery → registration → Lineform
 // sign-in → consent → token (PKCE) → MCP session → the tools a chat would use. Uses a throwaway account and deletes
 // its app at the end. Usage: node scripts/mcp-e2e.mjs [baseUrl]
 const base = process.argv[2] ?? "http://localhost:8787";
@@ -25,11 +25,11 @@ const authUrl = new URL(as.authorization_endpoint);
 for (const [k, v] of Object.entries({ response_type: "code", client_id: reg.client_id, redirect_uri: redirectUri, scope: "apps", state: "s", code_challenge: b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))), code_challenge_method: "S256", resource: resource.resource })) authUrl.searchParams.set(k, v);
 
 const signedOut = await (await fetch(authUrl)).text();
-if (!signedOut.includes("Sign in to Euclid")) fail("signed-out authorize should ask to sign in");
+if (!signedOut.includes("Sign in to Lineform")) fail("signed-out authorize should ask to sign in");
 const consent = await fetch(authUrl, { headers: { Cookie: session } });
 const html = await consent.text();
 const handle = html.match(/name="handle" value="([^"]+)"/)?.[1];
-if (!handle || !html.includes("Allow Claude (test) to manage your Euclid apps?")) fail("consent page");
+if (!handle || !html.includes("Allow Claude (test) to manage your Lineform apps?")) fail("consent page");
 step("authorize: asks to sign in, then shows consent for the signed-in person");
 const cookies = [session, ...consent.headers.getSetCookie().map((c) => c.split(";")[0])].join("; ");
 const approved = await fetch(authUrl, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookies, Origin: base }, body: new URLSearchParams({ handle, scope: "apps", decision: "approve" }) });

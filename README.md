@@ -1,8 +1,8 @@
-# Euclid
+# Lineform
 
 > Working name. Expect a rename later — see "Renaming" in `CLAUDE.md`.
 
-Personal software, without infrastructure. Euclid is a native iOS hub (plus a web shell for desktop) that runs
+Personal software, without infrastructure. Lineform is a native iOS hub (plus a web shell for desktop) that runs
 small, user-owned web apps. Each app gets data storage, auth, sharing and hosting from the platform, and can be
 built by a person or by an AI agent (Claude Code, or Claude.ai through an MCP connector).
 

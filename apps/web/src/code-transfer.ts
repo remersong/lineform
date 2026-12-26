@@ -1,4 +1,4 @@
-// Getting an app's code out of Euclid (zip download) and back in (zip or folder upload).
+// Getting an app's code out of Lineform (zip download) and back in (zip or folder upload).
 import { selectSourceFiles } from "@euclid/contracts";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { api, type App, type Deployment } from "./api";
@@ -16,7 +16,7 @@ export async function downloadVersion(app: App, dep: Pick<Deployment, "id" | "nu
 /** The template as a zip, to start a new app on your computer and upload it when it's ready. */
 export async function downloadTemplate() {
   const { files } = await api.template();
-  saveZip(files, "my-app", "euclid-template.zip");
+  saveZip(files, "my-app", "lineform-template.zip");
 }
 
 /** Every app's code (live, and newer work that isn't) and all its data, in one zip: a copy to keep before deleting. */

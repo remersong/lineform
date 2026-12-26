@@ -243,6 +243,10 @@ Accepting, declining, cancelling and blocking delete the row. It's ignored once 
 Leaving an app (`leaveApp` in `apps/api/src/invitations.ts`) deletes the person's membership, groups with others in them, and
 connections and requests there, but not their documents.
 
+Deleting an account (`deleteAccount` in `apps/api/src/account.ts`, ADR-039) leaves every app, deletes the person's documents
+and everything on them, deletes the apps they own, moves `created_by` on versions and grants in other apps to the app's owner,
+then deletes the account, which cascades. Stored code and builds are deleted from KV afterwards, as when deleting an app.
+
 An app shows on a profile when `apps.on_profiles`, it's live, and `coalesce(app_members.on_profile, accounts.show_apps, 0)`.
 The condition is one SQL fragment (`ON_PROFILE` in `apps/api/src/person.ts`), used by everything that names someone's apps.
 

@@ -35,7 +35,7 @@ The server stores and serves files but never builds or runs app code.
 | **D1** | Accounts, sessions, apps, memberships, deployments, documents (JSON text) |
 | **Workers KV** | Immutable source snapshots and built bundle files |
 | **SDK** | Everything a mini app touches: auth context, data (live, ADR-032), its own server, navigation, error reporting |
-| **App backends** (ADR-031) | An app's optional `server/index.ts`, built on the device into `server/index.js` (never served to devices) and run by the API in its own isolate with the Worker Loader: no bindings but an app-scoped Euclid object, outbound fetch only to declared hosts. `docs/backends.md` |
+| **App backends** (ADR-031) | An app's optional `server/index.ts`, built on the device into `server/index.js` (never served to devices) and run by the API in its own isolate with the Worker Loader: no bindings but an app-scoped Lineform object, outbound fetch only to declared hosts. `docs/backends.md` |
 | **Live hub** (ADR-032) | A Durable Object per app and env holding everyone's WebSocket; every write tells it which collection changed and it tells everyone, who refetch through the normal rules |
 
 ## Key flows

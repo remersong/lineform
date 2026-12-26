@@ -99,7 +99,7 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
 
   function request<R>(type: keyof AppToShell, payload?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<R> {
-    if (!transport) return Promise.reject(new EuclidError("not_in_shell", "Not running inside Euclid"));
+    if (!transport) return Promise.reject(new EuclidError("not_in_shell", "Not running inside Lineform"));
     return new Promise<R>((resolve, reject) => {
       const id = send(type, payload as never);
       const timer = setTimeout(() => {
@@ -156,9 +156,9 @@ export function createEuclid(opts: CreateOptions = {}) {
 
   if (transport) {
     send("hello", { sdkVersion: SDK_VERSION });
-    setTimeout(() => !init && rejectReady(new EuclidError("not_in_shell", "The Euclid shell didn't respond")), opts.helloTimeoutMs ?? 5000);
+    setTimeout(() => !init && rejectReady(new EuclidError("not_in_shell", "The Lineform shell didn't respond")), opts.helloTimeoutMs ?? 5000);
   } else {
-    rejectReady(new EuclidError("not_in_shell", "Not running inside Euclid. Open this app from the Euclid hub or `euclid dev`."));
+    rejectReady(new EuclidError("not_in_shell", "Not running inside Lineform. Open this app from the Lineform hub or `euclid dev`."));
   }
 
   function requireInit(): InitPayload {
@@ -393,8 +393,8 @@ export function createEuclid(opts: CreateOptions = {}) {
   // Integrations (ADR-025). Hosts listed in euclid.json "connects" are just fetch()ed directly.
   const services = {
     /**
-     * Call one of the app's `services` through Euclid, which adds the owner's key: `services.fetch("maps",
-     * "/place/search?q=pizza")`. Returns the service's own response; Euclid's errors (missing key, rate limit) come
+     * Call one of the app's `services` through Lineform, which adds the owner's key: `services.fetch("maps",
+     * "/place/search?q=pizza")`. Returns the service's own response; Lineform's errors (missing key, rate limit) come
      * back as JSON `{ error: { code, message } }` with a 4xx status.
      */
     async fetch(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
@@ -411,11 +411,11 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
-  // The app's own backend (ADR-031): server/index.ts, running on Euclid's servers.
+  // The app's own backend (ADR-031): server/index.ts, running on Lineform's servers.
   const server = {
     /**
      * Call the app's server: `server.fetch("/leaderboard")`, or with `{ method: "POST", body: JSON.stringify(…) }`.
-     * Euclid tells the server who's calling. Returns the server's own response; Euclid's errors (no server, the server
+     * Lineform tells the server who's calling. Returns the server's own response; Lineform's errors (no server, the server
      * failed) come back as JSON `{ error: { code, message } }`.
      */
     async fetch(path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
@@ -593,7 +593,7 @@ export function createEuclid(opts: CreateOptions = {}) {
   installErrorHandlers();
 
   return {
-    /** Resolves once the shell has sent `init`. Rejects outside Euclid. */
+    /** Resolves once the shell has sent `init`. Rejects outside Lineform. */
     ready: () => readyPromise,
     get isReady() {
       return init !== null;

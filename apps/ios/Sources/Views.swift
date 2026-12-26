@@ -117,6 +117,7 @@ struct DeleteAccountPage: View {
     @EnvironmentObject private var host: AppHost
     @Environment(\.dismiss) private var dismiss
     @State private var mine: [AppSummary]?
+    @State private var all: [AppSummary] = []
     @State private var typed = ""
     @State private var busy = false
     @State private var saved = false
@@ -174,7 +175,7 @@ struct DeleteAccountPage: View {
         .background(Color.library.ignoresSafeArea())
         .hubPage()
         // From the server, not the saved library: this has to be the whole list.
-        .task { do { mine = try await session.api.apps().owned } catch { self.error = error.localizedDescription } }
+        .task { do { let r = try await session.api.apps(); all = r.owned + r.shared; mine = r.owned } catch { self.error = error.localizedDescription } }
     }
 
     private func save(_ apps: [AppSummary]) {
@@ -196,8 +197,7 @@ struct DeleteAccountPage: View {
         Task {
             do {
                 try await session.api.deleteAccount(email: typed)
-                for a in mine ?? [] { await Reminders.shared.removeAll(appId: a.id) }
-                host.closeAll()
+                await host.forget(all)
                 session.forget()
             } catch { self.error = error.localizedDescription }
             busy = false
@@ -396,7 +396,7 @@ struct AccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var inviteLink = ""
     @State private var hexField = ""
-    @State private var deleting = false
+    @State private var deleting = UserDefaults.standard.string(forKey: "EuclidScreen") == "account:delete"
 
     var body: some View {
         VStack(spacing: 0) {

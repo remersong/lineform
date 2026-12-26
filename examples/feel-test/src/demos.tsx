@@ -287,7 +287,7 @@ function OfflineDemo() {
   async function trySave() {
     try {
       await euclid.data.set("ratings", "offline-probe", { at: new Date().toISOString() });
-      setResult("Saved to Euclid.");
+      setResult("Saved to Lineform.");
     } catch (e) {
       setResult(`Didn't save: ${(e as Error).message}`);
     }
@@ -319,7 +319,7 @@ function PressDemo() {
   return (
     <div className="space-y-3">
       <div className={card}>
-        <p className="mb-1 text-sm font-medium text-slate-500">Euclid's default</p>
+        <p className="mb-1 text-sm font-medium text-slate-500">Lineform's default</p>
         <p>Long-press me. Like a native app, nothing gets selected and no Copy / Look Up menu appears.</p>
       </div>
       <div className={`${card} select-text`}>

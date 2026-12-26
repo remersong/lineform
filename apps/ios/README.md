@@ -1,6 +1,6 @@
-# Euclid for iPhone (the hub)
+# Lineform for iPhone (the hub)
 
-A SwiftUI app that runs Euclid apps full screen (docs/ios.md, ADR-002/007).
+A SwiftUI app that runs Lineform apps full screen (docs/ios.md, ADR-002/007).
 
 - **Library:** your apps and the ones shared with you, as tiles. Pull to refresh.
 - **Pages** (`Sources/Pages.swift`): Library, Requests (changes asked for across your apps) and Ideas (your private list),

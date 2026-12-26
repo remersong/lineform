@@ -75,7 +75,7 @@ function useGlyph(name: string | null) {
   return name && glyphs ? (glyphs[name] ?? null) : null;
 }
 
-/** An app's icon: its design on the Euclid tile. */
+/** An app's icon: its design on the Lineform tile. */
 export function AppIcon({ app, size = 64, shadow = false }: { app: IconApp; size?: number; shadow?: boolean }) {
   return <DesignIcon design={designOf(app)} size={size} shadow={shadow} />;
 }

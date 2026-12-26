@@ -67,7 +67,7 @@ describe("handshake", () => {
     expect(euclid.surface).toBe("ios");
   });
 
-  it("rejects ready() outside Euclid and when the shell never answers", async () => {
+  it("rejects ready() outside Lineform and when the shell never answers", async () => {
     await expect(createEuclid({ transport: null, errorTarget: null }).ready()).rejects.toMatchObject({ code: "not_in_shell" });
     const silent = createEuclid({ transport: fakeShell({}, { silent: true }).transport, errorTarget: null, helloTimeoutMs: 10 });
     await expect(silent.ready()).rejects.toBeInstanceOf(EuclidError);
@@ -196,7 +196,7 @@ describe("reminders and errors", () => {
 });
 
 describe("integrations", () => {
-  it("calls services through Euclid with the app token, returning the service's response", async () => {
+  it("calls services through Lineform with the app token, returning the service's response", async () => {
     const shell = fakeShell();
     const fetch = fakeFetch({ "GET /v1/services/maps/place/search": new Response("[1,2]", { status: 200 }) });
     const euclid = createEuclid({ transport: shell.transport, fetch: fetch.fn, errorTarget: null });

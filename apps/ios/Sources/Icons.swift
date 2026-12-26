@@ -181,7 +181,7 @@ func luminance(_ hex: String) -> Double {
     return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
 }
 
-/// The Euclid tile: rounded, with the bottom-right corner cut straight, like a line drawn with a ruler. Every app
+/// The Lineform tile: rounded, with the bottom-right corner cut straight, like a line drawn with a ruler. Every app
 /// icon has this shape.
 struct EuclidTile: InsettableShape {
     var inset: CGFloat = 0

@@ -1,4 +1,4 @@
-// The shell's client for the Euclid API. Same origin, so the session cookie authenticates every call.
+// The shell's client for the Lineform API. Same origin, so the session cookie authenticates every call.
 import type { Capabilities, FileEntry, Manifest } from "@euclid/contracts";
 
 export class ApiError extends Error {

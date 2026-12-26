@@ -68,7 +68,7 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
       },
     });
   }
-  // The app's backend (ADR-031) is stored with the bundle but only ever runs on Euclid's servers.
+  // The app's backend (ADR-031) is stored with the bundle but only ever runs on Lineform's servers.
   if (path.startsWith("server/")) throw notFound();
   let body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   // Client-side routes (no extension) fall back to index.html.
@@ -77,7 +77,7 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
     body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   }
   if (!body) throw notFound();
-  // docs/security.md: apps talk to the Euclid API and the hosts their euclid.json declares, nothing else.
+  // docs/security.md: apps talk to the Lineform API and the hosts their euclid.json declares, nothing else.
   const row = await c.env.DB.prepare("select json_extract(manifest, '$.connects') as connects from deployments where id = ?")
     .bind(deploymentId)
     .first<{ connects: string | null }>();

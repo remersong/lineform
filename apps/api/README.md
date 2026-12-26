@@ -1,6 +1,6 @@
 # @euclid/api
 
-The Euclid API: a Hono app on Cloudflare Workers with D1 and KV (free plan, ADR-016). Contracts are in
+The Lineform API: a Hono app on Cloudflare Workers with D1 and KV (free plan, ADR-016). Contracts are in
 `docs/api.md`.
 
 ## Local development

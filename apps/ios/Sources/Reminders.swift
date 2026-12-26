@@ -173,7 +173,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
 
     // MARK: Scheduling
 
-    /// Replaces every pending Euclid reminder with the next week's, capped for iOS. Identifiers are
+    /// Replaces every pending Lineform reminder with the next week's, capped for iOS. Identifiers are
     /// "<appId>:<ruleId>:<date>:<k>", so one app's rules can never touch another's.
     func pendingCount() async -> Int { await center.pendingNotificationRequests().count }
 

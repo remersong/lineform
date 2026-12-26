@@ -35,7 +35,7 @@ img-src … plus https://<each host in "connects">;
 connect-src ${EUCLID_API_URL} plus https://<each host in "connects">;
 frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
-Apps reach the Euclid API and the hosts their euclid.json declares, nothing else (ADR-025; built by `appCsp` in
+Apps reach the Lineform API and the hosts their euclid.json declares, nothing else (ADR-025; built by `appCsp` in
 `@euclid/contracts`, so every surface uses the same policy). Web: response header on `/b/*` (plus
 `frame-ancestors 'self'`). iOS: the launch response's `csp`, sent as a header by the `WKURLSchemeHandler`. Desktop and
 web previews use the same function. Spike S1 confirmed WebKit enforces it on custom-scheme responses

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Demo } from "./demos";
 import { NEVER, TESTS, type Test } from "./tests";
 
-// Feel Test: hands-on experiments showing where a Euclid app (a web app in the iPhone hub) feels native and where
+// Feel Test: hands-on experiments showing where a Lineform app (a web app in the iPhone hub) feels native and where
 // it doesn't. Each rating is saved as ratings/<test id>, so results can be read back afterwards.
 
 type Verdict = "native" | "okay" | "webby";
@@ -61,7 +61,7 @@ function Home() {
       <header className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">Feel Test</h1>
         <p className="text-slate-500">
-          Try each one and say how it feels. This app is a web app running inside Euclid; the point is to find out where that shows.
+          Try each one and say how it feels. This app is a web app running inside Lineform; the point is to find out where that shows.
         </p>
         <p className="text-sm font-medium text-brand">
           {rated} of {TESTS.length} rated

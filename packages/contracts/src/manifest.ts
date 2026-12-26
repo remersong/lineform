@@ -27,7 +27,7 @@ const ServiceUrl = z.string().refine((raw) => {
   }
 }, "services: url must be https://<public host>[/base/path], without a port, query or credentials");
 
-/** How Euclid's server adds the owner's key to calls: as a header (with an optional prefix like "Bearer ") or a query parameter. */
+/** How Lineform's server adds the owner's key to calls: as a header (with an optional prefix like "Bearer ") or a query parameter. */
 const ServiceKey = z.union([
   z.object({ header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/), prefix: z.string().max(20).optional() }).strict(),
   z.object({ query: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/) }).strict(),
@@ -135,7 +135,7 @@ export const Manifest = z
     collections: z.record(CollectionName, Collection),
     /** Hosts the app calls directly from the device (added to its security policy). */
     connects: z.array(Host).max(20).optional(),
-    /** APIs called through Euclid's server, which adds the owner's secret key so it never reaches devices. */
+    /** APIs called through Lineform's server, which adds the owner's secret key so it never reaches devices. */
     services: z
       .record(z.string().regex(SERVICE_NAME, "Service names are lowercase letters, digits and -"), z.object({ url: ServiceUrl, key: ServiceKey.optional() }).strict())
       .optional(),

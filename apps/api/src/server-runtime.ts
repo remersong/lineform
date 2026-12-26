@@ -1,5 +1,5 @@
 // App backends (ADR-031, docs/backends.md): an app's server code runs in its own isolate, loaded with the Worker Loader.
-// It gets no bindings except the Euclid object below, whose app and env are fixed by the API when the isolate is
+// It gets no bindings except the Lineform object below, whose app and env are fixed by the API when the isolate is
 // called (never chosen by the code), and every outbound fetch comes back through Outbound, which allows only the
 // app's declared hosts.
 import type { Manifest } from "@euclid/contracts";
@@ -18,7 +18,7 @@ import type { Env } from "./env";
 /** `user`: who called (requests from the app); `origin`: the site, for invite links. */
 export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string; space?: string; user?: string; origin?: string };
 
-/** The server code's only way into Euclid. Each method is an RPC back into the API, scoped by `ctx.props`. */
+/** The server code's only way into Lineform. Each method is an RPC back into the API, scoped by `ctx.props`. */
 export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
   whoami() {
     return { appId: this.ctx.props.appId, env: this.ctx.props.env, space: this.ctx.props.space ?? null };

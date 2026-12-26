@@ -19,7 +19,7 @@ export function useEuclid() {
 }
 
 /**
- * Runs a query once Euclid is ready, and again whenever the collection changes, here or anywhere else (live, ADR-032).
+ * Runs a query once Lineform is ready, and again whenever the collection changes, here or anywhere else (live, ADR-032).
  * Pass `null` as the query to skip it.
  */
 export function useQuery<T = Record<string, unknown>>(collection: string, query: Query | null = {}) {

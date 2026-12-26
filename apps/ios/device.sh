@@ -54,5 +54,5 @@ xcodebuild -project Euclid.xcodeproj -scheme Euclid -configuration Debug -destin
 xcrun devicectl device install app --device "$COREDEVICE" build-device/Build/Products/Debug-iphoneos/Euclid.app >/dev/null
 echo "Installed. Launching…"
 xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -EuclidAPI "$API" ${EMAIL:+-EuclidDevEmail "$EMAIL"} >/dev/null \
-  || echo "Couldn't launch it from here (usually: trust the developer first in Settings → General → VPN & Device Management). Then open Euclid on the phone."
+  || echo "Couldn't launch it from here (usually: trust the developer first in Settings → General → VPN & Device Management). Then open Lineform on the phone."
 if [ -n "$EMAIL" ]; then echo "On the phone: sign in with $EMAIL and server $API if asked."; else echo "On the phone: tap Continue with Google (server $API)."; fi

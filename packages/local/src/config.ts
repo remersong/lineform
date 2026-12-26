@@ -32,7 +32,7 @@ export function findProject(from = process.cwd()): { dir: string; config: Projec
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     const file = path.join(dir, ".euclid", "project.json");
     if (existsSync(file)) return { dir, config: JSON.parse(readFileSync(file, "utf8")) as ProjectConfig };
-    if (dir === path.dirname(dir)) throw new LocalError("Not in a Euclid project. Run `euclid create <name>` or `euclid link <app>`.");
+    if (dir === path.dirname(dir)) throw new LocalError("Not in a Lineform project. Run `euclid create <name>` or `euclid link <app>`.");
   }
 }
 

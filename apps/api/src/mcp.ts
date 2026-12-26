@@ -1,5 +1,5 @@
 // Building by chat (M2, docs/cli-mcp.md): a remote MCP server at /mcp for Claude.ai, Claude Code and other clients.
-// OAuth 2.1 comes from @cloudflare/workers-oauth-provider (spike S3). The authorize step is Euclid's own sign-in plus
+// OAuth 2.1 comes from @cloudflare/workers-oauth-provider (spike S3). The authorize step is Lineform's own sign-in plus
 // a consent page; approving creates an access token (kind "mcp") just for that connection, and every tool calls the
 // regular API with it, so agents get exactly the permissions people do. Safety (enforced here, not just in prompts):
 // deploy only ever creates a draft, promote is a separate tool, data is read-only, deploys are rate limited.
@@ -27,7 +27,7 @@ export const setApiApp = (app: typeof apiApp) => (apiApp = app);
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const auth = getMcpAuthContext();
   const props = auth?.props as Props | undefined;
-  if (!props) throw new Error("Not connected to a Euclid account");
+  if (!props) throw new Error("Not connected to a Lineform account");
   const res = await apiApp.fetch(
     new Request(props.origin + path, {
       method,
@@ -77,13 +77,13 @@ function createServer() {
   server.registerResource(
     "app-guide",
     "euclid://docs/sdk",
-    { title: "How to build a Euclid app", description: "The app guide: files, euclid.json, the SDK, the UI kit, allowed imports and native feel.", mimeType: "text/markdown" },
+    { title: "How to build a Lineform app", description: "The app guide: files, euclid.json, the SDK, the UI kit, allowed imports and native feel.", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: AGENT_GUIDE }] }),
   );
 
   server.registerPrompt(
     "build_app",
-    { title: "Build an app", description: "Plan, build and ship a Euclid app with the person.", argsSchema: z.object({ idea: z.string().describe("What the app should do") }) },
+    { title: "Build an app", description: "Plan, build and ship a Lineform app with the person.", argsSchema: z.object({ idea: z.string().describe("What the app should do") }) },
     ({ idea }) => ({
       messages: [
         {
@@ -91,7 +91,7 @@ function createServer() {
           content: {
             type: "text",
             text:
-              `I want a Euclid app: ${idea}\n\nPlease: 1) read the euclid://docs/sdk guide; 2) ask me the few questions that change the design; ` +
+              `I want a Lineform app: ${idea}\n\nPlease: 1) read the euclid://docs/sdk guide; 2) ask me the few questions that change the design; ` +
               "3) create_app (or get_app_source to change an existing one); 4) write euclid.json (collections and access modes) and the React UI " +
               "using @euclid/sdk and @euclid/ui; 5) deploy it as a draft and fix any errors; 6) give me the link to try it; 7) only promote it " +
               "after I say it works.",
@@ -103,7 +103,7 @@ function createServer() {
 
   server.registerTool(
     "list_apps",
-    { description: "List the person's Euclid apps (theirs and shared with them) with their role and live version number." },
+    { description: "List the person's Lineform apps (theirs and shared with them) with their role and live version number." },
     async () => {
       try {
         const r = await api<{ owned: App[]; shared: App[] }>("GET", "/v1/apps");
@@ -118,7 +118,7 @@ function createServer() {
     "create_app",
     {
       description:
-        "Create a new Euclid app. Its version 1 is the template (a small React + TypeScript + Tailwind app); the files are returned so you " +
+        "Create a new Lineform app. Its version 1 is the template (a small React + TypeScript + Tailwind app); the files are returned so you " +
         "can change them and deploy. Read the euclid://docs/sdk guide first.",
       inputSchema: z.object({
         name: z.string().min(1).max(40).describe("The app's name, as people will see it"),
@@ -178,7 +178,7 @@ function createServer() {
           version: dep.number,
           status: "draft, not built yet",
           tryIt: pageLink(appId),
-          note: "Ask the person to open the link: Euclid builds the draft there and offers Try it. Then, if they're happy, promote.",
+          note: "Ask the person to open the link: Lineform builds the draft there and offers Try it. Then, if they're happy, promote.",
         });
       } catch (e) {
         return failure(e);
@@ -282,7 +282,7 @@ function createServer() {
 
 export const mcpHandler = createMcpHandler(createServer);
 
-// --- The authorize step: Euclid sign-in, then consent ---
+// --- The authorize step: Lineform sign-in, then consent ---
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const shell = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -315,15 +315,15 @@ authorizeRoutes.get("/authorize", async (c) => {
       c.env.DEV_AUTH === "1"
         ? `<form onsubmit="event.preventDefault();fetch('/v1/auth/dev-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:this.email.value,surface:'web'})}).then(()=>location.reload())"><p><input name="email" type="email" placeholder="Email (dev sign-in)" required></p><button class="allow">Sign in</button></form>`
         : "";
-    return c.html(shell("Sign in to Euclid", `<h1>Sign in to Euclid</h1><p class="muted">to connect it to your AI assistant.</p><div class="box">${google}${dev || (google ? "" : "<p>No sign-in method is set up on this server.</p>")}</div>`));
+    return c.html(shell("Sign in to Lineform", `<h1>Sign in to Lineform</h1><p class="muted">to connect it to your AI assistant.</p><div class="box">${google}${dev || (google ? "" : "<p>No sign-in method is set up on this server.</p>")}</div>`));
   }
   const req = await oauth.parseAuthRequest(c.req.raw);
   const details = await oauth.describeConsent(req);
   const consent = await oauth.beginConsent(req);
   const name = escape(details.clientName);
   const html = shell(
-    `Connect ${details.clientName} to Euclid`,
-    `<h1>Allow ${name} to manage your Euclid apps?</h1>
+    `Connect ${details.clientName} to Lineform`,
+    `<h1>Allow ${name} to manage your Lineform apps?</h1>
 <p class="muted">${details.clientDomain ? `From <strong>${escape(details.clientDomain)}</strong>.` : "This app registered itself; its name isn't verified."} Signed in as <strong>${escape(account.email)}</strong>.</p>
 <div class="box"><p>It will be able to:</p><ul><li>list your apps and read their code</li><li>create apps and save draft versions</li><li>make a version live, when you ask it to</li><li>read your apps' data and errors (not change data)</li></ul></div>
 ${details.redirectIsLoopback ? "<p><strong>This sends access to a program on your computer.</strong> Continue only if you just started connecting from it.</p>" : ""}
@@ -339,7 +339,7 @@ ${details.redirectIsLoopback ? "<p><strong>This sends access to a program on you
 authorizeRoutes.post("/authorize", async (c) => {
   const oauth = c.env.OAUTH_PROVIDER;
   const account = await signedInAccount(c.env.DB, getCookie(c, SESSION_COOKIE));
-  if (!account) return c.text("Your Euclid sign-in expired. Go back and try again.", 401);
+  if (!account) return c.text("Your Lineform sign-in expired. Go back and try again.", 401);
   const form = await c.req.formData();
   const handle = String(form.get("handle"));
   if (form.get("decision") !== "approve") {

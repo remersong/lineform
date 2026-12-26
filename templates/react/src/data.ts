@@ -1,4 +1,4 @@
-// The app's data layer. Each collection is declared in euclid.json with who can see it, and Euclid stores the
+// The app's data layer. Each collection is declared in euclid.json with who can see it, and Lineform stores the
 // documents, enforces those rules and keeps every screen in sync. Read with the hooks below, write with the
 // functions; screens just call them. Logic that needs a server lives in server/index.ts.
 //

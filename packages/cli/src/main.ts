@@ -28,7 +28,7 @@ import {
 
 const DEFAULT_API = "http://localhost:8787";
 
-const HELP = `euclid: build and deploy Euclid apps
+const HELP = `euclid: build and deploy Lineform apps
 
   euclid login [--api <url>]                              sign in with Google in your browser
   euclid login --email <you@example.com> [--api <url>]   dev sign-in (local API with DEV_AUTH=1)
@@ -121,10 +121,10 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       if (r.warnings.length) console.log(`${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}:\n${r.warnings.map((w) => `  ${w}`).join("\n")}`);
       console.log(
         r.rebuiltOnly
-          ? `Deployed version ${r.deployment.number} as a draft (same files, rebuilt with the latest Euclid SDK and kit)`
+          ? `Deployed version ${r.deployment.number} as a draft (same files, rebuilt with the latest Lineform SDK and kit)`
           : `Deployed version ${r.deployment.number} as a draft (${r.changed} changed file${r.changed === 1 ? "" : "s"})`,
       );
-      console.log(r.promoted ? `Version ${r.deployment.number} is live` : `Try it in Euclid, or make it live with: euclid promote ${r.deployment.number}`);
+      console.log(r.promoted ? `Version ${r.deployment.number} is live` : `Try it in Lineform, or make it live with: euclid promote ${r.deployment.number}`);
     } catch (e) {
       if (e instanceof ConflictError) {
         throw new LocalError(

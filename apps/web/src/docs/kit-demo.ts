@@ -1,4 +1,4 @@
-// The UI kit's live demos: one small Euclid app, built in the browser once (the editor's live-preview build) and shown
+// The UI kit's live demos: one small Lineform app, built in the browser once (the editor's live-preview build) and shown
 // in a phone-sized frame per component. Each frame picks its demo from <html data-demo="…">.
 const APP = String.raw`import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Stepper, SwipeRow, TabBar, Toggle, ToastProvider, useNavigator, useToast } from "@euclid/ui";
 import { House, Search, User } from "lucide-react";

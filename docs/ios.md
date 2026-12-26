@@ -1,6 +1,6 @@
 # iOS hub
 
-The iPhone app is the main way people use Euclid. This doc covers what Apple allows and how the hub works
+The iPhone app is the main way people use Lineform. This doc covers what Apple allows and how the hub works
 within it.
 
 ## App Store constraints
@@ -11,7 +11,7 @@ within it.
 | **1.2:** user-generated content needs filtering, reporting, blocking and contact info | Required before sharing goes beyond invites between people who know each other (M4) |
 | **3.1.1:** digital goods and subscriptions must use in-app purchase | Mini apps can't be monetized. Platform pricing is a later problem |
 | **4.8:** offering third-party social login means also offering Sign in with Apple | Email magic link at first. Add Sign in with Apple alongside any social login |
-| **5.1.1(v):** account creation means in-app account deletion | Build it in M4, and design for it now (cascading deletes) |
+| **5.1.1(v):** account creation means in-app account deletion | Built (ADR-039): Account → Delete account |
 | **4.2:** minimum functionality | The hub has real native navigation and app management, so it isn't just a web wrapper |
 
 Precedent to keep in mind: Expo Go on iOS was restricted to loading your own projects. Personal use is the
@@ -42,7 +42,7 @@ TabView
 ├── Library        grid of the user's apps (icon + name), recents first; long-press: info, preview builds
 ├── Shared         apps shared with the user, grouped by owner, with role badge
 ├── Develop        per-app: deployments (preview/live), promote, build + runtime errors, members (M3)
-└── Account        profile, connect an agent (CLI token, MCP URL), sign out, delete account (M4)
+└── Account        profile, connect an agent (CLI token, MCP URL), sign out, delete account
 
 AppRunnerView      full-screen WKWebView; hub chrome hidden
 ```
@@ -77,7 +77,7 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
 
 ## Reminders (local notifications, M1; ADR-015) — built 2026-12-24
 Implemented in `apps/ios/Sources/Reminders.swift` as described below, with: rules stored in Application Support
-(`reminders.json`, up to 10 per app); "Open Euclid to keep reminders going" scheduled one minute after the last
+(`reminders.json`, up to 10 per app); "Open Lineform to keep reminders going" scheduled one minute after the last
 kept reminder; a `BGAppRefreshTask` (`euclid.reminders.refresh`, about every 6 hours) plus a refresh whenever the
 hub becomes active; lock-screen writes queued and retried if offline; reminders refused in live previews (their
 action would write test data). Automated runs use provisional permission (`QUIET_NOTIFICATIONS=1` in run.sh).
@@ -91,7 +91,7 @@ connection.
   (`firstAt + k × repeatEveryMinutes`, `k < maxPerDay`), skipping days already done. Cap the total across all
   apps at 60 (the iOS limit is 64). If over the cap, shorten the window for every app equally. Top it up every
   time the hub becomes active and from a `BGAppRefreshTask`.
-- **Don't fail silently.** The last notification in the window says "Open Euclid to keep reminders going".
+- **Don't fail silently.** The last notification in the window says "Open Lineform to keep reminders going".
   That message only fires if the hub hasn't been opened or refreshed for a week.
 - **Done.** `markDone` removes that date's pending notifications. When the window is topped up, the hub checks
   `doneWhen` against the API with an app token for that app, which also catches doses marked on desktop. Doses

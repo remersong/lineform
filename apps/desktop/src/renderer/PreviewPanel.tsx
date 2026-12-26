@@ -140,7 +140,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         <button
           onClick={togglePhone}
           aria-pressed={phone.on}
-          title={phone.error ?? "Send each build to Euclid on your iPhone (open it from the top of the library)"}
+          title={phone.error ?? "Send each build to Lineform on your iPhone (open it from the top of the library)"}
           className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${phone.on ? (phone.error ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200") : "hover:bg-slate-100 active:bg-slate-200 dark:hover:bg-slate-800"}`}
         >
           <TabletSmartphone className="size-3.5" />

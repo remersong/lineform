@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Euclid HTTP API (docs/api.md), as the hub uses it: a session bearer token for account routes, app tokens
+/// The Lineform HTTP API (docs/api.md), as the hub uses it: a session bearer token for account routes, app tokens
 /// only for what an app's own bridge needs.
 struct APIError: LocalizedError {
     let status: Int

@@ -92,7 +92,7 @@ export type Invites = {
 };
 
 export type Context = {
-  /** Who called, for requests from the app (verified by Euclid). null for webhooks and schedules. */
+  /** Who called, for requests from the app (verified by Lineform). null for webhooks and schedules. */
   user: User | null;
   /** "preview" while a draft is being tried (test data), else "prod". */
   env: "prod" | "preview";
@@ -168,7 +168,7 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
 };
 
 /**
- * Turns the app's Server into the isolate's fetch handler. Euclid calls it with the kind of call and the verified
+ * Turns the app's Server into the isolate's fetch handler. Lineform calls it with the kind of call and the verified
  * user in headers it sets itself (callers' own x-euclid-* headers are stripped before they get here).
  */
 export function serve(server: Server) {

@@ -315,7 +315,7 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
   });
 });
 
-/** What a device downloads: everything but the app's backend (ADR-031), which only runs on Euclid's servers. */
+/** What a device downloads: everything but the app's backend (ADR-031), which only runs on Lineform's servers. */
 function forDevices<T extends { path: string }>(files: T[]) {
   return files.filter((f) => !f.path.startsWith("server/"));
 }

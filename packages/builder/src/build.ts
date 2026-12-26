@@ -161,7 +161,7 @@ async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<stri
 }
 
 /**
- * The app's backend (ADR-031): server/index.ts, bundled into one module for its own isolate on Euclid's servers.
+ * The app's backend (ADR-031): server/index.ts, bundled into one module for its own isolate on Lineform's servers.
  * A generated entry wraps the app's export with serve() from @euclid/server, which turns it into a fetch handler.
  */
 async function buildServer(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>): Promise<{ ok: true; js?: Uint8Array } | { ok: false; errors: string[] }> {
@@ -260,7 +260,7 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         }
         if (!allow.has(args.path)) {
           const list = kind === "card" ? CARD_IMPORTS : kind === "server" ? SERVER_IMPORTS : ALLOWED_IMPORTS;
-          const what = kind === "card" ? "cards" : kind === "server" ? "an app's server" : "Euclid apps";
+          const what = kind === "card" ? "cards" : kind === "server" ? "an app's server" : "Lineform apps";
           return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}). Allowed imports: ${list.join(", ")}` }] };
         }
         return snap(snapshot.bare[args.path]!);
