@@ -163,9 +163,10 @@ export function LinePage({ header, children, className }: { header: ReactNode; c
               {drawing.wires.map((w, i) => <path key={i} d={w.d} />)}
               <path d={drawing.path} />
             </g>
+            {/* Drawn empty. paint() then says how far, as a style, which wins over these when the page is measured again. */}
             <g stroke="url(#line-color)">
-              <g ref={wires}>{drawing.wires.map((w, i) => <path key={i} d={w.d} pathLength={1} strokeDasharray="1 2" className={moving} />)}</g>
-              <path ref={line} d={drawing.path} strokeDasharray={`${drawing.total} ${drawing.total + 40}`} className={moving} />
+              <g ref={wires}>{drawing.wires.map((w, i) => <path key={i} d={w.d} pathLength={1} strokeDasharray="1 2" strokeDashoffset={1.05} className={moving} />)}</g>
+              <path ref={line} d={drawing.path} strokeDasharray={`${drawing.total} ${drawing.total + 40}`} strokeDashoffset={drawing.total + 20} className={moving} />
             </g>
           </svg>
         )}
