@@ -22,6 +22,8 @@ export type Info = {
   imdbRating: string | null;
   totalSeasons: number | null;
   network: string | null;
+  /** TVmaze's id for the show: the app reads its episode list straight from TVmaze (no key needed). */
+  tvmazeId: number | null;
   /** TVmaze: "Running", "Ended", "To Be Determined"… */
   status: string | null;
   nextEpisode: NextEpisode | null;
@@ -51,6 +53,7 @@ async function tvmaze(imdbId: string) {
     const res = await fetch(`${TVMAZE}/shows/${show.id}?embed=nextepisode`);
     if (!res.ok) return null;
     return (await res.json()) as {
+      id: number;
       status?: string;
       network?: { name?: string } | null;
       webChannel?: { name?: string } | null;
@@ -80,6 +83,7 @@ async function lookUp(ctx: Context, imdbId: string): Promise<Info | null> {
     imdbRating: value(o.imdbRating),
     totalSeasons: Number(o.totalSeasons) || null,
     network: t?.network?.name ?? t?.webChannel?.name ?? null,
+    tvmazeId: t?.id ?? null,
     status: t?.status ?? null,
     nextEpisode: next ? { season: next.season, number: next.number, name: next.name, airdate: next.airdate } : null,
     fetchedAt: new Date().toISOString(),
@@ -88,7 +92,9 @@ async function lookUp(ctx: Context, imdbId: string): Promise<Info | null> {
   return info;
 }
 
-const stale = (info: { fetchedAt?: string }) => !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > FRESH_DAYS * DAY;
+// Shows cached before TVmaze ids were kept are refreshed once to pick one up.
+const stale = (info: Partial<Info>) =>
+  !info.fetchedAt || Date.now() - Date.parse(info.fetchedAt) > FRESH_DAYS * DAY || (info.kind === "series" && info.tvmazeId === undefined);
 const fail = (e: unknown, status = 502) => Response.json({ message: e instanceof Error ? e.message : "Couldn't look that up" }, { status });
 
 export default {

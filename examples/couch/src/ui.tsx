@@ -78,3 +78,58 @@ export function GoldButton({ children, onClick, disabled }: { children: ReactNod
     </button>
   );
 }
+
+/** How far through a show you are, as a ring (Sequel's pie, but quieter). */
+export function Ring({ value, size = 44, stroke = 4, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="relative inline-grid shrink-0 place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--color-gold)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - Math.min(1, Math.max(0, value)))}
+          style={{ transition: "stroke-dashoffset 600ms ease" }}
+        />
+      </svg>
+      {children && <span className="absolute text-[11px] font-bold">{children}</span>}
+    </span>
+  );
+}
+
+/** A thin progress bar, for rows and posters. */
+export function Bar({ value, className = "" }: { value: number; className?: string }) {
+  return (
+    <span className={`block h-[3px] overflow-hidden rounded-full bg-white/12 ${className}`}>
+      <span className="block h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(Math.min(1, value) * 100)}%` }} />
+    </span>
+  );
+}
+
+/** The round check you tap to mark an episode watched. One tap, no confirmation. */
+export function Check({ on, onClick, label, size = 34 }: { on: boolean; onClick: () => void; label: string; size?: number }) {
+  return (
+    <button
+      aria-label={label}
+      aria-pressed={on}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className={`grid shrink-0 place-items-center rounded-full transition active:scale-90 ${on ? "bg-gold text-black" : "text-white/55 ring-2 ring-inset ring-white/25"}`}
+      style={{ width: size, height: size }}
+    >
+      <svg width={size * 0.46} height={size * 0.46} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" style={{ opacity: on ? 1 : 0.55 }}>
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+    </button>
+  );
+}

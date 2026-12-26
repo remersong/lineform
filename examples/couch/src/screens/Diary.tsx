@@ -95,8 +95,8 @@ export function Diary() {
                         <Poster src={w.poster} title={w.title} width={38} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[16px] font-semibold">{w.title}</p>
-                          <p className="text-[13px] text-muted">
-                            {w.season && w.episode ? `S${w.season} E${w.episode}` : w.kind === "movie" ? "Movie" : "Show"}
+                          <p className="truncate text-[13px] text-muted">
+                            {w.season && w.episode ? `S${w.season} E${w.episode}${w.episodeName ? ` · ${w.episodeName}` : ""}` : w.kind === "movie" ? "Movie" : "Show"}
                           </p>
                         </div>
                         {rating && <RatingMark rating={rating} size={12} />}

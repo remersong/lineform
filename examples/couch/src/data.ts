@@ -2,9 +2,9 @@
 // about a title comes through the app's server (server/index.ts), which caches it.
 import { euclid, type Doc } from "@euclid/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Episode, Info, Kind } from "../server/index";
+import type { Episode as SeasonEpisode, Info, Kind } from "../server/index";
 
-export type { Episode, Info, Kind };
+export type { Info, Kind };
 export type List = "want" | "watching" | "watched";
 export type Rating = "loved" | "liked" | "fine" | "disliked" | "gaveup";
 
@@ -31,7 +31,11 @@ export type Entry = {
   poster: string | null;
   list: List;
   rating?: Rating | null;
-  /** Optional progress: the next episode to watch. */
+  /** Episodes seen, by season: { "1": [1, 2, 3], "2": [1] }. Empty or missing: the show tracks dates only. */
+  seen?: Record<string, number[]>;
+  /** Copied in when episodes change, so lists can show progress without loading episodes. */
+  progress?: { seen: number; total: number; next?: string | null } | null;
+  /** Older versions kept a single "next episode"; read as everything before it being seen. */
   trackEpisodes?: boolean;
   season?: number;
   episode?: number;
@@ -40,7 +44,7 @@ export type Entry = {
   addedAt: string;
 };
 /** One sitting, for the diary. */
-export type Watch = { imdbId: string; kind: Kind; title: string; poster: string | null; date: string; season?: number; episode?: number };
+export type Watch = { imdbId: string; kind: Kind; title: string; poster: string | null; date: string; season?: number; episode?: number; episodeName?: string };
 export type SearchResult = { imdbId: string; title: string; year: string; kind: Kind; poster: string | null };
 
 // --- Dates (the person's own time zone) ---
@@ -123,26 +127,164 @@ export function moveTo(e: Doc<Entry>, list: List) {
 
 export const rate = (e: Doc<Entry>, rating: Rating | null) => updateEntry(e, { rating, ...(rating === "gaveup" && { list: "watched" as List }) });
 
-/**
- * Logs a sitting: adds it to the diary and updates the title. If episodes are tracked, the logged one is the current
- * one and the next becomes current (rolling into the next season when `seasonLength` says this one's done).
- */
-export async function logWatch(e: Doc<Entry>, date: string, seasonLength?: number) {
-  const tracked = e.kind === "series" && e.trackEpisodes && e.season && e.episode;
-  await euclid.data.insert<Watch>("watches", {
-    imdbId: e.imdbId,
-    kind: e.kind,
-    title: e.title,
-    poster: e.poster,
-    date,
-    ...(tracked && { season: e.season, episode: e.episode }),
-  });
+/** Logs a sitting without an episode (a movie, or a show you don't track by episode). */
+export async function logWatch(e: Doc<Entry>, date: string) {
+  await euclid.data.insert<Watch>("watches", { imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date });
   const patch: Partial<Entry> = { lastWatched: !e.lastWatched || date > e.lastWatched ? date : e.lastWatched };
   if (e.kind === "movie") Object.assign(patch, { list: "watched", finishedAt: e.finishedAt ?? date });
   else if (e.list === "want") patch.list = "watching";
-  if (tracked) {
-    const done = seasonLength && e.episode! >= seasonLength;
-    Object.assign(patch, done ? { season: e.season! + 1, episode: 1 } : { episode: e.episode! + 1 });
+  return updateEntry(e, patch);
+}
+
+// --- Episodes ---
+
+export type Episode = {
+  season: number;
+  number: number;
+  name: string;
+  airdate: string | null; // yyyy-mm-dd, local to the network
+  runtime: number | null;
+  image: string | null;
+  summary: string | null;
+};
+export const epKey = (season: number, number: number) => `${season}:${number}`;
+export const epLabel = (e: { season: number; number: number }) => `S${e.season} E${e.number}`;
+export const aired = (e: Episode) => !!e.airdate && e.airdate <= today();
+
+const episodeCache = new Map<string, Promise<Episode[]>>();
+const strip = (html: string | null) => (html ? html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() || null : null);
+
+/** Every regular episode of a show: from TVmaze in one call, or OMDb season by season when TVmaze doesn't know it. */
+export function loadEpisodes(info: Info): Promise<Episode[]> {
+  const key = info.imdbId;
+  if (!episodeCache.has(key)) {
+    const load = async (): Promise<Episode[]> => {
+      if (info.tvmazeId) {
+        const res = await fetch(`https://api.tvmaze.com/shows/${info.tvmazeId}/episodes`);
+        if (res.ok) {
+          const list = (await res.json()) as { season: number; number: number | null; name: string; airdate: string; runtime: number | null; image: { medium?: string } | null; summary: string | null }[];
+          return list
+            .filter((x) => x.number !== null)
+            .map((x) => ({ season: x.season, number: x.number!, name: x.name, airdate: x.airdate || null, runtime: x.runtime, image: x.image?.medium ?? null, summary: strip(x.summary) }));
+        }
+      }
+      const out: Episode[] = [];
+      for (let n = 1; n <= (info.totalSeasons ?? 0); n++) {
+        const season = await server<SeasonEpisode[]>(`/titles/${info.imdbId}/seasons/${n}`).catch(() => []);
+        out.push(...season.map((x) => ({ season: n, number: x.number, name: x.title, airdate: x.released, runtime: null, image: null, summary: null })));
+      }
+      return out;
+    };
+    episodeCache.set(key, load().catch((e) => (episodeCache.delete(key), Promise.reject(e))));
+  }
+  return episodeCache.get(key)!;
+}
+
+export function useEpisodes(info: Info | null | undefined) {
+  const [episodes, setEpisodes] = useState<Episode[] | null>(null);
+  const id = info?.kind === "series" ? info.imdbId : null;
+  useEffect(() => {
+    if (!id || !info) return;
+    let live = true;
+    loadEpisodes(info).then((x) => live && setEpisodes(x), () => live && setEpisodes([]));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, info?.tvmazeId]);
+  return episodes;
+}
+
+/** Episodes for several shows (Up next), keyed by IMDb id. */
+export function useEpisodesFor(infos: Info[]) {
+  const [all, setAll] = useState<Record<string, Episode[]>>({});
+  const key = infos.map((i) => `${i.imdbId}:${i.tvmazeId}`).join(",");
+  useEffect(() => {
+    let live = true;
+    for (const info of infos) loadEpisodes(info).then((x) => live && setAll((old) => ({ ...old, [info.imdbId]: x })), () => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return all;
+}
+
+/** Which episodes someone has seen. Older entries kept one "next episode": everything before it counts as seen. */
+export function seenSet(e: Entry, episodes: Episode[] | null): Set<string> {
+  if (e.seen && Object.keys(e.seen).length) {
+    return new Set(Object.entries(e.seen).flatMap(([s, list]) => list.map((n) => epKey(Number(s), n))));
+  }
+  if (e.trackEpisodes && e.season && e.episode && episodes) {
+    return new Set(episodes.filter((x) => x.season < e.season! || (x.season === e.season && x.number < e.episode!)).map((x) => epKey(x.season, x.number)));
+  }
+  return new Set();
+}
+
+export type Progress = {
+  seen: Set<string>;
+  /** The next aired episode after the last one seen (or the first unseen). Null when caught up or not tracking. */
+  next: Episode | null;
+  /** The next episode still to air, if any. */
+  upcoming: Episode | null;
+  airedCount: number;
+  seenCount: number;
+  tracking: boolean;
+  caughtUp: boolean;
+};
+
+export function progressOf(e: Entry, episodes: Episode[] | null): Progress {
+  const seen = seenSet(e, episodes);
+  const list = episodes ?? [];
+  const airedList = list.filter(aired);
+  const tracking = seen.size > 0;
+  // Continue after the furthest episode seen; fall back to the first unseen if everything after it is seen.
+  const lastIndex = list.reduce((at, x, i) => (seen.has(epKey(x.season, x.number)) ? i : at), -1);
+  const after = airedList.find((x) => list.indexOf(x) > lastIndex && !seen.has(epKey(x.season, x.number)));
+  const next = tracking ? (after ?? airedList.find((x) => !seen.has(epKey(x.season, x.number))) ?? null) : null;
+  const upcoming = list.find((x) => !aired(x)) ?? null;
+  const seenCount = airedList.filter((x) => seen.has(epKey(x.season, x.number))).length;
+  return { seen, next, upcoming, airedCount: airedList.length, seenCount, tracking, caughtUp: tracking && !next };
+}
+
+/**
+ * Marks episodes seen (or not). The tapped episode goes in the diary for `date`; catching up on earlier ones
+ * doesn't (you didn't watch them today). Keeps the list's progress summary current.
+ */
+export async function setSeen(
+  e: Doc<Entry>,
+  episodes: Episode[],
+  changes: Episode[],
+  watched: boolean,
+  options: { date?: string; diary?: Episode | null; watches?: Doc<Watch>[] } = {},
+) {
+  const seen = seenSet(e, episodes);
+  for (const x of changes) seen[watched ? "add" : "delete"](epKey(x.season, x.number));
+  const bySeason: Record<string, number[]> = {};
+  for (const k of seen) {
+    const [s, n] = k.split(":");
+    (bySeason[s!] ??= []).push(Number(n));
+  }
+  for (const list of Object.values(bySeason)) list.sort((a, b) => a - b);
+  const date = options.date ?? today();
+  const draft: Entry = { ...e, seen: bySeason, trackEpisodes: false };
+  const p = progressOf(draft, episodes);
+  const patch: Partial<Entry> = {
+    seen: bySeason,
+    trackEpisodes: false,
+    progress: { seen: p.seenCount, total: p.airedCount, next: p.next ? `${epLabel(p.next)} · ${p.next.name}` : null },
+  };
+  const ep = options.diary;
+  if (watched && ep) {
+    await euclid.data.insert<Watch>("watches", { imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date, season: ep.season, episode: ep.number, episodeName: ep.name });
+    patch.lastWatched = !e.lastWatched || date > e.lastWatched ? date : e.lastWatched;
+    if (e.list === "want") patch.list = "watching";
+  }
+  if (!watched && options.watches) {
+    // Unchecking something logged today takes it back out of the diary.
+    for (const w of options.watches) {
+      if (w.imdbId === e.imdbId && w.date === today() && changes.some((x) => x.season === w.season && x.number === w.episode)) await removeWatch(w);
+    }
   }
   return updateEntry(e, patch);
 }
@@ -161,7 +303,7 @@ async function server<T>(path: string, init?: { method: string; body: unknown })
 
 export const search = (q: string) => server<SearchResult[]>(`/search?q=${encodeURIComponent(q)}`);
 export const titleInfo = (imdbId: string) => server<Info>(`/titles/${imdbId}`);
-export const seasonEpisodes = (imdbId: string, season: number) => server<Episode[]>(`/titles/${imdbId}/seasons/${season}`);
+
 
 /** Info for many titles (next episodes, ratings), for list screens. Fills in a few at a time. */
 export function useInfos(ids: string[]) {
