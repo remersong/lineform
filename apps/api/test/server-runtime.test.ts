@@ -16,16 +16,19 @@ const SERVER = `export default {
     });
     if (path === "/undeclared") return Response.json(await env.EUCLID.count("secrets"));
     if (path === "/outside") return new Response(String((await fetch("https://evil.example.org/")).status));
+    if (path === "/service") { const r = await fetch("https://api.example-movies.com/v1/search?q=dune"); return new Response(r.status + " " + (await r.text())); }
     return new Response("nope", { status: 404 });
   },
 };`;
 
-async function world(withServer = true) {
+const WITH_SERVICE = JSON.stringify({ ...JSON.parse(MANIFEST), services: { movies: { url: "https://api.example-movies.com/v1", key: { query: "apikey" } } } });
+
+async function world(withServer = true, manifest = MANIFEST) {
   const owner = await signIn("owner");
   const alice = await signIn("alice");
   const bob = await signIn("bob");
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Server test" } })).json;
-  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": MANIFEST, "src/main.tsx": "" } } })).json;
+  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": manifest, "src/main.tsx": "" } } })).json;
   const bundle = await fakeBundle();
   if (withServer) {
     const { sha256Hex } = await import("@euclid/contracts");
@@ -69,6 +72,12 @@ describe("app backends (ADR-031)", () => {
     // Collections still have to be declared; other sites are refused.
     expect((await server(app.id, "/undeclared", b)).status).toBe(502);
     expect(await (await server(app.id, "/outside", b)).text()).toBe("403");
+  });
+
+  it("calls declared services with the owner's key, and says so when it's missing", async () => {
+    const { alice, app, launch } = await world(true, WITH_SERVICE);
+    const text = await (await server(app.id, "/service", (await launch(alice)).appToken)).text();
+    expect(text).toMatch(/^409 .*missing_key/);
   });
 
   it("writes without `as` belong to the app's owner", async () => {

@@ -5,6 +5,8 @@
 import type { Manifest } from "@euclid/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { serverData } from "./data";
+import { ApiError } from "./errors";
+import { applyServiceKey, serviceTarget } from "./integrations";
 import { notifyChange } from "./live";
 import type { Env } from "./env";
 
@@ -57,12 +59,31 @@ export function hostAllowed(host: string, connects: readonly string[]) {
   return connects.some((c) => (c.startsWith("*.") ? host.endsWith(c.slice(1)) && host.length > c.length - 1 : host === c));
 }
 
-/** Every fetch() the server code makes arrives here. Declared hosts go through; everything else is refused. */
-export class Outbound extends WorkerEntrypoint<Env, { connects: string[] }> {
+type OutboundProps = { appId: string; connects: string[]; services: NonNullable<Manifest["services"]> };
+
+/**
+ * Every fetch() the server code makes arrives here. A declared service's URL gets the owner's key added (as the
+ * app-side proxy does, ADR-025); declared hosts go through as they are; everything else is refused.
+ */
+export class Outbound extends WorkerEntrypoint<Env, OutboundProps> {
   override async fetch(request: Request) {
     const url = new URL(request.url);
+    if (url.protocol === "https:") {
+      for (const [name, service] of Object.entries(this.ctx.props.services)) {
+        const target = serviceTarget(service.url, url.pathname.slice(new URL(service.url).pathname.replace(/\/$/, "").length), url.search);
+        if (!target || target.origin !== url.origin || target.pathname !== url.pathname) continue;
+        const headers = new Headers(request.headers);
+        try {
+          await applyServiceKey(this.env, this.ctx.props.appId, name, service, target, headers);
+        } catch (e) {
+          if (e instanceof ApiError) return Response.json({ error: { code: e.code, message: e.message } }, { status: e.status });
+          throw e;
+        }
+        return fetch(new Request(target, { method: request.method, headers, body: request.body, redirect: "manual" }));
+      }
+    }
     if (url.protocol !== "https:" || !hostAllowed(url.hostname, this.ctx.props.connects)) {
-      return new Response(`${url.hostname} isn't in this app's "connects" in euclid.json`, { status: 403 });
+      return new Response(`${url.hostname} isn't in this app's "connects" or "services" in euclid.json`, { status: 403 });
     }
     return fetch(request);
   }
@@ -70,7 +91,7 @@ export class Outbound extends WorkerEntrypoint<Env, { connects: string[] }> {
 
 type Exports = {
   EuclidBinding: (opts: { props: ServerScope }) => Fetcher;
-  Outbound: (opts: { props: { connects: string[] } }) => Fetcher;
+  Outbound: (opts: { props: OutboundProps }) => Fetcher;
 };
 
 /**
@@ -80,7 +101,7 @@ type Exports = {
 export function runServer(
   env: Env,
   ctx: ExecutionContext,
-  server: { id: string; code: () => Promise<string>; connects: string[]; scope: ServerScope },
+  server: { id: string; code: () => Promise<string>; connects: string[]; services?: Manifest["services"]; scope: ServerScope },
   request: Request,
 ) {
   const exports = (ctx as unknown as { exports: Exports }).exports;
@@ -89,7 +110,7 @@ export function runServer(
     mainModule: "server.js",
     modules: { "server.js": await server.code() },
     env: { EUCLID: exports.EuclidBinding({ props: server.scope }) },
-    globalOutbound: exports.Outbound({ props: { connects: server.connects } }),
+    globalOutbound: exports.Outbound({ props: { appId: server.scope.appId, connects: server.connects, services: server.services ?? {} } }),
     limits: { cpuMs: 50, subRequests: 20 },
   }));
   return worker.getEntrypoint().fetch(request);

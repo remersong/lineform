@@ -156,7 +156,7 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 ## App backends (app token; ADR-031, built 2026-12-25)
 | Endpoint | Notes |
 |---|---|
-| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-euclid-kind: request` and `x-euclid-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-euclid-*` headers are dropped. Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
+| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-euclid-kind: request` and `x-euclid-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-euclid-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
 
 ## Live data (app token; ADR-032, built 2026-12-25)
 `GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: euclid, <app token>` (browsers can't set headers

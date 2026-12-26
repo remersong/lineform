@@ -1,13 +1,13 @@
 // Integrations (ADR-025): owners' service keys, the service proxy that uses them, and grants that let other apps read
 // an app's exported collections. Declared connections (`connects`) need no server code: they're in the app's CSP.
-import { isPublicHostname } from "@euclid/contracts";
+import { isPublicHostname, type Manifest } from "@euclid/contracts";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { manifestFor, requireAppToken, type DataEnv } from "./data";
-import type { AppEnv } from "./env";
+import type { AppEnv, Env } from "./env";
 import { ApiError, invalid, notFound, parseJson } from "./errors";
 
 // --- Encrypting keys at rest: AES-GCM, bound to the app and service so a row can't be moved to another app ---
@@ -140,6 +140,18 @@ export function serviceTarget(base: string, rest: string, search: string) {
   return target;
 }
 
+type ServiceDef = NonNullable<Manifest["services"]>[string];
+
+/** Adds the owner's key for a service to an outgoing request (query or header), or throws missing_key. */
+export async function applyServiceKey(env: Env, appId: string, name: string, service: ServiceDef, target: URL, headers: Headers) {
+  if (!service.key) return;
+  const row = await env.DB.prepare("select ciphertext from app_secrets where app_id = ? and service = ?").bind(appId, name).first<{ ciphertext: string }>();
+  if (!row) throw new ApiError(409, "missing_key", `The app's owner hasn't added the key for "${name}" yet`);
+  const key = await decryptSecret(env.SECRETS_KEY, appId, name, row.ciphertext);
+  if ("header" in service.key) headers.set(service.key.header, (service.key.prefix ?? "") + key);
+  else target.searchParams.set(service.key.query, key);
+}
+
 export const serviceRoutes = new Hono<DataEnv>();
 serviceRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type", "Accept"], allowMethods: METHODS, maxAge: 86400 }));
 serviceRoutes.use("*", requireAppToken);
@@ -164,15 +176,7 @@ serviceRoutes.on(METHODS, ["/:service", "/:service/*"], async (c) => {
     const v = c.req.header(h);
     if (v) headers.set(h, v);
   }
-  if (service.key) {
-    const row = await c.env.DB.prepare("select ciphertext from app_secrets where app_id = ? and service = ?")
-      .bind(claims.app, name)
-      .first<{ ciphertext: string }>();
-    if (!row) throw new ApiError(409, "missing_key", `The app's owner hasn't added the key for "${name}" yet`);
-    const key = await decryptSecret(c.env.SECRETS_KEY, claims.app, name, row.ciphertext);
-    if ("header" in service.key) headers.set(service.key.header, (service.key.prefix ?? "") + key);
-    else target.searchParams.set(service.key.query, key);
-  }
+  await applyServiceKey(c.env, claims.app, name, service, target, headers);
 
   let body: ArrayBuffer | undefined;
   if (c.req.method !== "GET") {

@@ -72,7 +72,8 @@ const res = await euclid.server.fetch("/tally");
 - `ctx.members()`: the people in the app.
 - `ctx.secret(name)`: a value from the app page, for keys the server uses itself (the `services` proxy still works
   too, and keeps keys out of code entirely).
-- `fetch`: works for hosts in `connects`; everything else is refused. `services` calls go through as today.
+- `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or
+  header, as the app-side proxy does). Everything else is refused.
 - `ctx.env`: `"prod"` or `"preview"`. Drafts' servers run against test data.
 - `console.log` (planned, not built yet): shows in the app page's console and the editor; uncaught errors become the app's recorded problems.
 
