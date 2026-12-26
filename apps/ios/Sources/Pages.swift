@@ -60,6 +60,11 @@ struct HubHeader: View {
     let onEditFavorites: () -> Void
     let onAccount: () -> Void
     @State private var drawn = 1.0
+    /// From when a refresh starts until the page is back in place. Meanwhile the logo ignores the pull. The scroll view
+    /// reports none while it holds the page down, then about 60 points as it lets go, and following that back up would
+    /// undraw the logo.
+    @State private var settling = false
+    @State private var drawing: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var still
 
     static let spring = Animation.spring(response: 0.38, dampingFraction: 0.86)
@@ -111,15 +116,45 @@ struct HubHeader: View {
             drawn = 0
             withAnimation(.easeInOut(duration: 0.8)) { drawn = 1 }
         }
+        .onChange(of: refreshing) { _, on in on ? startDrawing() : finishDrawing() }
+        .onChange(of: pulling) { _, on in if !on && !refreshing { settling = false } }
+    }
+
+    private var pulling: Bool { pull > 6 }
+
+    /// Draws the logo and undraws it again until the refresh ends.
+    private func startDrawing() {
+        settling = true
+        drawing?.cancel()
+        guard !still else { drawn = 1; return }
+        drawn = 0
+        drawing = Task { @MainActor in
+            var whole = true
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 1)) { drawn = whole ? 1 : 0 }
+                whole.toggle()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// Finishes the drawing from wherever it is, and leaves it whole.
+    private func finishDrawing() {
+        drawing?.cancel()
+        withAnimation(.easeOut(duration: 0.35)) { drawn = 1 }
+        // The page sliding back ends it (above). This is for when it was already back.
+        drawing = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { settling = false }
+        }
     }
 
     /// Whole at rest. Pulling down draws it over a faint copy of itself; refreshing keeps drawing it.
     private var logo: some View {
         ZStack {
-            LogoMark(paint: .solid(.white), line: 28).opacity(refreshing || pull > 6 ? 0.3 : 0)
-            if refreshing { LogoDrawing(paint: .solid(.white), loops: true, line: 28) } else {
-                LogoMark(paint: .solid(.white), progress: pull > 6 ? min(1, Double(pull - 6) / 100) : drawn, line: 28)
-            }
+            LogoMark(paint: .solid(.white), line: 28).opacity(refreshing || (pulling && !settling) ? 0.3 : 0)
+                .animation(.easeOut(duration: 0.35), value: refreshing)
+            LogoMark(paint: .solid(.white), progress: pulling && !settling ? min(1, Double(pull - 6) / 100) : drawn, line: 28)
         }
     }
 
