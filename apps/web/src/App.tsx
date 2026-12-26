@@ -1,5 +1,5 @@
 import { NAME } from "./brand";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
@@ -44,10 +44,13 @@ export function App() {
 
   return (
     <WorkspaceProvider account={account}>
-      <Routes path={path} account={account} onSignedOut={() => {
-        setAccount(null);
-        navigate("/", { replace: true });
-      }} />
+      {/* Keyed by path: a page that crashed recovers as soon as you go somewhere else. */}
+      <PageBoundary key={path}>
+        <Routes path={path} account={account} onSignedOut={() => {
+          setAccount(null);
+          navigate("/", { replace: true });
+        }} />
+      </PageBoundary>
     </WorkspaceProvider>
   );
 }
@@ -87,3 +90,28 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   if (path === "/problems") return <Problems />;
   return <Home />;
 }
+
+/** If a page throws while rendering, show that instead of a blank window, with a way out. */
+class PageBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidCatch(error: Error) {
+    console.error(error);
+  }
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="mx-auto max-w-md space-y-4 p-8 text-center">
+        <h1 className="text-xl font-extrabold">This page hit a problem</h1>
+        <p className="text-sm text-muted">{this.state.error.message}</p>
+        <div className="flex justify-center gap-2">
+          <button onClick={() => location.reload()} className="h-10 rounded-xl bg-brand px-5 font-semibold text-white">Reload</button>
+          <button onClick={() => navigate("/")} className="h-10 rounded-xl px-5 font-semibold ring-1 ring-line">Home</button>
+        </div>
+      </div>
+    );
+  }
+}
+

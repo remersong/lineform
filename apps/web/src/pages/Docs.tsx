@@ -25,7 +25,10 @@ export function Docs({ page }: { page?: string }) {
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0];
   const index = PAGES.indexOf(current);
   const next = PAGES[index + 1];
-  useEffect(() => document.querySelector("main")?.scrollTo(0, 0), [current.id]);
+  // Braces matter: scrollTo returns a Promise in newer browsers, and an effect must return nothing or a cleanup.
+  useEffect(() => {
+    document.querySelector("main")?.scrollTo(0, 0);
+  }, [current.id]);
   return (
     <Workspace>
       <div className="mx-auto flex max-w-[1180px] gap-10 px-5 py-7 sm:px-9">
