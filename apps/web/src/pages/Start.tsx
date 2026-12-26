@@ -84,7 +84,7 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
         </>
       ) : (
         <>
-          {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " You can stop paying once your app is made, and it keeps running."}</p>}
+          {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}{chosen.costNote && `, ${chosen.costNote}`}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " If you cancel, your app keeps running."}</p>}
           {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={chosen.id === "claude-code" ? undefined : () => navigate(`/start/claude-code?app=${app.id}`)} />}
           {!finished && (
             <>
@@ -144,12 +144,12 @@ function Choose({ saved }: { saved: Saved }) {
     <ul className="border-t border-line">
       {PATHS.filter((p) => p.onComputer === onComputer).map((p) => (
         <li key={p.id} className="border-b border-line">
-          <Link to={`/start/${p.id}${saved.finished ? "?new" : ""}`} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[170px_1fr_100px]">
+          <Link to={`/start/${p.id}${saved.finished ? "?new" : ""}`} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[156px_1fr_126px]">
             <span>
               <span className="block text-[18px] leading-snug font-bold">{p.name}</span>
               <Level level={p.level} label={p.expect} />
             </span>
-            <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}</span>
+            <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}{p.costNote && <span className="block text-[13.5px] leading-tight font-normal text-muted">{p.costNote}</span>}</span>
             <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">
               {p.about}
               <span className="mt-1 block text-muted">{saved.setUp.includes(p.id) ? "You've already set this up." : `You need: ${p.needs[0]!.toLowerCase() + p.needs.slice(1)}`}</span>
