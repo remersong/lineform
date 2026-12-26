@@ -85,7 +85,9 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
   Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
   app's owner. Collections must still be declared in euclid.json.
-- `fetch` works only for hosts in `connects`; `services` work as in the app.
+- `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
+  `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Euclid adds the owner's key on the way out, so the key never
+  appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
 - Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
 - Drafts run their server against test data, like the app. The editor's live preview doesn't run the server yet:
   save a draft and try it.

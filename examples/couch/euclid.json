@@ -1,0 +1,33 @@
+{
+  "name": "Couch",
+  "icon": "tv",
+  "color": "#f5b942",
+  "collections": {
+    "titles": {
+      "access": "private"
+    },
+    "watches": {
+      "access": "private"
+    },
+    "info": {
+      "access": "readonly"
+    }
+  },
+  "connects": ["m.media-amazon.com", "static.tvmaze.com", "api.tvmaze.com"],
+  "services": {
+    "omdb": {
+      "url": "https://www.omdbapi.com",
+      "key": { "query": "apikey" }
+    }
+  },
+  "card": {
+    "data": {
+      "watching": {
+        "collection": "titles",
+        "where": { "list": "watching" },
+        "orderBy": "-lastWatched",
+        "limit": 4
+      }
+    }
+  }
+}

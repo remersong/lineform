@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0f0f13;
+  --color-card: #1a1a21;
+  --color-raise: #24242d;
+  --color-ink: #f4f4f6;
+  --color-muted: #9a9aa6;
+  --color-gold: #f5b942;
+}
+
+:root {
+  color-scheme: dark;
+  background: #0f0f13;
+  color: #f4f4f6;
+  /* The kit, in Couch's colors */
+  --euclid-screen: #0f0f13;
+  --euclid-sheet: #1a1a21;
+  --euclid-row: #1a1a21;
+  --euclid-accent: #f5b942;
+  --euclid-thumb: #34343f;
+  --euclid-switch: #f5b942;
+}
+body {
+  padding-top: 0;
+}
