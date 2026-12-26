@@ -56,8 +56,8 @@ const call = async (name, args = {}) => {
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "0" } });
 const tools = (await rpc("tools/list")).result.tools.map((t) => t.name);
 step(`tools: ${tools.join(", ")}`);
-const guide = (await rpc("resources/read", { uri: "euclid://docs/sdk" })).result.contents[0].text;
-if (!guide.includes("@euclid/ui")) fail("guide resource");
+const guide = (await rpc("resources/read", { uri: "lineform://docs/sdk" })).result.contents[0].text;
+if (!guide.includes("@lineform/ui")) fail("guide resource");
 step(`guide resource (${guide.length} chars)`);
 
 const created = await call("create_app", { name: "Chat-built tally", icon: "calculator" });
@@ -66,13 +66,13 @@ const appId = created.json.appId;
 if (!created.json.guide?.includes("Four rules")) fail("create_app should return the guide");
 step(`create_app → version ${created.json.version} with ${Object.keys(created.json.files).length} template files`);
 
-const bad = await call("deploy", { appId, baseVersion: 1, files: { "../evil.ts": "x", "euclid.json": "{ not json" }, message: "broken" });
+const bad = await call("deploy", { appId, baseVersion: 1, files: { "../evil.ts": "x", "lineform.json": "{ not json" }, message: "broken" });
 if (!bad.error) fail("a bad deploy should fail");
 step(`deploy with mistakes → errors for the agent: ${bad.text.split("\n").slice(0, 2).join(" | ")}`);
 
 const manifest = JSON.stringify({ name: "Chat-built tally", icon: "calculator", color: "#7c3aed", collections: { taps: { access: "private" } } });
-const app = `import { euclid } from "@euclid/sdk";\nimport { useQuery } from "@euclid/sdk/react";\nexport function App() {\n  const { data } = useQuery("taps");\n  return <button className="m-6 rounded-2xl bg-violet-600 px-6 py-4 text-2xl text-white" onClick={() => euclid.data.insert("taps", { at: Date.now() })}>Tally: {data?.length ?? 0}</button>;\n}\n`;
-const good = await call("deploy", { appId, baseVersion: 1, files: { "euclid.json": manifest, "src/App.tsx": app }, message: "A tally counter" });
+const app = `import { lineform } from "@lineform/sdk";\nimport { useQuery } from "@lineform/sdk/react";\nexport function App() {\n  const { data } = useQuery("taps");\n  return <button className="m-6 rounded-2xl bg-violet-600 px-6 py-4 text-2xl text-white" onClick={() => lineform.data.insert("taps", { at: Date.now() })}>Tally: {data?.length ?? 0}</button>;\n}\n`;
+const good = await call("deploy", { appId, baseVersion: 1, files: { "lineform.json": manifest, "src/App.tsx": app }, message: "A tally counter" });
 if (good.error) fail(good.text);
 step(`deploy → version ${good.json.version} (${good.json.status}), try it at ${good.json.tryIt}`);
 

@@ -1,4 +1,4 @@
-# @euclid/desktop
+# @lineform/desktop
 
 The desktop app for people who code (ADR-020, ADR-023): your account's apps, synced to folders on your Mac, GitHub-Desktop
 style, without branches or merging (ADR-022).
@@ -16,18 +16,18 @@ style, without branches or merging (ADR-022).
 - **Versions:** try one (opens the web shell), make one live, get one into your folder, or build one that arrived as
   source only (Claude's deploys).
 - **Live preview:** the app from your folder in a phone-sized (or full-width) frame, rebuilt on every save (about
-  200 ms), with test data and your local euclid.json, so even unpushed collections work. A broken save shows the
+  200 ms), with test data and your local lineform.json, so even unpushed collections work. A broken save shows the
   errors over the last version that built.
 - Stays current on its own: file changes (watched), switching back to the app, and every 30 seconds.
 - **Open in editor** (VS Code's `code` command if installed, otherwise Finder). Linked folders get the SDK's type
-  definitions in `.euclid/types` and a working `tsconfig.json`, so autocomplete works anywhere on disk (ADR-021).
+  definitions in `.lineform/types` and a working `tsconfig.json`, so autocomplete works anywhere on disk (ADR-021).
 
-Shares sign-in and folder links with the CLI: same `~/.config/euclid/config.json` and `.euclid/project.json`.
+Shares sign-in and folder links with the CLI: same `~/.config/lineform/config.json` and `.lineform/project.json`.
 
 ## Run
 ```sh
 cd apps/api && pnpm dev                      # the local API (DEV_AUTH=1), in one terminal
-pnpm --filter @euclid/desktop start          # builds dist/ and opens the app
+pnpm --filter @lineform/desktop start          # builds dist/ and opens the app
 ```
 
 ## Test

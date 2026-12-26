@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { LocalError } from "@euclid/local";
+import { LocalError } from "@lineform/local";
 
 export type Action = { do: "tap" | "type"; text: string };
 

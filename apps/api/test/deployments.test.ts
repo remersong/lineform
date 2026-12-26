@@ -31,7 +31,7 @@ describe("deployments", () => {
     });
     expect(second.json.number).toBe(2);
     const source = await call("GET", `/v1/deployments/${second.json.id}/source`, { token });
-    expect(Object.keys(source.json.files).sort()).toEqual(["euclid.json", "src/main.tsx", "src/new.ts"]);
+    expect(Object.keys(source.json.files).sort()).toEqual(["lineform.json", "src/main.tsx", "src/new.ts"]);
   });
 
   it("refuses to save onto a stale base unless forced (ADR-019)", async () => {
@@ -60,7 +60,7 @@ describe("deployments", () => {
     const app = await newApp(token);
     const res = await call("POST", `/v1/apps/${app.id}/deployments`, {
       token,
-      body: { files: { "euclid.json": '{"name":"x"}', "../escape.ts": "" } },
+      body: { files: { "lineform.json": '{"name":"x"}', "../escape.ts": "" } },
     });
     expect(res.status).toBe(400);
     expect(res.json.error.details.length).toBeGreaterThanOrEqual(3);

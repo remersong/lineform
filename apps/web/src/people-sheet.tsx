@@ -2,7 +2,7 @@
 // share. The app asks over the bridge (with its own wording, in its own color); the person decides here, in the
 // shell's own UI, and the app learns only the result. Apps with their own screens act through `act`, which does it
 // right away and tells the person with a notice.
-import type { ConnectReply, PickedPerson, ReportReply, SheetText } from "@euclid/bridge";
+import type { ConnectReply, PickedPerson, ReportReply, SheetText } from "@lineform/bridge";
 import { Check, Copy, Ellipsis, Link2, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
@@ -370,7 +370,7 @@ function ConnectSheet(props: { app: App; text?: SheetText; id: string; person?: 
 }
 
 /**
- * The drop-in people screen (euclid.people.open): requests to answer, your friends, who you share with
+ * The drop-in people screen (lineform.people.open): requests to answer, your friends, who you share with
  * (and Stop sharing), everyone else, and Add people. It acts right away; the app hears whether anything changed.
  */
 function ManageSheet(props: {
@@ -496,7 +496,7 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-/** Reporting or blocking someone: from the people screen, from the app (euclid.people.report) about an item, or with no app, their profile. */
+/** Reporting or blocking someone: from the people screen, from the app (lineform.people.report) about an item, or with no app, their profile. */
 export function ReportSheet({ app, space, id, item, name, done }: { app: App | null; space: SpaceRef; id: string; item?: { collection: string; id: string }; name: string; done: (r: ReportReply) => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");

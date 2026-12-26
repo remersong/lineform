@@ -114,7 +114,7 @@ function OpenSheet({ onClose, children, detents = [0.9], label }: SheetProps) {
           display: "flex",
           flexDirection: "column",
           borderRadius: "14px 14px 0 0",
-          background: "var(--euclid-sheet, Canvas)",
+          background: "var(--lineform-sheet, Canvas)",
           boxShadow: "0 -8px 40px rgba(0,0,0,0.18)",
           outline: "none",
           willChange: "transform",

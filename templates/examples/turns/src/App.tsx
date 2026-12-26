@@ -1,12 +1,12 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Screen, Scroll, SwipeRow } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Screen, Scroll, SwipeRow } from "@lineform/ui";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { addChore, removeChore, useChores, useHousehold } from "./data";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const { data: chores } = useChores();
   const { people, passOn } = useHousehold();
   const [name, setName] = useState("");
@@ -17,8 +17,8 @@ export function App() {
   return (
     <Screen className="mx-auto max-w-md gap-4 bg-sky-50 p-4 text-sky-950">
       <header>
-        <h1 className="text-3xl font-extrabold tracking-tight">{euclid.group?.name ?? "Turns"}</h1>
-        <button onClick={() => euclid.people.invite({ title: "Who lives here?" })} className="mt-1 flex items-center gap-1.5 py-1 font-semibold text-blue-700 active:opacity-60">
+        <h1 className="text-3xl font-extrabold tracking-tight">{lineform.group?.name ?? "Turns"}</h1>
+        <button onClick={() => lineform.people.invite({ title: "Who lives here?" })} className="mt-1 flex items-center gap-1.5 py-1 font-semibold text-blue-700 active:opacity-60">
           <UserPlus className="size-4" /> {people.length < 2 ? "Add the people you live with" : `${people.length} people`}
         </button>
       </header>
@@ -37,7 +37,7 @@ export function App() {
                     </div>
                     <button
                       onClick={() => {
-                        euclid.haptics.notification("success");
+                        lineform.haptics.notification("success");
                         void passOn(chore);
                       }}
                       className="rounded-xl bg-blue-600 px-4 py-2.5 font-semibold text-white active:opacity-80"

@@ -47,7 +47,7 @@ const Manifest = z
 type Manifest = z.infer<typeof Manifest>;
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
-const ROOT_FILES = new Set(["euclid.json", "index.html"]);
+const ROOT_FILES = new Set(["lineform.json", "index.html"]);
 const SOURCE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".css", ".json"];
 const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
 const allowed = new Set<string>(ALLOWED_IMPORTS);
@@ -61,8 +61,8 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   // Internally every app path is absolute ("/src/App.tsx").
   const sources = new Map(Object.entries(input).map(([p, c]) => [`/${p}`, c]));
 
-  const parsed = Manifest.safeParse(safeJson(sources.get("/euclid.json")!));
-  if (!parsed.success) return { ok: false, errors: [`euclid.json: ${z.prettifyError(parsed.error)}`], warnings: [] };
+  const parsed = Manifest.safeParse(safeJson(sources.get("/lineform.json")!));
+  if (!parsed.success) return { ok: false, errors: [`lineform.json: ${z.prettifyError(parsed.error)}`], warnings: [] };
   if (!sources.has("/src/main.tsx")) return { ok: false, errors: ["Missing entry point src/main.tsx"], warnings: [] };
 
   const candidates = tailwindCandidates(sources);
@@ -121,10 +121,10 @@ function validateSource(input: Record<string, string>): string[] {
     const bad = path.startsWith("/") || path.split("/").some((seg) => seg === ".." || seg === "." || seg === "");
     if (bad) errors.push(`Invalid path "${path}": paths must be relative, with no "." or ".." segments`);
     else if (!ROOT_FILES.has(path) && !(path.startsWith("src/") && SOURCE_EXTENSIONS.some((e) => path.endsWith(e))))
-      errors.push(`Unsupported file "${path}": only euclid.json, index.html and src/**/*.{${SOURCE_EXTENSIONS.map((e) => e.slice(1)).join(",")}}`);
+      errors.push(`Unsupported file "${path}": only lineform.json, index.html and src/**/*.{${SOURCE_EXTENSIONS.map((e) => e.slice(1)).join(",")}}`);
   }
   if (bytes > MAX_SOURCE_BYTES) errors.push(`Source is ${(bytes / 1024 / 1024).toFixed(1)} MB; the limit is 2 MB`);
-  if (!("euclid.json" in input)) errors.push("Missing euclid.json");
+  if (!("lineform.json" in input)) errors.push("Missing lineform.json");
   return errors;
 }
 
@@ -132,7 +132,7 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
   const pure = new Set(snapshot.sideEffectFree);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
-    name: "euclid-virtual-fs",
+    name: "lineform-virtual-fs",
     setup(b) {
       b.onResolve({ filter: /.*/ }, (args) => {
         if (args.namespace === "snap") {
@@ -150,7 +150,7 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
           return {
             errors: [
               {
-                text: `"${args.path}" isn't available to Euclid apps (imported from ${args.importer.slice(1)}). ` +
+                text: `"${args.path}" isn't available to Lineform apps (imported from ${args.importer.slice(1)}). ` +
                   `Allowed imports: ${ALLOWED_IMPORTS.join(", ")}`,
               },
             ],

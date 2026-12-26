@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, sharingOf, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
-const good = { "euclid.json": manifest, "src/main.tsx": "export {}" };
+const good = { "lineform.json": manifest, "src/main.tsx": "export {}" };
 
 describe("manifest", () => {
   it("accepts a valid manifest", () => {
@@ -22,7 +22,7 @@ describe("source", () => {
     expect(validateSource(good)).toMatchObject({ ok: true, manifest: { name: "Meds" } });
   });
   it("rejects traversal, unsupported files, a missing entry point and oversize source", () => {
-    const bad = validateSource({ "euclid.json": manifest, "../x.ts": "", "src/logo.png": "", "README.md": "" });
+    const bad = validateSource({ "lineform.json": manifest, "../x.ts": "", "src/logo.png": "", "README.md": "" });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.errors).toHaveLength(4);
     const big = validateSource({ ...good, "src/big.ts": "x".repeat(2 * 1024 * 1024 + 1) });
@@ -39,19 +39,19 @@ describe("diffSource and selectSourceFiles", () => {
   });
   it("strips a shared top folder and keeps only deployable files", () => {
     const r = selectSourceFiles({
-      "groceries/euclid.json": "{}",
+      "groceries/lineform.json": "{}",
       "groceries/index.html": "<html>",
       "groceries/src/App.tsx": "x",
       "groceries/src/css.d.ts": "d",
       "groceries/package.json": "{}",
       "groceries/node_modules/react/index.js": "r",
-      "groceries/.euclid/project.json": "{}",
+      "groceries/.lineform/project.json": "{}",
     });
-    expect(Object.keys(r.files).sort()).toEqual(["euclid.json", "index.html", "src/App.tsx"]);
+    expect(Object.keys(r.files).sort()).toEqual(["index.html", "lineform.json", "src/App.tsx"]);
     expect(r.ignored).toBe(4);
   });
   it("leaves paths alone when files are already at the root", () => {
-    expect(Object.keys(selectSourceFiles({ "euclid.json": "{}", "src/main.tsx": "m" }).files)).toEqual(["euclid.json", "src/main.tsx"]);
+    expect(Object.keys(selectSourceFiles({ "lineform.json": "{}", "src/main.tsx": "m" }).files)).toEqual(["lineform.json", "src/main.tsx"]);
   });
 });
 

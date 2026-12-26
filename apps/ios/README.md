@@ -9,7 +9,7 @@ A SwiftUI app that runs Lineform apps full screen (docs/ios.md, ADR-002/007).
 - **Header** (`HubHeader`): the same on every page, with your favorites in it. Tap one to open it; tap
   Edit, or hold one, to change them.
 - **Running an app:** each app runs in its own `WKWebView`, served from files saved on the phone through
-  `euclid://<appId>/` (its own origin, so separate storage) with the app CSP. Files are stored once by content hash and
+  `lineform://<appId>/` (its own origin, so separate storage) with the app CSP. Files are stored once by content hash and
   checked on download, so versions that share files don't download them twice.
 - **Fast:** a pre-warmed spare web view makes opening instant (spike S1), and the last 3 apps stay alive so switching
   back keeps their place. The handle at the bottom goes back to the library.
@@ -26,7 +26,7 @@ cd apps/api && pnpm dev                 # in another terminal
 EMAIL=you@example.com APP=my-slug ADD="hello" HOME_AFTER=1 ./run.sh   # autopilot: sign in, open, add an item, go home
 API=http://localhost:9999 APP=my-slug ./run.sh                        # try offline (nothing listens there)
 ```
-`run.sh` prints the hub's `EUCLID:` log lines and saves a screenshot. `FRESH=1` reinstalls from scratch.
+`run.sh` prints the hub's `LINEFORM:` log lines and saves a screenshot. `FRESH=1` reinstalls from scratch.
 
 ## Run on your own iPhone (free Apple ID, same Wi-Fi)
 ```sh

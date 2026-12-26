@@ -1,4 +1,4 @@
-import { diffSource, findConflictMarkers, validateSource } from "@euclid/contracts";
+import { diffSource, findConflictMarkers, validateSource } from "@lineform/contracts";
 import { FolderUp, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, type App, type Deployment } from "../api";
@@ -28,7 +28,7 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
     setError(null);
     try {
       const { files, ignored, origin } = await readUpload(entries);
-      if (!Object.keys(files).length) throw new Error("No app files found. Upload a folder or zip containing euclid.json and src/.");
+      if (!Object.keys(files).length) throw new Error("No app files found. Upload a folder or zip containing lineform.json and src/.");
       const base = newest ? (await api.source(newest.id)).files : {};
       const checked = validateSource(files);
       const markers = findConflictMarkers(files);
@@ -106,7 +106,7 @@ export function UploadDialog({ app, newest, onClose, onSaved }: { app: App; newe
               {...({ webkitdirectory: "" } as object)}
               onChange={(e) => e.target.files && prepare(fromInput(e.target.files))}
             />
-            <p className="text-xs text-muted">Only euclid.json, index.html and src/ are used. node_modules and hidden files are skipped.</p>
+            <p className="text-xs text-muted">Only lineform.json, index.html and src/ are used. node_modules and hidden files are skipped.</p>
           </div>
         )}
 

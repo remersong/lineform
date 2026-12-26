@@ -97,19 +97,19 @@ const SNAPS = "#be185d"; // the example app's color
 type Level = "ready" | "words" | "own";
 
 const LEVELS: { id: Level; label: string; say: string; code: string }[] = [
-  { id: "ready", label: "Use ours", say: "Opens a screen in your app's color with the people in the app, requests, a Share button for each person, and a button to add people.", code: `<button onClick={() => euclid.people.open()}>People</button>` },
-  { id: "words", label: "Use ours, in your words", say: "The same screen, with your own title and message.", code: `euclid.people.open({
+  { id: "ready", label: "Use ours", say: "Opens a screen in your app's color with the people in the app, requests, a Share button for each person, and a button to add people.", code: `<button onClick={() => lineform.people.open()}>People</button>` },
+  { id: "words", label: "Use ours, in your words", say: "The same screen, with your own title and message.", code: `lineform.people.open({
   title: "Your circle",
   message: "Only your circle sees your photos.",
 });` },
-  { id: "own", label: "Make your own", say: "Draw the screen yourself. useMembers() gives you the people, and the euclid.people calls send and answer requests.", code: `const people = useMembers() ?? [];   // live: [{ id, name, isYou, connection }]
+  { id: "own", label: "Make your own", say: "Draw the screen yourself. useMembers() gives you the people, and the lineform.people calls send and answer requests.", code: `const people = useMembers() ?? [];   // live: [{ id, name, isYou, connection }]
 
 {people.filter((p) => !p.isYou).map((p) => (
   <Bubble key={p.id} name={p.name}>
-    {p.connection === "none" && <button onClick={() => euclid.people.request(p.id)}>Say hi</button>}
+    {p.connection === "none" && <button onClick={() => lineform.people.request(p.id)}>Say hi</button>}
     {p.connection === "requested" && "Waiting"}
-    {p.connection === "incoming" && <button onClick={() => euclid.people.accept(p.id)}>Let in</button>}
-    {p.connection === "connected" && <button onClick={() => euclid.people.disconnect(p.id)}>Leave the crew</button>}
+    {p.connection === "incoming" && <button onClick={() => lineform.people.accept(p.id)}>Let in</button>}
+    {p.connection === "connected" && <button onClick={() => lineform.people.disconnect(p.id)}>Leave the crew</button>}
   </Bubble>
 ))}` },
 ];
@@ -251,7 +251,7 @@ function Kinds() {
       <Says>{k.what}</Says>
       <Phones show={k.show} ties={k.ties} />
       <p className="mt-2 text-[15px]"><b>When you share the app:</b> {k.share}</p>
-      <Code lang="euclid.json">{k.code}</Code>
+      <Code lang="lineform.json">{k.code}</Code>
     </Panel>
   );
 }
@@ -317,7 +317,7 @@ function Talking() {
       <Tabs label="Example" options={TALK} value={id} onChange={setId} />
       <Says>{t.say}</Says>
       <Phones show={{ you: [...t.show.you], joe: [...t.show.joe], eva: [...t.show.eva] }} ties={[{ from: 0.5, to: 1.5, text: "Connected" }, { from: 1.5, to: 2.5, text: "Connected" }]} />
-      <Code lang="euclid.json">{t.code}</Code>
+      <Code lang="lineform.json">{t.code}</Code>
     </Panel>
   );
 }
@@ -338,9 +338,9 @@ const APPS = [
 }`,
     code: `const { data: chores } = useQuery("chores");      // this group's chores, live
 
-await euclid.data.insert("chores", { name: "Dishes", done: false });
-await euclid.data.update("chores", chore.id, { done: true });   // anyone's chore
-await euclid.people.invite();                     // the share screen`,
+await lineform.data.insert("chores", { name: "Dishes", done: false });
+await lineform.data.update("chores", chore.id, { done: true });   // anyone's chore
+await lineform.people.invite();                     // the share screen`,
   },
   {
     id: "snaps",
@@ -357,9 +357,9 @@ await euclid.people.invite();                     // the share screen`,
     code: `const { data: feed } = useQuery("photos");        // yours and your connections'
 const { data: comments } = useQuery("comments", { where: { on: photo.id } });
 
-await euclid.data.insert("photos", { caption: "Lake day" });
-await euclid.data.insert("comments", { text: "Jealous!" }, { on: photo.id });
-await euclid.people.open();                       // who you share with, requests, add people`,
+await lineform.data.insert("photos", { caption: "Lake day" });
+await lineform.data.insert("comments", { text: "Jealous!" }, { on: photo.id });
+await lineform.people.open();                       // who you share with, requests, add people`,
   },
   {
     id: "chat",
@@ -372,10 +372,10 @@ await euclid.people.open();                       // who you share with, request
     "messages": { "on": "chats" }
   }
 }`,
-    code: `const people = await euclid.people.pick({ title: "New chat" });   // one person or ten
-const chat = await euclid.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
+    code: `const people = await lineform.people.pick({ title: "New chat" });   // one person or ten
+const chat = await lineform.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
 
-await euclid.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });`,
+await lineform.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });`,
   },
   {
     id: "ballot",
@@ -391,8 +391,8 @@ await euclid.data.insert("messages", { text: "Who's driving?" }, { on: chat.id }
     code: `const { data: polls } = useQuery("polls");        // everyone's
 const { data: votes } = useQuery("votes", { where: { on: poll.id } });
 
-await euclid.data.insert("polls", { question: "Pizza or tacos?" });
-await euclid.data.insert("votes", { choice: "tacos" }, { on: poll.id });`,
+await lineform.data.insert("polls", { question: "Pizza or tacos?" });
+await lineform.data.insert("votes", { choice: "tacos" }, { on: poll.id });`,
   },
 ] as const;
 
@@ -402,7 +402,7 @@ function Apps() {
   return (
     <>
       <Tabs label="App" options={APPS} value={id} onChange={setId} />
-      <Code lang="euclid.json">{app.json}</Code>
+      <Code lang="lineform.json">{app.json}</Code>
       <Code lang="tsx">{app.code}</Code>
     </>
   );
@@ -438,7 +438,7 @@ export function People() {
       <H>A people screen for your app</H>
       <P>This is where people find each other, answer requests and add people. Use {NAME}'s or make your own. The buttons in the examples work.</P>
       <Screens />
-      <P>All three use the same connections, so you can switch later. {NAME} also has a screen for choosing people (<C>euclid.people.pick</C>) and one for inviting them (<C>euclid.people.invite</C>).</P>
+      <P>All three use the same connections, so you can switch later. {NAME} also has a screen for choosing people (<C>lineform.people.pick</C>) and one for inviting them (<C>lineform.people.invite</C>).</P>
 
       <H>Choose who shares with whom</H>
       <P>Mark your data private or shared, then pick who "shared" means. Here's what each choice looks like on three people's phones:</P>
@@ -464,7 +464,7 @@ export function People() {
 
       <H>Blocking and reporting</H>
       <P>Both are in every app already, in {NAME}'s people screen. To put a Report button on a post, open the same screen from your app:</P>
-      <Code lang="src/App.tsx">{`await euclid.people.report(post.ownerId, { collection: "posts", id: post.id });`}</Code>
+      <Code lang="src/App.tsx">{`await lineform.people.report(post.ownerId, { collection: "posts", id: post.id });`}</Code>
       <List
         items={[
           <><b>Blocking</b> covers all of {NAME}. Neither person sees what the other shares, or can find, ask or message them. Your queries leave it out for you, and the blocked person isn't told.</>,
@@ -482,12 +482,12 @@ export function People() {
       <H>Your own system</H>
       <P>The settings are a shortcut, not a limit. If your app needs different rules, keep the data <C>private</C> and let your app's server decide who gets what. The server can read everything in your app, and it always knows who's asking.</P>
       <P>For example, here are public and private accounts, like Instagram's. Everyone sees photos from public accounts. Private accounts choose who can follow them.</P>
-      <Code lang="euclid.json">{`"collections": {
+      <Code lang="lineform.json">{`"collections": {
   "photos":    { "access": "private" },
   "accounts":  { "access": "private" },   // { public: true } if yours is public
   "followers": { "access": "private" }    // { personId }: someone you've accepted
 }`}</Code>
-      <Code lang="server/index.ts">{`import { route, type Server } from "@euclid/server";
+      <Code lang="server/index.ts">{`import { route, type Server } from "@lineform/server";
 
 export default {
   requests: route({
@@ -501,8 +501,8 @@ export default {
     },
   }),
 } satisfies Server;`}</Code>
-      <Code lang="your app">{`const feed = await (await euclid.server.fetch("/feed")).json();
-await euclid.data.insert("followers", { personId: sam.id });   // accept Sam`}</Code>
+      <Code lang="your app">{`const feed = await (await lineform.server.fetch("/feed")).json();
+await lineform.data.insert("followers", { personId: sam.id });   // accept Sam`}</Code>
       <P>Accepting someone is a document that <i>you</i> own, so nobody can accept themselves. This short version covers up to 49 accounts; a bigger app would load the feed in parts.</P>
       <P>To use {NAME}'s connections with your own rules, ask for them on the server:</P>
       <Code lang="ts">{`const connected = await ctx.people.connections(ctx.user!.id);   // their ids
@@ -530,23 +530,23 @@ await ctx.people.connect(a, b);                              // connect two peop
 
       <H>Reference: people</H>
       <P>All the calls behind the people screens.</P>
-      <Code lang="tsx">{`await euclid.people.open();                             // the ready-made screen
-await euclid.people.open({ title: "Your circle" });     // in your words
+      <Code lang="tsx">{`await lineform.people.open();                             // the ready-made screen
+await lineform.people.open({ title: "Your circle" });     // in your words
 
 const members = useMembers();        // [{ id, name, isYou, connection }]
-await euclid.people.request(id);     // ask to connect
-await euclid.people.accept(id);      // or decline(id)
-await euclid.people.disconnect(id);
+await lineform.people.request(id);     // ask to connect
+await lineform.people.accept(id);      // or decline(id)
+await lineform.people.disconnect(id);
 
-await euclid.people.invite();        // the share screen
-await euclid.people.pick({ title: "Send to" });`}</Code>
+await lineform.people.invite();        // the share screen
+await lineform.people.pick({ title: "Send to" });`}</Code>
 
       <H>Reference: groups</H>
       <P>Everyone starts with a group of their own, so the app works before they invite anyone. They can be in several and look at one at a time.</P>
-      <Code lang="tsx">{`euclid.group;                        // { id, name }
-await euclid.groups.list();
-await euclid.groups.create("Our flat");
-await euclid.groups.open(id);        // switch to it`}</Code>
+      <Code lang="tsx">{`lineform.group;                        // { id, name }
+await lineform.groups.list();
+await lineform.groups.create("Our flat");
+await lineform.groups.open(id);        // switch to it`}</Code>
 
       <H>Reference: your app's server</H>
       <P>Most apps don't need a server for any of this. If yours has one, it can see everyone's data, so use the person's own view when you send data back to them.</P>

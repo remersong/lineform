@@ -40,7 +40,7 @@ The answers could change the design, so get them before building most of the lis
 ### The iPhone app
 - [ ] Add a privacy manifest (the hub uses `UserDefaults`) and fill in the privacy labels
 - [ ] Remove the localhost default, `NSAllowsLocalNetworking` and the local network permission from the release build
-- [ ] Give new users something useful to open. The empty library tells them to use `euclid create` (2.1, 4.2)
+- [ ] Give new users something useful to open. The empty library tells them to use `lineform create` (2.1, 4.2)
 - [ ] Test on real iPhones: offline, denied permissions, VoiceOver, large text
 
 ### Submission

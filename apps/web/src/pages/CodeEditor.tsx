@@ -1,6 +1,6 @@
 // The web code editor: VS Code's editor (Monaco) with an explorer, tabs, problems and a status bar.
 // ⌘S keeps your work in this browser and checks the build; "Save as draft" makes a new version.
-import { diffSource, findConflictMarkers, sourcePathError } from "@euclid/contracts";
+import { diffSource, findConflictMarkers, sourcePathError } from "@lineform/contracts";
 import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Eye, FilePlus, Pencil, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type App } from "../api";
@@ -15,9 +15,9 @@ type Problem = { path: string | null; line: number; column: number; text: string
 type Base = { id: string; number: number } | null;
 
 const STARTER = (name: string): Record<string, string> => ({
-  "euclid.json": JSON.stringify({ name, collections: { items: { access: "private" } } }, null, 2) + "\n",
+  "lineform.json": JSON.stringify({ name, collections: { items: { access: "private" } } }, null, 2) + "\n",
   "index.html": `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <title>${name}</title>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n`,
-  "src/main.tsx": `import "@euclid/sdk";\nimport { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./index.css";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n`,
+  "src/main.tsx": `import "@lineform/sdk";\nimport { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./index.css";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n`,
   "src/App.tsx": `export function App() {\n  return <h1 className="p-6 text-2xl font-semibold">${name}</h1>;\n}\n`,
   "src/index.css": `@import "tailwindcss";\n`,
 });
@@ -125,7 +125,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
     });
     editor.current = ed;
     ed.onDidChangeCursorPosition((e) => setCursor({ line: e.position.lineNumber, column: e.position.column }));
-    const first = ["src/App.tsx", "src/main.tsx", "euclid.json"].find((p) => p in files.current) ?? Object.keys(files.current)[0];
+    const first = ["src/App.tsx", "src/main.tsx", "lineform.json"].find((p) => p in files.current) ?? Object.keys(files.current)[0];
     if (first) open(first);
     const media = matchMedia("(prefers-color-scheme: dark)");
     const onTheme = () => monaco.editor.setTheme(themeFor(media.matches));

@@ -6,9 +6,9 @@ The server stores and serves files but never builds or runs app code.
 ## Overview
 ```
 ┌──────────── iOS hub (SwiftUI) ─────────────┐   ┌──── Web shell (React) ────┐   ┌──── CLI ────┐
-│ Library · Shared · Dev · Account           │   │ same areas, desktop layout │   │ euclid ...  │
+│ Library · Shared · Dev · Account           │   │ same areas, desktop layout │   │ lineform ...  │
 │  WKWebView per app, served from            │   │ sandboxed iframe per app   │   │ builds with │
-│  euclid://<appId>/ (local cached bundle)   │   │ builds agent-deployed      │   │ native      │
+│  lineform://<appId>/ (local cached bundle)   │   │ builds agent-deployed      │   │ native      │
 │        ▲ bridge (init, token, nav, errors) │   │ source with esbuild-wasm   │   │ esbuild     │
 └────────┼───────────────────────────────────┘   └────────┼───────────────────┘   └──────┬──────┘
          │ SDK fetch with app token                        │                              │
@@ -44,7 +44,7 @@ The server stores and serves files but never builds or runs app code.
 1. The shell starts Google sign-in at `/v1/auth/google`. The API runs the OAuth flow, creates or finds the
    account, and creates a session (random token, stored hashed in D1).
    - **Web shell:** an HttpOnly, Secure, SameSite=Lax cookie. The shell is served from the API's origin.
-   - **iOS hub:** `ASWebAuthenticationSession`, returning a bearer token through the `euclid-auth://` callback.
+   - **iOS hub:** `ASWebAuthenticationSession`, returning a bearer token through the `lineform-auth://` callback.
    - **CLI:** opens the browser, then exchanges a one-time code for a personal access token.
 2. **Mini apps never see the session.** They get app tokens only (below).
 3. Sign in with Apple comes with the Apple Developer account. It's required by App Store guideline 4.8 once
@@ -56,7 +56,7 @@ The server stores and serves files but never builds or runs app code.
    - `appToken`: a short-lived JWT (15 min) signed by the API. Claims: `sub`, `app`, `env`, `role`, `dep`.
    - `bundle`: the file list with content hashes, plus a signed base URL.
 3. **iOS:** download any files whose hash isn't cached, store them under
-   `Application Support/bundles/<deploymentId>/`, and load `euclid://<appId>/index.html` through a
+   `Application Support/bundles/<deploymentId>/`, and load `lineform://<appId>/index.html` through a
    `WKURLSchemeHandler` that serves those files.
    **Web:** set the iframe `src` to the signed bundle URL `/b/<sig>/<deploymentId>/index.html`. The signature is a
    path segment, so relative asset URLs inherit it.
@@ -91,19 +91,19 @@ The server stores and serves files but never builds or runs app code.
 ## Isolation by surface
 | Surface | Origin per app | Local storage | Notes |
 |---|---|---|---|
-| iOS | `euclid://<appId>` (custom scheme host) | IndexedDB/localStorage per origin (confirmed by spike S1) | Keep one pre-warmed `WKWebView` |
+| iOS | `lineform://<appId>` (custom scheme host) | IndexedDB/localStorage per origin (confirmed by spike S1) | Keep one pre-warmed `WKWebView` |
 | Web, now | Opaque (`<iframe sandbox="allow-scripts allow-forms">` with no `allow-same-origin`) | **None.** Storage access throws, so the SDK keeps an in-memory cache | Works without our own domain. API sees `Origin: null` and allows it because data endpoints are bearer-only |
 | Web, later | `<appId>.<usercontent-domain>` | Per origin | Needs a purchased domain with a wildcard DNS entry (ADR-008) |
 
 ## Build pipeline constraints
 - One template. Entry point `src/main.tsx` and `index.html`.
 - Dependency allowlist (`packages/builder/src/config.ts`): `react`, `react/jsx-runtime`, `react-dom`,
-  `react-dom/client`, `@euclid/sdk`, `@euclid/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
+  `react-dom/client`, `@lineform/sdk`, `@lineform/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
   `zod/mini`. Weight matters: zod's `z` namespace adds 444 KB and recharts 243 KB, so the template
   should use `zod/mini` and treat recharts as opt-in. Call `z.config({ jitless: true })`, otherwise zod's eval
   probe logs CSP violations. Any other import fails the build with a clear message.
 - Output: hashed assets, `index.html`, `files.json` (`[{ path, sha256, size, contentType }]`).
-- **CLI:** native esbuild with the pinned dependencies from `@euclid/template-deps` (about 0.2 s).
+- **CLI:** native esbuild with the pinned dependencies from `@lineform/template-deps` (about 0.2 s).
 - **Web shell:** esbuild-wasm (about 1.7 s) with the dependency snapshot from spike S2 (every file, resolution and
   `sideEffects` flag, about 10 MB), served as a cached static asset. Zero-delay timers must run as microtasks, or
   builds take 8 s or more. S2 showed both paths produce byte-identical output.
@@ -119,7 +119,7 @@ The server stores and serves files but never builds or runs app code.
 | Durable Objects | Live hubs (ADR-032) | Hibernating WebSockets: idle connections cost nothing; billed per write notified |
 | D1 | All relational data and documents | 5 GB, 5M rows read and 100k rows written per day |
 | Workers KV | Source snapshots, bundle files | 1 GB, 100k reads and 1k writes per day (a deploy is about 5 writes) |
-| `*.workers.dev` | URLs | No custom domain yet. Every base URL comes from config (`EUCLID_API_URL`, etc.) |
+| `*.workers.dev` | URLs | No custom domain yet. Every base URL comes from config (`LINEFORM_API_URL`, etc.) |
 
 Not used yet: R2 (now possible on the paid plan; planned for file uploads), Supabase (free projects pause when idle),
 Queues and Hyperdrive. D1 and KV limits above are the free plan's; the paid plan raises them (D1: 25B reads and 50M

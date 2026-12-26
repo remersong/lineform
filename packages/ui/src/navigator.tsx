@@ -152,7 +152,7 @@ export function Navigator({ children, title, bar = true }: { children: ReactNode
                 inset: 0,
                 display: "flex",
                 flexDirection: "column",
-                background: "var(--euclid-screen, Canvas)",
+                background: "var(--lineform-screen, Canvas)",
                 visibility: i >= entries.length - 2 ? "visible" : "hidden",
                 boxShadow: i > 0 ? "-8px 0 24px rgba(0,0,0,0.12)" : undefined,
                 willChange: "transform",
@@ -204,7 +204,7 @@ function Bar({ title, back, onBack }: { title?: string; back?: string; onBack: (
               padding: "10px 6px",
               border: 0,
               background: "none",
-              color: "var(--euclid-accent, #007aff)",
+              color: "var(--lineform-accent, #007aff)",
               font: "400 17px/1 system-ui, -apple-system, sans-serif",
               cursor: "pointer",
             }}
@@ -217,7 +217,7 @@ function Bar({ title, back, onBack }: { title?: string; back?: string; onBack: (
         )}
       </div>
       {/* Never under the hub's capsule (top right on iPhone). */}
-      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", maxWidth: "calc(100vw - 2 * max(var(--euclid-capsule-width, 0px), 88px))" }}>{title}</div>
+      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", maxWidth: "calc(100vw - 2 * max(var(--lineform-capsule-width, 0px), 88px))" }}>{title}</div>
       <div />
     </div>
   );

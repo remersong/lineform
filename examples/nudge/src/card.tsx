@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
 
 // The library card: the newest post in the feed, as a message from the person who sent it.

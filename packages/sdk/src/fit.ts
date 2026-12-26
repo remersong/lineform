@@ -15,7 +15,7 @@ export function watchFit() {
       if (!warned) {
         warned = true;
         console.warn(
-          "[euclid] This screen is taller than the phone, so the whole page scrolls. Screens should fit: put long lists in a scroll area (<Scroll> from @euclid/ui, or overflow-y-auto with flex-1 min-h-0).",
+          "[lineform] This screen is taller than the phone, so the whole page scrolls. Screens should fit: put long lists in a scroll area (<Scroll> from @lineform/ui, or overflow-y-auto with flex-1 min-h-0).",
         );
       }
     }

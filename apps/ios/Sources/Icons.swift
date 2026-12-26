@@ -15,7 +15,7 @@ struct IconDesign: Codable, Hashable {
 
     enum Layout: String, Codable, CaseIterable { case center, bleed }
     enum Weight: String, Codable, CaseIterable { case thin, regular, bold }
-    /// Faint geometry behind the mark. The tile's shape (EuclidTile) is fixed.
+    /// Faint geometry behind the mark. The tile's shape (LineformTile) is fixed.
     enum Pattern: String, Codable, CaseIterable { case grid, circle, compass, vesica, none }
 
     /// The background: the color itself (solid, gradient), near-black with the color as glow (dark), or a pale wash
@@ -183,9 +183,9 @@ func luminance(_ hex: String) -> Double {
 
 /// The Lineform tile: rounded, with the bottom-right corner cut straight, like a line drawn with a ruler. Every app
 /// icon has this shape.
-struct EuclidTile: InsettableShape {
+struct LineformTile: InsettableShape {
     var inset: CGFloat = 0
-    func inset(by amount: CGFloat) -> EuclidTile { EuclidTile(inset: inset + amount) }
+    func inset(by amount: CGFloat) -> LineformTile { LineformTile(inset: inset + amount) }
     func path(in rect: CGRect) -> Path {
         let r = rect.insetBy(dx: inset, dy: inset)
         let s = min(r.width, r.height)
@@ -318,7 +318,7 @@ struct IconView: View {
     /// A soft shadow under it (off for flat uses, like in lists).
     var depth = true
 
-    private var shape: EuclidTile { EuclidTile() }
+    private var shape: LineformTile { LineformTile() }
 
     var body: some View {
         ZStack {

@@ -1,10 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { sourcePathError } from "@euclid/contracts";
+import { sourcePathError } from "@lineform/contracts";
 
-const ROOT_FILES = ["euclid.json", "index.html"];
+const ROOT_FILES = ["lineform.json", "index.html"];
 
-/** The deployable files of a project: euclid.json, index.html, src/** and server/** (the backend) with source extensions. */
+/** The deployable files of a project: lineform.json, index.html, src/** and server/** (the backend) with source extensions. */
 export function collectSource(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const name of ROOT_FILES) {
@@ -28,7 +28,7 @@ export function collectSource(dir: string): Record<string, string> {
   return files;
 }
 
-export { diffSource } from "@euclid/contracts";
+export { diffSource } from "@lineform/contracts";
 
 export function writeSource(dir: string, files: Record<string, string>) {
   for (const [rel, content] of Object.entries(files)) {

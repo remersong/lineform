@@ -8,7 +8,7 @@ export const TESTS: Test[] = [
     title: "Moving between screens",
     try: "Open a test, then come back by dragging in from the left edge, slowly and then quickly, like in Settings.",
     kind: "bridge",
-    why: "This is @euclid/ui's navigation stack: the screen follows your finger and your release speed decides whether it goes back. It's rebuilt in JavaScript once, by the platform, so every app gets it.",
+    why: "This is @lineform/ui's navigation stack: the screen follows your finger and your release speed decides whether it goes back. It's rebuilt in JavaScript once, by the platform, so every app gets it.",
   },
   {
     id: "scroll",
@@ -22,14 +22,14 @@ export const TESTS: Test[] = [
     title: "Swipe and drag",
     try: "Swipe a row left to reveal Delete and Flag. Swipe all the way to delete (feel the tick when it arms).",
     kind: "bridge",
-    why: "@euclid/ui's SwipeRow, with Motion springs and a native haptic when a full swipe arms, like Mail.",
+    why: "@lineform/ui's SwipeRow, with Motion springs and a native haptic when a full swipe arms, like Mail.",
   },
   {
     id: "sheet",
     title: "Bottom sheet",
     try: "Open the sheet, drag it between its two stops, scroll inside it, and flick it down to close.",
     kind: "bridge",
-    why: "@euclid/ui's Sheet: detents, dimming that follows your finger, and springs that keep your flick's speed. Compare with a sheet in Maps.",
+    why: "@lineform/ui's Sheet: detents, dimming that follows your finger, and springs that keep your flick's speed. Compare with a sheet in Maps.",
   },
   {
     id: "keyboard",
@@ -43,7 +43,7 @@ export const TESTS: Test[] = [
     title: "Haptics",
     try: "Tap the buttons. Do you feel each one?",
     kind: "bridge",
-    why: "iOS WebKit has no haptics API, so the hub plays them natively when the app asks through the bridge (euclid.haptics). Same fix as location: the hub fills the gap.",
+    why: "iOS WebKit has no haptics API, so the hub plays them natively when the app asks through the bridge (lineform.haptics). Same fix as location: the hub fills the gap.",
   },
   {
     id: "camera",
@@ -92,7 +92,7 @@ export const TESTS: Test[] = [
     title: "Controls",
     try: "Flip the switch, tap the segments, step the number, pull this screen down, and show a toast.",
     kind: "bridge",
-    why: "@euclid/ui's Segmented, Toggle, Stepper, PullToRefresh and Toast: iOS sizes, timing and haptic ticks, built once for every app.",
+    why: "@lineform/ui's Segmented, Toggle, Stepper, PullToRefresh and Toast: iOS sizes, timing and haptic ticks, built once for every app.",
   },
   {
     id: "dark",

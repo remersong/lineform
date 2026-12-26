@@ -1,4 +1,4 @@
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { useRef, useState } from "react";
 import { age, dueLine, status, type Thing } from "./model";
 
@@ -42,7 +42,7 @@ export function Tile({ thing, justDone, onDone, onOpen }: { thing: Thing & { id:
           timer: setTimeout(() => {
             hold.current!.fired = true;
             ignoreTapsUntil = Date.now() + 600;
-            euclid.haptics.selection();
+            lineform.haptics.selection();
             setPressed(false);
             onOpen();
           }, HOLD_MS),

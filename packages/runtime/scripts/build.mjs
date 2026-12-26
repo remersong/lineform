@@ -15,9 +15,9 @@ const MODULES = {
   "react/jsx-runtime": "react-jsx-runtime",
   "react-dom": "react-dom",
   "react-dom/client": "react-dom-client",
-  "@euclid/sdk": "euclid-sdk",
-  "@euclid/sdk/react": "euclid-sdk-react",
-  "@euclid/ui": "euclid-ui",
+  "@lineform/sdk": "lineform-sdk",
+  "@lineform/sdk/react": "lineform-sdk-react",
+  "@lineform/ui": "lineform-ui",
 };
 
 const root = path.resolve(import.meta.dirname, "..");

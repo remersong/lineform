@@ -1,4 +1,4 @@
-import { CARD_NOTCH, CARD_SIZES, type CardSize } from "@euclid/contracts";
+import { CARD_NOTCH, CARD_SIZES, type CardSize } from "@lineform/contracts";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { cardDocument } from "./document";
 
@@ -23,7 +23,7 @@ export function CardFrame(props: {
   const onResult = useRef(props.onResult);
   onResult.current = props.onResult;
   const doc = useMemo(() => (src ? undefined : cardDocument(html, { data, size, me })), [src, html, data, size, me]);
-  const send = () => frame.current?.contentWindow?.postMessage({ euclidCardInput: { data, size, me, now: new Date().toISOString() } }, "*");
+  const send = () => frame.current?.contentWindow?.postMessage({ lineformCardInput: { data, size, me, now: new Date().toISOString() } }, "*");
   useEffect(() => {
     if (src) send();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -33,7 +33,7 @@ export function CardFrame(props: {
   useEffect(() => {
     const listen = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      const msg = (e.data as { euclidCard?: { ok: boolean; error?: string } })?.euclidCard;
+      const msg = (e.data as { lineformCard?: { ok: boolean; error?: string } })?.lineformCard;
       if (msg) onResult.current?.(msg);
     };
     addEventListener("message", listen);

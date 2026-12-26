@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { looksLikeJwt, verifyAppToken } from "./tokens";
 import type { AppEnv, Env } from "./env";
 
-const PROTOCOL = "euclid";
+const PROTOCOL = "lineform";
 
 type Attachment = { exp: number };
 
@@ -55,7 +55,7 @@ export async function notifyChange(env: Env, app: string, appEnv: string, collec
 }
 
 /**
- * Someone joined, left or connected: apps refresh their member lists (euclid.people.onChange, useMembers, which
+ * Someone joined, left or connected: apps refresh their member lists (lineform.people.onChange, useMembers, which
  * listen for "_people") and their data, since in a connections app who you're connected with decides what you see. "*"
  * means "everything changed" to the SDK, so it covers both.
  */
@@ -63,7 +63,7 @@ export async function notifyPeople(env: Env, app: string, space?: string | null)
   await Promise.all(["prod", "preview"].map((e) => notifyChange(env, app, e, "*", space ?? undefined)));
 }
 
-/** GET /v1/live with `Upgrade: websocket`. The app token comes as the second subprotocol: ["euclid", token]. */
+/** GET /v1/live with `Upgrade: websocket`. The app token comes as the second subprotocol: ["lineform", token]. */
 export const liveRoutes = new Hono<AppEnv>();
 liveRoutes.get("/", async (c) => {
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") return c.json({ error: { code: "invalid_request", message: "Expected a WebSocket" } }, 426);

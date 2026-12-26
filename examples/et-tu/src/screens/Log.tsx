@@ -1,6 +1,6 @@
 // Logging a wrap: where, then drag the wrap until its face matches yours. Everything after that is optional.
-import { euclid } from "@euclid/sdk";
-import { useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useToast } from "@lineform/ui";
 import { format } from "date-fns";
 import { ChevronRight, MapPin, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -52,12 +52,12 @@ export function Log({ place: given, editing }: { place?: PlaceRef; editing?: Log
         close();
         toast("Changes saved");
       } else {
-        euclid.haptics.notification("success");
+        lineform.haptics.notification("success");
         setDone(saved);
       }
     } catch {
       setSaving(false);
-      euclid.haptics.notification("error");
+      lineform.haptics.notification("error");
       toast("That didn’t save. Check your connection and try again.");
     }
   };
@@ -65,7 +65,7 @@ export function Log({ place: given, editing }: { place?: PlaceRef; editing?: Log
 
   return (
     <div className="flex min-h-full flex-col">
-      <button onClick={() => setPicking(true)} className="ml-5 mr-[calc(20px+var(--euclid-capsule-width,0px))] flex items-center gap-2 py-1.5 text-left active:opacity-60">
+      <button onClick={() => setPicking(true)} className="ml-5 mr-[calc(20px+var(--lineform-capsule-width,0px))] flex items-center gap-2 py-1.5 text-left active:opacity-60">
         <MapPin size={19} strokeWidth={2.6} className="shrink-0" />
         <span className="truncate text-[17px] font-bold">{place.name}</span>
         <ChevronRight size={18} strokeWidth={2.8} className="shrink-0 text-ink/50" />
@@ -107,8 +107,8 @@ function RateWrap({ score, onChange }: { score: number | null; onChange: (n: num
     const next = Math.min(5, Math.max(0.5, n));
     if (next === last.current) return;
     last.current = next;
-    if (next === 5) euclid.haptics.impact("heavy");
-    else euclid.haptics.selection();
+    if (next === 5) lineform.haptics.impact("heavy");
+    else lineform.haptics.selection();
     onChange(next);
   };
   const at = (x: number) => {
@@ -203,7 +203,7 @@ function PickPlace({ onPick }: { onPick: (p: PlaceRef) => void }) {
           <li key={p.id}>
             <button
               onClick={() => {
-                euclid.haptics.selection();
+                lineform.haptics.selection();
                 onPick(refOf(p));
               }}
               className="flex min-h-[58px] w-full flex-col justify-center border-b border-ink/10 py-2 text-left active:opacity-60"
@@ -229,7 +229,7 @@ function Logged({ wrap }: { wrap: LoggedWrap }) {
   // Everything here is the same dish, so a straight comparison is fair. Only ask when the scores don't settle it.
   const [rival] = useState(() => mine.find((w) => w.id !== wrap.id && w.id !== "new" && !samePlace(w.place, wrap.place) && Math.abs(w.score - wrap.score) <= 0.5));
   const pick = (won: boolean) => {
-    euclid.haptics.impact("medium");
+    lineform.haptics.impact("medium");
     setAnswered(won ? wrap.place.name : rival!.place.name);
     void store.duel(wrap.id, won ? { beat: rival!.place.id } : { lostTo: rival!.place.id }).catch(() => {});
   };
@@ -256,7 +256,7 @@ function Logged({ wrap }: { wrap: LoggedWrap }) {
         </div>
       )}
       <div className="flex gap-2">
-        <Button kind="soft" className="flex-1" onClick={() => void euclid.ui.share({ text: `${verdict(wrap.score)} ${wrap.score}/5 for the chicken Caesar wrap at ${wrap.place.name}.${wrap.text ? ` “${wrap.text}”` : ""}` })}>Share</Button>
+        <Button kind="soft" className="flex-1" onClick={() => void lineform.ui.share({ text: `${verdict(wrap.score)} ${wrap.score}/5 for the chicken Caesar wrap at ${wrap.place.name}.${wrap.text ? ` “${wrap.text}”` : ""}` })}>Share</Button>
         <Button className="flex-1" onClick={close}>Done</Button>
       </div>
     </div>

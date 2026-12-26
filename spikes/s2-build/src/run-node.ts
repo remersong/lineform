@@ -69,7 +69,7 @@ const cases: [string, Record<string, string>][] = [
   ["disallowed import", { ...good, "src/App.tsx": `import _ from "lodash";\nconsole.log(_);\n` + good["src/App.tsx"] }],
   ["missing relative import", { ...good, "src/App.tsx": `import { x } from "./nope";\nconsole.log(x);\n` + good["src/App.tsx"] }],
   ["syntax error", { ...good, "src/lib/dates.ts": good["src/lib/dates.ts"] + "\nexport const = ;\n" }],
-  ["bad manifest", { ...good, "euclid.json": JSON.stringify({ name: "Meds", collections: { "Bad-Name": { access: "public" } } }) }],
+  ["bad manifest", { ...good, "lineform.json": JSON.stringify({ name: "Meds", collections: { "Bad-Name": { access: "public" } } }) }],
   ["path traversal", { ...good, "../escape.ts": "x" }],
   ["unsupported file", { ...good, "src/logo.png": "x" }],
 ];

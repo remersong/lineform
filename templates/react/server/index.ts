@@ -1,8 +1,8 @@
 // The app's backend. It runs on Lineform's servers, not on people's phones, and the app calls it with
-// euclid.server.fetch("/stats"). It acts as the app: it can read and write every document, whatever the collection's
+// lineform.server.fetch("/stats"). It acts as the app: it can read and write every document, whatever the collection's
 // access mode, so it can do what no single phone can. Add routes here, plus webhooks ("hooks") and scheduled jobs
 // ("schedules"); see docs/backends.md.
-import { route, type Server } from "@euclid/server";
+import { route, type Server } from "@lineform/server";
 
 export default {
   requests: route({

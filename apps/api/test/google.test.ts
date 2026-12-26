@@ -57,7 +57,7 @@ describe("Google sign-in", () => {
     const existing = await signIn("linked");
     const { callback } = await signInWithGoogle("surface=ios", { sub: "google-123-linked", email: existing.email.toUpperCase() });
     const location = callback.headers.get("Location")!;
-    expect(location).toMatch(/^euclid:\/\/auth\?token=eu_ses_/);
+    expect(location).toMatch(/^lineform:\/\/auth\?token=eu_ses_/);
     const row = await env.DB.prepare("select google_sub from accounts where id = ?").bind(existing.accountId).first<{ google_sub: string }>();
     expect(row!.google_sub).toBe("google-123-linked");
   });

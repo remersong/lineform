@@ -143,7 +143,7 @@ final class Harness: NSObject, ObservableObject, WKScriptMessageHandler {
     private func makeWebView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(handler, forURLScheme: BundleSchemeHandler.scheme)
-        config.userContentController.add(WeakMessageHandler(self), name: "euclid")
+        config.userContentController.add(WeakMessageHandler(self), name: "lineform")
         let view = WKWebView(frame: .zero, configuration: config)
         view.isInspectable = true
         return view

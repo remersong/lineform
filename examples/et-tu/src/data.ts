@@ -1,7 +1,7 @@
 // Everything Et Tu saves, and everything worked out from it. Everyone in the app is a friend, so what's shared is shared
 // with all of them.
-import { euclid, type Doc } from "@euclid/sdk";
-import { useEuclid, useLive, useMembers } from "@euclid/sdk/react";
+import { lineform, type Doc } from "@lineform/sdk";
+import { useLineform, useLive, useMembers } from "@lineform/sdk/react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { lookFor, type Look } from "./art";
 import { samePlace, walkMinutes, type Found, type Place, type PlaceRef, type Spot } from "./places";
@@ -15,7 +15,7 @@ export type Run = Doc<{ place: PlaceRef; at: string }>;
 type Intel = Doc<{ place: PlaceRef; has: boolean }>;
 export type Prefs = { mode?: "here" | "spot"; spot?: Spot; recent?: Spot[] };
 // Ids are shared by everyone in the app, so these carry whose they are.
-const mine = (id: string) => `${id}_${euclid.user.id}`;
+const mine = (id: string) => `${id}_${lineform.user.id}`;
 const KEEP = 40; // places remembered from the last search (documents hold 64 KB)
 
 export const SCORES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] as const;
@@ -51,13 +51,13 @@ export function roman(n: number) {
 
 /** A whole collection, live, newest first. Changes show at once and are put back if saving fails. */
 function useAll<T>(collection: string, most = 400) {
-  const { ready } = useEuclid();
+  const { ready } = useLineform();
   const [items, setItems] = useState<Doc<T>[] | null>(null);
   const load = useCallback(async () => {
     const all: Doc<T>[] = [];
     let cursor: string | undefined;
     do {
-      const page = await euclid.data.query<T>(collection, { orderBy: "-createdAt", limit: 100, cursor });
+      const page = await lineform.data.query<T>(collection, { orderBy: "-createdAt", limit: 100, cursor });
       all.push(...page.items);
       cursor = page.nextCursor;
     } while (cursor && all.length < most);
@@ -84,7 +84,7 @@ function useAll<T>(collection: string, most = 400) {
 }
 const draft = <T,>(id: string, fields: T): Doc<T> => {
   const at = new Date().toISOString();
-  return { ...fields, id, ownerId: euclid.user.id, createdAt: at, updatedAt: at } as Doc<T>;
+  return { ...fields, id, ownerId: lineform.user.id, createdAt: at, updatedAt: at } as Doc<T>;
 };
 /** Ids we choose can be at most 64 characters, and place ids can be long. */
 const short = (s: string) => {
@@ -102,7 +102,7 @@ export type Person = { id: string; name: string; isYou: boolean; look: Look };
 export type Known = { wraps: LoggedWrap[]; average: number | null; has: boolean; hasnt: boolean; people: Person[] };
 
 function useStore() {
-  const { ready } = useEuclid();
+  const { ready } = useLineform();
   const members = useMembers();
   const wraps = useAll<WrapDoc>("wraps", 1000);
   const cheers = useAll<{ wrapId: string }>("cheers", 1000);
@@ -116,12 +116,12 @@ function useStore() {
   const [last, setLast] = useState<Found | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const last = euclid.data.get<Found>("prefs", mine("last")).then((l) => l?.at && setLast({ at: l.at, open: l.open ?? [], unknown: l.unknown ?? [], source: l.source, holiday: l.holiday, when: l.when }), () => {});
-    const where = euclid.data.get<Prefs>("prefs", mine("where")).catch(() => null);
+    const last = lineform.data.get<Found>("prefs", mine("last")).then((l) => l?.at && setLast({ at: l.at, open: l.open ?? [], unknown: l.unknown ?? [], source: l.source, holiday: l.holiday, when: l.when }), () => {});
+    const where = lineform.data.get<Prefs>("prefs", mine("where")).catch(() => null);
     void Promise.all([where, last]).then(([p]) => setPrefs(p ?? {}));
   }, [ready]);
 
-  const me = ready ? euclid.user.id : "";
+  const me = ready ? lineform.user.id : "";
   const people = useMemo(() => {
     const looks = new Map((profiles.items ?? []).map((p) => [p.ownerId, p]));
     return (members ?? []).map((m): Person => {
@@ -171,36 +171,36 @@ function useStore() {
   const actions = useMemo(
     () => ({
       async log(w: WrapDoc, editing?: string): Promise<LoggedWrap> {
-        if (editing) return wraps.now((i) => i.map((x) => (x.id === editing ? { ...x, ...w } : x)), () => euclid.data.update<WrapDoc>("wraps", editing, w));
-        return wraps.now((i) => [draft("new", w), ...i], () => euclid.data.insert<WrapDoc>("wraps", w));
+        if (editing) return wraps.now((i) => i.map((x) => (x.id === editing ? { ...x, ...w } : x)), () => lineform.data.update<WrapDoc>("wraps", editing, w));
+        return wraps.now((i) => [draft("new", w), ...i], () => lineform.data.insert<WrapDoc>("wraps", w));
       },
-      unlog: (id: string) => wraps.now((i) => i.filter((x) => x.id !== id), () => euclid.data.remove("wraps", id)),
-      duel: (id: string, result: { beat?: string; lostTo?: string }) => wraps.now((i) => i.map((x) => (x.id === id ? { ...x, ...result } : x)), () => euclid.data.update("wraps", id, result)),
+      unlog: (id: string) => wraps.now((i) => i.filter((x) => x.id !== id), () => lineform.data.remove("wraps", id)),
+      duel: (id: string, result: { beat?: string; lostTo?: string }) => wraps.now((i) => i.map((x) => (x.id === id ? { ...x, ...result } : x)), () => lineform.data.update("wraps", id, result)),
       cheer(wrapId: string, on: boolean) {
-        const id = `${short(wrapId)}-${euclid.user.id}`;
-        return cheers.now((i) => (on ? [draft(id, { wrapId }), ...i] : i.filter((c) => c.id !== id)), () => (on ? euclid.data.set("cheers", id, { wrapId }) : euclid.data.remove("cheers", id)).then(() => {}));
+        const id = `${short(wrapId)}-${lineform.user.id}`;
+        return cheers.now((i) => (on ? [draft(id, { wrapId }), ...i] : i.filter((c) => c.id !== id)), () => (on ? lineform.data.set("cheers", id, { wrapId }) : lineform.data.remove("cheers", id)).then(() => {}));
       },
-      comment: (wrapId: string, text: string) => comments.now((i) => [draft("new", { wrapId, text }), ...i], () => euclid.data.insert("comments", { wrapId, text })),
-      uncomment: (id: string) => comments.now((i) => i.filter((c) => c.id !== id), () => euclid.data.remove("comments", id)),
-      startRun: (place: PlaceRef, at: string) => runs.now((i) => [draft("new", { place, at }), ...i], () => euclid.data.insert("runs", { place, at })),
-      endRun: (id: string) => runs.now((i) => i.filter((r) => r.id !== id), () => euclid.data.remove("runs", id)),
+      comment: (wrapId: string, text: string) => comments.now((i) => [draft("new", { wrapId, text }), ...i], () => lineform.data.insert("comments", { wrapId, text })),
+      uncomment: (id: string) => comments.now((i) => i.filter((c) => c.id !== id), () => lineform.data.remove("comments", id)),
+      startRun: (place: PlaceRef, at: string) => runs.now((i) => [draft("new", { place, at }), ...i], () => lineform.data.insert("runs", { place, at })),
+      endRun: (id: string) => runs.now((i) => i.filter((r) => r.id !== id), () => lineform.data.remove("runs", id)),
       join(runId: string, on: boolean) {
-        const id = `${short(runId)}-${euclid.user.id}`;
-        return joins.now((i) => (on ? [draft(id, { runId }), ...i] : i.filter((j) => j.id !== id)), () => (on ? euclid.data.set("joins", id, { runId }) : euclid.data.remove("joins", id)).then(() => {}));
+        const id = `${short(runId)}-${lineform.user.id}`;
+        return joins.now((i) => (on ? [draft(id, { runId }), ...i] : i.filter((j) => j.id !== id)), () => (on ? lineform.data.set("joins", id, { runId }) : lineform.data.remove("joins", id)).then(() => {}));
       },
       report(place: PlaceRef, has: boolean | null) {
-        const id = `${short(place.id)}-${euclid.user.id}`;
-        return intel.now((i) => (has === null ? i.filter((x) => x.id !== id) : [draft(id, { place, has }), ...i.filter((x) => x.id !== id)]), () => (has === null ? euclid.data.remove("intel", id) : euclid.data.set("intel", id, { place, has })).then(() => {}));
+        const id = `${short(place.id)}-${lineform.user.id}`;
+        return intel.now((i) => (has === null ? i.filter((x) => x.id !== id) : [draft(id, { place, has }), ...i.filter((x) => x.id !== id)]), () => (has === null ? lineform.data.remove("intel", id) : lineform.data.set("intel", id, { place, has })).then(() => {}));
       },
       save(place: PlaceRef, on: boolean) {
         const id = short(place.id);
-        return saved.now((i) => (on ? [draft(id, { place }), ...i] : i.filter((s) => s.id !== id)), () => (on ? euclid.data.set("saved", id, { place }) : euclid.data.remove("saved", id)).then(() => {}));
+        return saved.now((i) => (on ? [draft(id, { place }), ...i] : i.filter((s) => s.id !== id)), () => (on ? lineform.data.set("saved", id, { place }) : lineform.data.remove("saved", id)).then(() => {}));
       },
-      dress: (look: Look) => profiles.now((i) => [draft(euclid.user.id, look), ...i.filter((p) => p.ownerId !== euclid.user.id)], () => euclid.data.set("profiles", euclid.user.id, look)),
-      remember: (f: Found) => void euclid.data.set("prefs", mine("last"), { ...f, open: f.open.slice(0, KEEP), unknown: f.unknown.slice(0, KEEP / 2) }).catch(() => {}),
+      dress: (look: Look) => profiles.now((i) => [draft(lineform.user.id, look), ...i.filter((p) => p.ownerId !== lineform.user.id)], () => lineform.data.set("profiles", lineform.user.id, look)),
+      remember: (f: Found) => void lineform.data.set("prefs", mine("last"), { ...f, open: f.open.slice(0, KEEP), unknown: f.unknown.slice(0, KEEP / 2) }).catch(() => {}),
       setPrefs(next: Prefs) {
         setPrefs(next);
-        void euclid.data.set("prefs", mine("where"), next).catch(() => {});
+        void lineform.data.set("prefs", mine("where"), next).catch(() => {});
       },
     }),
     [wraps.now, cheers.now, comments.now, runs.now, joins.now, intel.now, saved.now, profiles.now],

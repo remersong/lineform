@@ -9,7 +9,7 @@ extension WKWebView {
     func hideFormAccessoryBar() {
         guard let content = scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
               let base: AnyClass = object_getClass(content) else { return }
-        let name = "\(base)_EuclidNoAccessoryBar"
+        let name = "\(base)_LineformNoAccessoryBar"
         if let existing = NSClassFromString(name) {
             object_setClass(content, existing)
             return

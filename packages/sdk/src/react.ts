@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Doc, EuclidError, Member, Query } from "./client";
-import { euclid } from "./index";
+import type { Doc, LineformError, Member, Query } from "./client";
+import { lineform } from "./index";
 
 /** Whether the shell handshake has finished (or failed). */
-export function useEuclid() {
-  const [state, setState] = useState<{ ready: boolean; error: EuclidError | null }>({ ready: euclid.isReady, error: null });
+export function useLineform() {
+  const [state, setState] = useState<{ ready: boolean; error: LineformError | null }>({ ready: lineform.isReady, error: null });
   useEffect(() => {
     let live = true;
-    euclid.ready().then(
+    lineform.ready().then(
       () => live && setState({ ready: true, error: null }),
-      (error: EuclidError) => live && setState({ ready: false, error }),
+      (error: LineformError) => live && setState({ ready: false, error }),
     );
     return () => {
       live = false;
@@ -23,8 +23,8 @@ export function useEuclid() {
  * Pass `null` as the query to skip it.
  */
 export function useQuery<T = Record<string, unknown>>(collection: string, query: Query | null = {}) {
-  const { ready, error: readyError } = useEuclid();
-  const [state, setState] = useState<{ data?: Doc<T>[]; nextCursor?: string; loading: boolean; error: EuclidError | null }>({
+  const { ready, error: readyError } = useLineform();
+  const [state, setState] = useState<{ data?: Doc<T>[]; nextCursor?: string; loading: boolean; error: LineformError | null }>({
     loading: true,
     error: null,
   });
@@ -37,10 +37,10 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
     // Keep showing what's there while refreshing; only the first load counts as loading.
     setState((s) => ({ ...s, loading: s.data === undefined }));
     try {
-      const page = await euclid.data.query<T>(collection, JSON.parse(key) as Query);
+      const page = await lineform.data.query<T>(collection, JSON.parse(key) as Query);
       if (ticket === latest.current) setState({ data: page.items, nextCursor: page.nextCursor, loading: false, error: null });
     } catch (error) {
-      if (ticket === latest.current) setState((s) => ({ ...s, loading: false, error: error as EuclidError }));
+      if (ticket === latest.current) setState((s) => ({ ...s, loading: false, error: error as LineformError }));
     }
   }, [ready, collection, key]);
 
@@ -50,7 +50,7 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
     // lock-screen action).
     const onShow = () => document.visibilityState === "visible" && run();
     document.addEventListener("visibilitychange", onShow);
-    const unsubscribe = euclid.data.onChange(collection, run);
+    const unsubscribe = lineform.data.onChange(collection, run);
     return () => {
       document.removeEventListener("visibilitychange", onShow);
       unsubscribe();
@@ -62,15 +62,15 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
 
 /** Everyone in this app; refreshes when the app comes back to the screen (someone may have joined). */
 export function useMembers() {
-  const { ready } = useEuclid();
+  const { ready } = useLineform();
   const [members, setMembers] = useState<Member[] | null>(null);
   useEffect(() => {
     if (!ready) return;
-    const load = () => euclid.members().then(setMembers, () => {});
+    const load = () => lineform.members().then(setMembers, () => {});
     load();
     const onShow = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onShow);
-    const off = euclid.people.onChange(load);
+    const off = lineform.people.onChange(load);
     return () => {
       document.removeEventListener("visibilitychange", onShow);
       off();
@@ -88,7 +88,7 @@ export function useLive(collections: string[], onChange: () => void) {
   latest.current = onChange;
   const key = collections.join("\0");
   useEffect(() => {
-    const offs = key.split("\0").map((c) => euclid.data.onChange(c, () => latest.current()));
+    const offs = key.split("\0").map((c) => lineform.data.onChange(c, () => latest.current()));
     return () => offs.forEach((off) => off());
   }, [key]);
 }

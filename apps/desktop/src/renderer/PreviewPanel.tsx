@@ -1,6 +1,6 @@
-import type { Manifest } from "@euclid/contracts";
-import { hostBridge, type Token } from "@euclid/shell-kit";
-import { CardWorkbench, localDate } from "@euclid/shell-kit/card";
+import type { Manifest } from "@lineform/contracts";
+import { hostBridge, type Token } from "@lineform/shell-kit";
+import { CardWorkbench, localDate } from "@lineform/shell-kit/card";
 import { Monitor, Smartphone, TabletSmartphone, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account, LibraryApp } from "../shared";
@@ -11,7 +11,7 @@ type Built = { buildId: number; ms: number; at: number };
 
 /**
  * The app running from your folder, rebuilt on every save (main process, native esbuild) and served from
- * euclid-preview://. It uses a dev session: your local euclid.json, test data only.
+ * lineform-preview://. It uses a dev session: your local lineform.json, test data only.
  */
 export function PreviewPanel({ app, account }: { app: LibraryApp; account: Account }) {
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -82,7 +82,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
     };
   }, [app.id]);
 
-  // A dev session follows your local euclid.json: a new token whenever it changes.
+  // A dev session follows your local lineform.json: a new token whenever it changes.
   useEffect(() => {
     if (!manifest) return;
     desktop.devToken(app.id, JSON.parse(manifest)).then((r) => (r.ok ? (setToken(r.value), setTokenError(null)) : setTokenError(r.error.message)));
@@ -146,7 +146,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
           <TabletSmartphone className="size-3.5" />
           {phone.on ? (phone.error ? "iPhone: failed" : phone.build ? `On iPhone · build ${phone.build}` : "Sending…") : "Show on iPhone"}
         </button>
-        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your local euclid.json, preview data only">
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your local lineform.json, preview data only">
           Test data
         </span>
         <button aria-label="Phone size" title="Phone size" onClick={() => setDevice("phone")} className={`rounded p-1 ${device === "phone" ? "bg-slate-200 dark:bg-slate-800" : ""}`}>
@@ -161,7 +161,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
           <div className="absolute inset-3 z-10 overflow-hidden rounded-lg bg-[#ececee] dark:bg-[#121214]">
             <CardWorkbench
               html={cardScript}
-              src={`euclid-preview://${app.id}/card.html`}
+              src={`lineform-preview://${app.id}/card.html`}
               manifest={manifest ? (JSON.parse(manifest) as Manifest) : null}
               loadData={loadCardData}
               me={account.id}
@@ -177,7 +177,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
               ref={iframe}
               key={built.buildId}
               title={`${app.name} preview`}
-              src={`euclid-preview://${app.id}/index.html?b=${built.buildId}`}
+              src={`lineform-preview://${app.id}/index.html?b=${built.buildId}`}
               sandbox="allow-scripts allow-forms"
               className="h-full w-full border-0"
             />

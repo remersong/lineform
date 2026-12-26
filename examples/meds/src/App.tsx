@@ -1,6 +1,6 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { Segmented, Sheet } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform, useQuery } from "@lineform/sdk/react";
+import { Segmented, Sheet } from "@lineform/ui";
 import { format, parseISO, subDays } from "date-fns";
 import { Bell, Check } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -17,8 +17,8 @@ const day = (d = new Date()) => format(d, "yyyy-MM-dd");
 
 /** Schedules (or updates) the nagging reminder on iPhone; does nothing on the web. */
 async function scheduleReminder(s: Settings) {
-  if (!euclid.reminders.supported) return;
-  await euclid.reminders.set({
+  if (!lineform.reminders.supported) return;
+  await lineform.reminders.set({
     id: RULE,
     title: `Take ${s.name}`,
     body: s.dose ? `${s.dose}. Tap Taken when you have.` : "Tap Taken when you have.",
@@ -30,7 +30,7 @@ async function scheduleReminder(s: Settings) {
 }
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const { data: doses, loading } = useQuery<Dose>("doses", { orderBy: "-id", limit: 100 });
   const [settings, setSettings] = useState<Settings | null>(null);
   const [editing, setEditing] = useState(false);
@@ -39,8 +39,8 @@ export function App() {
 
   useEffect(() => {
     if (!ready) return;
-    euclid.shell.setTitle("Meds");
-    euclid.data.get<Settings>("settings", "me").then(
+    lineform.shell.setTitle("Meds");
+    lineform.data.get<Settings>("settings", "me").then(
       (s) => setSettings({ ...DEFAULTS, ...s }),
       () => setSettings(null), // first run
     );
@@ -58,18 +58,18 @@ export function App() {
   async function take() {
     setProblem(null);
     try {
-      await euclid.data.set<Dose>("doses", day(), { takenAt: new Date().toISOString(), via: "app" });
-      euclid.haptics.notification("success");
+      await lineform.data.set<Dose>("doses", day(), { takenAt: new Date().toISOString(), via: "app" });
+      lineform.haptics.notification("success");
       setJustTook(true);
       setTimeout(() => setJustTook(false), 800);
-      await euclid.reminders.markDone(RULE); // stop today's nagging
+      await lineform.reminders.markDone(RULE); // stop today's nagging
     } catch (e) {
       setProblem(`Couldn't save: ${(e as Error).message}`);
     }
   }
 
   async function undo() {
-    const choice = await euclid.ui.dialog({
+    const choice = await lineform.ui.dialog({
       kind: "sheet",
       title: "Undo today's dose?",
       message: "Reminders won't start again today.",
@@ -78,14 +78,14 @@ export function App() {
         { id: "cancel", label: "Cancel", style: "cancel" },
       ],
     });
-    if (choice === "undo") await euclid.data.remove("doses", day());
+    if (choice === "undo") await lineform.data.remove("doses", day());
   }
 
   async function save(next: Settings) {
     setEditing(false);
     setSettings(next);
     try {
-      await euclid.data.set("settings", "me", next);
+      await lineform.data.set("settings", "me", next);
       await scheduleReminder(next);
     } catch (e) {
       setProblem((e as Error).message);
@@ -96,7 +96,7 @@ export function App() {
     <main
       className="mx-auto flex h-full max-w-md flex-col px-5"
       // Fits the screen (no scrolling). Starts below the hub's capsule row (iPhone); 24px on the web.
-      style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))", paddingBottom: 16 }}
+      style={{ paddingTop: "max(24px, var(--lineform-capsule-height, 0px))", paddingBottom: 16 }}
     >
       <header className="flex items-start justify-between">
         <div>
@@ -137,7 +137,7 @@ export function App() {
             ? today.via === "notification"
               ? "Logged from the reminder."
               : "Nice. Reminders are off for today."
-            : euclid.reminders.supported
+            : lineform.reminders.supported
               ? `Reminders ${s.nagMinutes ? `every ${s.nagMinutes} minutes` : ""} from ${formatTime(s.time)} until you do.`
               : "Open Meds in Lineform on your iPhone for reminders."}
         </p>

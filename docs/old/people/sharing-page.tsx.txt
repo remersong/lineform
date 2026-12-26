@@ -125,7 +125,7 @@ function ModelGallery() {
             <li key={e}>{e}</li>
           ))}
         </ul>
-        <Code lang="euclid.json">{json}</Code>
+        <Code lang="lineform.json">{json}</Code>
       </div>
     </div>
   );
@@ -201,7 +201,7 @@ function Sharing() {
       <ModelGallery />
 
       <H>People settings</H>
-      <P>Set once for the app, under <C>"people"</C> in <C>euclid.json</C>. Most apps need none of them.</P>
+      <P>Set once for the app, under <C>"people"</C> in <C>lineform.json</C>. Most apps need none of them.</P>
       <Table
         head={["Setting", "Options", "What it does"]}
         rows={[
@@ -254,7 +254,7 @@ function Sharing() {
 
       <H>When someone leaves</H>
       <P>Each collection says what happens to a person's documents when they leave a group or the app:</P>
-      <Code lang="euclid.json">{`"items": {
+      <Code lang="lineform.json">{`"items": {
   "read": ["group"], "write": ["group"],
   "leaveGroup": "keep",   // what they added stays with the group
   "leaveApp": "delete"    // deleting their account takes it with them
@@ -273,25 +273,25 @@ function Sharing() {
       <Table
         head={["You want", "Call", "You draw"]}
         rows={[
-          [`${NAME}'s people screen`, <C>euclid.people.open()</C>, "nothing"],
+          [`${NAME}'s people screen`, <C>lineform.people.open()</C>, "nothing"],
           ["It in your words", <C>{`open({ title, message })`}</C>, "nothing (it uses your app's color)"],
           ["Your own screen", "the calls below", "the whole thing"],
         ]}
       />
       <Code lang="tsx">{`const people = useMembers();   // [{ id, name, isYou, connection }]
 
-await euclid.people.request(id);
-await euclid.people.accept(id);    // or decline(id)
-await euclid.people.disconnect(id);
-await euclid.people.block(id);
-await euclid.people.report(id, "why");
+await lineform.people.request(id);
+await lineform.people.accept(id);    // or decline(id)
+await lineform.people.disconnect(id);
+await lineform.people.block(id);
+await lineform.people.report(id, "why");
 
-euclid.group;                      // the group you're in now
-await euclid.groups.list();
-const g = await euclid.groups.create("Apt 4B");
-await euclid.groups.invite(g.id);  // a link, a code, or people in the app
-await euclid.groups.open(g.id);    // switch to it
-await euclid.groups.leave(g.id);`}</Code>
+lineform.group;                      // the group you're in now
+await lineform.groups.list();
+const g = await lineform.groups.create("Apt 4B");
+await lineform.groups.invite(g.id);  // a link, a code, or people in the app
+await lineform.groups.open(g.id);    // switch to it
+await lineform.groups.leave(g.id);`}</Code>
       <P><C>connection</C> is <C>"connected"</C>, <C>"requested"</C> (you asked), <C>"incoming"</C> (they asked), <C>"none"</C> or <C>"you"</C>. When your own screen does one of these, {NAME} shows a short notice ("Connected with Sam"), so nothing happens without people knowing.</P>
 
       <H>Your app's server</H>

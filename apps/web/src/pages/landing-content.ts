@@ -20,7 +20,7 @@ export const OWNED: [string, string][] = [
 ];
 
 export const FILES: [string, string, string][] = [
-  ["euclid.json", "What the app stores and who can see it. The API checks these rules on every read and write.", `{
+  ["lineform.json", "What the app stores and who can see it. The API checks these rules on every read and write.", `{
   "name": "Turns",
   "icon": "repeat",
   "color": "#2563eb",
@@ -31,8 +31,8 @@ export const FILES: [string, string, string][] = [
     "notes":  { "access": "private" }
   }
 }`],
-  ["src/data.ts", "Read and write from React. useQuery re-renders when anyone changes the collection.", `import { euclid } from "@euclid/sdk";
-import { useQuery } from "@euclid/sdk/react";
+  ["src/data.ts", "Read and write from React. useQuery re-renders when anyone changes the collection.", `import { lineform } from "@lineform/sdk";
+import { useQuery } from "@lineform/sdk/react";
 
 type Chore = { name: string; at: string };
 
@@ -40,11 +40,11 @@ export const useChores = () =>
   useQuery<Chore>("chores", { orderBy: "at" });
 
 export const addChore = (chore: Chore) =>
-  euclid.data.insert("chores", chore);
+  lineform.data.insert("chores", chore);
 
 export const moveChore = (id: string, at: string) =>
-  euclid.data.update("chores", id, { at });`],
-  ["server/index.ts", "Optional. Runs in its own isolate. The caller's identity is already verified.", `import { route, type Server } from "@euclid/server";
+  lineform.data.update("chores", id, { at });`],
+  ["server/index.ts", "Optional. Runs in its own isolate. The caller's identity is already verified.", `import { route, type Server } from "@lineform/server";
 
 export default {
   requests: route({
@@ -79,7 +79,7 @@ export const SPECS: [string, string][] = [
   ["Access", "Declared per collection: private, shared, sent, collect or readonly. Requests use 15-minute tokens limited to one app, one person and one role."],
   ["Live updates", "A WebSocket sends the name of the collection that changed, never the data. Each device then refetches under its own access rules."],
   ["Server", "Request handlers in a separate isolate for each app, on Cloudflare Workers. It can reach the app's own data and the hosts the app declares."],
-  ["Network", "A content security policy blocks every host that isn't listed in euclid.json. People can see the list. API keys stay on the server."],
+  ["Network", "A content security policy blocks every host that isn't listed in lineform.json. People can see the list. API keys stay on the server."],
   ["Isolation", "In the iPhone app, each app has its own origin in WebKit. On the web it runs in a sandboxed iframe. Apps never get a person's session."],
   ["Versions", "Immutable. Going back means pointing the app at an earlier build, so it's immediate."],
   ["Tools", "A command line tool, a browser editor with live preview, and an MCP server. Projects include AGENTS.md and CLAUDE.md, so coding agents know the rules."],

@@ -31,11 +31,11 @@ export async function raw(method: string, url: string, opts: { token?: string; b
 }
 
 export const MANIFEST = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
-export const SOURCE = { "euclid.json": MANIFEST, "src/main.tsx": "console.log('hi')" };
+export const SOURCE = { "lineform.json": MANIFEST, "src/main.tsx": "console.log('hi')" };
 
 /** A tiny built bundle and its files.json. */
 export async function fakeBundle(label = "v1") {
-  const { sha256Hex } = await import("@euclid/contracts");
+  const { sha256Hex } = await import("@lineform/contracts");
   const files: Record<string, string> = {
     "index.html": `<!doctype html><script type="module" src="assets/main-${label}.js"></script>`,
     [`assets/main-${label}.js`]: `console.log(${JSON.stringify(label)})`,

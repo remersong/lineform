@@ -1,6 +1,6 @@
 // The web shell's stand-in for native dialogs (bridge `ui.dialog`): drawn by the shell, outside the app's iframe, so
 // an app can't fake or restyle it. Plain DOM so it works in every shell (web, editor preview, desktop preview).
-import type { DialogOptions } from "@euclid/bridge";
+import type { DialogOptions } from "@lineform/bridge";
 
 export function showDialog(opts: DialogOptions): Promise<string | null> {
   return new Promise((resolve) => {

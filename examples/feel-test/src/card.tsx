@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 import { TESTS } from "./tests";
 
 // The library card: one square per experiment, colored by how it felt, like a contribution graph.

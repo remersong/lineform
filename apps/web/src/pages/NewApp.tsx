@@ -1,6 +1,6 @@
 // Making an app from a folder or zip: one you changed on your computer, starting from the template or a download. It becomes
 // version 1, a draft. For making one with an AI, see Start.tsx.
-import { validateSource } from "@euclid/contracts";
+import { validateSource } from "@lineform/contracts";
 import { Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
@@ -31,11 +31,11 @@ export function NewAppDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const { files } = await readUpload(entries);
-      if (!files["euclid.json"]) throw new Error("That doesn't look like an app: there's no euclid.json. Upload the folder you downloaded, or a zip of it.");
+      if (!files["lineform.json"]) throw new Error("That doesn't look like an app: there's no lineform.json. Upload the folder you downloaded, or a zip of it.");
       const checked = validateSource(files);
       let manifestName = "";
       try {
-        manifestName = String((JSON.parse(files["euclid.json"]) as { name?: unknown }).name ?? "");
+        manifestName = String((JSON.parse(files["lineform.json"]) as { name?: unknown }).name ?? "");
       } catch {}
       setName(manifestName === "My App" ? "" : manifestName);
       setPrepared({ files, problems: checked.ok ? [] : checked.errors });
@@ -51,7 +51,7 @@ export function NewAppDialog({ onClose }: { onClose: () => void }) {
     try {
       const files = { ...prepared.files };
       try {
-        files["euclid.json"] = JSON.stringify({ ...JSON.parse(files["euclid.json"]!), name: name.trim() }, null, 2) + "\n";
+        files["lineform.json"] = JSON.stringify({ ...JSON.parse(files["lineform.json"]!), name: name.trim() }, null, 2) + "\n";
       } catch {}
       if (files["index.html"]) files["index.html"] = files["index.html"].replace(/<title>.*<\/title>/, `<title>${name.trim().replace(/[<&]/g, "")}</title>`);
       const app = await api.createApp(name.trim());

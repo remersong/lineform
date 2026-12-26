@@ -11,7 +11,7 @@ import { _electron as electron } from "playwright";
 const apiUrl = process.argv[2] ?? "http://localhost:8787";
 const root = path.resolve(import.meta.dirname, "..");
 const template = path.resolve(root, "../../templates/react");
-const scratch = mkdtempSync(path.join(tmpdir(), "euclid-desktop-e2e-"));
+const scratch = mkdtempSync(path.join(tmpdir(), "lineform-desktop-e2e-"));
 const pickFile = path.join(scratch, "pick.txt");
 const pick = (dir) => writeFileSync(pickFile, dir);
 const shots = process.env.SHOTS ?? path.join(root, "e2e-shots");
@@ -19,7 +19,7 @@ const step = (m) => console.log(`• ${m}`);
 
 const app = await electron.launch({
   args: [root],
-  env: { ...process.env, XDG_CONFIG_HOME: path.join(scratch, "config"), EUCLID_DESKTOP_PICK_FILE: pickFile, EUCLID_DESKTOP_HIDDEN: "1" },
+  env: { ...process.env, XDG_CONFIG_HOME: path.join(scratch, "config"), LINEFORM_DESKTOP_PICK_FILE: pickFile, LINEFORM_DESKTOP_HIDDEN: "1" },
 });
 const win = await app.firstWindow();
 await win.setViewportSize({ width: 1100, height: 760 });
@@ -43,7 +43,7 @@ try {
   await win.getByLabel("Server").fill(apiUrl);
   await win.getByRole("button", { name: "Sign in" }).click();
   await win.getByText("Your apps", { exact: true }).waitFor(); // the sign-in tagline also says "Your apps"
-  token = JSON.parse(read(path.join(scratch, "config/euclid/config.json"))).token;
+  token = JSON.parse(read(path.join(scratch, "config/lineform/config.json"))).token;
   step("signed in");
 
   // A new app: on the account and in a folder.
@@ -54,7 +54,7 @@ try {
   await win.getByRole("heading", { name: "Desktop Test" }).waitFor();
   await win.getByText("Changes in this folder (6)").waitFor(); // the template, starter card included
   const dir = path.join(scratch, "desktop-test");
-  if (!existsSync(path.join(dir, ".euclid/types/node_modules/@euclid/sdk/index.d.ts"))) throw new Error("type definitions weren't written");
+  if (!existsSync(path.join(dir, ".lineform/types/node_modules/@lineform/sdk/index.d.ts"))) throw new Error("type definitions weren't written");
   if (JSON.parse(read(path.join(dir, "tsconfig.json"))).extends) throw new Error("the template's repo-relative tsconfig should have been replaced");
   await win.getByLabel("Make it live").check();
   await win.getByRole("button", { name: "Push as new version" }).click();
@@ -71,7 +71,7 @@ try {
   step("edit on disk noticed (sidebar too) and pushed as version 2");
 
   // Someone else saves version 3; with no local changes, getting it is a plain replace.
-  const { appId } = JSON.parse(read(path.join(dir, ".euclid/project.json")));
+  const { appId } = JSON.parse(read(path.join(dir, ".lineform/project.json")));
   const v2 = (await api("GET", `/v1/apps/${appId}/deployments`))[0];
   const v3 = await api("POST", `/v1/apps/${appId}/deployments`, { baseDeploymentId: v2.id, files: { "src/index.css": read(cssFile).replace("#2563eb", "#16a34a") }, message: "Green theme" });
   await refresh();
@@ -111,7 +111,7 @@ try {
 
   // An app made elsewhere shows up as "Not on this Mac"; download it.
   const elsewhere = await api("POST", "/v1/apps", { name: "Made Elsewhere" });
-  const templateFiles = { "euclid.json": read(path.join(template, "euclid.json")), "index.html": read(path.join(template, "index.html")) };
+  const templateFiles = { "lineform.json": read(path.join(template, "lineform.json")), "index.html": read(path.join(template, "index.html")) };
   for (const f of ["App.tsx", "main.tsx", "index.css", "card.tsx"]) templateFiles[`src/${f}`] = read(path.join(template, "src", f));
   await api("POST", `/v1/apps/${elsewhere.id}/deployments`, { files: templateFiles, message: "first" });
   await refocus();
@@ -154,18 +154,18 @@ try {
   step(`saving a file updated the preview in ${Date.now() - t} ms`);
   await shot("6-live-preview");
 
-  // A collection that exists only in the local euclid.json works in the preview (dev session manifest).
-  const manifestFile = path.join(dir, "euclid.json");
+  // A collection that exists only in the local lineform.json works in the preview (dev session manifest).
+  const manifestFile = path.join(dir, "lineform.json");
   const m = JSON.parse(read(manifestFile));
   m.collections.notes = { access: "private" };
   writeFileSync(manifestFile, JSON.stringify(m, null, 2));
   writeFileSync(appFile, read(appFile).replaceAll('"items"', '"notes"'));
   await preview.getByPlaceholder("Add something").waitFor({ timeout: 10_000 });
-  await win.waitForTimeout(1500); // let the new token for the changed euclid.json arrive
+  await win.waitForTimeout(1500); // let the new token for the changed lineform.json arrive
   await preview.getByPlaceholder("Add something").fill("Unpushed collection works");
   await preview.getByRole("button", { name: "Add" }).click();
   await preview.getByText("Unpushed collection works").waitFor({ timeout: 10_000 });
-  step("a collection added only in the local euclid.json works in the preview");
+  step("a collection added only in the local lineform.json works in the preview");
 
   // A broken save keeps the last good preview and shows the errors; fixing it recovers.
   const good = read(appFile);

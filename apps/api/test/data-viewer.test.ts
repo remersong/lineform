@@ -7,7 +7,7 @@ async function appWithData() {
   const member = await signIn("member");
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Viewer" } })).json;
   const manifest = JSON.stringify({ name: "Viewer", collections: { notes: { access: "private" } } });
-  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": manifest, "src/main.tsx": "" } } })).json;
+  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": manifest, "src/main.tsx": "" } } })).json;
   await uploadBundle(owner.token, dep.id, await fakeBundle());
   await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
   await env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, 'member')").bind(app.id, member.accountId).run();

@@ -1,6 +1,6 @@
 // Marquee's data layer. Each person's list ("titles") and diary ("watches") are private; what OMDb and TVmaze know
 // about a title comes through the app's server (server/index.ts), which caches it.
-import { euclid, type Doc } from "@euclid/sdk";
+import { lineform, type Doc } from "@lineform/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Episode as SeasonEpisode, Info, Kind, Starter } from "../server/index";
 
@@ -134,14 +134,14 @@ function useAll<T>(collection: string, orderBy: string) {
     const all: Doc<T>[] = [];
     let cursor: string | undefined;
     do {
-      const page = await euclid.data.query<T>(collection, { orderBy, limit: 100, cursor });
+      const page = await lineform.data.query<T>(collection, { orderBy, limit: 100, cursor });
       all.push(...page.items);
       cursor = page.nextCursor;
     } while (cursor && all.length < 5000);
     if (mine === ticket.current && !inFlight.get(collection)) setItems(all);
   }, [collection, orderBy]);
   useEffect(() => {
-    euclid.ready().then(load, () => {});
+    lineform.ready().then(load, () => {});
     const store = {
       patch: (fn: (items: AnyDoc[]) => AnyDoc[]) => {
         ticket.current++; // drop any fetch that started before this change
@@ -152,7 +152,7 @@ function useAll<T>(collection: string, orderBy: string) {
     const set = stores.get(collection) ?? new Set();
     set.add(store);
     stores.set(collection, set);
-    const off = euclid.data.onChange(collection, () => void load());
+    const off = lineform.data.onChange(collection, () => void load());
     return () => {
       set.delete(store);
       off();
@@ -167,7 +167,7 @@ export const useWatches = () => useAll<Watch>("watches", "-date");
 // --- Writing ---
 
 // One entry per title per person: the id is the IMDb id plus who it belongs to.
-const entryId = (imdbId: string) => `${imdbId}_${euclid.user.id}`;
+const entryId = (imdbId: string) => `${imdbId}_${lineform.user.id}`;
 
 export async function addTitle(r: SearchResult, list: List) {
   const id = entryId(r.imdbId);
@@ -181,13 +181,13 @@ export async function addTitle(r: SearchResult, list: List) {
     addedAt: stamp(),
     ...(list === "watched" && { finishedAt: today() }),
   };
-  patchLocal("titles", (items) => [{ ...data, id, ownerId: euclid.user.id, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== id)]);
-  await saving("titles", euclid.data.set<Entry>("titles", id, data));
+  patchLocal("titles", (items) => [{ ...data, id, ownerId: lineform.user.id, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== id)]);
+  await saving("titles", lineform.data.set<Entry>("titles", id, data));
   // The rating and channel come along a moment later; the title doesn't wait for them.
   if (!isKnown(r)) return;
   const info = await titleInfo(r.imdbId).catch(() => null);
   if (!info) return;
-  const now = await euclid.data.get<Entry>("titles", id);
+  const now = await lineform.data.get<Entry>("titles", id);
   if (now) await updateEntry(now, { imdbRating: info.imdbRating, ...(!now.channel && { channel: channelFor(info.network) }) });
 }
 
@@ -208,16 +208,16 @@ export async function rematch(e: Doc<Entry>, r: SearchResult, watches: Doc<Watch
   became.set(e.id, id);
   const data: Entry = { ...old, imdbId: r.imdbId, kind: r.kind, title: r.title, year: r.year, poster: r.poster, check: false, imdbRating: null, seen: {}, progress: null, aka: e.aka ?? (e.title !== r.title ? e.title : null) };
   patchLocal("titles", (items) => [{ ...data, id, ownerId: e.ownerId, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== e.id && x.id !== id)]);
-  await saving("titles", euclid.data.set<Entry>("titles", id, data).then(() => euclid.data.remove("titles", e.id)));
+  await saving("titles", lineform.data.set<Entry>("titles", id, data).then(() => lineform.data.remove("titles", e.id)));
   const moved = watches.filter((w) => w.imdbId === e.imdbId);
-  if (moved.length) await saving("watches", Promise.all(moved.map((w) => euclid.data.update<Watch>("watches", w.id, { imdbId: r.imdbId, kind: r.kind, title: r.title, poster: r.poster }))));
+  if (moved.length) await saving("watches", Promise.all(moved.map((w) => lineform.data.update<Watch>("watches", w.id, { imdbId: r.imdbId, kind: r.kind, title: r.title, poster: r.poster }))));
   const info = await titleInfo(r.imdbId).catch(() => null);
   if (info) await updateEntry({ ...e, ...data, id }, { imdbRating: info.imdbRating });
 }
 
 export function updateEntry(e: Doc<Entry>, patch: Partial<Entry>) {
   patchLocal("titles", (items) => items.map((x) => (x.id === e.id ? { ...x, ...patch, updatedAt: stamp() } : x)));
-  return saving("titles", euclid.data.update<Entry>("titles", e.id, patch));
+  return saving("titles", lineform.data.update<Entry>("titles", e.id, patch));
 }
 
 export function moveTo(e: Doc<Entry>, list: List) {
@@ -231,24 +231,24 @@ export const giveUp = (e: Doc<Entry>, on: boolean) => updateEntry(e, on ? { rati
 /** Removes a title; returns a function that puts it back exactly as it was (for Undo). */
 export function removeEntry(e: Doc<Entry>) {
   patchLocal("titles", (items) => items.filter((x) => x.id !== e.id));
-  const done = saving("titles", euclid.data.remove("titles", e.id));
+  const done = saving("titles", lineform.data.remove("titles", e.id));
   return done.then(() => () => {
     const { id, ownerId: _o, createdAt: _c, updatedAt: _u, ...data } = e;
     patchLocal("titles", (items) => [e as unknown as AnyDoc, ...items]);
-    return saving("titles", euclid.data.set<Entry>("titles", id, data as Entry)).then(() => {});
+    return saving("titles", lineform.data.set<Entry>("titles", id, data as Entry)).then(() => {});
   });
 }
 
 function addWatch(w: Watch) {
-  const temp = { ...w, id: `local-${Math.random().toString(36).slice(2)}`, ownerId: euclid.user.id, createdAt: stamp(), updatedAt: stamp() };
+  const temp = { ...w, id: `local-${Math.random().toString(36).slice(2)}`, ownerId: lineform.user.id, createdAt: stamp(), updatedAt: stamp() };
   patchLocal("watches", (items) => [temp as unknown as AnyDoc, ...items].sort((a, b) => String(b.date).localeCompare(String(a.date))));
-  return saving("watches", euclid.data.insert<Watch>("watches", w));
+  return saving("watches", lineform.data.insert<Watch>("watches", w));
 }
 
 /** Deletes a diary entry; returns a function that adds it back (for Undo). */
 export function removeWatch(w: Doc<Watch>) {
   patchLocal("watches", (items) => items.filter((x) => x.id !== w.id));
-  return saving("watches", euclid.data.remove("watches", w.id)).then(() => () => {
+  return saving("watches", lineform.data.remove("watches", w.id)).then(() => () => {
     const { id: _i, ownerId: _o, createdAt: _c, updatedAt: _u, ...data } = w;
     return addWatch(data as Watch).then(() => {});
   });
@@ -506,17 +506,17 @@ export function find(all: Doc<Entry>[], q: string) {
 }
 
 // Ids are shared by everyone in the app, so this one carries whose it is.
-const prefsId = () => `list_${euclid.user.id}`;
+const prefsId = () => `list_${lineform.user.id}`;
 
 export function usePrefs() {
   const [prefs, setPrefs] = useState<Prefs>({});
   useEffect(() => {
-    euclid.ready().then(() => euclid.data.get<Prefs>("prefs", prefsId())).then((p) => p && setPrefs(p), () => {});
+    lineform.ready().then(() => lineform.data.get<Prefs>("prefs", prefsId())).then((p) => p && setPrefs(p), () => {});
   }, []);
   const change = useCallback((patch: Partial<Prefs>) => {
     setPrefs((old) => {
       const next = { ...old, ...patch };
-      void euclid.data.set("prefs", prefsId(), { sort: next.sort ?? "recent", people: next.people ?? [] }).catch(() => {});
+      void lineform.data.set("prefs", prefsId(), { sort: next.sort ?? "recent", people: next.people ?? [] }).catch(() => {});
       return next;
     });
   }, []);
@@ -539,7 +539,7 @@ export async function bringIn(have: Entry[], onProgress: (done: number) => void)
   onProgress(done);
   const worker = async () => {
     for (let x = todo.shift(); x; x = todo.shift()) {
-      const save = () => euclid.data.set<Entry>("titles", entryId(x!.imdbId), x!);
+      const save = () => lineform.data.set<Entry>("titles", entryId(x!.imdbId), x!);
       await save().catch(() => new Promise((r) => setTimeout(r, 800)).then(save));
       onProgress(++done);
     }
@@ -553,7 +553,7 @@ export async function bringIn(have: Entry[], onProgress: (done: number) => void)
 // --- The server: search and what's known about a title ---
 
 async function server<T>(path: string, init?: { method: string; body: unknown }): Promise<T> {
-  const res = await euclid.server.fetch(path, init && { method: init.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) });
+  const res = await lineform.server.fetch(path, init && { method: init.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) });
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.message ?? json?.error?.message ?? "Couldn't reach the server");
   return json as T;

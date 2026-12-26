@@ -202,7 +202,7 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         }
-        .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "EuclidScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
+        .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "LineformScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { topColor; Color.library }.ignoresSafeArea())
@@ -345,7 +345,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 LogoDrawing().frame(width: 72, height: 72).padding(.bottom, 10)
                 Text("No apps yet").font(.hub(.title3).bold())
-                Text("Make one with the desktop app, the web editor, or `euclid create`. Apps people share with you show up here too.")
+                Text("Make one with the desktop app, the web editor, or `lineform create`. Apps people share with you show up here too.")
                     .font(.hub(.subheadline)).foregroundStyle(.secondary)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -456,7 +456,7 @@ struct LibraryView: View {
             self.error = error.localizedDescription
         }
         // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, profile:<person id>, pages, page:<name>, bottom or scroll:<points> (scroll down).
-        if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
+        if let screen = UserDefaults.standard.string(forKey: "LineformScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
             if parts[0] == "unwrap", let app { unwrapping = app }

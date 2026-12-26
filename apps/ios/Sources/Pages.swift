@@ -196,7 +196,7 @@ struct HubHeader: View {
         HStack(spacing: 14) {
             ForEach(favorites) { app in
                 IconView(design: app.design, size: 38, depth: false)
-                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.35), lineWidth: 1.5).padding(-1.5))
+                    .overlay(LineformTile().strokeBorder(.white.opacity(0.35), lineWidth: 1.5).padding(-1.5))
                     .contentShape(Rectangle())
                     .onTapGesture { onOpenApp(app) }
                     .onLongPressGesture { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); onEditFavorites() }

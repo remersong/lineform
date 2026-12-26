@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/builder",
+  "name": "@lineform/builder",
   "private": true,
   "type": "module",
   "exports": {
@@ -14,15 +14,15 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/contracts": "workspace:*",
+    "@lineform/contracts": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {
-    "@euclid/card": "workspace:*",
-    "@euclid/sdk": "workspace:*",
-    "@euclid/server": "workspace:*",
-    "@euclid/ui": "workspace:*",
+    "@lineform/card": "workspace:*",
+    "@lineform/sdk": "workspace:*",
+    "@lineform/server": "workspace:*",
+    "@lineform/ui": "workspace:*",
     "@types/node": "^26.6.12",
     "clsx": "2.1.1",
     "date-fns": "4.4.0",

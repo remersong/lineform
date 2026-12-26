@@ -2,7 +2,7 @@
 // It gets no bindings except the Lineform object below, whose app and env are fixed by the API when the isolate is
 // called (never chosen by the code), and every outbound fetch comes back through Outbound, which allows only the
 // app's declared hosts.
-import type { Manifest } from "@euclid/contracts";
+import type { Manifest } from "@lineform/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { groupMembers, introduce, appSharing, connect } from "./connections";
 import { blockedWith } from "./blocks";
@@ -19,7 +19,7 @@ import type { Env } from "./env";
 export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string; space?: string; user?: string; origin?: string };
 
 /** The server code's only way into Lineform. Each method is an RPC back into the API, scoped by `ctx.props`. */
-export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
+export class LineformBinding extends WorkerEntrypoint<Env, ServerScope> {
   whoami() {
     return { appId: this.ctx.props.appId, env: this.ctx.props.env, space: this.ctx.props.space ?? null };
   }
@@ -31,7 +31,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     )
       .bind(deploymentId, appId)
       .first<{ manifest: string | null; owner_id: string }>();
-    if (!row?.manifest) throw new Error("This version has no euclid.json");
+    if (!row?.manifest) throw new Error("This version has no lineform.json");
     const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection, space));
     return serverData(this.env.DB, { app: appId, env, space, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
   }
@@ -101,7 +101,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return results;
   }
   async spacesCreate(name: string, ownerId?: string) {
-    if ((await appSharing(this.env.DB, this.ctx.props.appId)).groups !== "spaces") throw new ApiError(403, "forbidden", 'Groups need "sharing": "groups" in euclid.json');
+    if ((await appSharing(this.env.DB, this.ctx.props.appId)).groups !== "spaces") throw new ApiError(403, "forbidden", 'Groups need "sharing": "groups" in lineform.json');
     const owner = ownerId ?? this.ctx.props.user ?? (await this.owner());
     await this.member(owner);
     const clean = String(name).trim().slice(0, 60);
@@ -182,7 +182,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
   }
 }
 
-/** Matches a host against euclid.json `connects` (exact, or `*.example.com` for subdomains). */
+/** Matches a host against lineform.json `connects` (exact, or `*.example.com` for subdomains). */
 export function hostAllowed(host: string, connects: readonly string[]) {
   return connects.some((c) => (c.startsWith("*.") ? host.endsWith(c.slice(1)) && host.length > c.length - 1 : host === c));
 }
@@ -211,14 +211,14 @@ export class Outbound extends WorkerEntrypoint<Env, OutboundProps> {
       }
     }
     if (url.protocol !== "https:" || !hostAllowed(url.hostname, this.ctx.props.connects)) {
-      return new Response(`${url.hostname} isn't in this app's "connects" or "services" in euclid.json`, { status: 403 });
+      return new Response(`${url.hostname} isn't in this app's "connects" or "services" in lineform.json`, { status: 403 });
     }
     return fetch(request);
   }
 }
 
 type Exports = {
-  EuclidBinding: (opts: { props: ServerScope }) => Fetcher;
+  LineformBinding: (opts: { props: ServerScope }) => Fetcher;
   Outbound: (opts: { props: OutboundProps }) => Fetcher;
 };
 
@@ -237,7 +237,7 @@ export function runServer(
     compatibilityDate: "2026-12-01",
     mainModule: "server.js",
     modules: { "server.js": await server.code() },
-    env: { EUCLID: exports.EuclidBinding({ props: server.scope }) },
+    env: { LINEFORM: exports.LineformBinding({ props: server.scope }) },
     globalOutbound: exports.Outbound({ props: { appId: server.scope.appId, connects: server.connects, services: server.services ?? {} } }),
     limits: { cpuMs: 50, subRequests: 20 },
   }));

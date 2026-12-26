@@ -9,7 +9,7 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 const repo = path.resolve(import.meta.dirname, "../../..");
 const tsc = path.join(path.dirname(require.resolve("typescript/package.json")), "bin/tsc");
-const tmp = mkdtempSync(path.join(tmpdir(), "euclid-editor-types-"));
+const tmp = mkdtempSync(path.join(tmpdir(), "lineform-editor-types-"));
 const types = {};
 
 function emit(pkg, entries) {
@@ -22,7 +22,7 @@ function emit(pkg, entries) {
       "--rootDir", src, "--outDir", out],
     { cwd: path.join(repo, "packages", pkg), stdio: "inherit" },
   );
-  for (const f of readdirSync(out)) types[`file:///node_modules/@euclid/${pkg}/${f}`] = readFileSync(path.join(out, f), "utf8");
+  for (const f of readdirSync(out)) types[`file:///node_modules/@lineform/${pkg}/${f}`] = readFileSync(path.join(out, f), "utf8");
 }
 
 emit("bridge", ["index.ts"]);

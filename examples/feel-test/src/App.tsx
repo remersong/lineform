@@ -1,6 +1,6 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid, useQuery } from "@euclid/sdk/react";
-import { Navigator, ToastProvider, useNavigator } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform, useQuery } from "@lineform/sdk/react";
+import { Navigator, ToastProvider, useNavigator } from "@lineform/ui";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Demo } from "./demos";
@@ -26,15 +26,15 @@ const KIND_LABEL: Record<Test["kind"], string> = {
 };
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   useEffect(() => {
-    if (ready) euclid.shell.setTitle("Feel Test");
+    if (ready) lineform.shell.setTitle("Feel Test");
   }, [ready]);
 
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
   if (!ready) return <p className="p-6 text-slate-500">Loading…</p>;
 
-  // A real navigation stack from @euclid/ui: tests slide in, and you can drag back from the left edge.
+  // A real navigation stack from @lineform/ui: tests slide in, and you can drag back from the left edge.
   return (
     <div style={{ height: "100dvh" }}>
       <ToastProvider>
@@ -108,7 +108,7 @@ function Detail({ test }: { test: Test }) {
     setSaving(verdict);
     setProblem(null);
     try {
-      await euclid.data.set("ratings", test.id, { verdict, surface: euclid.surface, ...(note.trim() && { note: note.trim() }) });
+      await lineform.data.set("ratings", test.id, { verdict, surface: lineform.surface, ...(note.trim() && { note: note.trim() }) });
     } catch (e) {
       setProblem(`Couldn't save: ${(e as Error).message}`);
     } finally {

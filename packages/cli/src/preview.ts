@@ -2,8 +2,8 @@
 // process for short-lived preview tokens, so the account's own token never reaches a browser.
 import { watch } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { appCsp, contentTypeFor, SERVER_FILE, type Manifest } from "@euclid/contracts";
-import { collectSource, LocalError, type Api, type App, type Project } from "@euclid/local";
+import { appCsp, contentTypeFor, SERVER_FILE, type Manifest } from "@lineform/contracts";
+import { collectSource, LocalError, type Api, type App, type Project } from "@lineform/local";
 import CLIENT from "preview-client-code";
 import { buildSource } from "./site-host";
 
@@ -57,7 +57,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const watcher = watching && watch(project.dir, { recursive: true }, (_e, file) => {
-    if (!file || !/^(euclid\.json|index\.html|(src|server)([/\\]|$))/.test(String(file))) return;
+    if (!file || !/^(lineform\.json|index\.html|(src|server)([/\\]|$))/.test(String(file))) return;
     clearTimeout(timer);
     timer = setTimeout(() => void rebuild(), 120);
   });

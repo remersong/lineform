@@ -16,9 +16,9 @@ describe("setting up an AI tool", () => {
     const me = await signIn();
     const app = (await call("POST", "/v1/apps", { token: me.token, body: { name: "Turns" } })).json;
     const { files } = (await call("GET", "/v1/template", { token: me.token })).json;
-    const source = { "euclid.json": files["euclid.json"], "index.html": files["index.html"], "src/main.tsx": files["src/main.tsx"] };
+    const source = { "lineform.json": files["lineform.json"], "index.html": files["index.html"], "src/main.tsx": files["src/main.tsx"] };
     const save = (icon?: string) =>
-      call("POST", `/v1/apps/${app.id}/deployments`, { token: me.token, body: { files: { ...source, ...(icon && { "euclid.json": JSON.stringify({ name: "Turns", icon, color: "#7c3aed", collections: { chores: { access: "shared" } } }) }) } } });
+      call("POST", `/v1/apps/${app.id}/deployments`, { token: me.token, body: { files: { ...source, ...(icon && { "lineform.json": JSON.stringify({ name: "Turns", icon, color: "#7c3aed", collections: { chores: { access: "shared" } } }) }) } } });
     const icon = async () => (await call("GET", `/v1/apps/${app.id}`, { token: me.token })).json.iconDesign;
     expect((await save()).status).toBe(201);
     expect(await icon()).toBeNull();

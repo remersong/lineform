@@ -1,4 +1,4 @@
--- Spaces (ADR-033): separate groups inside one app ("groups": "spaces" in euclid.json), each with its own people and
+-- Spaces (ADR-033): separate groups inside one app ("groups": "spaces" in lineform.json), each with its own people and
 -- its own data. Apps with one group keep space_id = '' everywhere, so nothing changes for them.
 create table spaces (
   id         text primary key,

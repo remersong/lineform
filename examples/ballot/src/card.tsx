@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 
 type Poll = { question: string; options: string[]; closed?: boolean; closesAt?: string | null };
 

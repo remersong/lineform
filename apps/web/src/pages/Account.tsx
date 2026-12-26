@@ -72,7 +72,7 @@ export function Account({ onSignedOut }: { onSignedOut: () => void }) {
 
         <section className="space-y-2 text-sm text-muted">
           <h2 className="font-medium text-ink">Build apps from a terminal</h2>
-          <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs text-slate-100">{`euclid login --api ${location.origin}\neuclid create "My App"\neuclid deploy --promote`}</pre>
+          <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs text-slate-100">{`lineform login --api ${location.origin}\nlineform create "My App"\nlineform deploy --promote`}</pre>
         </section>
         <button className={subtleButtonClass} onClick={signOut}>
           <LogOut className="size-4" /> Sign out
@@ -156,7 +156,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
 
 /** "What's new" in Home's Activity: the maker's note when an app you use gets a new version. On by default. */
 function WhatsNewSetting() {
-  const [on, setOn] = useState(() => localStorage.getItem("euclid.whatsNew") !== "off");
+  const [on, setOn] = useState(() => localStorage.getItem("lineform.whatsNew") !== "off");
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-medium text-muted">Home</h2>
@@ -170,7 +170,7 @@ function WhatsNewSetting() {
           checked={on}
           onChange={(e) => {
             setOn(e.target.checked);
-            localStorage.setItem("euclid.whatsNew", e.target.checked ? "on" : "off");
+            localStorage.setItem("lineform.whatsNew", e.target.checked ? "on" : "off");
           }}
           className="size-5 accent-[var(--brand)]"
         />

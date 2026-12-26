@@ -190,7 +190,7 @@ importers:
       '@cloudflare/workers-oauth-provider':
         specifier: 1.5.0
         version: 1.5.0
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@modelcontextprotocol/server':
@@ -224,23 +224,23 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@euclid/builder':
+      '@lineform/builder':
         specifier: workspace:*
         version: link:../../packages/builder
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@euclid/local':
+      '@lineform/local':
         specifier: workspace:*
         version: link:../../packages/local
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
-      '@euclid/bridge':
+      '@lineform/bridge':
         specifier: workspace:*
         version: link:../../packages/bridge
-      '@euclid/shell-kit':
+      '@lineform/shell-kit':
         specifier: workspace:*
         version: link:../../packages/shell-kit
       '@tailwindcss/vite':
@@ -285,16 +285,16 @@ importers:
 
   apps/web:
     dependencies:
-      '@euclid/bridge':
+      '@lineform/bridge':
         specifier: workspace:*
         version: link:../../packages/bridge
-      '@euclid/builder':
+      '@lineform/builder':
         specifier: workspace:*
         version: link:../../packages/builder
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@euclid/shell-kit':
+      '@lineform/shell-kit':
         specifier: workspace:*
         version: link:../../packages/shell-kit
       esbuild-wasm:
@@ -319,7 +319,7 @@ importers:
         specifier: 0.1.3
         version: 0.1.3
     devDependencies:
-      '@euclid/runtime':
+      '@lineform/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
       '@tailwindcss/vite':
@@ -349,10 +349,10 @@ importers:
 
   examples/ballot:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -365,10 +365,10 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@types/react':
@@ -383,10 +383,10 @@ importers:
 
   examples/et-tu:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       date-fns:
@@ -402,7 +402,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -417,10 +417,10 @@ importers:
 
   examples/feel-test:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -433,7 +433,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -448,10 +448,10 @@ importers:
 
   examples/last-time:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       date-fns:
@@ -467,7 +467,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -482,10 +482,10 @@ importers:
 
   examples/liquor-finder:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       react:
@@ -495,7 +495,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -510,10 +510,10 @@ importers:
 
   examples/marquee:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -526,10 +526,10 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@types/react':
@@ -544,10 +544,10 @@ importers:
 
   examples/meds:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       date-fns:
@@ -563,7 +563,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -578,10 +578,10 @@ importers:
 
   examples/nudge:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       date-fns:
@@ -597,7 +597,7 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
       '@types/react':
@@ -612,10 +612,10 @@ importers:
 
   examples/pantry:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -628,10 +628,10 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@types/react':
@@ -646,10 +646,10 @@ importers:
 
   examples/picks:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -662,10 +662,10 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@types/react':
@@ -690,7 +690,7 @@ importers:
 
   packages/builder:
     dependencies:
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../contracts
       esbuild-wasm:
@@ -700,16 +700,16 @@ importers:
         specifier: 4.3.5
         version: 4.3.5
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../card
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../sdk
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../server
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../ui
       '@types/node':
@@ -766,19 +766,19 @@ importers:
 
   packages/cli:
     dependencies:
-      '@euclid/bridge':
+      '@lineform/bridge':
         specifier: workspace:*
         version: link:../bridge
-      '@euclid/builder':
+      '@lineform/builder':
         specifier: workspace:*
         version: link:../builder
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@euclid/local':
+      '@lineform/local':
         specifier: workspace:*
         version: link:../local
-      '@euclid/shell-kit':
+      '@lineform/shell-kit':
         specifier: workspace:*
         version: link:../shell-kit
       esbuild-wasm:
@@ -822,10 +822,10 @@ importers:
 
   packages/local:
     dependencies:
-      '@euclid/builder':
+      '@lineform/builder':
         specifier: workspace:*
         version: link:../builder
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../contracts
       esbuild:
@@ -844,10 +844,10 @@ importers:
 
   packages/runtime:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../ui
       react:
@@ -863,7 +863,7 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@euclid/bridge':
+      '@lineform/bridge':
         specifier: workspace:*
         version: link:../bridge
     devDependencies:
@@ -888,10 +888,10 @@ importers:
 
   packages/shell-kit:
     dependencies:
-      '@euclid/bridge':
+      '@lineform/bridge':
         specifier: workspace:*
         version: link:../bridge
-      '@euclid/contracts':
+      '@lineform/contracts':
         specifier: workspace:*
         version: link:../contracts
       zod:
@@ -910,7 +910,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../sdk
       motion:
@@ -1040,13 +1040,13 @@ importers:
 
   templates/examples:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       date-fns:
@@ -1071,10 +1071,10 @@ importers:
 
   templates/react:
     dependencies:
-      '@euclid/sdk':
+      '@lineform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@euclid/ui':
+      '@lineform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -1087,10 +1087,10 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@euclid/card':
+      '@lineform/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
+      '@lineform/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@types/react':

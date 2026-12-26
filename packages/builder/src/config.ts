@@ -5,9 +5,9 @@ export const ALLOWED_IMPORTS = [
   "react/jsx-runtime",
   "react-dom",
   "react-dom/client",
-  "@euclid/sdk",
-  "@euclid/sdk/react",
-  "@euclid/ui",
+  "@lineform/sdk",
+  "@lineform/sdk/react",
+  "@lineform/ui",
   "lucide-react",
   "date-fns",
   "clsx",
@@ -20,11 +20,11 @@ export const ALLOWED_IMPORTS = [
  * What an app's card (src/card.tsx, ADR-029) may import: React to draw with, its types, icons and date helpers. Not the
  * SDK: a card gets its data passed in and can't call anything.
  */
-export const CARD_IMPORTS = ["react", "react/jsx-runtime", "react-dom/client", "@euclid/card", "lucide-react", "date-fns", "clsx"] as const;
+export const CARD_IMPORTS = ["react", "react/jsx-runtime", "react-dom/client", "@lineform/card", "lucide-react", "date-fns", "clsx"] as const;
 export const CARD_ENTRIES = ["/src/card.tsx", "/src/card.ts"];
 
 /** What an app's backend (server/, ADR-031) may import. Not React, the SDK or the kit: it runs on Lineform's servers. */
-export const SERVER_IMPORTS = ["@euclid/server", "zod", "zod/mini", "date-fns"] as const;
+export const SERVER_IMPORTS = ["@lineform/server", "zod", "zod/mini", "date-fns"] as const;
 export const SERVER_ENTRIES = ["/server/index.ts", "/server/index.js"];
 /** Workers run current V8, so the backend isn't held back to the hub's Safari. */
 export const SERVER_TARGET = ["es2022"];
@@ -39,9 +39,9 @@ export const RUNTIME_MODULES: Record<string, string> = {
   "react/jsx-runtime": "react-jsx-runtime",
   "react-dom": "react-dom",
   "react-dom/client": "react-dom-client",
-  "@euclid/sdk": "euclid-sdk",
-  "@euclid/sdk/react": "euclid-sdk-react",
-  "@euclid/ui": "euclid-ui",
+  "@lineform/sdk": "lineform-sdk",
+  "@lineform/sdk/react": "lineform-sdk-react",
+  "@lineform/ui": "lineform-ui",
 };
 
 export const DEFINE = { "process.env.NODE_ENV": '"production"' };

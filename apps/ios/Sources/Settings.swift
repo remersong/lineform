@@ -272,7 +272,7 @@ private struct FavoritesDial: View {
                     .frame(width: 472, height: 472)
                     .position(pivot)
                 ForEach(0..<count, id: \.self) { i in
-                    EuclidTile().strokeBorder(.white.opacity(i == target ? 0.7 : 0.28), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    LineformTile().strokeBorder(.white.opacity(i == target ? 0.7 : 0.28), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                         .frame(width: 44, height: 44)
                         .position(spot(i, pivot: pivot))
                 }
@@ -283,7 +283,7 @@ private struct FavoritesDial: View {
                         // Off the dial: letting go takes it out of your favorites.
                         .overlay {
                             if removing {
-                                EuclidTile().fill(.black.opacity(0.5))
+                                LineformTile().fill(.black.opacity(0.5))
                                     .overlay(GlyphView(name: "minus", size: 20, color: .white))
                                     .transition(.opacity)
                             }

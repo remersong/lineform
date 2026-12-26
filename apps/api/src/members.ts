@@ -2,7 +2,7 @@
 // can change anything), member (uses the app; access modes decide what they see). docs/api.md
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { sharingOf } from "@euclid/contracts";
+import { sharingOf } from "@lineform/contracts";
 import { isBlocked } from "./blocks";
 import { appSharing, assertCanShare, liveManifest } from "./connections";
 import { appInvitations, leaveApp, sendInvitation } from "./invitations";
@@ -158,7 +158,7 @@ export const appMemberRoutes = new Hono<DataEnv>();
 appMemberRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET"], maxAge: 86400 }));
 appMemberRoutes.use("*", requireAppToken);
 
-/** Requests to connect involving the person using the app, made in this app (euclid.people.requests()). */
+/** Requests to connect involving the person using the app, made in this app (lineform.people.requests()). */
 appMemberRoutes.get("/requests", async (c) => {
   const claims = c.get("claims");
   const { results } = await c.env.DB.prepare(

@@ -73,7 +73,7 @@ create table deployments (
   parent_id     uuid references deployments(id),
   status        text not null check (status in ('source_only','ready','failed')),
   message       text,
-  manifest      jsonb,                                     -- parsed euclid.json, set when ready
+  manifest      jsonb,                                     -- parsed lineform.json, set when ready
   build_log     text,
   created_by    uuid not null references accounts(id),
   created_via   text not null check (created_via in ('cli','mcp','web')),
@@ -263,7 +263,7 @@ directions and any removal.
   in "sent" ones.
 - `preview` env data can be wiped by the owner at any time (`DELETE /v1/apps/:id/data?env=preview`).
 
-## Collection access modes (declared in `euclid.json`)
+## Collection access modes (declared in `lineform.json`)
 | Mode | Read | Create | Update / delete | Use case |
 |---|---|---|---|---|
 | `private` | own docs | any member | own docs | each person's own notes |

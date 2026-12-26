@@ -14,7 +14,7 @@ mkdirSync(shots, { recursive: true });
 const templateDir = path.resolve(import.meta.dirname, "../../../templates/react");
 
 function source(dir) {
-  const files = { "euclid.json": readFileSync(path.join(dir, "euclid.json"), "utf8"), "index.html": readFileSync(path.join(dir, "index.html"), "utf8") };
+  const files = { "lineform.json": readFileSync(path.join(dir, "lineform.json"), "utf8"), "index.html": readFileSync(path.join(dir, "index.html"), "utf8") };
   const walk = (rel) => {
     for (const name of readdirSync(path.join(dir, rel))) {
       const r = `${rel}/${name}`;
@@ -78,7 +78,7 @@ try {
   step("data saved through the SDK");
 
   // Version 2 arrives (e.g. Claude changed the heading). The owner sees it without visiting the app page.
-  await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">{euclid.app.name}<", ">Version Two<") }, "Rename the heading");
+  await deploy({ "src/App.tsx": v1["src/App.tsx"].replace(">{lineform.app.name}<", ">Version Two<") }, "Rename the heading");
   await page.goto(base);
   await page.getByText(/version 2 is ready to try/).waitFor(); // Home's Activity: a version to try
   await shot("2-home-new-version");
@@ -163,8 +163,8 @@ try {
   step("editor: TypeScript flags a type error as you type");
   await deleteCurrentLine();
   await page.locator(".monaco-editor .squiggly-error").first().waitFor({ state: "detached", timeout: 30_000 });
-  // Only an error if the SDK's types loaded (otherwise `euclid` would be `any`).
-  await page.keyboard.type("\nexport const x = euclid.data.notARealMethod;");
+  // Only an error if the SDK's types loaded (otherwise `lineform` would be `any`).
+  await page.keyboard.type("\nexport const x = lineform.data.notARealMethod;");
   await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 30_000 });
   step("editor: knows the SDK's types");
   await deleteCurrentLine();

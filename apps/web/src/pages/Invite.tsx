@@ -108,7 +108,7 @@ export function Invite({ by }: { by: InviteRef }) {
               </button>
               {info.needsApproval && <p className="text-[13px] text-muted">Someone in {info.app.name} lets you in.</p>}
               {"token" in by && (
-                <a href={`euclid://invite/${by.token}`} className="block text-sm text-muted underline">
+                <a href={`lineform://invite/${by.token}`} className="block text-sm text-muted underline">
                   Open in the {NAME} iPhone app
                 </a>
               )}

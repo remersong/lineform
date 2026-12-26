@@ -1,13 +1,13 @@
 // Native feel applied by the builder to every app (ADR-026): a base stylesheet and viewport settings. Apps
-// can override the styles. The warnings about webby patterns are in @euclid/contracts (sourceAdvice).
+// can override the styles. The warnings about webby patterns are in @lineform/contracts (sourceAdvice).
 
 /**
  * Injected first, in its own cascade layer, so it has the lowest priority: Tailwind's layers and any app CSS win.
  * Each rule removes a "this is a website" tell on iPhone.
  */
-export const BASE_CSS = `@layer euclid-base {
+export const BASE_CSS = `@layer lineform-base {
   /* Screens fit the phone: the page itself never scrolls, like a native screen. Lists scroll inside their own area
-     (@euclid/ui's Scroll, or overflow-y-auto). If content still doesn't fit, @euclid/sdk lets the page scroll and
+     (@lineform/ui's Scroll, or overflow-y-auto). If content still doesn't fit, @lineform/sdk lets the page scroll and
      warns, so nothing is out of reach. */
   html, body {
     height: 100%;

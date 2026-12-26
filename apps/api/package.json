@@ -1,18 +1,18 @@
 {
-  "name": "@euclid/api",
+  "name": "@lineform/api",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "db:migrate:local": "wrangler d1 migrations apply euclid --local",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy": "wrangler deploy",
     "make-template": "node scripts/make-template.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.5.0",
-    "@euclid/contracts": "workspace:*",
+    "@lineform/contracts": "workspace:*",
     "@modelcontextprotocol/server": "2.6.0",
     "agents": "0.38.1",
     "hono": "^5.0.5",

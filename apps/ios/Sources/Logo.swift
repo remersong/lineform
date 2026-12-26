@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The name people see in the hub. A working name (CLAUDE.md, Renaming): change it here and in project.yml.
+/// The name people see in the hub. Changing it: docs/renaming.md.
 enum Brand { static let name = "Lineform" }
 
 /// The logo: a half circle above, its twin turned upside down below, and two linked rings between them. The same drawing

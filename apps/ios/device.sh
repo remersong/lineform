@@ -45,14 +45,14 @@ if [ "$PAIRING" != "paired" ]; then
 fi
 echo "Phone: ${NAME//_/ }   Team: $TEAM   App id: $BUNDLE_ID   API: $API"
 
-(cd ../.. && pnpm --filter @euclid/runtime build >/dev/null && pnpm --filter @euclid/glyphs build >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
+(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
 xcodegen generate -q
-xcodebuild -project Euclid.xcodeproj -scheme Euclid -configuration Debug -destination "id=$UDID" -derivedDataPath build-device \
+xcodebuild -project Lineform.xcodeproj -scheme Lineform -configuration Debug -destination "id=$UDID" -derivedDataPath build-device \
   DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CODE_SIGN_STYLE=Automatic \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build -quiet
 
-xcrun devicectl device install app --device "$COREDEVICE" build-device/Build/Products/Debug-iphoneos/Euclid.app >/dev/null
+xcrun devicectl device install app --device "$COREDEVICE" build-device/Build/Products/Debug-iphoneos/Lineform.app >/dev/null
 echo "Installed. Launching…"
-xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -EuclidAPI "$API" ${EMAIL:+-EuclidDevEmail "$EMAIL"} >/dev/null \
+xcrun devicectl device process launch --terminate-existing --device "$COREDEVICE" "$BUNDLE_ID" -- -LineformAPI "$API" ${EMAIL:+-LineformDevEmail "$EMAIL"} >/dev/null \
   || echo "Couldn't launch it from here (usually: trust the developer first in Settings → General → VPN & Device Management). Then open Lineform on the phone."
 if [ -n "$EMAIL" ]; then echo "On the phone: sign in with $EMAIL and server $API if asked."; else echo "On the phone: tap Continue with Google (server $API)."; fi

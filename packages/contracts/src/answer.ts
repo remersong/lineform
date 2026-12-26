@@ -23,14 +23,14 @@ const FENCE = /^\s*(```|~~~)/;
  */
 export function placeFile(name: string, known: string[] = []): string {
   const clean = name.replace(/\\/g, "/").replace(/^\.?\/+/, "").replace(/ ?\(\d+\)(?=\.[a-z]+$)/, "");
-  if (clean.includes("/")) return clean.match(/(?:^|\/)((?:src|server)\/.+|euclid\.json|index\.html)$/)?.[1] ?? clean;
+  if (clean.includes("/")) return clean.match(/(?:^|\/)((?:src|server)\/.+|lineform\.json|index\.html)$/)?.[1] ?? clean;
   const same = known.filter((k) => k.split("/").pop() === clean);
   if (same.length === 1) return same[0]!;
-  if (clean === "euclid.json" || clean === "index.html") return clean;
+  if (clean === "lineform.json" || clean === "index.html") return clean;
   return clean === "index.ts" || clean === "server.ts" ? "server/index.ts" : `src/${clean}`;
 }
 
-const PATH = /(?:^|[\s`*"'(:])((?:(?:src|server)\/[\w@./-]+\.(?:tsx?|jsx?|css|json))|euclid\.json|index\.html|[A-Z]\w*\.tsx|data\.ts|card\.tsx|main\.tsx)(?=$|[\s`*"'):,])/;
+const PATH = /(?:^|[\s`*"'(:])((?:(?:src|server)\/[\w@./-]+\.(?:tsx?|jsx?|css|json))|lineform\.json|index\.html|[A-Z]\w*\.tsx|data\.ts|card\.tsx|main\.tsx)(?=$|[\s`*"'):,])/;
 
 /** A comment that is a file's name, not one that mentions a file. */
 const nameInComment = (comment: string) => (/^(?:FILE: *)?[\w@./-]+\.\w+$/i.test(comment) ? comment.match(PATH)?.[1] : undefined);
@@ -71,11 +71,11 @@ function known(code: string): string | null {
   const first = code.trimStart().split("\n")[0]!.match(/^(?:\/\/|\/\*|<!--)\s*(.+?)\s*(?:\*\/|-->)?$/)?.[1];
   const named = first && nameInComment(first);
   if (named) return placeFile(named);
-  if (isJson(code)) return "name" in (JSON.parse(code) as object) ? "euclid.json" : null;
+  if (isJson(code)) return "name" in (JSON.parse(code) as object) ? "lineform.json" : null;
   if (/^\s*<!doctype html/i.test(code)) return "index.html";
   if (/createRoot\(/.test(code)) return "src/main.tsx";
-  if (/from\s*["']@euclid\/server["']/.test(code)) return "server/index.ts";
-  if (/from\s*["']@euclid\/card["']/.test(code)) return "src/card.tsx";
+  if (/from\s*["']@lineform\/server["']/.test(code)) return "server/index.ts";
+  if (/from\s*["']@lineform\/card["']/.test(code)) return "src/card.tsx";
   if (/export\s+(default\s+)?function\s+App\b|export\s+const\s+App\b|export\s+default\s+App\b/.test(code)) return "src/App.tsx";
   if (/^\s*(@import|@theme|:root|body\s*\{)/m.test(code) && !/^\s*(import|export)\s/m.test(code)) return "src/index.css";
   return null;

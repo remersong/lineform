@@ -13,16 +13,16 @@ run() { echo "> $*"; node lineform.mjs "$@"; }
 run new "Early" 2>&1 | grep -q "lineform.mjs login" || fail "new before login should say to sign in"
 run login --email "helper-$$-$(date +%s)@example.com"
 run new "Turns: ours" # from a temporary folder, so it goes where the person keeps apps
-[ -f "$dir/Apps/Turns ours/euclid.json" ] || fail "the app's folder"
+[ -f "$dir/Apps/Turns ours/lineform.json" ] || fail "the app's folder"
 [ ! -e "$dir/src" ] || fail "nothing should be left in the temporary folder"
 mv "$dir/Apps/Turns ours" "$dir/Moved" # the folder is theirs to move
 node "$dir/Moved/lineform.mjs" check || fail "check by full path"
 cd "$dir/Moved"
-for f in AGENTS.md CLAUDE.md EXAMPLES.md euclid.json src/App.tsx .claude/launch.json .euclid/types/node_modules/@euclid/sdk/index.d.ts; do [ -f "$f" ] || fail "missing $f"; done
-[ -e .euclid/project.json ] || fail "not linked"
+for f in AGENTS.md CLAUDE.md EXAMPLES.md lineform.json src/App.tsx .claude/launch.json .lineform/types/node_modules/@lineform/sdk/index.d.ts; do [ -f "$f" ] || fail "missing $f"; done
+[ -e .lineform/project.json ] || fail "not linked"
 run check
 run look --type "x" > look.txt || { cat look.txt; fail "look"; }
-[ -s .euclid/look.png ] || fail "no picture"
+[ -s .lineform/look.png ] || fail "no picture"
 grep -q "Text on the screen" look.txt || fail "look should list the text"
 if run look --tap "Nothing like this" > look.txt 2>&1; then fail "a tap on nothing should fail"; fi
 grep -q "On the screen now:" look.txt || fail "look should say what can be tapped"

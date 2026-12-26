@@ -1,5 +1,5 @@
 // The copy-and-paste path's middle: paste what the chatbot answered; get either a draft or the next message to send it.
-import { missingImports, parseAnswer, placeFile, placeLoose, sourcePathError, validateSource } from "@euclid/contracts";
+import { missingImports, parseAnswer, placeFile, placeLoose, sourcePathError, validateSource } from "@lineform/contracts";
 import { useRef, useState } from "react";
 import { api, type App } from "../api";
 import { buildInWorker, findProblems, uploadBuild } from "../build/client";
@@ -72,7 +72,7 @@ export function PasteAnswer({ app, onSaved, message }: { app: App | null; onSave
           else files[place] = content;
         }
       }
-      if (!Object.keys(files).length) return setOutcome({ text: `There's nothing here an app can use${skipped.length ? ` (${skipped.join(", ")})` : ""}. Add the files the chatbot made, like euclid.json and App.tsx.` });
+      if (!Object.keys(files).length) return setOutcome({ text: `There's nothing here an app can use${skipped.length ? ` (${skipped.join(", ")})` : ""}. Add the files the chatbot made, like lineform.json and App.tsx.` });
       setGot(files);
       await build(files);
     } catch (e) {
@@ -86,7 +86,7 @@ export function PasteAnswer({ app, onSaved, message }: { app: App | null; onSave
     try {
       const from = await start();
       const all = { ...from.files, ...files };
-      const missing = [...new Set([...["euclid.json", "src/App.tsx"].filter((p) => !(p in all)), ...missingImports(files["src/App.tsx"] ? all : files).map((m) => m.path)])];
+      const missing = [...new Set([...["lineform.json", "src/App.tsx"].filter((p) => !(p in all)), ...missingImports(files["src/App.tsx"] ? all : files).map((m) => m.path)])];
       if (missing.length) {
         const have = Object.keys(files).length + unplaced.length;
         return setOutcome({ text: `${have ? "Got that. " : ""}Still needed: ${missing.join(", ")}. If the chatbot sent ${missing.length > 1 ? "them" : "it"} too, paste the next one here. If not, send it this.`, reply: missingMessage(missing) });

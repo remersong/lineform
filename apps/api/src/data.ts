@@ -1,7 +1,7 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env + space_id from the verified app token, never from the request. space_id is
 // '' in apps with one group; in "groups" apps it's the group (space) the token was issued for (ADR-034).
-import { fillCardQuery, rootCollection, sharingOf, withDependents, type AccessMode, type CardQuery, type Manifest } from "@euclid/contracts";
+import { fillCardQuery, rootCollection, sharingOf, withDependents, type AccessMode, type CardQuery, type Manifest } from "@lineform/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -53,7 +53,7 @@ type Rule = {
 function ruleFor(manifest: Pick<Manifest, "collections" | "sharing"> | null, collection: string): Rule {
   const collections = manifest?.collections ?? {};
   const root = rootCollection(collections, collection);
-  if (!root) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
+  if (!root) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in lineform.json`);
   const c = collections[collection]!;
   const access = collections[root]!.access!;
   let depth = 0;
@@ -145,7 +145,7 @@ export const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
   await next();
 };
 
-/** The euclid.json that governs a token: the deployment's, or for live-preview sessions the person's working copy. */
+/** The lineform.json that governs a token: the deployment's, or for live-preview sessions the person's working copy. */
 export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promise<Manifest | null> {
   const row =
     claims.dep === DEV_DEPLOYMENT
@@ -199,8 +199,8 @@ function splitBody(body: Record<string, unknown>): { data: Record<string, unknow
 }
 
 function checkPlacement(rule: Rule, collection: string, data: Record<string, unknown>, place: Placement) {
-  if (place.on !== undefined && !rule.on) throw invalid(`"${collection}" items don't belong to another item (add "on" to it in euclid.json)`);
-  if (place.to !== undefined && (rule.on || rule.mode !== "sent")) throw invalid(`"${collection}" items can't be sent to people ("access": "sent" in euclid.json does that)`);
+  if (place.on !== undefined && !rule.on) throw invalid(`"${collection}" items don't belong to another item (add "on" to it in lineform.json)`);
+  if (place.to !== undefined && (rule.on || rule.mode !== "sent")) throw invalid(`"${collection}" items can't be sent to people ("access": "sent" in lineform.json does that)`);
   if (rule.on && "on" in data) throw invalid(`"on" is set with { on: id }, not as a field of "${collection}"`);
   if (!rule.on && rule.mode === "sent" && "to" in data) throw invalid(`"to" is set with { to: [ids] }, not as a field of "${collection}"`);
 }
@@ -459,7 +459,7 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, rule: 
 
 // --- Server code (ADR-031) ---
 // An app's backend acts as the app: every document in its app and env, whatever the access mode. Scope (app, env,
-// manifest) is fixed by the API when it loads the isolate; collections must still be declared in euclid.json.
+// manifest) is fixed by the API when it loads the isolate; collections must still be declared in lineform.json.
 
 /** `space`: the caller's space in "groups" apps (server code acts within it), else ''. */
 export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
@@ -605,7 +605,7 @@ export async function removeReportedItem(env: Env, ctx: { waitUntil(p: Promise<u
 // --- Library cards (ADR-029) ---
 
 /**
- * The data an app's card declared (euclid.json card.data), read as this person with the normal access rules, from
+ * The data an app's card declared (lineform.json card.data), read as this person with the normal access rules, from
  * production. Id queries give a document or null; others up to 20 documents. A query that fails gives null.
  */
 export async function readCardData(db: D1Database, claims: AppTokenClaims, manifest: Manifest, vars: { date: string }) {
@@ -650,7 +650,7 @@ cardDataRoutes.post("/", async (c) => {
 
 export const dataRoutes = new Hono<DataEnv>();
 
-// Apps call from euclid://<appId> (iOS) or an opaque origin (web), with bearer tokens and no cookies.
+// Apps call from lineform://<appId> (iOS) or an opaque origin (web), with bearer tokens and no cookies.
 dataRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"], maxAge: 86400 }));
 dataRoutes.use("*", requireAppToken);
 
@@ -750,7 +750,7 @@ dataRoutes.delete("/:collection/:id", async (c) => {
 });
 
 // --- Reading another app's exported collections (ADR-025) ---
-// Allowed when: this app's euclid.json lists the other app in `reads`; the other app's live euclid.json exports the
+// Allowed when: this app's lineform.json lists the other app in `reads`; the other app's live lineform.json exports the
 // collection (only shared/readonly ones can be); and both apps have the same owner, or the other app's owner granted
 // this app. Always the other app's production data, read-only, without who wrote each document.
 
@@ -765,7 +765,7 @@ exportRoutes.post("/:appId/:collection/query", async (c) => {
   const q = await parseJson(c.req.raw, Query);
 
   const own = await manifestFor(c.env.DB, claims);
-  if (!own?.reads?.includes(providerId)) throw forbidden(`Add "${providerId}" to "reads" in euclid.json to read that app's data`);
+  if (!own?.reads?.includes(providerId)) throw forbidden(`Add "${providerId}" to "reads" in lineform.json to read that app's data`);
 
   const provider = await c.env.DB.prepare(
     `select a.owner_id, d.manifest, (select owner_id from apps where id = ?) as consumer_owner,

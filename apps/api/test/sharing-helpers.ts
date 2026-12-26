@@ -5,19 +5,19 @@ import { BASE, call, fakeBundle, signIn, uploadBundle } from "./helpers";
 export type User = Awaited<ReturnType<typeof signIn>>;
 export type Json = Record<string, any>;
 
-// Stands in for what serve() from @euclid/server does with ctx.data.
+// Stands in for what serve() from @lineform/server does with ctx.data.
 const SERVER = `export default { async fetch(req, env) {
   const { method, args } = await req.json();
-  try { return Response.json((await env.EUCLID[method](...args)) ?? null); } catch (e) { return Response.json({ failed: e.message }); }
+  try { return Response.json((await env.LINEFORM[method](...args)) ?? null); } catch (e) { return Response.json({ failed: e.message }); }
 } };`;
 
 export async function makeApp(owner: User, sharing: unknown, collections: Json, extra: Json = {}) {
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Snaps" } })).json;
   const manifest = JSON.stringify({ name: "Snaps", ...(sharing !== undefined && { sharing }), collections, ...extra });
-  const made = await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": manifest, "src/main.tsx": "" } } });
+  const made = await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": manifest, "src/main.tsx": "" } } });
   expect(made.status, JSON.stringify(made.json)).toBe(201);
   const bundle = await fakeBundle();
-  const { sha256Hex } = await import("@euclid/contracts");
+  const { sha256Hex } = await import("@lineform/contracts");
   for (const [path, text] of [["server/index.js", SERVER], ["card.html", "<p>card</p>"]] as const) {
     const bytes = new TextEncoder().encode(text);
     bundle.files[path] = text;

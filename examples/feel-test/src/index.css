@@ -22,18 +22,18 @@ body {
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 :root {
-  --euclid-screen: white;
-  --euclid-sheet: white;
-  --euclid-row: white;
-  --euclid-accent: #0f766e;
-  --euclid-thumb: white;
+  --lineform-screen: white;
+  --lineform-sheet: white;
+  --lineform-row: white;
+  --lineform-accent: #0f766e;
+  --lineform-thumb: white;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --euclid-screen: #0b0f14;
-    --euclid-sheet: #161b22;
-    --euclid-row: #0b0f14;
-    --euclid-thumb: #30363d;
+    --lineform-screen: #0b0f14;
+    --lineform-sheet: #161b22;
+    --lineform-row: #0b0f14;
+    --lineform-thumb: #30363d;
   }
 }
 

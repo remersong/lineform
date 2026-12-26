@@ -1,20 +1,20 @@
 {
-  "name": "@euclid/cli",
+  "name": "@lineform/cli",
   "private": true,
   "type": "module",
   "bin": {
-    "euclid": "./bin/euclid.mjs"
+    "lineform": "./bin/lineform.mjs"
   },
   "scripts": {
     "helper": "node scripts/build-helper.mjs",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/bridge": "workspace:*",
-    "@euclid/builder": "workspace:*",
-    "@euclid/contracts": "workspace:*",
-    "@euclid/local": "workspace:*",
-    "@euclid/shell-kit": "workspace:*",
+    "@lineform/bridge": "workspace:*",
+    "@lineform/builder": "workspace:*",
+    "@lineform/contracts": "workspace:*",
+    "@lineform/local": "workspace:*",
+    "@lineform/shell-kit": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "tsx": "^4.23.16"
   },

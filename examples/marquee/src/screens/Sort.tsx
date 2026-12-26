@@ -1,6 +1,6 @@
 // Sorting and narrowing the list. Changes show behind the sheet as you make them; the button says how many are left.
-import { euclid } from "@euclid/sdk";
-import { Segmented, Sheet } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { Segmented, Sheet } from "@lineform/ui";
 import { Check as CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMarquee } from "../App";
@@ -27,7 +27,7 @@ export function SortSheet({ open, onClose, filters, onFilters, within, count }: 
             <ul className="-mx-5">
               {SORTS.map((s) => (
                 <li key={s.id}>
-                  <button aria-pressed={s.id === sort} onClick={() => (euclid.haptics.selection(), change({ sort: s.id }))} className="flex h-12 w-full items-center px-5 text-left text-[17px] active:bg-raise">
+                  <button aria-pressed={s.id === sort} onClick={() => (lineform.haptics.selection(), change({ sort: s.id }))} className="flex h-12 w-full items-center px-5 text-left text-[17px] active:bg-raise">
                     <span className={`flex-1 ${s.id === sort ? "font-semibold" : ""}`}>{s.label}</span>
                     {s.id === sort && <CheckIcon size={21} strokeWidth={2.8} className="text-gold" />}
                   </button>

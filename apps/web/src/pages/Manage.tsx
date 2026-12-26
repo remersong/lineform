@@ -226,7 +226,7 @@ export function Manage({ appId }: { appId: string }) {
           <dl className="mt-2 space-y-1">
             <div>App ID: <code>{app.id}</code></div>
             <div>
-              Link a folder to this app: <code>euclid link {app.slug}</code>
+              Link a folder to this app: <code>lineform link {app.slug}</code>
             </div>
           </dl>
         </details>

@@ -5,10 +5,10 @@
 }
 
 :root {
-  --euclid-accent: #7c3aed;
-  --euclid-screen: #f6f5fb;
-  --euclid-sheet: #ffffff;
-  --euclid-switch: #7c3aed;
+  --lineform-accent: #7c3aed;
+  --lineform-screen: #f6f5fb;
+  --lineform-sheet: #ffffff;
+  --lineform-switch: #7c3aed;
   background: #f6f5fb;
   color: #17151f;
 }

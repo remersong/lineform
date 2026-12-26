@@ -29,7 +29,7 @@
 }
 
 :root {
-  --euclid-sheet: var(--color-raised);
+  --lineform-sheet: var(--color-raised);
 }
 
 html,

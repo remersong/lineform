@@ -73,7 +73,7 @@ struct WrappedIcon: View {
             Circle().fill(satinDown).frame(width: size * 0.28)
         }
         .frame(width: size, height: size)
-        .clipShape(EuclidTile())
+        .clipShape(LineformTile())
         .shadow(color: .black.opacity(0.2), radius: size * 0.12, y: size * 0.08)
     }
 }

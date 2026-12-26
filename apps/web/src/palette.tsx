@@ -26,10 +26,10 @@ export function CommandPalette() {
     };
     const show = () => setOpen(true);
     addEventListener("keydown", key);
-    addEventListener("euclid:palette", show);
+    addEventListener("lineform:palette", show);
     return () => {
       removeEventListener("keydown", key);
-      removeEventListener("euclid:palette", show);
+      removeEventListener("lineform:palette", show);
     };
   }, []);
   useEffect(() => {

@@ -1,7 +1,7 @@
 // Designed app icons on the web (ADR-030 v3): the same drawing as the iPhone hub's IconView (apps/ios Icons.swift),
 // as SVG. The tile's shape is fixed (rounded, bottom-right corner cut); the design gives the fill, a faint pattern and
 // the mark (a Lucide glyph, letters, or a drawing).
-import { defaultIconDesign, luminance, shade, type IconDesign } from "@euclid/contracts";
+import { defaultIconDesign, luminance, shade, type IconDesign } from "@lineform/contracts";
 import { useEffect, useId, useState } from "react";
 
 type IconApp = { id: string; name: string; iconDesign?: unknown };

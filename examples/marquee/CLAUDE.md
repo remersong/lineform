@@ -14,14 +14,13 @@ Lineform provides the database, sign-in, sharing, hosting and an optional server
 **With files on this computer** (there's a `lineform.mjs` in the folder; it needs only Node):
 ```sh
 node lineform.mjs check                  # build it, list mistakes. Saves nothing
-node lineform.mjs look                   # a picture of it at phone size (.euclid/look.png). Open it to see the app
+node lineform.mjs look                   # a picture of it at phone size (.lineform/look.png). Open it to see the app
 node lineform.mjs look --tap "Add" --type "Milk" --tap "Save"   # use it first, in order. --dark for dark mode
 node lineform.mjs preview                # http://localhost:4321: the app with test data, updating on every save. Keeps running
 node lineform.mjs save "Add reminders"   # save a draft. Prints a link to try it
 node lineform.mjs live                   # make the newest draft live
 ```
-There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit and React, and every icon's name, are in `.euclid/types`. "Euclid" is Lineform's
-old name, and stays in the code (`euclid.json`, `@euclid/sdk`). People only ever see Lineform.
+There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit and React, and every icon's name, are in `.lineform/types`.
 
 The folder is the person's own copy of the app. They can move it anywhere, and the commands still work from there.
 
@@ -29,16 +28,16 @@ The folder is the person's own copy of the app. They can move it anywhere, and t
 `promote` makes it live. The draft builds in the person's browser, so they need Lineform open.
 
 ## Files
-Only these are part of the app: `euclid.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
+Only these are part of the app: `lineform.json`, `index.html`, `src/**/*.{tsx,ts,jsx,js,css,json}` and
 `server/**/*.{ts,js,json}`.
-- `src/main.tsx` starts the app. Keep `import "@euclid/sdk"` in it: without it, Lineform assumes the app failed to start.
+- `src/main.tsx` starts the app. Keep `import "@lineform/sdk"` in it: without it, Lineform assumes the app failed to start.
 - `src/data.ts` is the data layer: types, hooks to read, functions to write. Screens call those, so keep data access there
   (or in `src/data/*.ts` as it grows).
 - `src/App.tsx` has the screens, `src/card.tsx` the library card, `server/index.ts` the optional server.
 
 The template is a small notes app that shows the pieces. Replace its screens, collections, server and card with your own.
 
-## euclid.json
+## lineform.json
 ```jsonc
 {
   "name": "Turns",           // up to 40 characters
@@ -68,23 +67,23 @@ on a `shared`, `sent` or `on` collection lets anyone who sees an item change it,
 
 ## Data
 ```ts
-import { euclid } from "@euclid/sdk";
-import { useEuclid, useLive, useQuery } from "@euclid/sdk/react";
+import { lineform } from "@lineform/sdk";
+import { useLineform, useLive, useQuery } from "@lineform/sdk/react";
 
-const { ready, error } = useEuclid();                    // wait for ready before using euclid.user
-euclid.user;                                             // { id, displayName, email, picture }
-euclid.app.role;                                         // "owner" | "admin" | "member"
+const { ready, error } = useLineform();                    // wait for ready before using lineform.user
+lineform.user;                                             // { id, displayName, email, picture }
+lineform.app.role;                                         // "owner" | "admin" | "member"
 
 // Read in components. Live: re-renders whenever anyone changes the collection.
 const { data, loading, error } = useQuery<{ name: string; at: string }>("chores", { orderBy: "at" });
 
 // Write
-const note = await euclid.data.insert("notes", { text: "Buy dish soap" });  // → the fields plus id, ownerId, createdAt, updatedAt
-await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes" });  // create or replace, with your own id
-await euclid.data.update("notes", note.id, { done: true });                 // change some fields
-await euclid.data.remove("notes", note.id);
+const note = await lineform.data.insert("notes", { text: "Buy dish soap" });  // → the fields plus id, ownerId, createdAt, updatedAt
+await lineform.data.set("done", "dishes-2026-12-25", { choreId: "dishes" });  // create or replace, with your own id
+await lineform.data.update("notes", note.id, { done: true });                 // change some fields
+await lineform.data.remove("notes", note.id);
 
-const page = await euclid.data.query("done", {
+const page = await lineform.data.query("done", {
   where: { choreId: "dishes", date: { gte: "2026-12-01" }, by: { in: ["dishwasher", "hand"] } },
   orderBy: "-createdAt",                                 // field, or -field for newest first
   limit: 50,                                             // at most 100; page.nextCursor for more
@@ -99,7 +98,7 @@ useLive(["chores", "done"], refresh);                    // for data read anothe
 - Change the screen first and save in the background; put it back if saving fails.
 
 ## Allowed imports
-`react`, `react-dom`, `@euclid/sdk`, `@euclid/sdk/react`, `@euclid/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
+`react`, `react-dom`, `@lineform/sdk`, `@lineform/sdk/react`, `@lineform/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
 `zod/mini`. Anything else fails the build. Prefer `zod/mini` (`zod` adds about 440 KB), and call `z.config({ jitless: true })`
 in the app. `recharts` adds about 240 KB, so use it only for real charts.
 
@@ -108,15 +107,15 @@ in the app. `recharts` adds about 240 KB, so use it only for real charts.
   already knows what it's for. Hero banners, taglines, feature cards and small labels above headings belong to web pages. The first
   screen is the thing they came to do.
 - **The page never scrolls.** Each screen fits the phone, and only the long part (a feed, a history) scrolls in its own area.
-  Use `<Screen>` (a full-height column) with `<Scroll>` (takes the space that's left), from `@euclid/ui`.
+  Use `<Screen>` (a full-height column) with `<Scroll>` (takes the space that's left), from `@lineform/ui`.
 - People use this on a phone: large tap targets, `active:` styles instead of `hover:`, an empty state that says what to do.
 - Give the app its own look: colors, type and icon that fit its subject. Tailwind v4; theme colors go in `@theme` in `src/index.css`.
 - **Top-right corner:** on iPhone Lineform puts the app's icon there. Either start below that row
-  (`padding-top: max(24px, var(--euclid-capsule-height, 0px))`) or give your top row
-  `padding-right: var(--euclid-capsule-width, 0px)`. The kit's `Navigator` already does.
-- **The kit (`@euclid/ui`)** has iOS physics and haptics built in. Use it instead of hand-built gestures and controls:
+  (`padding-top: max(24px, var(--lineform-capsule-height, 0px))`) or give your top row
+  `padding-right: var(--lineform-capsule-width, 0px)`. The kit's `Navigator` already does.
+- **The kit (`@lineform/ui`)** has iOS physics and haptics built in. Use it instead of hand-built gestures and controls:
   ```tsx
-  import { Navigator, useNavigator, Sheet, SwipeRow, Segmented, Toggle, Stepper, PullToRefresh, ToastProvider, useToast, TabBar, TAB_BAR_SPACE } from "@euclid/ui";
+  import { Navigator, useNavigator, Sheet, SwipeRow, Segmented, Toggle, Stepper, PullToRefresh, ToastProvider, useToast, TabBar, TAB_BAR_SPACE } from "@lineform/ui";
   // Screens that slide in, with a back button. With it, set body { padding-top: 0 }
   <div style={{ height: "100dvh" }}><Navigator title="Home"><Home /></Navigator></div>
   const nav = useNavigator(); nav.push(<Detail id={id} />, { title: "Detail" }); nav.pop();
@@ -131,36 +130,36 @@ in the app. `recharts` adds about 240 KB, so use it only for real charts.
   const toast = useToast(); toast("Deleted", { action: { label: "Undo", onAction: restore } });  // inside <ToastProvider>
   <TabBar tabs={[{ id: "home", label: "Home", icon: <House /> }]} value={tab} onChange={setTab} />  // pad content with TAB_BAR_SPACE
   ```
-  Theme it with `--euclid-screen`, `--euclid-sheet`, `--euclid-row` (backgrounds), `--euclid-accent`, `--euclid-thumb`, `--euclid-switch`.
+  Theme it with `--lineform-screen`, `--lineform-sheet`, `--lineform-row` (backgrounds), `--lineform-accent`, `--lineform-thumb`, `--lineform-switch`.
 - Dark mode: with your own dark colors, also set `:root { color-scheme: light dark }`, or the kit and the text boxes stay light.
 - Text isn't selectable by default. Add `select-text` to text people may want to copy.
 
 ## The phone's own features
-- **Dialogs:** `alert` and `confirm` are blocked. `await euclid.ui.dialog({ kind: "sheet", title, message, buttons: [{ id: "delete",
+- **Dialogs:** `alert` and `confirm` are blocked. `await lineform.ui.dialog({ kind: "sheet", title, message, buttons: [{ id: "delete",
   label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })` gives the tapped id, or null.
-- **Haptics:** `euclid.haptics.impact("light" | "medium" | "heavy")`, `.notification("success" | "warning" | "error")`, `.selection()`.
+- **Haptics:** `lineform.haptics.impact("light" | "medium" | "heavy")`, `.notification("success" | "warning" | "error")`, `.selection()`.
   Sparingly; the kit's controls already have them.
-- **Share sheet:** `await euclid.ui.share({ text, url })`.
-- **Links out:** `await euclid.ui.open(url)`, from a tap. `target="_blank"` and `window.open` are blocked.
-- **Photos:** `await euclid.photos.pick({ camera: true, multiple: true })`, from a tap, gives `File`s. Don't use a file input.
-- **Location:** `"device": ["location"]` in euclid.json, then `await euclid.location.get()` gives `{ latitude, longitude }`. It can throw
+- **Share sheet:** `await lineform.ui.share({ text, url })`.
+- **Links out:** `await lineform.ui.open(url)`, from a tap. `target="_blank"` and `window.open` are blocked.
+- **Photos:** `await lineform.photos.pick({ camera: true, multiple: true })`, from a tap, gives `File`s. Don't use a file input.
+- **Location:** `"device": ["location"]` in lineform.json, then `await lineform.location.get()` gives `{ latitude, longitude }`. It can throw
   (`permission_denied`, `location_unavailable`): offer a way to type a place.
 
 ## Other sites and services
-Everything not listed in euclid.json is blocked. People can see the list.
+Everything not listed in lineform.json is blocked. People can see the list.
 - **No key needed** (OpenStreetMap, weather): `"connects": ["api.example.com", "*.tile.example.org"]`, then plain `fetch`. Images too.
 - **With a key:** `"services": { "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } } }` (or
-  `"key": { "header": "Authorization", "prefix": "Bearer " }`), then `await euclid.services.fetch("maps", "/place/nearbysearch/json?…")`.
+  `"key": { "header": "Authorization", "prefix": "Bearer " }`), then `await lineform.services.fetch("maps", "/place/nearbysearch/json?…")`.
   The owner adds the key on the app's page. Until then calls answer 409 `missing_key`: show a friendly message.
 - **Another Lineform app's data:** that app lists `"exports": { "events": "read" }` (`shared` or `readonly` only); this one lists its id in
-  `"reads"` and calls `euclid.apps.read(appId, "events", { orderBy: "-createdAt" })`.
+  `"reads"` and calls `lineform.apps.read(appId, "events", { orderBy: "-createdAt" })`.
 
 ## People and sharing
-People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there. Lineform
+People never sign up inside an app: their Lineform account is the sign-in, and `lineform.user` is always there. Lineform
 keeps who's in the app, their groups and who's connected with whom, and shows the invite and people screens. It checks
 every read and write, so queries return only what the person may see: don't filter for permission in the app.
 
-**`"sharing"` in euclid.json says who `shared` means:**
+**`"sharing"` in lineform.json says who `shared` means:**
 
 | `"sharing"` | `shared` items are seen by | For |
 |---|---|---|
@@ -174,15 +173,15 @@ An app that's just for one person needs no setting: make its collections `privat
 deletes them. It can chain (likes on comments on photos):
 ```ts
 // "photos": { "access": "shared" }, "comments": { "on": "photos" }
-await euclid.data.insert("comments", { text }, { on: photo.id });
+await lineform.data.insert("comments", { text }, { on: photo.id });
 const { data: comments } = useQuery("comments", { where: { on: photo.id } });   // each has .on
 ```
 **Messages** use `"sent"`, with the messages themselves on the chat:
 ```ts
 // "chats": { "access": "sent" }, "messages": { "on": "chats" }
-const people = await euclid.people.pick({ title: "New chat", multiple: true });   // [] if cancelled
-const chat = await euclid.data.insert("chats", { title }, { to: people.map((p) => p.id) });   // .to lists them
-await euclid.data.insert("messages", { text }, { on: chat.id });
+const people = await lineform.people.pick({ title: "New chat", multiple: true });   // [] if cancelled
+const chat = await lineform.data.insert("chats", { title }, { to: people.map((p) => p.id) });   // .to lists them
+await lineform.data.insert("messages", { text }, { on: chat.id });
 ```
 You can send to connections (in a "connections" app), your group, or anyone in an "everyone" app; others are refused with a 403.
 The author changes who it's sent to with `update("chats", chat.id, {}, { to: [...] })`. Anyone else can only take
@@ -196,50 +195,50 @@ your app's own word ("your circle"). "Friends" means Lineform friends, which are
 
 **Finding people** ("connections" apps): `useMembers()` and Lineform's screens show only the person's connections and requests,
 and whoever is behind something they can see (a comment on a photo). Don't expect the whole app. Add
-`"findPeople": "suggestions"` to euclid.json for connections of connections too (those have `mutual`, how many people in common),
+`"findPeople": "suggestions"` to lineform.json for connections of connections too (those have `mutual`, how many people in common),
 or `"everyone"` for the full list. Only turn these on if the person you're building for asks for it. An "everyone" app can
 hide its list with `"findPeople": "none"`.
 
 **Blocking and reporting** are built in: Lineform's people screen has both on every person, and queries already leave out
 people who blocked each other (except in what a group shares). In apps where people see posts or messages from others, put
-Report in the item's menu: `await euclid.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to
+Report in the item's menu: `await lineform.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to
 the app's owner and admins, on their Requests page.
 
 **People screens,** from least work to most control:
-- **Lineform's screen:** `euclid.people.open()` shows the people they can see, requests to answer (in "connections" apps) and Add people.
-  `euclid.people.invite()` opens just Add people. Every app that's shared should have a button for one of these.
-  People invited there are in the app once they accept, so don't expect them in `euclid.members()` right away.
+- **Lineform's screen:** `lineform.people.open()` shows the people they can see, requests to answer (in "connections" apps) and Add people.
+  `lineform.people.invite()` opens just Add people. Every app that's shared should have a button for one of these.
+  People invited there are in the app once they accept, so don't expect them in `lineform.members()` right away.
 - **In your words:** they take `{ title, message }` and use your app's color:
-  `euclid.people.open({ title: "Your circle", message: "Share with people to see each other's picks." })`.
-- **Your own screen:** `const people = useMembers()` (or `await euclid.members()`) gives
+  `lineform.people.open({ title: "Your circle", message: "Share with people to see each other's picks." })`.
+- **Your own screen:** `const people = useMembers()` (or `await lineform.members()`) gives
   `[{ id, name, role, isYou, connection }]`, where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
   `"incoming"` (they asked) or `"none"`, and `id` matches documents' `ownerId`. It refreshes by itself. Call
-  `await euclid.people.request(id)`, `accept(id)`, `decline(id)` and `disconnect(id)`; Lineform shows a short notice.
+  `await lineform.people.request(id)`, `accept(id)`, `decline(id)` and `disconnect(id)`; Lineform shows a short notice.
   Always include a way to stop sharing (`disconnect`).
-- **Pictures:** each person has `picture` (also `euclid.user.picture`): an address for an `<img>`, or null or missing. Always
+- **Pictures:** each person has `picture` (also `lineform.user.picture`): an address for an `<img>`, or null or missing. Always
   fall back to their initial: `p.picture ? <img src={p.picture} alt="" className="size-9 rounded-full object-cover" /> :
   <span className="grid size-9 place-items-center rounded-full bg-black/10 font-semibold">{p.name[0]}</span>`.
 - **Lineform friends** are separate from connections in your app, and your app isn't told about them.
-- **Choosing someone** ("Assign to", "Send to"): `const [who] = await euclid.people.pick({ title: "Assign to" })`.
+- **Choosing someone** ("Assign to", "Send to"): `const [who] = await lineform.people.pick({ title: "Assign to" })`.
 
 **Groups:** the first time someone opens the app they get a group of their own, and the app only ever sees the current
-group (data, members, live updates, `ctx.data`). `euclid.group` is `{ id, name }`; offer a switcher with
-`await euclid.groups.list()` (`[{ id, name, people, current }]`), `await euclid.groups.create(name)` and
-`await euclid.groups.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current group, or shares
+group (data, members, live updates, `ctx.data`). `lineform.group` is `{ id, name }`; offer a switcher with
+`await lineform.groups.list()` (`[{ id, name, people, current }]`), `await lineform.groups.create(name)` and
+`await lineform.groups.open(id)` (reloads the app there). `lineform.people.invite()` invites to the current group, or shares
 the app so the other person gets a group of their own. See Turns in EXAMPLES.md.
 
 **When these don't fit** (each post picks its own audience, public and private accounts), keep the data `private` and let
 the app's server decide who gets what, using `ctx.people.connections(id)` if you want Lineform's connections, or your own
 collections if you don't. Leave out `ctx.people.blocked(id)`, which such rules have to do themselves.
 
-Older apps may use `"together"`, `"spaces"`, `"circles"`, `"friends"`, `euclid.space(s)` and `ctx.space(s)`: the old names of
-`"everyone"`, `"groups"`, `"connections"` (for both `"circles"` and `"friends"`), `euclid.group(s)` and `ctx.group(s)`.
+Older apps may use `"together"`, `"spaces"`, `"circles"`, `"friends"`, `lineform.space(s)` and `ctx.space(s)`: the old names of
+`"everyone"`, `"groups"`, `"connections"` (for both `"circles"` and `"friends"`), `lineform.group(s)` and `ctx.group(s)`.
 
 ## Backend (`server/index.ts`, optional)
 Code here runs on Lineform's servers, in its own sandbox, never on people's phones. Use it for what the app can't or
 shouldn't do itself: totals or rules across everyone's data, checks before saving, work with keys.
 ```ts
-import { route, type Server } from "@euclid/server";
+import { route, type Server } from "@lineform/server";
 
 export default {
   requests: route({
@@ -254,7 +253,7 @@ export default {
   }),
 } satisfies Server;
 ```
-From the app: `const res = await euclid.server.fetch("/chores/dishes/done", { method: "POST", body: JSON.stringify({ date }) })`.
+From the app: `const res = await lineform.server.fetch("/chores/dishes/done", { method: "POST", body: JSON.stringify({ date }) })`.
 - `ctx.user` is who called (`{ id, name, role }`), verified by Lineform. `ctx.params` holds `:name` parts of the path.
   In `"sharing": "groups"` apps, `ctx.group` is the caller's group (`{ id }`) and `ctx.data` stays inside it.
 - **Your own sharing rules:** `ctx.members()`; `ctx.groups.list/create/add/remove/rename`
@@ -267,20 +266,20 @@ From the app: `const res = await euclid.server.fetch("/chores/dishes/done", { me
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
   When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
   may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
-  app's owner. Collections must still be declared in euclid.json.
+  app's owner. Collections must still be declared in lineform.json.
 - `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
   `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
   appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
-- Server imports: `@euclid/server`, `zod`, `date-fns`. No React, SDK or DOM.
+- Server imports: `@lineform/server`, `zod`, `date-fns`. No React, SDK or DOM.
 - A saved draft runs its server against test data. Previews don't run the server: save a draft to try it.
 - Keep each request quick (about 50 ms of CPU at most; waiting on data doesn't count).
 - Webhooks and scheduled jobs are coming; don't add them yet.
 
 ## Reminders (iPhone)
 Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;
-on the web `euclid.reminders.supported` is false and the calls do nothing.
+on the web `lineform.reminders.supported` is false and the calls do nothing.
 ```ts
-await euclid.reminders.set({
+await lineform.reminders.set({
   id: "dishes",                                          // a-z, 0-9 and -, unique within the app
   title: "Your turn: dishes",
   body: "Tap Done when they're put away",
@@ -290,8 +289,8 @@ await euclid.reminders.set({
   doneWhen: { collection: "done", id: "dishes-{date}" }, // done once this document exists
   action: { label: "Done", set: { collection: "done", id: "dishes-{date}", data: { choreId: "dishes", date: "{date}" } } },
 });
-await euclid.reminders.markDone("dishes");               // after the app writes the document itself
-await euclid.reminders.remove("dishes");
+await lineform.reminders.markDone("dishes");               // after the app writes the document itself
+await lineform.reminders.remove("dishes");
 ```
 `{date}` is the local date of that day's reminder and `{now}` the time the button was tapped. Use ids you choose
 (`set` with `dishes-{date}`) so the reminder can tell when it's done.
@@ -302,7 +301,7 @@ snapshot of the app's last screen. A card shows the one thing that matters right
 tonight, what's overdue, the latest message, stores on a map. You draw it, in `src/card.tsx`, with React and Tailwind (your
 `src/index.css` theme applies):
 ```tsx
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 
 export default function Card({ data, size, now, me }: CardProps<{ dishes: Doc<{ date: string }> | null }>) {
   return (
@@ -312,7 +311,7 @@ export default function Card({ data, size, now, me }: CardProps<{ dishes: Doc<{ 
   );
 }
 ```
-and declare the data it reads in euclid.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer;
+and declare the data it reads in lineform.json (at most 5 queries; `{date}` is today's local date, `{me}` the viewer;
 `{ "members": true }` gives everyone's `{ id, name, isYou }`):
 ```jsonc
 "card": { "data": { "dishes": { "collection": "done", "id": "dishes-{date}" }, "today": { "collection": "done", "where": { "date": "{date}" } } } }
@@ -324,9 +323,9 @@ and declare the data it reads in euclid.json (at most 5 queries; `{date}` is tod
   goes in it) and a `footer` line in the strip beside the icon, centered on it: a caption, a time, a row of dots.
   Props: `className` (background, text color), `padding` (points, default 16), `footer`.
 - Full-bleed pictures (a map, a photo) can skip `CardLayout` and let the notch cut into the picture; keep anything
-  important out of the corner with `var(--euclid-card-notch)` (e.g. `right-[var(--euclid-card-notch)]`).
+  important out of the corner with `var(--lineform-card-notch)` (e.g. `right-[var(--lineform-card-notch)]`).
 - It's a picture: nothing can be tapped, no state, no effects. It gets its data passed in; it can't call the SDK or
   fetch. Images (photos, map tiles) only from hosts in `connects`.
-- Imports: `react`, `@euclid/card` (types and `CardLayout`), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
+- Imports: `react`, `@lineform/card` (types and `CardLayout`), `lucide-react`, `date-fns`, `clsx`, and your own plain modules.
 - Each query gives at most 20 documents (`limit`).
 - Handle no data (`null`, `[]`): show an inviting empty state, not a blank card.

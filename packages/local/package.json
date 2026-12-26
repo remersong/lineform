@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/local",
+  "name": "@lineform/local",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,8 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/builder": "workspace:*",
-    "@euclid/contracts": "workspace:*",
+    "@lineform/builder": "workspace:*",
+    "@lineform/contracts": "workspace:*",
     "esbuild": "0.28.2"
   },
   "devDependencies": {

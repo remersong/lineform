@@ -1,9 +1,9 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
+import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@lineform/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
-import { CARD_FILE } from "@euclid/contracts";
+import { CARD_FILE } from "@lineform/contracts";
 import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
 import { BASE_CSS, VIEWPORT } from "./native-feel";
 
@@ -99,7 +99,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
 async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, manifest: Manifest): Promise<{ ok: true; html?: Uint8Array } | { ok: false; errors: string[] }> {
   const entry = CARD_ENTRIES.find((p) => sources.has(p));
   if (!entry) {
-    return manifest.card ? { ok: false, errors: ['euclid.json has a "card" section but there\'s no src/card.tsx'] } : { ok: true };
+    return manifest.card ? { ok: false, errors: ['lineform.json has a "card" section but there\'s no src/card.tsx'] } : { ok: true };
   }
   const withEntry = new Map(sources);
   withEntry.set("/__card.tsx", cardEntry(entry, sources.has("/src/index.css")));
@@ -162,13 +162,13 @@ async function buildCard(esbuild: Esbuild, snapshot: Snapshot, sources: Map<stri
 
 /**
  * The app's backend (ADR-031): server/index.ts, bundled into one module for its own isolate on Lineform's servers.
- * A generated entry wraps the app's export with serve() from @euclid/server, which turns it into a fetch handler.
+ * A generated entry wraps the app's export with serve() from @lineform/server, which turns it into a fetch handler.
  */
 async function buildServer(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>): Promise<{ ok: true; js?: Uint8Array } | { ok: false; errors: string[] }> {
   const entry = SERVER_ENTRIES.find((p) => sources.has(p));
   if (!entry) return { ok: true };
   const withEntry = new Map(sources);
-  withEntry.set("/__server.ts", `import app from "${entry.replace(/\.[jt]s$/, "")}";\nimport { serve } from "@euclid/server";\nexport default serve(app);\n`);
+  withEntry.set("/__server.ts", `import app from "${entry.replace(/\.[jt]s$/, "")}";\nimport { serve } from "@lineform/server";\nexport default serve(app);\n`);
   try {
     const result = await esbuild.build({
       entryPoints: ["/__server.ts"],
@@ -201,7 +201,7 @@ import { createRoot } from "react-dom/client";
 function tell(message: { ok: boolean; error?: string }) {
   const w = window as any;
   if (w.webkit?.messageHandlers?.card) w.webkit.messageHandlers.card.postMessage(message);
-  else parent.postMessage({ euclidCard: message }, "*");
+  else parent.postMessage({ lineformCard: message }, "*");
 }
 addEventListener("error", (e) => tell({ ok: false, error: e.message }));
 addEventListener("unhandledrejection", (e) => tell({ ok: false, error: String((e as PromiseRejectionEvent).reason) }));
@@ -214,9 +214,9 @@ class Boundary extends Component<{ children: any }, { error: string | null }> {
 }
 
 const root = createRoot(document.getElementById("card")!);
-const NOTCH: Record<string, number> = { wide: 52, small: 42 }; // CARD_NOTCH in @euclid/contracts
+const NOTCH: Record<string, number> = { wide: 52, small: 42 }; // CARD_NOTCH in @lineform/contracts
 function draw(input: any) {
-  document.documentElement.style.setProperty("--euclid-card-notch", \`\${NOTCH[input.size] ?? 52}px\`);
+  document.documentElement.style.setProperty("--lineform-card-notch", \`\${NOTCH[input.size] ?? 52}px\`);
   root.render(<Boundary><Card {...input} now={new Date(input.now ?? Date.now())} /></Boundary>);
   // Ready once images and fonts have loaded (or after 1.5 s), so the capture isn't half-drawn.
   requestAnimationFrame(() => requestAnimationFrame(async () => {
@@ -226,24 +226,24 @@ function draw(input: any) {
   }));
 }
 // The input is injected before this script (iPhone, web), or sent by message once loaded (desktop).
-const injected = (window as any).__euclidCardInput;
+const injected = (window as any).__lineformCardInput;
 if (injected) draw(injected);
-addEventListener("message", (e) => { if (e.data?.euclidCardInput) draw(e.data.euclidCardInput); });
+addEventListener("message", (e) => { if (e.data?.lineformCardInput) draw(e.data.lineformCardInput); });
 `;
 }
 
 /** What to use in place of packages apps often reach for. */
 const INSTEAD: [RegExp, string][] = [
-  [/^(axios|ky|swr|@tanstack\/react-query)/, "Use fetch, or useQuery from @euclid/sdk/react for the app's own data."],
-  [/^react-router/, "Use Navigator and TabBar from @euclid/ui to move between screens."],
+  [/^(axios|ky|swr|@tanstack\/react-query)/, "Use fetch, or useQuery from @lineform/sdk/react for the app's own data."],
+  [/^react-router/, "Use Navigator and TabBar from @lineform/ui to move between screens."],
   [/^(framer-motion|motion|gsap)/, "Use CSS transitions; the kit's Sheet, SwipeRow and Navigator already move."],
   [/^(moment|dayjs|luxon)/, "Use date-fns."],
   [/^(zustand|redux|@reduxjs\/toolkit|jotai)/, "Use React state, and useQuery for data."],
   [/^(react-icons|@heroicons\/|@radix-ui\/react-icons)/, "Use lucide-react."],
-  [/^(@radix-ui\/|@\/components\/ui|@headlessui\/|vaul|sonner)/, "Use the controls in @euclid/ui."],
+  [/^(@radix-ui\/|@\/components\/ui|@headlessui\/|vaul|sonner)/, "Use the controls in @lineform/ui."],
   [/^(chart\.js|react-chartjs-2|d3|victory)/, "Use recharts."],
   [/^(uuid|nanoid)/, "Leave the id out and Lineform makes one, or use crypto.randomUUID()."],
-  [/^(firebase|@supabase\/)/, "Lineform is the database: use euclid.data."],
+  [/^(firebase|@supabase\/)/, "Lineform is the database: use lineform.data."],
 ];
 function instead(specifier: string) {
   const hit = INSTEAD.find(([p]) => p.test(specifier));
@@ -256,7 +256,7 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
   const pure = new Set(snapshot.sideEffectFree);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
-    name: "euclid-virtual-fs",
+    name: "lineform-virtual-fs",
     setup(b) {
       b.onResolve({ filter: /.*/ }, (args) => {
         // Shared runtime: these come from the shell, for the app and for libraries alike (one React, one SDK). The app's

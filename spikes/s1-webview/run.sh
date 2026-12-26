@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUNDLE_ID=dev.euclid.spike.s1
+BUNDLE_ID=dev.lineform.spike.s1
 
-pnpm --filter @euclid-spike/s1-web build
+pnpm --filter @lineform-spike/s1-web build
 (cd ios && xcodegen generate --quiet)
 
 UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
@@ -17,13 +17,13 @@ UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
 ')}
 echo "Simulator: $UDID"
 
-xcodebuild -project ios/EuclidS1.xcodeproj -scheme EuclidS1 -sdk iphonesimulator \
+xcodebuild -project ios/LineformS1.xcodeproj -scheme LineformS1 -sdk iphonesimulator \
   -destination "id=$UDID" -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build -quiet
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-xcrun simctl install "$UDID" ios/build/Build/Products/Debug-iphonesimulator/EuclidS1.app
+xcrun simctl install "$UDID" ios/build/Build/Products/Debug-iphonesimulator/LineformS1.app
 
 mkdir -p results
 for run in 1 2; do

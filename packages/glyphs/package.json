@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/glyphs",
+  "name": "@lineform/glyphs",
   "private": true,
   "type": "module",
   "scripts": {

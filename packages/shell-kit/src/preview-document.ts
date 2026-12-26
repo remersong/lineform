@@ -1,7 +1,7 @@
 // Live preview in the browser: a fresh build packed into one self-contained page (CSS and JS inlined) for a sandboxed
 // srcdoc iframe, so nothing is uploaded on each change. The page carries the app CSP as a meta tag; inline script is
 // allowed only because the page *is* the build (there's no other script to inject into it).
-import { appCsp } from "@euclid/contracts";
+import { appCsp } from "@lineform/contracts";
 
 const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 

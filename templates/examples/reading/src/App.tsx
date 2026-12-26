@@ -1,6 +1,6 @@
-import { euclid, type Doc } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Navigator, Screen, Scroll, Sheet, Stepper, useNavigator } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Navigator, Screen, Scroll, Sheet, Stepper, useNavigator } from "@lineform/ui";
 import { Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { addBook, comment, rate, useBooks, useComments, useWho, type Book } from "./data";
@@ -8,7 +8,7 @@ import { addBook, comment, rate, useBooks, useComments, useWho, type Book } from
 const field = "w-full rounded-xl bg-amber-900/5 px-4 py-3 outline-none";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6">{error.message}</p>;
   if (!ready) return null;
   // The navigator needs a height, and its bar handles the top of the screen.
@@ -30,7 +30,7 @@ function Shelf() {
     <Screen className="gap-3 p-4 text-amber-950">
       <div className="flex gap-2 font-semibold">
         <button onClick={() => setAdding(true)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-700 py-3 text-white active:opacity-80"><Plus className="size-5" /> Add a book</button>
-        <button onClick={() => euclid.people.open({ title: "Share your shelf", message: "You'll see each other's books." })} aria-label="People" className="grid w-12 place-items-center rounded-xl bg-amber-900/10 active:opacity-60"><Users className="size-5" /></button>
+        <button onClick={() => lineform.people.open({ title: "Share your shelf", message: "You'll see each other's books." })} aria-label="People" className="grid w-12 place-items-center rounded-xl bg-amber-900/10 active:opacity-60"><Users className="size-5" /></button>
       </div>
       <Scroll>
         {books?.length === 0 && <p className="pt-12 text-center opacity-60">Add what you're reading, or share with someone to see theirs.</p>}
@@ -52,7 +52,7 @@ function Detail({ book: opened }: { book: Doc<Book> }) {
   const { data: comments } = useComments(book.id);
   const who = useWho();
   const [text, setText] = useState("");
-  const mine = book.ownerId === euclid.user.id;
+  const mine = book.ownerId === lineform.user.id;
   return (
     <Screen className="gap-4 p-4 text-amber-950">
       <p className="text-lg">{book.author}</p>

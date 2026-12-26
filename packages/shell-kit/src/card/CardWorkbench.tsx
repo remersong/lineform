@@ -1,4 +1,4 @@
-import type { Manifest } from "@euclid/contracts";
+import type { Manifest } from "@lineform/contracts";
 import { useEffect, useState } from "react";
 import { CardFrame } from "./CardFrame";
 import { emptyCardData } from "./document";
@@ -6,7 +6,7 @@ import { emptyCardData } from "./document";
 // The card workbench (ADR-029): the app's card at both library sizes, from test data or no data, updated on every
 // build, with problems shown. Shared by the web editor and the desktop app; each passes how to load data.
 
-const STARTER = `import type { CardProps, Doc } from "@euclid/card";
+const STARTER = `import type { CardProps, Doc } from "@lineform/card";
 
 // The library shows this at 350×236 (wide) or 167×196 (small). Nothing in it can be tapped.
 export default function Card({ data, size }: CardProps<{ items: Doc<{ text: string }>[] | null }>) {
@@ -66,7 +66,7 @@ export function CardWorkbench(props: {
           what's overdue, the latest post, stores on a map. Add <code>src/card.tsx</code>:
         </p>
         <pre style={{ background: panel, padding: 12, borderRadius: 8, overflow: "auto", fontSize: 12, margin: "0 0 12px" }}>{STARTER}</pre>
-        <p style={{ margin: "0 0 6px", color: muted }}>and say what it reads in euclid.json:</p>
+        <p style={{ margin: "0 0 6px", color: muted }}>and say what it reads in lineform.json:</p>
         <pre style={{ background: panel, padding: 12, borderRadius: 8, overflow: "auto", fontSize: 12, margin: 0 }}>{`"card": { "data": { "items": { "collection": "items", "orderBy": "-createdAt", "limit": 5 } } }`}</pre>
       </div>
     );

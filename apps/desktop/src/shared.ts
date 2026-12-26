@@ -1,5 +1,5 @@
 // Types shared by the main process and the renderer: the bridge API and what crosses it.
-import type { FileChange, PullResult, PushResult, Status } from "@euclid/local";
+import type { FileChange, PullResult, PushResult, Status } from "@lineform/local";
 
 export type ErrorInfo =
   | { kind: "conflict"; message: string; latestNumber: number }

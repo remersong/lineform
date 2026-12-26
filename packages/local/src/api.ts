@@ -43,7 +43,7 @@ export class Api {
         body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
       });
     } catch (e) {
-      throw new LocalError(`Can't reach ${this.baseUrl} (${(e as Error).message}). ${COMMAND === "euclid" ? "Is the API running?" : "Check the internet connection, or allow this command to use the network."}`);
+      throw new LocalError(`Can't reach ${this.baseUrl} (${(e as Error).message}). ${COMMAND === "lineform" ? "Is the API running?" : "Check the internet connection, or allow this command to use the network."}`);
     }
     if (res.status === 204) return undefined as T;
     const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: string[] } & Record<string, unknown> } | null;

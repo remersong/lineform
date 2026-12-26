@@ -1,4 +1,4 @@
-import { capabilitiesOf, CARD_FILE, IconDesign } from "@euclid/contracts";
+import { capabilitiesOf, CARD_FILE, IconDesign } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Role } from "./env";

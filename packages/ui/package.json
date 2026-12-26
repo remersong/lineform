@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/ui",
+  "name": "@lineform/ui",
   "private": true,
   "type": "module",
   "sideEffects": false,
@@ -10,7 +10,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/sdk": "workspace:*",
+    "@lineform/sdk": "workspace:*",
     "motion": "15.0.3"
   },
   "devDependencies": {

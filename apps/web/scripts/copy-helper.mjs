@@ -1,4 +1,4 @@
-// The helper AI coding tools download (packages/cli/src/lineform.ts), and lineform.json: which files it needs from this
+// The helper AI coding tools download (packages/cli/src/lineform.ts), and helper.json: which files it needs from this
 // site, by hash. Runs last, since it describes what the other build scripts made. The API serves it at /lineform.mjs with the
 // site's address added (apps/api/src/start.ts); it's kept here as .txt so nothing mistakes this copy for the real one.
 import { execFileSync } from "node:child_process";
@@ -16,4 +16,4 @@ execFileSync(process.execPath, [path.join(cli, "../builder/scripts/make-typechec
 
 const file = (url) => ({ path: url, sha256: createHash("sha256").update(readFileSync(path.join(pub, url))).digest("hex") });
 const { version } = JSON.parse(readFileSync(path.join(cli, "dist/version.json"), "utf8"));
-writeFileSync(path.join(pub, "lineform.json"), JSON.stringify({ version, esbuild: file("/builder/esbuild.wasm"), snapshot: file("/builder/snapshot.json"), types: file("/editor/types.json"), typecheck: file("/builder/typecheck.mjs") }));
+writeFileSync(path.join(pub, "helper.json"), JSON.stringify({ version, esbuild: file("/builder/esbuild.wasm"), snapshot: file("/builder/snapshot.json"), types: file("/editor/types.json"), typecheck: file("/builder/typecheck.mjs") }));

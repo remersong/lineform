@@ -15,21 +15,21 @@ Instructions for agents working on the Lineform platform itself. For building an
 ```
 apps/api            Hono API on Cloudflare Workers: REST, MCP endpoint, bundle serving; also serves the web shell
 apps/web            web shell (React, Vite, Tailwind): library, app runner, app pages, code editor, in-browser builds
-apps/desktop        Electron app for coders: account apps synced to folders, live preview (on @euclid/local)
+apps/desktop        Electron app for coders: account apps synced to folders, live preview (on @lineform/local)
 apps/ios            SwiftUI hub
 
 packages/contracts  Zod schemas shared by API, builder and shells: manifest, bundle, source files, card, icon
 packages/bridge     bridge message types shared by sdk and web shell, mirrored by hand in the iOS hub
-packages/sdk        @euclid/sdk, the API that apps import
-packages/ui         @euclid/ui, native-feeling components for apps (ADR-026)
-packages/card       @euclid/card, the pieces an app's library card is made of (ADR-029)
-packages/server     @euclid/server, what an app's backend (server/index.ts) imports (ADR-031)
+packages/sdk        @lineform/sdk, the API that apps import
+packages/ui         @lineform/ui, native-feeling components for apps (ADR-026)
+packages/card       @lineform/card, the pieces an app's library card is made of (ADR-029)
+packages/server     @lineform/server, what an app's backend (server/index.ts) imports (ADR-031)
 packages/runtime    React, the SDK and the kit built once and shared by all apps (ADR-028)
 packages/builder    source → bundle; runs in the CLI, desktop app and web shell, never on the server (ADR-017)
 packages/glyphs     Lucide icons as SVG path data, for the iOS hub to draw natively (ADR-030)
 packages/shell-kit  the shell side of the bridge and live-preview packing, shared by web shell and desktop app
 packages/local      folder operations (status, push, get latest, create), shared by CLI and desktop app
-packages/cli        `euclid` CLI, and the `lineform.mjs` helper AI tools download (docs/cli-mcp.md), over @euclid/local
+packages/cli        `lineform` CLI, and the `lineform.mjs` helper AI tools download (docs/cli-mcp.md), over @lineform/local
 
 templates/react     the only supported app template
 templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
@@ -43,12 +43,12 @@ From the repo root, unless a `cd` is shown. Node version is in `.nvmrc`.
 ```sh
 pnpm install
 pnpm typecheck && pnpm test                  # what CI runs, plus the two checks below
-pnpm --filter @euclid/api test               # one package
+pnpm --filter @lineform/api test               # one package
 
-pnpm --filter @euclid/web build              # the web shell, which the API serves from apps/web/dist
+pnpm --filter @lineform/web build              # the web shell, which the API serves from apps/web/dist
 cd apps/api && pnpm db:migrate:local         # after adding or pulling a migration
 cd apps/api && pnpm dev                      # API and web shell on http://localhost:8787
-pnpm --filter @euclid/desktop start          # desktop app (needs the API running)
+pnpm --filter @lineform/desktop start          # desktop app (needs the API running)
 cd apps/ios && ./run.sh                      # hub in the Simulator (needs the API running)
 ```
 First run: `cp apps/api/.dev.vars.example apps/api/.dev.vars` turns on dev sign-in, so any email works.
@@ -81,10 +81,6 @@ Never edit generated output by hand: `apps/api/src/generated`, `THIRD_PARTY_NOTI
 - Keep the SDK surface small. Adding an SDK method needs a reason tied to a real app.
 
 ## The name
-People see **Lineform** (for now; it may change again). Use it in every screen, message, doc and comment. The web shell
-takes it from `apps/web/src/brand.ts` and the iPhone app from `Brand.name`.
-
-"Euclid" was the working name and stays only where installed apps, hubs, tools or accounts depend on it: `euclid.json`, the
-`@euclid/*` packages, the `euclid` object and command, the `euclid://` scheme, `EUCLID_*` variables, `--euclid-*` CSS
-variables, and the Worker and its address. The iPhone bundle id is `dev.lineform.hub`. Don't put either name in database columns, token claims
-or bridge message types.
+**Lineform**, everywhere: screens, docs, code, packages, files. It may change again, so the web shell takes the name people see from
+`apps/web/src/brand.ts` and the iPhone app from `Brand.name`, and it stays out of database columns, token claims and bridge message
+types. What a rename touches, and what can't change any more, is in `docs/renaming.md`.

@@ -1,8 +1,8 @@
 // The extras on a title, as a line of quiet buttons: who you're watching with, where it's on, a note, and pausing. Each
 // says what's set, or offers to set it.
-import type { Doc } from "@euclid/sdk";
-import { euclid } from "@euclid/sdk";
-import { Sheet, useToast } from "@euclid/ui";
+import type { Doc } from "@lineform/sdk";
+import { lineform } from "@lineform/sdk";
+import { Sheet, useToast } from "@lineform/ui";
 import { Pause, Play, StickyNote, Tv, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useMarquee } from "../App";
@@ -27,7 +27,7 @@ export function Extras({ e }: { e: Doc<Entry> }) {
             icon={paused ? <Play size={16} /> : <Pause size={16} />}
             set={false}
             onClick={() => {
-              euclid.haptics.impact("light");
+              lineform.haptics.impact("light");
               void moveTo(e, paused ? "watching" : "paused").catch(failed);
               toast(paused ? "Back in Up next" : "Paused. It's at the end of Watching.");
             }}

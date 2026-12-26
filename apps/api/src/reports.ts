@@ -1,7 +1,7 @@
 // Reports (ADR-035): about someone in an app, and optionally one item of theirs. They go to the app's owner and admins,
 // who can remove the item or the person, and always to Lineform's moderators. One about the people who run the app goes
 // to the moderators only. The app's makers aren't told who reported.
-import { sharingOf } from "@euclid/contracts";
+import { sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember } from "./apps";

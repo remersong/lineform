@@ -8,18 +8,18 @@ const require = createRequire(import.meta.url);
 const out = path.resolve(import.meta.dirname, "../public/builder");
 mkdirSync(out, { recursive: true });
 
-const builderDir = path.dirname(require.resolve("@euclid/builder/package.json"));
+const builderDir = path.dirname(require.resolve("@lineform/builder/package.json"));
 const snapshot = path.join(builderDir, "dist/snapshot.json");
 // Always regenerate: the snapshot embeds the SDK's source, so a stale one would ship an old SDK in browser builds.
-execFileSync("pnpm", ["--filter", "@euclid/builder", "snapshot"], { stdio: "inherit" });
+execFileSync("pnpm", ["--filter", "@lineform/builder", "snapshot"], { stdio: "inherit" });
 
 copyFileSync(snapshot, path.join(out, "snapshot.json"));
 copyFileSync(require.resolve("esbuild-wasm/esbuild.wasm"), path.join(out, "esbuild.wasm"));
 // The shared runtime (ADR-028), served to apps from /_runtime/<major>/ (and through /b/… by the API).
-execFileSync("pnpm", ["--filter", "@euclid/runtime", "build"], { stdio: "inherit" });
+execFileSync("pnpm", ["--filter", "@lineform/runtime", "build"], { stdio: "inherit" });
 const runtimeOut = path.resolve(import.meta.dirname, "../public/_runtime");
 rmSync(runtimeOut, { recursive: true, force: true });
-cpSync(path.join(path.dirname(require.resolve("@euclid/runtime/package.json")), "dist"), runtimeOut, { recursive: true });
+cpSync(path.join(path.dirname(require.resolve("@lineform/runtime/package.json")), "dist"), runtimeOut, { recursive: true });
 
 // The hub's own look on the web: Lucide glyph paths for designed icons, and the bundled typefaces (Onest for the
 // shell, the eight icon-letter fonts), the same files as the iPhone hub's (apps/ios/Fonts, SIL OFL).

@@ -1,14 +1,14 @@
 {
-  "name": "@euclid/guide-examples",
+  "name": "@lineform/guide-examples",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/sdk": "workspace:*",
-    "@euclid/server": "workspace:*",
-    "@euclid/ui": "workspace:*",
+    "@lineform/sdk": "workspace:*",
+    "@lineform/server": "workspace:*",
+    "@lineform/ui": "workspace:*",
     "date-fns": "4.4.0",
     "lucide-react": "1.96.0",
     "react": "19.3.1",

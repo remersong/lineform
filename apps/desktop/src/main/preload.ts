@@ -56,4 +56,4 @@ const onPreviewBuilt: Events["onPreviewBuilt"] = (listener) => {
   return () => ipcRenderer.removeListener("preview-built", fn);
 };
 
-contextBridge.exposeInMainWorld("euclid", { ...api, ...events, onPreviewBuilt });
+contextBridge.exposeInMainWorld("lineform", { ...api, ...events, onPreviewBuilt });

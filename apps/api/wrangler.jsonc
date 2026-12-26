@@ -1,12 +1,12 @@
 {
-  "name": "euclid-api",
+  "name": "lineform-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: needed to fetch Claude.ai's OAuth client metadata document (spike S3).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "d1_databases": [
-    // database_id is filled in after `wrangler d1 create euclid`. Local dev and tests don't need it.
-    { "binding": "DB", "database_name": "euclid", "database_id": "local", "migrations_dir": "migrations" }
+    // database_id is filled in after `wrangler d1 create lineform`. Local dev and tests don't need it.
+    { "binding": "DB", "database_name": "lineform", "database_id": "local", "migrations_dir": "migrations" }
   ],
   // App backends (ADR-031): each app's server code runs in its own isolate.
   "worker_loaders": [{ "binding": "LOADER" }],

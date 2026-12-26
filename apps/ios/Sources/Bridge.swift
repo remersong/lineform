@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// The hub's side of the bridge protocol (docs/sdk.md) for one running app. The SDK posts through
-/// `window.webkit.messageHandlers.euclid`; replies go back through `window.__euclidReceive(...)`.
+/// `window.webkit.messageHandlers.lineform`; replies go back through `window.__lineformReceive(...)`.
 /// Apps are untrusted: only known message types are acted on, and the app only ever gets its own app token.
 @MainActor
 final class AppBridge: NSObject, WKScriptMessageHandler {
@@ -14,7 +14,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var deploymentNumber: Int
     let user: Me?
     let apiUrl: String
-    /// Device features the app declared in euclid.json; anything else is refused.
+    /// Device features the app declared in lineform.json; anything else is refused.
     let device: [String]
     private let api: API
     private lazy var locator = Locator()
@@ -92,7 +92,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             }
         case "device.location":
             guard device.contains("location") else {
-                reply(to: id, ["error": ["code": "not_declared", "message": "Add \"device\": [\"location\"] to euclid.json to use location"]])
+                reply(to: id, ["error": ["code": "not_declared", "message": "Add \"device\": [\"location\"] to lineform.json to use location"]])
                 return
             }
             Task {
@@ -157,7 +157,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             // Apps' own people screens: done right away, with a notice so it never happens unseen.
             guard webView?.window != nil else { return reply(to: id, ["error": ["code": "not_visible", "message": "Open the app first"]]) }
             guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
-                return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
+                return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from lineform.members()"]])
             }
             Task {
                 do {
@@ -184,7 +184,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 request = .manage(SheetText(payload))
             default:
                 guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
-                    return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
+                    return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from lineform.members()"]])
                 }
                 if type == "people.report" {
                     let item = (payload?["item"] as? [String: Any]).flatMap { i -> ReportedItem? in
@@ -199,7 +199,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             PeopleSheets.present(request, api: api, appId: appId, appName: appName, space: space, accent: accent) { [weak self] result in self?.reply(to: id, result) }
         case "spaces.open":
             guard let space = payload?["id"] as? String, !space.isEmpty, space.count <= 64 else {
-                return reply(to: id, ["error": ["code": "invalid", "message": "Which group? Pass an id from euclid.groups.list()"]])
+                return reply(to: id, ["error": ["code": "invalid", "message": "Which group? Pass an id from lineform.groups.list()"]])
             }
             reply(to: id, ["ok": true])
             Task { do { try await onOpenSpace(space) } catch { onAppError(error.localizedDescription) } }
@@ -268,7 +268,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
         msg["v"] = 1
         msg["id"] = "h\(nextId)"
         guard let data = try? JSONSerialization.data(withJSONObject: msg), let json = String(data: data, encoding: .utf8) else { return }
-        webView?.evaluateJavaScript("window.__euclidReceive && window.__euclidReceive(\(json))")
+        webView?.evaluateJavaScript("window.__lineformReceive && window.__lineformReceive(\(json))")
     }
 }
 

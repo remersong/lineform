@@ -1,6 +1,6 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Sheet, ToastProvider } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Sheet, ToastProvider } from "@lineform/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Wrap } from "./art";
 import { StoreProvider, useStore, type Listed, type LoggedWrap } from "./data";
@@ -25,7 +25,7 @@ const NavContext = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavContext)!;
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6 font-semibold">{error.message}</p>;
   if (!ready) return null;
   return (
@@ -43,7 +43,7 @@ function Main() {
   const waiting = store.runs.some((r) => r.ownerId !== store.me && !store.joinedBy(r.id).includes(store.me));
 
   // Toasts sit above the bar.
-  useEffect(() => document.documentElement.style.setProperty("--euclid-tab-bar", "74px"), []);
+  useEffect(() => document.documentElement.style.setProperty("--lineform-tab-bar", "74px"), []);
 
   return (
     <StoreProvider value={store}>
@@ -54,7 +54,7 @@ function Main() {
             <TabButton on={tab === "find"} onClick={() => setTab("find")}>Find</TabButton>
             <button
               onClick={() => {
-                euclid.haptics.impact("medium");
+                lineform.haptics.impact("medium");
                 setOver({ kind: "log" });
               }}
               className="relative flex h-[62px] flex-col items-center justify-end pb-2 text-[13px] font-bold active:[&>span]:scale-95"
@@ -84,7 +84,7 @@ function TabButton({ on, dot, onClick, children }: { on: boolean; dot?: boolean;
       role="tab"
       aria-selected={on}
       onClick={() => {
-        if (!on) euclid.haptics.selection();
+        if (!on) lineform.haptics.selection();
         onClick();
       }}
       className={`h-[62px] font-fat text-[19px] ${on ? "text-white" : "text-white/60"}`}

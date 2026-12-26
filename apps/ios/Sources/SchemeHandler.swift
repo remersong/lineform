@@ -1,18 +1,18 @@
 import Foundation
 import WebKit
 
-/// Serves `euclid://<appId>/<path>` from the bundle cache, so every app has its own origin (separate storage) and
+/// Serves `lineform://<appId>/<path>` from the bundle cache, so every app has its own origin (separate storage) and
 /// runs from files on the phone (spike S1). Only paths listed in the app's files.json exist; unknown extensionless
 /// paths fall back to index.html for client-side routes.
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "euclid"
+    static let scheme = "lineform"
     private let cache: BundleCache
 
     init(cache: BundleCache) { self.cache = cache }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, let appId = url.host, let app = cache.cached(appId: appId) else {
-            return respond(task, url: task.request.url ?? URL(string: "euclid://unknown/")!, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
+            return respond(task, url: task.request.url ?? URL(string: "lineform://unknown/")!, status: 404, data: Data("Not found".utf8), type: "text/plain", csp: "")
         }
         var path = String(url.path.dropFirst())
         if path.isEmpty { path = "index.html" }

@@ -22,7 +22,7 @@ struct IconMakerView: View {
         self.onSaved = onSaved
         let d = app.design
         _design = State(initialValue: d)
-        let screen = UserDefaults.standard.string(forKey: "EuclidScreen")?.split(separator: ":").last.map { String($0).capitalized }
+        let screen = UserDefaults.standard.string(forKey: "LineformScreen")?.split(separator: ":").last.map { String($0).capitalized }
         _tab = State(initialValue: Tab(rawValue: screen ?? "") ?? .mark)
         switch d.mark {
         case .letters: _markKind = State(initialValue: .letters)
@@ -257,9 +257,9 @@ private struct BackgroundTab: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                     ForEach(Array(Self.gradients.enumerated()), id: \.offset) { _, pair in
                         Button { design.fill = .gradient(from: pair.0, to: pair.1, angle: angle) } label: {
-                            EuclidTile().fill(LinearGradient(colors: [Color(hex: pair.0) ?? .gray, Color(hex: pair.1) ?? .gray], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            LineformTile().fill(LinearGradient(colors: [Color(hex: pair.0) ?? .gray, Color(hex: pair.1) ?? .gray], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .frame(height: 52)
-                                .overlay(EuclidTile().strokeBorder(Color.primary, lineWidth: from == pair.0 && to == pair.1 ? 2 : 0).padding(-3))
+                                .overlay(LineformTile().strokeBorder(Color.primary, lineWidth: from == pair.0 && to == pair.1 ? 2 : 0).padding(-3))
                         }
                         .buttonStyle(.plain)
                     }
@@ -494,7 +494,7 @@ private struct DrawingPad: View {
                     }
                 }
                 .frame(width: side, height: side)
-                .clipShape(EuclidTile())
+                .clipShape(LineformTile())
             }
             .frame(width: side, height: side)
             .contentShape(Rectangle())

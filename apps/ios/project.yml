@@ -1,19 +1,19 @@
-name: Euclid
+name: Lineform
 options:
   bundleIdPrefix: dev.lineform
   deploymentTarget:
     iOS: "17.0"
 targets:
-  Euclid:
+  Lineform:
     type: application
     platform: iOS
     sources:
       - path: Sources
-      # The shared runtime (ADR-028), built by `pnpm --filter @euclid/runtime build`; served to apps at _runtime/.
+      # The shared runtime (ADR-028), built by `pnpm --filter @lineform/runtime build`; served to apps at _runtime/.
       - path: ../../packages/runtime/dist
         type: folder
         buildPhase: resources
-      # Lucide glyphs as path data for drawing app icons (ADR-030), built by `pnpm --filter @euclid/glyphs build`.
+      # Lucide glyphs as path data for drawing app icons (ADR-030), built by `pnpm --filter @lineform/glyphs build`.
       - path: ../../packages/glyphs/dist/glyphs.json
         buildPhase: resources
       # Typefaces for icon letters (SIL OFL; licenses next to them, included in the third-party notices).
@@ -34,13 +34,13 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Asked the first time an app that declares "device": ["location"] wants it (ADR-025).
-        # Invite links open the hub: euclid://invite/<token>
+        # Invite links open the hub: lineform://invite/<token>
         CFBundleURLTypes:
           - CFBundleURLName: invites
-            CFBundleURLSchemes: [euclid]
+            CFBundleURLSchemes: [lineform]
         # Reminders top up their week of notifications in the background (docs/ios.md).
         UIBackgroundModes: [fetch]
-        BGTaskSchedulerPermittedIdentifiers: [euclid.reminders.refresh]
+        BGTaskSchedulerPermittedIdentifiers: [lineform.reminders.refresh]
         NSCameraUsageDescription: Apps you open in Lineform can take photos when you ask them to.
         # During development the phone talks to the API on your Mac over Wi-Fi.
         NSLocalNetworkUsageDescription: Lineform connects to a development server on your local network.

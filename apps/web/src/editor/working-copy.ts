@@ -3,7 +3,7 @@
 
 export type WorkingCopy = { baseId: string | null; baseNumber: number | null; files: Record<string, string>; savedAt: number };
 
-const key = (appId: string) => `euclid.editor.${appId}`;
+const key = (appId: string) => `lineform.editor.${appId}`;
 
 export function loadWorkingCopy(appId: string): WorkingCopy | null {
   try {

@@ -11,7 +11,7 @@ const walk = (dir) => {
     const rel = path.relative(root, p);
     if (statSync(p).isDirectory()) {
       if (rel === "src" || rel === "server") walk(p);
-    } else if (rel === "euclid.json" || rel === "index.html" || rel.startsWith("src/") || rel.startsWith("server/")) files[rel] = readFileSync(p, "utf8");
+    } else if (rel === "lineform.json" || rel === "index.html" || rel.startsWith("src/") || rel.startsWith("server/")) files[rel] = readFileSync(p, "utf8");
   }
 };
 walk(root);
@@ -28,7 +28,7 @@ Each builds as it is, with the template's \`index.html\`, \`src/main.tsx\` and \
 `;
 for (const [name, sharing, about] of EXAMPLES) {
   examples += `\n## ${name[0].toUpperCase()}${name.slice(1)} ("sharing": "${sharing}")\n${about}\n`;
-  for (const f of ["euclid.json", "src/data.ts", "src/App.tsx", "server/index.ts"]) {
+  for (const f of ["lineform.json", "src/data.ts", "src/App.tsx", "server/index.ts"]) {
     let text;
     try {
       text = readFileSync(path.join(examplesRoot, name, f), "utf8");

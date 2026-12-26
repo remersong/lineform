@@ -2,7 +2,7 @@
 // Only this server reads them all: it counts them, keeps one vote per person, hides results until you've voted, shows
 // names only on polls asked as named, closes polls when their time is up, and lets only the person who asked close or
 // delete a poll. Every write here reaches everyone's screen live (ADR-032).
-import { route, type Context, type Doc, type Server } from "@euclid/server";
+import { route, type Context, type Doc, type Server } from "@lineform/server";
 
 type Poll = { question: string; options: string[]; closed?: boolean; multi?: boolean; named?: boolean; closesAt?: string | null };
 // Older votes have `choice`; newer ones `choices`.

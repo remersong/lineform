@@ -1,5 +1,5 @@
 // Small pieces the screens share.
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { format, formatDistanceToNowStrict, isToday, isYesterday } from "date-fns";
 import type { ReactNode } from "react";
 import { Wrap, type Look } from "./art";
@@ -20,7 +20,7 @@ export function Chip({ on, onClick, children, tone = "ink" }: { on: boolean; onC
     <button
       aria-pressed={on}
       onClick={() => {
-        euclid.haptics.selection();
+        lineform.haptics.selection();
         onClick();
       }}
       className={`h-10 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-semibold transition-transform active:scale-95 ${on ? (tone === "tomato" ? "bg-tomato text-white" : "bg-leaf text-white") : "bg-ink/8 text-ink"}`}
@@ -53,8 +53,8 @@ export function minutes(n: number) {
 
 /** A website, menu or map, outside the app. Hubs that can't open links yet get the share sheet, which can. */
 export function openLink(url: string) {
-  euclid.haptics.impact("light");
-  void (euclid.ui.open ? euclid.ui.open(url) : euclid.ui.share({ url })).catch(() => {});
+  lineform.haptics.impact("light");
+  void (lineform.ui.open ? lineform.ui.open(url) : lineform.ui.share({ url })).catch(() => {});
 }
 
 /** Something to do when there's nothing to show. */

@@ -1,5 +1,5 @@
 // Votes are private, so no phone can count them. The server can, and returns only the totals.
-import { route, type Server } from "@euclid/server";
+import { route, type Server } from "@lineform/server";
 import { z } from "zod/mini";
 
 const Vote = z.object({ placeId: z.string(), date: z.string() });

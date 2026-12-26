@@ -7,7 +7,7 @@ import { z } from "zod";
 const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colors are #rrggbb");
 
 export const ICON_WEIGHTS = ["thin", "regular", "bold"] as const;
-/** Faint geometry behind the mark, like a figure in Euclid's Elements. The tile's shape (rounded, bottom-right corner
+/** Faint geometry behind the mark, like the construction lines of a drawing. The tile's shape (rounded, bottom-right corner
  * cut) is fixed: it's what makes an icon a Lineform icon. */
 export const ICON_PATTERNS = ["grid", "circle", "compass", "vesica", "none"] as const;
 /** Typefaces for letters, bundled by the shells (SIL OFL). "system" is the platform's own. */

@@ -38,7 +38,7 @@ export function relativeTime(iso: string) {
 }
 
 // Recently opened apps, per browser (a convenience, so localStorage is fine; it may be unavailable).
-const RECENTS_KEY = "euclid.recents";
+const RECENTS_KEY = "lineform.recents";
 export function recordOpened(appId: string) {
   try {
     const recents = JSON.parse(localStorage.getItem(RECENTS_KEY) ?? "{}") as Record<string, number>;

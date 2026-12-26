@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/sdk",
+  "name": "@lineform/sdk",
   "private": true,
   "type": "module",
   "sideEffects": [
@@ -14,7 +14,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/bridge": "workspace:*"
+    "@lineform/bridge": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

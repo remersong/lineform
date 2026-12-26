@@ -1,16 +1,16 @@
 # Spike S1: WKWebView custom scheme
 
-Throwaway code. Question: can a SwiftUI app serve a cached React bundle through `euclid://<appId>/` with
+Throwaway code. Question: can a SwiftUI app serve a cached React bundle through `lineform://<appId>/` with
 per-app isolation? See `docs/roadmap.md` (M0) and ADR-007.
 
 ## How it works
-- `web/` is a React app that runs probes and posts results through `window.webkit.messageHandlers.euclid`.
+- `web/` is a React app that runs probes and posts results through `window.webkit.messageHandlers.lineform`.
   `vite build` writes it to `ios/Bundles/test-app/`.
 - `ios/` is a SwiftUI harness. At launch it copies the bundle into `Application Support/bundles/{app-a,app-b}`
   (standing in for the download cache), then loads, each in a fresh `WKWebView`:
-  1. `euclid://app-a/`
-  2. `euclid://app-b/deep/link` (also tests the index.html fallback for client-side routes)
-  3. `euclid://app-a/` again
+  1. `lineform://app-a/`
+  2. `lineform://app-b/deep/link` (also tests the index.html fallback for client-side routes)
+  3. `lineform://app-a/` again
 - `BundleSchemeHandler` serves files with the CSP header from `docs/security.md` (connect-src = httpbin, the
   stand-in API).
 
@@ -35,10 +35,10 @@ pnpm spike:s1          # from repo root; needs an iOS Simulator runtime (xcodebu
 
 | Criterion | Result |
 |---|---|
-| Bundle loads, including deep links | ✅ All steps loaded. `euclid://app-b/deep/link` fell back to index.html and absolute `/assets/...` paths resolved |
+| Bundle loads, including deep links | ✅ All steps loaded. `lineform://app-b/deep/link` fell back to index.html and absolute `/assets/...` paths resolved |
 | Storage isolated per app | ✅ localStorage and IndexedDB both separate: app-b saw `null` after app-a had written |
 | Storage persists | ✅ Within a launch and across app relaunches |
-| fetch to https API with CORS | ✅ Preflighted POST with `Authorization` returned 200. **Origin sent is `euclid://<appId>`** (not `null`) |
+| fetch to https API with CORS | ✅ Preflighted POST with `Authorization` returned 200. **Origin sent is `lineform://<appId>`** (not `null`) |
 | CSP enforced | ✅ Header from the scheme handler is honoured: `connect-src` blocked example.com, `eval` blocked, both reported as violations. No `<meta>` CSP or `WKContentRuleList` needed for this |
 | Secure context | ✅ `isSecureContext: true`, `crypto.subtle` available |
 | Service workers | Not available (`'serviceWorker' in navigator` is false), which confirms ADR-007 |
@@ -50,7 +50,7 @@ were clean, so this looks like httpbin. The SDK should retry idempotent requests
 ### Consequences
 - **Hub keeps one spare warmed `WKWebView`** (created at launch, replaced each time it's used). Opening any app
   takes it. Recorded in `docs/ios.md`.
-- **API CORS** must accept `euclid://*` origins on the data endpoints (already allowed by "any origin", now
+- **API CORS** must accept `lineform://*` origins on the data endpoints (already allowed by "any origin", now
   documented).
 
 ### Not covered yet

@@ -20,12 +20,12 @@
   background: #d3e89b;
   color: #17351f;
   font-family: var(--font-sans);
-  --euclid-screen: #d3e89b;
-  --euclid-sheet: #fffdf6;
-  --euclid-row: #fffdf6;
-  --euclid-accent: #2f6b34;
-  --euclid-thumb: #fffdf6;
-  --euclid-toast-action: #ffe07a;
+  --lineform-screen: #d3e89b;
+  --lineform-sheet: #fffdf6;
+  --lineform-row: #fffdf6;
+  --lineform-accent: #2f6b34;
+  --lineform-thumb: #fffdf6;
+  --lineform-toast-action: #ffe07a;
 }
 body {
   padding: 0;

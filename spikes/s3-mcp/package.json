@@ -1,5 +1,5 @@
 {
-  "name": "@euclid-spike/s3-mcp",
+  "name": "@lineform-spike/s3-mcp",
   "private": true,
   "type": "module",
   "scripts": {

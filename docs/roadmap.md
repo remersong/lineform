@@ -18,7 +18,7 @@ the relevant ADR if needed.
 
 | Spike | Question | Pass criteria |
 |---|---|---|
-| **S1: WKWebView custom scheme** (highest risk) | Can a SwiftUI app serve a cached React bundle through `euclid://<appId>/`? | Bundle loads in the Simulator; IndexedDB written by `euclid://a` isn't visible to `euclid://b`; `fetch` to an https API with CORS works (or the scheme-handler proxy fallback works); CSP header is enforced; cold start under 300 ms from cache |
+| **S1: WKWebView custom scheme** (highest risk) | Can a SwiftUI app serve a cached React bundle through `lineform://<appId>/`? | Bundle loads in the Simulator; IndexedDB written by `lineform://a` isn't visible to `lineform://b`; `fetch` to an https API with CORS works (or the scheme-handler proxy fallback works); CSP header is enforced; cold start under 300 ms from cache |
 | ↳ S1 result | **Pass on simulator** (2026-12-23). Needs a pre-warmed web view to meet the start-time target. Device run pending. See `spikes/s1-webview/README.md` | |
 | **S2: Server build** | Can we build template source in a Worker (esbuild-wasm plus Tailwind), or do we need a container? | Template app with 10 files builds in under 5 s p50; disallowed import fails with a readable error; output passes S1 |
 | ↳ S2 result | **Pass in local workerd** (2026-12-24): ~1.8 s per build, deterministic, readable failures, output runs in the S1 harness. Needs Workers Paid and a zero-delay timer shim. See `spikes/s2-build/README.md` | |
@@ -41,14 +41,14 @@ then do each path for real as a first-time user, and add pictures to the steps f
 
 | # | Ticket | Acceptance |
 |---|---|---|
-| CT1 | Start-version tracking and conflicts (ADR-019): API 409 on a stale base with `force` to override; CLI remembers its base; `euclid pull` does a three-way merge | Pushing from a stale base is refused with a clear message; pull merges non-overlapping changes and marks overlapping ones |
+| CT1 | Start-version tracking and conflicts (ADR-019): API 409 on a stale base with `force` to override; CLI remembers its base; `lineform pull` does a three-way merge | Pushing from a stale base is refused with a clear message; pull merges non-overlapping changes and marks overlapping ones |
 | CT2 | Zip download (any version, files-only or full project) and upload (zip or folder, with a change summary and base check) in the web app page | Download → edit → upload round-trips as a new draft |
 | ↳ CT1, CT2 | **Done** (2026-12-24). CLI conflict/merge verified against a local API; the browser test covers download → edit → upload | |
 | CT3 | Web code editor (Monaco, VS Code's editor): explorer, tabs, create/rename/delete, ⌘P quick open, TypeScript with SDK and React types, build errors on the right lines (⌘S), work kept in the browser, merge on conflict, Save as draft | Edit a file in the browser and reach "ready to try" without leaving the page |
 | ↳ CT3 | **Done** (2026-12-24). Monaco instead of CodeMirror, for the VS Code feel; loads lazily (about 1 MB gzipped) only on the editor page | |
-| CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.euclid/types` for autocomplete | Manage an app from a folder on disk without the CLI |
-| ↳ CT4 | **Done** (2026-12-24). Electron app on `@euclid/local` (shared with the CLI); also builds source-only versions. Run from source; packaging needs a Developer ID | |
-| CT5 | Local live preview (desktop app and `euclid dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
+| CT4 | Desktop app (Electron, ADR-020): linked folders, changes vs start version, push/pull with merge, history, open in editor, `.lineform/types` for autocomplete | Manage an app from a folder on disk without the CLI |
+| ↳ CT4 | **Done** (2026-12-24). Electron app on `@lineform/local` (shared with the CLI); also builds source-only versions. Run from source; packaging needs a Developer ID | |
+| CT5 | Local live preview (desktop app and `lineform dev`): rebuild on save, preview-env data | Saving a file updates the preview within a second |
 | CT7 | Account-centric desktop app (ADR-023) and overwrite-only syncing everywhere (ADR-022) | Every account app listed; download, locate, push, get latest, and the two-choice conflict all work from the desktop app |
 | ↳ CT7 | **Done** (2026-12-24). Merging removed from the CLI, web editor and desktop app | |
 | CT8 | GitHub integration: connect an app to a repo; pushes to a branch become versions, Lineform versions can be committed back; GitHub is the source of truth for teams who want branches, PRs and merging | Design first (two-way sync rules, auth via a GitHub App); then build |
@@ -73,7 +73,7 @@ mode). See ADR-014.
 |---|---|---|
 | A1 | Monorepo scaffold: pnpm workspaces, TS strict, lint, Vitest, CI | `pnpm test` and `pnpm build` pass in CI |
 | A2 | D1 database + migrations for `data-model.md` (all tables, SQLite mapping) | Migrations apply from scratch locally and remotely; seed script creates a test account |
-| A2b | Google sign-in + sessions (ADR-018): web cookie, iOS bearer via `euclid-auth://`, CLI one-time code | Sign in on web and iOS Simulator; logout revokes; expired session → 401 |
+| A2b | Google sign-in + sessions (ADR-018): web cookie, iOS bearer via `lineform-auth://`, CLI one-time code | Sign in on web and iOS Simulator; logout revokes; expired session → 401 |
 | A3 | `apps/api` skeleton: Hono on Workers, Zod validation, error shape, auth middleware for all 4 credential types | Unit tests cover each credential type, including rejection on the wrong route |
 | A4 | Apps CRUD + `GET /v1/me` + PAT creation | Contract tests per `api.md` |
 | A5 | App tokens + `launch` + signed bundle URLs | Token claims match `api.md`; expired or forged tokens are rejected |
@@ -82,7 +82,7 @@ mode). See ADR-014.
 ### Epic B: Deploy pipeline
 | # | Ticket | Acceptance |
 |---|---|---|
-| B1 | `templates/react` + template `CLAUDE.md` + `@euclid/template-deps` | `pnpm create` from the template runs locally |
+| B1 | `templates/react` + template `CLAUDE.md` + `@lineform/template-deps` | `pnpm create` from the template runs locally |
 | B2 | `packages/builder` from the S2 code, running on native esbuild (CLI) and esbuild-wasm (web shell) | Golden tests on both engines give byte-identical output; bad manifest, bad import and path traversal each fail clearly |
 | B3 | Deployments API: merge over base, store source in KV, accept and validate a bundle (`ready`) or leave `source_only`, `PUT .../bundle`, `promote` | A tampered `files.json` hash, oversized file or disallowed path is rejected; promote refuses non-`ready` |
 | B4 | Bundle serving `/b/*` from KV with CSP | CSP header present; bad or expired sig → 403 |
@@ -99,14 +99,14 @@ mode). See ADR-014.
 | # | Ticket | Acceptance |
 |---|---|---|
 | D1 | `packages/bridge` types + Zod schemas | Shared by SDK and web shell |
-| D2 | `@euclid/sdk` core + `react` helpers + error reporting | Works against the dev harness and both shells |
+| D2 | `@lineform/sdk` core + `react` helpers + error reporting | Works against the dev harness and both shells |
 | D3 | Web shell: login, Library, app runner (sandboxed iframe), Develop list | Both foundation apps usable in desktop Chrome and Safari, and in iOS Safari |
 | D4 | iOS hub: login, Library, AppRunner, bundle cache, scheme handler, bridge | Both foundation apps launch from cache in airplane mode (read-only) |
 | D5 | Return-to-hub prototype (bottom handle) + 3-webview LRU | Switching between two apps keeps each one's state |
-| ↳ D4, D5 | **Done** (2026-12-24) in the Simulator: library, cached content-addressed bundles, `euclid://` scheme handler, bridge, warm spare web view, 3-app keep-alive, back-to-library handle, crash/offline notices, Keychain session. Verified with the autopilot in `apps/ios/run.sh` | |
+| ↳ D4, D5 | **Done** (2026-12-24) in the Simulator: library, cached content-addressed bundles, `lineform://` scheme handler, bridge, warm spare web view, 3-app keep-alive, back-to-library handle, crash/offline notices, Keychain session. Verified with the autopilot in `apps/ios/run.sh` | |
 | ↳ D6 | **Done** (2026-12-24) in the Simulator: 59 reminders scheduled for a week at the cap, lock-screen Taken writes the dose (`via: notification`); Meds app built on it. Real-device check pending | |
-| D6 | Reminders capability (ADR-015): SDK `euclid.reminders`, bridge messages, native scheduler with rolling 7-day window, `doneWhen` check, notification action executing the declared `set` | Reminder fires on a device; tapping **Taken** on the lock screen writes the doc and cancels the rest of that day's reminders without opening the app; marking done in the app also cancels them; reminders keep firing after 6 days without opening the hub |
-| D7 | `PUT /v1/data/:collection/:id` + `euclid.data.set` (create-or-replace with a caller-chosen id) | Setting the same id twice leaves one document |
+| D6 | Reminders capability (ADR-015): SDK `lineform.reminders`, bridge messages, native scheduler with rolling 7-day window, `doneWhen` check, notification action executing the declared `set` | Reminder fires on a device; tapping **Taken** on the lock screen writes the doc and cancels the rest of that day's reminders without opening the app; marking done in the app also cancels them; reminders keep firing after 6 days without opening the hub |
+| D7 | `PUT /v1/data/:collection/:id` + `lineform.data.set` (create-or-replace with a caller-chosen id) | Setting the same id twice leaves one document |
 
 ### Epic E: CLI + the app itself
 | # | Ticket | Acceptance |
@@ -117,8 +117,8 @@ mode). See ADR-014.
 | E4 | `examples/meds`: daily medication tracker (venlafaxine). Big "Mark taken" button with undo; today's status; calendar history with missed days; settings for medication name, dose, first reminder time, repeat interval and max reminders per day. A dose is `doses/<YYYY-MM-DD>` in local time, so it's idempotent | Used daily by the builder for 1 week before M1 sign-off; nags every interval until marked taken; no duplicate doses when marked from both the notification and the app |
 | E5 | `examples/gym-tracker`: machines (name, settings), log a set, history per machine | Builds and runs; goes to its real user once A6 is unblocked |
 
-**M1 acceptance:** sign up and `euclid create` both foundation apps, built in an external editor and deployed
-with `euclid deploy` and `promote`. A second account is added to Feedback via `euclid members add`. Both apps open
+**M1 acceptance:** sign up and `lineform create` both foundation apps, built in an external editor and deployed
+with `lineform deploy` and `promote`. A second account is added to Feedback via `lineform members add`. Both apps open
 from the Library on iOS (Simulator or own device until A6) and on desktop with the same data. Switching between
 them keeps each one's state, neither can read the other's data, and both launch from cache offline. Meds
 reminders work on iOS as in D6.
@@ -148,7 +148,7 @@ reminders work on iOS as in D6.
 | # | Ticket | Acceptance |
 |---|---|---|
 | G1 | `shared` and `readonly` modes (`collect` shipped in M1) | Permission matrix tests for each mode × role |
-| ↳ C4, G2, G3 | **Done** (2026-12-24): members API, invite links (role, expiry, max uses, revoke), web invite page, People on the app page, hub joins from euclid://invite/… or a pasted link; Shared with you on web and iPhone | |
+| ↳ C4, G2, G3 | **Done** (2026-12-24): members API, invite links (role, expiry, max uses, revoke), web invite page, People on the app page, hub joins from lineform://invite/… or a pasted link; Shared with you on web and iPhone | |
 | G2 | Invites + accept flow (web and iOS deep link) | Invite link adds a member with the right role |
 | G3 | Shared tab (iOS + web), members UI in Develop | Employee sees only the apps shared with them |
 | G4 | Orgs: create, members, org-owned apps, transfer app to org | A company owns the quote tool independently of who built it |

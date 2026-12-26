@@ -1,7 +1,7 @@
 // Inviting someone who has an account, by email or as a friend (ADR-037). They see it on Home and People, and are in
 // the app once they accept. Links and codes are in invites.ts. Leaving an app is here too: it undoes everything
 // accepting did, so the person can be invited again.
-import { sharingOf } from "@euclid/contracts";
+import { sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireAccount } from "./auth";

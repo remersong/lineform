@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/contracts",
+  "name": "@lineform/contracts",
   "private": true,
   "type": "module",
   "exports": {

@@ -13,7 +13,7 @@ final class Session: ObservableObject {
     private(set) var api: API
 
     init() {
-        let server = UserDefaults.standard.string(forKey: "EuclidAPI") ?? "http://localhost:8787"
+        let server = UserDefaults.standard.string(forKey: "LineformAPI") ?? "http://localhost:8787"
         serverURL = server
         api = API(baseURL: URL(string: server)!, token: Keychain.read())
     }
@@ -41,7 +41,7 @@ final class Session: ObservableObject {
         candidate.token = token
         me = try await candidate.me()
         Keychain.save(token)
-        UserDefaults.standard.set(server, forKey: "EuclidAPI")
+        UserDefaults.standard.set(server, forKey: "LineformAPI")
         serverURL = server
         api = candidate
         state = .signedIn
@@ -56,7 +56,7 @@ final class Session: ObservableObject {
         let candidate = API(baseURL: url, token: token)
         me = try await candidate.me()
         Keychain.save(token)
-        UserDefaults.standard.set(server, forKey: "EuclidAPI")
+        UserDefaults.standard.set(server, forKey: "LineformAPI")
         serverURL = server
         api = candidate
         state = .signedIn

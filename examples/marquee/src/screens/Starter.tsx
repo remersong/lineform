@@ -1,5 +1,5 @@
 // The first thing someone sees when their old list is waiting for them: one tap brings it in.
-import { useToast } from "@euclid/ui";
+import { useToast } from "@lineform/ui";
 import { useEffect, useState } from "react";
 import { useMarquee } from "../App";
 import { bringIn, starterWaiting, type Waiting } from "../data";

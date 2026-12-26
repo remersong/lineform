@@ -1,7 +1,7 @@
 // Connections (ADR-034, docs/people.md), in two layers. In an app (app_connections): two people agreed to share
 // there; "connections" apps show "shared" data by them. On Lineform (connections): people you've met through apps, who are
 // suggested as friends, and your friends (friends.ts). Neither gives access to anything in an app.
-import { sharingOf, type Manifest } from "@euclid/contracts";
+import { sharingOf, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import { appForMember } from "./apps";
 import { requireAccount } from "./auth";
@@ -14,7 +14,7 @@ import { ON_PROFILE } from "./person";
 
 const pair = (x: string, y: string) => (x < y ? [x, y] : [y, x]);
 
-/** The euclid.json of an app's live version, or null if it has none yet. */
+/** The lineform.json of an app's live version, or null if it has none yet. */
 export async function liveManifest(db: D1Database, appId: string) {
   const row = await db
     .prepare("select d.manifest from apps a join deployments d on d.id = a.live_deployment_id where a.id = ?")

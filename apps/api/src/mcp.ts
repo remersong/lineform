@@ -9,7 +9,7 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { env as workerEnv } from "cloudflare:workers";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { sourceAdvice, type Manifest } from "@euclid/contracts";
+import { sourceAdvice, type Manifest } from "@lineform/contracts";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./auth";
 import type { AppEnv, Env } from "./env";
@@ -87,14 +87,14 @@ const pageLink = (appId: string) => `${(getMcpAuthContext()?.props as Props).ori
 
 function createServer() {
   const server = new McpServer(
-    { name: "euclid", version: "1.1.0" },
+    { name: "lineform", version: "1.1.0" },
     { instructions: `Lineform makes and hosts small apps that open on phones and the web. To make one: create_app, change the files it returns, deploy, check_build. To change one: get_app_source, read_guide, deploy, check_build.\n${RULES}` },
   );
 
   server.registerResource(
     "app-guide",
-    "euclid://docs/sdk",
-    { title: "How to build a Lineform app", description: "The app guide: files, euclid.json, the SDK, the UI kit, allowed imports and native feel.", mimeType: "text/markdown" },
+    "lineform://docs/sdk",
+    { title: "How to build a Lineform app", description: "The app guide: files, lineform.json, the SDK, the UI kit, allowed imports and native feel.", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: AGENT_GUIDE }] }),
   );
 
@@ -142,7 +142,7 @@ function createServer() {
     async ({ name, icon, color }) => {
       try {
         const app = await api<App>("POST", "/v1/apps", { name, icon, color });
-        const files = { ...TEMPLATE_FILES, "euclid.json": JSON.stringify({ ...JSON.parse(TEMPLATE_FILES["euclid.json"]!), name, ...(icon && { icon }), ...(color && { color }) }, null, 2) + "\n" };
+        const files = { ...TEMPLATE_FILES, "lineform.json": JSON.stringify({ ...JSON.parse(TEMPLATE_FILES["lineform.json"]!), name, ...(icon && { icon }), ...(color && { color }) }, null, 2) + "\n" };
         const dep = await api<Deployment>("POST", `/v1/apps/${app.id}/deployments`, { files, message: "Template" });
         return result({ appId: app.id, name: app.name, version: dep.number, next: "Change the files and call deploy with baseVersion 1, then check_build. read_guide with examples: true has three complete apps.", files, guide: AGENT_GUIDE });
       } catch (e) {
@@ -154,7 +154,7 @@ function createServer() {
   server.registerTool(
     "read_guide",
     {
-      description: "How to build a Lineform app: files, euclid.json, data, sharing, the UI kit, allowed imports. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
+      description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, allowed imports. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
       inputSchema: z.object({ examples: z.boolean().default(false) }),
     },
     async ({ examples }) => result(examples ? `${AGENT_GUIDE}\n${EXAMPLES}` : AGENT_GUIDE),

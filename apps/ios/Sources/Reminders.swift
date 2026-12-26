@@ -128,7 +128,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     func set(_ rule: ReminderRule, appId: String, appName: String) async throws {
         if await permission() == "undetermined" {
             // Automated runs (run.sh) can't tap Allow; provisional permission is granted without asking (quiet delivery).
-            let quiet = UserDefaults.standard.bool(forKey: "EuclidProvisionalNotifications")
+            let quiet = UserDefaults.standard.bool(forKey: "LineformProvisionalNotifications")
             _ = try? await center.requestAuthorization(options: quiet ? [.alert, .sound, .provisional] : [.alert, .sound, .badge])
         }
         guard await permission() == "granted" else {
@@ -224,7 +224,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
             content.title = "Open \(Brand.name) to keep reminders going"
             content.body = "Reminders are scheduled a week at a time."
             let trigger = UNCalendarNotificationTrigger(dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: last.date.addingTimeInterval(60)), repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: "euclid:keep-going:0:0", content: content, trigger: trigger))
+            try? await center.add(UNNotificationRequest(identifier: "lineform:keep-going:0:0", content: content, trigger: trigger))
         }
         center.setNotificationCategories(categories)
         log("reminders: \(kept.count) scheduled for \(Set(kept.map { "\($0.item.appId):\($0.item.rule.id)" }).count) rule(s)")

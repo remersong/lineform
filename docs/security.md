@@ -32,11 +32,11 @@ style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob:;
 font-src 'self' data:;
 img-src … plus https://<each host in "connects">;
-connect-src ${EUCLID_API_URL} plus https://<each host in "connects">;
+connect-src ${LINEFORM_API_URL} plus https://<each host in "connects">;
 frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
-Apps reach the Lineform API and the hosts their euclid.json declares, nothing else (ADR-025; built by `appCsp` in
-`@euclid/contracts`, so every surface uses the same policy). Web: response header on `/b/*` (plus
+Apps reach the Lineform API and the hosts their lineform.json declares, nothing else (ADR-025; built by `appCsp` in
+`@lineform/contracts`, so every surface uses the same policy). Web: response header on `/b/*` (plus
 `frame-ancestors 'self'`). iOS: the launch response's `csp`, sent as a header by the `WKURLSchemeHandler`. Desktop and
 web previews use the same function. Spike S1 confirmed WebKit enforces it on custom-scheme responses
 (`connect-src` and `script-src` both blocked and reported).
@@ -46,7 +46,7 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 |---|---|
 | App reads another app's data | Invariants 2 and 3, plus per-app origins |
 | App steals the user's session | Session only in the shell (invariant 1) and origin isolation |
-| App exfiltrates data to a third party | CSP `connect-src` limited to the API and declared hosts, which everyone can see in the app's info; `form-action 'none'`; no `allow-popups`/top navigation in the iframe sandbox. iOS: navigation delegate blocks leaving `euclid://` |
+| App exfiltrates data to a third party | CSP `connect-src` limited to the API and declared hosts, which everyone can see in the app's info; `form-action 'none'`; no `allow-popups`/top navigation in the iframe sandbox. iOS: navigation delegate blocks leaving `lineform://` |
 | App sends people (or data in a link) to another site | Links open only through `ui.open`: http(s) only, only for the app on screen on iPhone, and only from a tap on the web (the browser blocks the rest). The site's address is always showing |
 | A member escalates privileges | Roles come from `app_members` at launch time, tokens are short-lived, and role changes take effect at the next refresh (≤15 min) |
 | Malicious build input (path traversal, giant files, hostile imports) | Path validation, 2 MB source cap, import allowlist. The server never builds (ADR-017); builds run on the developer's own device |

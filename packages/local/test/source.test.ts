@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { collectSource, diffSource, writeSource } from "../src/source";
 
 function project(files: Record<string, string>) {
-  const dir = mkdtempSync(path.join(tmpdir(), "euclid-cli-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "lineform-cli-"));
   for (const [rel, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), content);
@@ -14,9 +14,9 @@ function project(files: Record<string, string>) {
 }
 
 describe("collectSource", () => {
-  it("takes euclid.json, index.html and source files under src and server, nothing else", () => {
+  it("takes lineform.json, index.html and source files under src and server, nothing else", () => {
     const dir = project({
-      "euclid.json": "{}",
+      "lineform.json": "{}",
       "index.html": "<html>",
       "package.json": "{}",
       "CLAUDE.md": "#",
@@ -27,9 +27,9 @@ describe("collectSource", () => {
       "src/logo.png": "png",
       "server/index.ts": "d",
       "server/notes.md": "#",
-      ".euclid/project.json": "{}",
+      ".lineform/project.json": "{}",
     });
-    expect(Object.keys(collectSource(dir)).sort()).toEqual(["euclid.json", "index.html", "server/index.ts", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
+    expect(Object.keys(collectSource(dir)).sort()).toEqual(["index.html", "lineform.json", "server/index.ts", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
   });
 });
 

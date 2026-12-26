@@ -1,6 +1,6 @@
 // One place: how to get there, how to order, and what friends made of it.
-import { euclid } from "@euclid/sdk";
-import { useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useToast } from "@lineform/ui";
 import { Bookmark, Globe, MapPin, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
 import { useNav } from "../App";
@@ -32,13 +32,13 @@ export function PlacePage({ place, listed: given }: { place: PlaceRef; listed?: 
 
   return (
     <div className="px-5 pb-10 pt-2">
-      <div className="flex items-start gap-3" style={{ paddingRight: "var(--euclid-capsule-width, 0px)" }}>
+      <div className="flex items-start gap-3" style={{ paddingRight: "var(--lineform-capsule-width, 0px)" }}>
         <h2 className="flex-1 font-fat text-[32px] leading-[1.06]">{place.name}</h2>
         <button
           aria-label={saved ? "Saved for later" : "Save for later"}
           aria-pressed={saved}
           onClick={() => {
-            euclid.haptics.impact("light");
+            lineform.haptics.impact("light");
             void store.save(ref, !saved);
             toast(saved ? "Removed from your list" : "Saved to your list");
           }}
@@ -71,7 +71,7 @@ export function PlacePage({ place, listed: given }: { place: PlaceRef; listed?: 
       {planning && (
         <PlanRun
           onPick={(at) => {
-            euclid.haptics.notification("success");
+            lineform.haptics.notification("success");
             void store.startRun(ref, at);
             close();
             toast("Your friends can see it now");

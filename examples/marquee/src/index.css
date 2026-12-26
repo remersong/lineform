@@ -14,12 +14,12 @@
   background: #0f0f13;
   color: #f4f4f6;
   /* The kit, in Marquee's colors */
-  --euclid-screen: #0f0f13;
-  --euclid-sheet: #1a1a21;
-  --euclid-row: #1a1a21;
-  --euclid-accent: #f5b942;
-  --euclid-thumb: #34343f;
-  --euclid-switch: #f5b942;
+  --lineform-screen: #0f0f13;
+  --lineform-sheet: #1a1a21;
+  --lineform-row: #1a1a21;
+  --lineform-accent: #f5b942;
+  --lineform-thumb: #34343f;
+  --lineform-switch: #f5b942;
 }
 body {
   padding-top: 0;

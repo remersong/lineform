@@ -140,7 +140,7 @@ says "only you can see this".
 
 ## Developer reference
 
-### `euclid.json`
+### `lineform.json`
 A complete roommate app:
 ```jsonc
 {
@@ -175,26 +175,26 @@ An app uses connections if a collection is seen by `connections`, or if `connect
 ### Screens
 There are three levels, all backed by the same rules:
 
-1. **Lineform's screen:** `euclid.people.open()`
-2. **Lineform's screen in your words and color:** `euclid.people.open({ title: "Your circle", message: "…" })`
+1. **Lineform's screen:** `lineform.people.open()`
+2. **Lineform's screen in your words and color:** `lineform.people.open({ title: "Your circle", message: "…" })`
 3. **Your own**, using the calls below. Lineform shows a short notice when your screen changes a connection.
 
 ```ts
 const people = usePeople();            // [{ id, name, isYou, connection, invitedYou }], live
                                        // connection: "connected" | "asked" | "askedYou" | "none"
-await euclid.people.ask(id);           // → "asked", or "connected" if they had already asked you
-await euclid.people.accept(id);        // or decline(id)
-await euclid.people.disconnect(id);
+await lineform.people.ask(id);           // → "asked", or "connected" if they had already asked you
+await lineform.people.accept(id);        // or decline(id)
+await lineform.people.disconnect(id);
 
-await euclid.people.invite();          // Lineform's share screen
-await euclid.people.pick({ title });   // choose from the people you can see
-await euclid.people.report({ id });    // Lineform's report screen; it also offers to block
+await lineform.people.invite();          // Lineform's share screen
+await lineform.people.pick({ title });   // choose from the people you can see
+await lineform.people.report({ id });    // Lineform's report screen; it also offers to block
 
-euclid.group;                          // { id, name }, or null in apps without groups
-await euclid.groups.list();
-await euclid.groups.create("Apt 4B");
-await euclid.groups.open(id);          // switch to it
-await euclid.groups.leave(id);         // Lineform confirms first
+lineform.group;                          // { id, name }, or null in apps without groups
+await lineform.groups.list();
+await lineform.groups.create("Apt 4B");
+await lineform.groups.open(id);          // switch to it
+await lineform.groups.leave(id);         // Lineform confirms first
 ```
 Reading and writing data doesn't change. `useQuery("picks")` returns what this person may see.
 
@@ -246,7 +246,7 @@ approval). It can only move people who already have the app.
 | Connection requests (one per pair of people) | **Change** to one per pair in each app |
 | Adding someone puts them in immediately | **Change** to an invitation they accept |
 | Every member can list all members | **Change** to the names table above |
-| `people.connect`, `request`, `euclid.members()` | **Merge** into `ask` and `people.list()` / `usePeople()` |
+| `people.connect`, `request`, `lineform.members()` | **Merge** into `ask` and `people.list()` / `usePeople()` |
 | `people.open`, `pick`, `invite`, `accept`, `decline`, `disconnect` | **Keep** |
 | Invite links, codes, approval | **Keep** |
 | Server `ctx.data` sees everything | **Change**: `ctx.data` is the caller, `ctx.allData` is everything |

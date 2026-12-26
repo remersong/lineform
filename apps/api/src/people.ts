@@ -1,6 +1,6 @@
-// Who a person can see in an app (ADR-035): one answer for the shell's people screens, euclid.members(), library cards
+// Who a person can see in an app (ADR-035): one answer for the shell's people screens, lineform.members(), library cards
 // and who they may ask to connect.
-import type { Manifest, SharingRules } from "@euclid/contracts";
+import type { Manifest, SharingRules } from "@lineform/contracts";
 import { blockedWith } from "./blocks";
 import { connectionStatuses, type ConnectionStatus } from "./connections";
 import { peopleSeen } from "./data";
@@ -40,7 +40,7 @@ async function friendsWithApp(db: D1Database, v: Viewer) {
 }
 
 /**
- * Everyone in a group, or in an app where people can find each other. Elsewhere ("findPeople" in euclid.json, off in
+ * Everyone in a group, or in an app where people can find each other. Elsewhere ("findPeople" in lineform.json, off in
  * connections apps): you, your connections and requests, whoever is behind things you can see, and suggestions if they're on.
  * People with a block between you are left out, except in your group.
  *

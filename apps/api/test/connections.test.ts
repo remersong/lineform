@@ -7,7 +7,7 @@ type User = Awaited<ReturnType<typeof signIn>>;
 async function appWith(owner: User, sharing?: unknown) {
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Turns" } })).json;
   const manifest = JSON.stringify({ name: "Turns", collections: { chores: { access: "shared" } }, ...(sharing !== undefined && { sharing }) });
-  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": manifest, "src/main.tsx": "" } } })).json;
+  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": manifest, "src/main.tsx": "" } } })).json;
   expect(dep.id, JSON.stringify(dep)).toBeTruthy();
   await uploadBundle(owner.token, dep.id, await fakeBundle());
   await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });

@@ -1,13 +1,13 @@
 {
-  "name": "@euclid-apps/liquor-finder",
+  "name": "@lineform-apps/liquor-finder",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/sdk": "workspace:*",
-    "@euclid/ui": "workspace:*",
+    "@lineform/sdk": "workspace:*",
+    "@lineform/ui": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -15,6 +15,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2",
-    "@euclid/card": "workspace:*"
+    "@lineform/card": "workspace:*"
   }
 }

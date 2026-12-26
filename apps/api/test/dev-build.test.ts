@@ -28,7 +28,7 @@ describe("live preview builds (phone)", () => {
     expect(got.json.files[1].sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(got.json.env).toBe("preview");
 
-    // The token is a dev session: preview data, rules from the uploaded euclid.json.
+    // The token is a dev session: preview data, rules from the uploaded lineform.json.
     const saved = await call("POST", "/v1/data/notes", { token: got.json.appToken, body: { text: "from the phone" } });
     expect(saved.status).toBe(201);
     const stored = await env.DB.prepare("select env from documents where id = ?").bind(saved.json.id).first<{ env: string }>();
@@ -75,7 +75,7 @@ describe("preview console and recorded errors", () => {
     const { fakeBundle, uploadBundle } = await import("./helpers");
     const owner = await signIn("owner");
     const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Errors" } })).json;
-    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": JSON.stringify(MANIFEST), "src/main.tsx": "" } } })).json;
+    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": JSON.stringify(MANIFEST), "src/main.tsx": "" } } })).json;
     await uploadBundle(owner.token, dep.id, await fakeBundle());
     await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
     const token = (await call("POST", `/v1/apps/${app.id}/launch`, { token: owner.token, body: {} })).json.appToken;

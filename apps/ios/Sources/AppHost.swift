@@ -76,8 +76,8 @@ final class AppHost: ObservableObject {
         config.setURLSchemeHandler(schemeHandler, forURLScheme: SchemeHandler.scheme)
         config.websiteDataStore = .default()
         // Tell pages how much of the top-right to keep clear for the app's handle (AppCapsule).
-        let reserve = "document.documentElement.style.setProperty('--euclid-capsule-width', '\(Int(AppCapsule.reservedWidth))px');" +
-            "document.documentElement.style.setProperty('--euclid-capsule-height', '\(Int(AppCapsule.rowHeight))px');"
+        let reserve = "document.documentElement.style.setProperty('--lineform-capsule-width', '\(Int(AppCapsule.reservedWidth))px');" +
+            "document.documentElement.style.setProperty('--lineform-capsule-height', '\(Int(AppCapsule.rowHeight))px');"
         config.userContentController.addUserScript(WKUserScript(source: reserve, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
@@ -204,7 +204,7 @@ final class AppHost: ObservableObject {
         let runningApp = RunningApp(id: key, summary: app, webView: view, bridge: bridge, offline: offline)
         if let bridge {
             bridge.webView = view
-            view.configuration.userContentController.add(WeakMessageHandler(bridge), name: "euclid")
+            view.configuration.userContentController.add(WeakMessageHandler(bridge), name: "lineform")
             bridge.onHome = { [weak self] in self?.presented = nil }
             bridge.onTitle = { [weak runningApp] in runningApp?.title = $0 }
             bridge.onStarted = { [weak runningApp] in
@@ -290,7 +290,7 @@ final class AppHost: ObservableObject {
         }
     }
 
-    /// Accepts an invite (a link like …/invite/<token> or euclid://invite/<token>) and opens the app.
+    /// Accepts an invite (a link like …/invite/<token> or lineform://invite/<token>) and opens the app.
     func join(link: String, session: Session) async {
         guard let token = link.split(separator: "/").last.map(String.init), token.hasPrefix("eu_inv_") else {
             openError = "That isn't an invite link."
@@ -336,7 +336,7 @@ final class AppHost: ObservableObject {
     /// Stops an app (frees its web view).
     func close(_ app: RunningApp) {
         watchers.removeValue(forKey: app.id)?.cancel()
-        app.webView.configuration.userContentController.removeScriptMessageHandler(forName: "euclid")
+        app.webView.configuration.userContentController.removeScriptMessageHandler(forName: "lineform")
         running[app.id] = nil
         if presented?.id == app.id { presented = nil }
     }
@@ -366,6 +366,6 @@ final class AppHost: ObservableObject {
 
 /// Lines prefixed for the test script (run.sh greps them from the simulator console).
 func log(_ message: String) {
-    print("EUCLID: \(message)")
+    print("LINEFORM: \(message)")
     fflush(stdout)
 }

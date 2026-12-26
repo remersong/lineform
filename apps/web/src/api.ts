@@ -1,5 +1,5 @@
 // The shell's client for the Lineform API. Same origin, so the session cookie authenticates every call.
-import type { Capabilities, FileEntry, Manifest } from "@euclid/contracts";
+import type { Capabilities, FileEntry, Manifest } from "@lineform/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -228,7 +228,7 @@ export const api = {
     req<{ liveVersion: { source: Record<string, string> } | null; newestVersion?: { number: number; source: Record<string, string> }; data: unknown }>("GET", `/v1/apps/${id}/export`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
-  /** Live preview: a preview-data token following a local euclid.json (admins only). */
+  /** Live preview: a preview-data token following a local lineform.json (admins only). */
   devToken: (appId: string, manifest: unknown) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/dev-token`, { manifest }),
   token: (appId: string, deploymentId?: string, spaceId?: string) =>

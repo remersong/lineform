@@ -1,5 +1,5 @@
-// Who sees what an app saves, in words, from its euclid.json.
-import { sharingOf, type Collection, type Manifest } from "@euclid/contracts";
+// Who sees what an app saves, in words, from its lineform.json.
+import { sharingOf, type Collection, type Manifest } from "@lineform/contracts";
 
 export const plain = (collection: string) => collection.replaceAll("_", " ");
 

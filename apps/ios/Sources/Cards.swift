@@ -149,7 +149,7 @@ final class CardRenderer: NSObject, WKScriptMessageHandler {
             "now": ISO8601DateFormatter().string(from: Date()),
         ]
         let json = ((try? JSONSerialization.data(withJSONObject: input)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}").replacingOccurrences(of: "<", with: "\\u003c")
-        let page = html.replacingOccurrences(of: "<head>", with: "<head><script>window.__euclidCardInput = \(json);</script>", options: .caseInsensitive, range: html.range(of: "<head>", options: .caseInsensitive))
+        let page = html.replacingOccurrences(of: "<head>", with: "<head><script>window.__lineformCardInput = \(json);</script>", options: .caseInsensitive, range: html.range(of: "<head>", options: .caseInsensitive))
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             waiting = c
             view.loadHTMLString(page, baseURL: nil)

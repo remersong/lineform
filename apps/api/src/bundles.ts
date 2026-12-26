@@ -1,4 +1,4 @@
-import { appCsp, contentTypeFor, type Manifest } from "@euclid/contracts";
+import { appCsp, contentTypeFor, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { forbidden, notFound } from "./errors";
@@ -77,7 +77,7 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
     body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
   }
   if (!body) throw notFound();
-  // docs/security.md: apps talk to the Lineform API and the hosts their euclid.json declares, nothing else.
+  // docs/security.md: apps talk to the Lineform API and the hosts their lineform.json declares, nothing else.
   const row = await c.env.DB.prepare("select json_extract(manifest, '$.connects') as connects from deployments where id = ?")
     .bind(deploymentId)
     .first<{ connects: string | null }>();

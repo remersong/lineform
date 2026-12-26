@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 
 const EMOJI: Record<string, string> = { watch: "🎬", read: "📖", eat: "🍜", listen: "🎧" };
 

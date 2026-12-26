@@ -1,8 +1,8 @@
 # HTTP API (v1)
 
-Base URL comes from config (`EUCLID_API_URL`). JSON everywhere. Errors use one shape:
+Base URL comes from config (`LINEFORM_API_URL`). JSON everywhere. Errors use one shape:
 ```json
-{ "error": { "code": "unknown_collection", "message": "Collection 'foo' is not declared in euclid.json" } }
+{ "error": { "code": "unknown_collection", "message": "Collection 'foo' is not declared in lineform.json" } }
 ```
 
 ## Authentication
@@ -18,14 +18,14 @@ App tokens are accepted **only** on `/v1/data/*` and `/v1/errors`. Account-level
 on `/v1/data/*`. Data access always goes through an app token.
 
 CORS: `/v1/data/*` and `/v1/errors` allow any origin, including `null` (web sandboxed iframes) and
-`euclid://<appId>` (iOS), and never use cookies. Everything else
+`lineform://<appId>` (iOS), and never use cookies. Everything else
 allows only the shell origins in config.
 
 ## Account
 | Method & path | Body → Response |
 |---|---|
 | `GET /v1/auth/google` | Starts Google sign-in (`?surface=web\|ios\|cli`) |
-| `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `euclid-auth://callback#token=…`; CLI: shows a one-time code |
+| `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `lineform-auth://callback#token=…`; CLI: shows a one-time code |
 | `POST /v1/auth/logout` | → `204`, revokes the session |
 | `GET /v1/auth/methods` | → `{ dev, google }`: which sign-in options this server offers |
 | `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests }`. `picture` is an address or null. `showApps` is null until the person has chosen |
@@ -46,7 +46,7 @@ allows only the shell origins in config.
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
-| `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after euclid.json changes |
+| `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after lineform.json changes |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
 | `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, newestVersion?, data: { collection: Doc[] } }`, prod documents only. `newestVersion` (same shape) is there when the newest version isn't the live one |
@@ -57,7 +57,7 @@ and gives `env=preview`.
 ## Deployments
 | Method & path | Body → Response |
 |---|---|
-| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force`. Until an app is first live, a Lucide `icon` in its `euclid.json` (other than the template's) becomes its tile if it has no design |
+| `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force`. Until an app is first live, a Lucide `icon` in its `lineform.json` (other than the template's) becomes its tile if it has no design |
 | `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
 | `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[], warnings?: string[] }` (files.json) → `Deployment` (`ready`). `warnings`: what the build noticed, kept as its `buildLog`. Every entry must match an uploaded file's sha256 and size; the server sets content types |
 | `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
@@ -114,19 +114,19 @@ Apps carry `devBuild: { build, updatedAt } | null` for admins.
 | `POST /v1/apps/:appId/grants` | admin+ `{ appId }` → `201` (that app may read this app's exports) |
 | `DELETE /v1/apps/:appId/grants/:consumerId` | admin+ → `204` |
 
-Apps carry `capabilities: { connects, services, reads, device }` from their live euclid.json; launch also returns
+Apps carry `capabilities: { connects, services, reads, device }` from their live lineform.json; launch also returns
 `csp` and `capabilities` for that version.
 
 ## Library cards (ADR-029; account auth)
 | Method & path | Body → Response |
 |---|---|
 | `GET /v1/cards?date=yyyy-MM-dd` | → `{ cards: [{ appId, deploymentId, data }] }` for every app you're in whose live version has a card. `data` holds the results of the manifest's `card.data` queries, read as you with the normal access rules from production: an id query gives a document or null, others up to 20 documents. `{date}` in a query is the date you send (your local date); `{me}` is your account id |
-| `POST /v1/card-data` | (app token) `{ date }` → `{ declared, data }`: the card's data in the token's env with the token's euclid.json. The editors' Card panel uses it with a live-preview token, so cards are tried against test data as they're written |
+| `POST /v1/card-data` | (app token) `{ date }` → `{ declared, data }`: the card's data in the token's env with the token's lineform.json. The editors' Card panel uses it with a live-preview token, so cards are tried against test data as they're written |
 | `GET /v1/cards/:deploymentId/card.html` | → the card's self-contained page (members only). Immutable; cache it by deployment id |
 
 ## Members, for apps (app token)
 `GET /v1/members` → `{ members: [{ id, name, role, isYou, picture, connection, mutual? }] }`: the people the caller can see in the token's app or group (see "Finding people"). `name` is the display
-name, or the part of the email before the @; emails aren't returned. SDK: `euclid.members()`, `useMembers()`.
+name, or the part of the email before the @; emails aren't returned. SDK: `lineform.members()`, `useMembers()`.
 
 ## Errors (app token)
 `POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
@@ -145,7 +145,7 @@ name, or the part of the email before the @; emails aren't returned. SDK: `eucli
 | `GET /v1/invites/:token` | signed in → `{ app, invitedBy, role, usable, reason, alreadyIn }` |
 | `POST /v1/invites/:token/accept` | signed in → `{ appId, role, alreadyIn }` (never lowers an existing role) |
 
-The web shell's `/invite/<token>` page and the hub's `euclid://invite/<token>` both accept invites.
+The web shell's `/invite/<token>` page and the hub's `lineform://invite/<token>` both accept invites.
 
 ## Requests (account auth; built 2026-12-25)
 Anyone in an app can ask its makers for a change. Everyone in the app sees an app's requests; owners and admins set
@@ -162,11 +162,11 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 ## App backends (app token; ADR-031, built 2026-12-25)
 | Endpoint | Notes |
 |---|---|
-| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-euclid-kind: request` and `x-euclid-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-euclid-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
+| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-lineform-kind: request` and `x-lineform-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-lineform-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
 
 ## Live data (app token; ADR-032, built 2026-12-25)
-`GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: euclid, <app token>` (browsers can't set headers
-on WebSockets). Answers `101` with protocol `euclid`, then sends `{"type":"change","collection":"<name>"}` whenever
+`GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: lineform, <app token>` (browsers can't set headers
+on WebSockets). Answers `101` with protocol `lineform`, then sends `{"type":"change","collection":"<name>"}` whenever
 anything writes to that collection in the token's app and env (the data API, the app's server, the data viewer), or
 `"*"` when test data is reset. Never document contents: refetch through the data API. Send `ping` to get `pong`
 (keepalive). The connection closes (`4001`) once its token has expired. `401` without a valid token, `426` without
@@ -209,8 +209,8 @@ name. Everyone in the app has at least one; a personal one ("Robin's") is made t
 | `POST /v1/apps/:appId/spaces` | `{ name }` → `201` the new space, with you as owner. `403` in apps without spaces |
 | `PATCH /v1/apps/:appId/spaces/:spaceId` | `{ name }`: rename (space owner or admin) |
 | `DELETE /v1/apps/:appId/spaces/:spaceId/members/:accountId` | leave (`me`) or remove someone (space owner/admin). The last person out deletes the space and its data; an owner leaving hands ownership to the longest-standing person |
-| `GET /v1/spaces` (app token) | the SDK's `euclid.spaces.list()`: as above, plus `current` |
-| `POST /v1/spaces` (app token) | `{ name }`: `euclid.spaces.create()` |
+| `GET /v1/spaces` (app token) | the SDK's `lineform.spaces.list()`: as above, plus `current` |
+| `POST /v1/spaces` (app token) | `{ name }`: `lineform.spaces.create()` |
 
 Apps with spaces can't `exports` collections (other apps read without a space).
 

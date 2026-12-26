@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 import "./font.css";
 import { DEFAULT_LOOK, lookFor, Wrap, type Look } from "./art";
 

@@ -81,7 +81,7 @@ describe("apps", () => {
     const { token } = await signIn();
     const app = (await call("POST", "/v1/apps", { token, body: { name: "Versions" } })).json;
     expect((await call("GET", `/v1/apps/${app.id}`, { token })).json).toMatchObject({ pendingDeployment: null, liveDeploymentNumber: null });
-    const files = { "euclid.json": JSON.stringify({ name: "V", collections: {} }), "src/main.tsx": "" };
+    const files = { "lineform.json": JSON.stringify({ name: "V", collections: {} }), "src/main.tsx": "" };
     await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files, message: "try this" } });
     const got = (await call("GET", `/v1/apps/${app.id}`, { token })).json;
     expect(got.pendingDeployment).toMatchObject({ number: 1, status: "source_only", message: "try this" });

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateFilesJson } from "@euclid/contracts";
+import { validateFilesJson } from "@lineform/contracts";
 import * as native from "esbuild";
 import * as wasm from "esbuild-wasm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -79,7 +79,7 @@ describe("build (native esbuild)", () => {
       [{ ...meds, "src/App.tsx": `import { x } from "./nope";\nconsole.log(x);\n` + meds["src/App.tsx"] }, /Can't find "\.\/nope"/],
       [{ ...meds, "src/App.tsx": `import { Bread } from "lucide-react";\nconsole.log(Bread);\n` + meds["src/App.tsx"] }, /^src\/App\.tsx:1:\d+: lucide-react has no icon called "Bread"/m],
       [{ ...meds, "src/App.tsx": meds["src/App.tsx"] + "\nexport const = ;\n" }, /src\/App\.tsx:\d+:\d+: /],
-      [{ ...meds, "euclid.json": '{"name":"Meds"}' }, /euclid\.json/],
+      [{ ...meds, "lineform.json": '{"name":"Meds"}' }, /lineform\.json/],
       [{ ...meds, "../escape.ts": "" }, /Invalid path/],
     ];
     for (const [files, pattern] of cases) {
@@ -110,7 +110,7 @@ describe("native feel (ADR-026)", () => {
     const html = text(r.files["index.html"]!);
     expect(html).toContain('content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"');
     expect(html.match(/name="viewport"/g)).toHaveLength(1);
-    const style = html.indexOf("@layer euclid-base");
+    const style = html.indexOf("@layer lineform-base");
     expect(style).toBeGreaterThan(0);
     expect(style).toBeLessThan(html.indexOf('rel="stylesheet"'));
   });
@@ -146,7 +146,7 @@ describe("shared runtime (ADR-028)", () => {
     if (!bundled.ok || !shared.ok) throw new Error("build failed");
     const js = text(Object.entries(shared.files).find(([p]) => p.endsWith(".js"))![1]);
     expect(js).toContain('"../_runtime/1/react-jsx-runtime.js"');
-    expect(js).toContain('"../_runtime/1/euclid-sdk.js"');
+    expect(js).toContain('"../_runtime/1/lineform-sdk.js"');
     expect(js).not.toContain("react.production"); // React itself isn't bundled
     expect(shared.runtime).toBe("1");
     const size = (r: typeof shared) => Object.values(r.files).reduce((n, f) => n + f.byteLength, 0);
@@ -155,17 +155,17 @@ describe("shared runtime (ADR-028)", () => {
 });
 
 describe("cards (ADR-029)", () => {
-  const card = `import type { CardProps, Doc } from "@euclid/card";
+  const card = `import type { CardProps, Doc } from "@lineform/card";
 import { Pill } from "lucide-react";
 import { format } from "date-fns";
 export default function Card({ data, now }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
   return <div className="grid h-full place-items-center bg-brand text-white"><Pill />{data.today ? "Taken" : "Not yet"} {format(now, "EEEE")}</div>;
 }`;
   const withCard = (src: string, extra: Record<string, unknown> = {}) => {
-    const m = JSON.parse(meds["euclid.json"]!);
+    const m = JSON.parse(meds["lineform.json"]!);
     m.card = { data: { today: { collection: Object.keys(m.collections)[0], id: "{date}" } } };
     Object.assign(m, extra);
-    return { ...meds, "euclid.json": JSON.stringify(m), "src/card.tsx": src };
+    return { ...meds, "lineform.json": JSON.stringify(m), "src/card.tsx": src };
   };
 
   it("builds src/card.tsx into one self-contained card.html with the app's theme", async () => {
@@ -176,17 +176,17 @@ export default function Card({ data, now }: CardProps<{ today: Doc<{ takenAt: st
     expect(html).toContain("connect-src 'none'"); // a card can't call anything
     expect(html).toContain("img-src data: blob: https://tile.openstreetmap.org");
     expect(html).toMatch(/\.bg-brand/); // Tailwind with the app's own theme
-    expect(html).toContain("__euclidCardInput");
+    expect(html).toContain("__lineformCardInput");
     expect(html).not.toMatch(/<script[^>]+src=/); // everything inline
   });
 
   it("refuses the SDK (cards get their data passed in)", async () => {
-    const r = await build(native, snapshot, withCard(`import { euclid } from "@euclid/sdk";\nexport default () => <div>{String(euclid)}</div>;`));
+    const r = await build(native, snapshot, withCard(`import { lineform } from "@lineform/sdk";\nexport default () => <div>{String(lineform)}</div>;`));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join()).toMatch(/isn't available to cards/);
   });
 
-  it("needs src/card.tsx when euclid.json has a card section", async () => {
+  it("needs src/card.tsx when lineform.json has a card section", async () => {
     const { "src/card.tsx": _, ...noCard } = withCard(card);
     const r = await build(native, snapshot, noCard);
     expect(r.ok).toBe(false);
@@ -194,7 +194,7 @@ export default function Card({ data, now }: CardProps<{ today: Doc<{ takenAt: st
 });
 
 describe("server (ADR-031)", () => {
-  const server = `import { route, type Server } from "@euclid/server";
+  const server = `import { route, type Server } from "@lineform/server";
 import { formatISO } from "date-fns";
 export default {
   requests: route({ "GET /hello/:name": (req, ctx) => Response.json({ hi: ctx.params.name, at: formatISO(0) }) }),
@@ -206,15 +206,15 @@ export default {
     if (!r.ok) throw new Error(r.errors.join("\n"));
     expect(validateFilesJson(r.filesJson)).toEqual([]);
     const js = text(r.files["server/index.js"]!);
-    expect(js).toContain("x-euclid-kind");
+    expect(js).toContain("x-lineform-kind");
     expect(js).toMatch(/export\s*\{/);
     // The app's own bundle doesn't include the server.
     const appJs = text(r.files[r.filesJson.find((f) => f.path.startsWith("assets/") && f.path.endsWith(".js"))!.path]!);
-    expect(appJs).not.toContain("x-euclid-kind");
+    expect(appJs).not.toContain("x-lineform-kind");
   });
 
   it("refuses browser-only imports in the server", async () => {
-    const r = await build(native, snapshot, { ...meds, "server/index.ts": `import { euclid } from "@euclid/sdk";\nexport default { requests: () => new Response(String(euclid)) };` });
+    const r = await build(native, snapshot, { ...meds, "server/index.ts": `import { lineform } from "@lineform/sdk";\nexport default { requests: () => new Response(String(lineform)) };` });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join()).toMatch(/isn't available to an app's server/);
   });

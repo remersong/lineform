@@ -11,10 +11,10 @@ verified caller.
 The running example is **Turns**, a household's chores and whose turn it is (the same app the Docs page uses).
 ```ts
 // server/index.ts
-import { route, type Server } from "@euclid/server";
+import { route, type Server } from "@lineform/server";
 
 export default {
-  // Requests from the app: euclid.server.fetch("/tally")
+  // Requests from the app: lineform.server.fetch("/tally")
   requests: route({
     // Who has done how many chores this month, so the app can say whose turn is fair.
     "GET /tally": async (req, ctx) => {
@@ -30,7 +30,7 @@ export default {
     },
   }),
 
-  // Webhooks: https://<euclid>/hooks/<appId>/dishwasher. Nobody is signed in; verify the sender yourself.
+  // Webhooks: https://<lineform>/hooks/<appId>/dishwasher. Nobody is signed in; verify the sender yourself.
   hooks: route({
     "POST /dishwasher": async (req, ctx) => {
       if (req.headers.get("x-key") !== (await ctx.secret("dishwasher_key"))) return new Response("No", { status: 401 });
@@ -39,7 +39,7 @@ export default {
     },
   }),
 
-  // Scheduled jobs, by the names declared in euclid.json "schedules".
+  // Scheduled jobs, by the names declared in lineform.json "schedules".
   schedules: {
     "weekly-tally": async (ctx) => {
       const week = await ctx.data.count("done", { createdAt: { gte: daysAgo(7) } });
@@ -50,14 +50,14 @@ export default {
 ```
 
 ```jsonc
-// euclid.json additions
+// lineform.json additions
 "schedules": { "weekly-tally": "0 9 * * 1" },     // cron, in the owner's time zone
 "secrets": ["dishwasher_key"]                     // values set on the app page, never in code
 ```
 
 From the app:
 ```ts
-const res = await euclid.server.fetch("/tally");
+const res = await lineform.server.fetch("/tally");
 ```
 
 ## What `ctx` has
@@ -99,7 +99,7 @@ const res = await euclid.server.fetch("/tally");
 
 ## How it runs
 ```
-app ──euclid.server.fetch──▶ API Worker /v1/server/:appId/*   (checks app token → ctx.user)
+app ──lineform.server.fetch──▶ API Worker /v1/server/:appId/*   (checks app token → ctx.user)
 other service ──────────────▶ API Worker /hooks/:appId/*        (public)
 cron trigger (every minute) ▶ API Worker: which schedules are due?
                                   │
@@ -115,7 +115,7 @@ cron trigger (every minute) ▶ API Worker: which schedules are due?
 - Limits per call: CPU and wall time caps, request and response size caps, and per-app request and schedule rate
   limits, so one app can't use up the account.
 - Building: the builder bundles `server/` separately (no DOM, Workers runtime only) into `server.js`, listed in
-  `files.json` like other files. Allowed imports start small: `@euclid/server`, `zod`, `date-fns`.
+  `files.json` like other files. Allowed imports start small: `@lineform/server`, `zod`, `date-fns`.
 
 ## Data ownership (same ADR)
 | Who | Can download |
@@ -131,8 +131,8 @@ wrote, in every app.
 | # | Ticket | Acceptance |
 |---|---|---|
 | B0 | Switch the account to Workers Paid; Worker Loader binding in wrangler config; spike: load a bundle, call it, block outbound fetch | A hello-world server bundle answers through the API, and a fetch to an undeclared host is refused |
-| B1 | Builder: `server/` → `server.js`; `@euclid/server` types; template and CLAUDE.md gain an example | The template's server builds on CLI, web and desktop |
-| B2 | Requests: `/v1/server/:appId/*`, `euclid.server.fetch`, scoped data object, logs and errors | The template app shows a value computed by its server, on web and iPhone |
+| B1 | Builder: `server/` → `server.js`; `@lineform/server` types; template and CLAUDE.md gain an example | The template's server builds on CLI, web and desktop |
+| B2 | Requests: `/v1/server/:appId/*`, `lineform.server.fetch`, scoped data object, logs and errors | The template app shows a value computed by its server, on web and iPhone |
 | B3 | Webhooks and secrets (app page UI) | A test webhook writes a document |
 | B4 | Schedules (cron trigger fan-out) | A schedule runs on time against prod, and against test data for drafts |
 | B5 | `aggregate` and `batch` (server first, maybe the app later) | Turns' monthly tally with `aggregate` |
@@ -140,12 +140,12 @@ wrote, in every app.
 
 ## Open
 - Server logs and errors: `console.log` output and uncaught errors aren't shown anywhere yet (a thrown error comes back
-  as a 500 with `x-euclid-error`). Next: send them to the app page's console and Problems.
+  as a 500 with `x-lineform-error`). Next: send them to the app page's console and Problems.
 - Live preview: the web editor and desktop preview don't run `server/` yet (`/v1/server` answers 409 for
   live-preview tokens). Next: send the preview build's server with each rebuild and run it against test data.
 - Whether apps (not just servers) get `aggregate`. Probably yes later, since it respects the same access rules.
 - Speed: documents are already stored in SQL (SQLite in D1). When a collection gets big, add indexes on the data
-  fields it's queried by (SQLite expression indexes on `json_extract`), declared in euclid.json or added
+  fields it's queried by (SQLite expression indexes on `json_extract`), declared in lineform.json or added
   automatically from slow queries. No change for apps.
 - Raw SQL, if people want it: give a server its own SQLite database (a Durable Object's built-in SQLite, on the paid
   plan) as an extra beside documents, for tables, joins and migrations. An escape hatch, not a replacement: documents

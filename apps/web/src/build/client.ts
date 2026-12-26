@@ -1,4 +1,4 @@
-import type { BuildOptions, BuildResult } from "@euclid/builder";
+import type { BuildOptions, BuildResult } from "@lineform/builder";
 import { api, ApiError } from "../api";
 
 let worker: Worker | null = null;

@@ -2,7 +2,7 @@
 // typed errors; callers decide how to show them.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { diffSource, findConflictMarkers } from "@euclid/contracts";
+import { diffSource, findConflictMarkers } from "@lineform/contracts";
 import { Api, ApiCallError, type App, type Deployment } from "./api";
 import { COMMAND, LocalError, loadConfig, saveProject, type ProjectConfig } from "./config";
 import { buildSource, templateFiles } from "./host";
@@ -244,8 +244,8 @@ export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/
 /** Writes the template's files into a folder, named for the app. */
 function writeTemplate(target: string, name: string, slug: string, template: Record<string, string>) {
   const edits: Record<string, (s: string) => string> = {
-    "euclid.json": (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n",
-    "package.json": (s) => JSON.stringify({ ...JSON.parse(s), name: `@euclid-apps/${slug}` }, null, 2) + "\n",
+    "lineform.json": (s) => JSON.stringify({ ...JSON.parse(s), name }, null, 2) + "\n",
+    "package.json": (s) => JSON.stringify({ ...JSON.parse(s), name: `@lineform-apps/${slug}` }, null, 2) + "\n",
     "index.html": (s) => s.replace(/<title>.*<\/title>/, `<title>${name.replace(/[<&]/g, "")}</title>`),
   };
   mkdirSync(target, { recursive: true });
@@ -289,7 +289,7 @@ export async function downloadApp(api: Api, app: App, dir: string, template?: Re
  */
 export async function locateFolder(api: Api, appId: string, dir: string): Promise<Project> {
   try {
-    const existing = JSON.parse(readFileSync(path.join(dir, ".euclid", "project.json"), "utf8")) as ProjectConfig;
+    const existing = JSON.parse(readFileSync(path.join(dir, ".lineform", "project.json"), "utf8")) as ProjectConfig;
     if (existing.appId !== appId) throw new LocalError("That folder belongs to a different app.");
   } catch (e) {
     if (e instanceof LocalError) throw e;
@@ -302,10 +302,10 @@ export async function locateFolder(api: Api, appId: string, dir: string): Promis
 
 /**
  * ADR-021: editor support without published packages. Writes the SDK and React type definitions into
- * .euclid/types/node_modules and, if the folder has no tsconfig.json, one that resolves imports there.
+ * .lineform/types/node_modules and, if the folder has no tsconfig.json, one that resolves imports there.
  */
 export function writeTypeDefinitions(dir: string, types: Record<string, string>) {
-  const root = path.join(dir, ".euclid", "types");
+  const root = path.join(dir, ".lineform", "types");
   rmSync(root, { recursive: true, force: true });
   for (const [uri, content] of Object.entries(types)) {
     const file = path.join(root, uri.replace(/^file:\/\/\//, ""));
@@ -334,8 +334,8 @@ export function writeTypeDefinitions(dir: string, types: Record<string, string>)
             skipLibCheck: true,
             noEmit: true,
             lib: ["ES2022", "DOM", "DOM.Iterable"],
-            typeRoots: [".euclid/types/node_modules/@types"],
-            paths: { "*": [".euclid/types/node_modules/*", ".euclid/types/node_modules/@types/*"] },
+            typeRoots: [".lineform/types/node_modules/@types"],
+            paths: { "*": [".lineform/types/node_modules/*", ".lineform/types/node_modules/@types/*"] },
           },
           include: ["src", "server"],
         },

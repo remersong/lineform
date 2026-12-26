@@ -1,6 +1,6 @@
 // Diary: every sitting, newest first, by month. At the top, what you were watching on this day in years past.
-import { euclid, type Doc } from "@euclid/sdk";
-import { Screen, Scroll, SwipeRow, TAB_BAR_SPACE, useNavigator, useToast } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { Screen, Scroll, SwipeRow, TAB_BAR_SPACE, useNavigator, useToast } from "@lineform/ui";
 import { useMarquee } from "../App";
 import { removeWatch, today, type Watch } from "../data";
 import { Empty, Header, Poster, RatingMark } from "../ui";
@@ -44,7 +44,7 @@ export function Diary() {
     if (e) nav.push(<TitleScreen id={e.id} />, { title: e.title });
   };
   const remove = (w: Doc<Watch>) => {
-    euclid.haptics.impact("light");
+    lineform.haptics.impact("light");
     const done = removeWatch(w);
     done.catch((e: Error) => toast(e.message));
     toast(`Deleted ${w.title}, ${parse(w.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });

@@ -1,7 +1,7 @@
 // Profiles (ADR-036): your name, picture and a line about you, and the apps your friends see. An app shows on a profile
 // if it's live, its owner allows it, and the person shows it. Friends see all of it; people who only share an app with
 // you, or asked to be friends, see your name and picture.
-import { sharingOf } from "@euclid/contracts";
+import { sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { deleteCookie } from "hono/cookie";

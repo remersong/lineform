@@ -1,10 +1,10 @@
-// Electron main process: owns folders on disk, the shared local operations (@euclid/local) and the OS integration.
+// Electron main process: owns folders on disk, the shared local operations (@lineform/local) and the OS integration.
 // The renderer only talks to it through the typed bridge in preload.ts.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { appCsp, contentTypeFor, findConflictMarkers } from "@euclid/contracts";
+import { appCsp, contentTypeFor, findConflictMarkers } from "@lineform/contracts";
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
 import {
   Api,
@@ -35,13 +35,13 @@ import {
   type App,
   type Project,
   type ProjectConfig,
-} from "@euclid/local";
+} from "@lineform/local";
 import type { DesktopApi, LibraryApp, Result } from "../shared";
 
 const DEFAULT_API = "http://localhost:8787";
 const appRoot = app.getAppPath();
 const TEMPLATE_DIR = path.resolve(appRoot, "../../templates/react");
-const configDir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "euclid");
+const configDir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "lineform");
 const DESKTOP_CONFIG = path.join(configDir, "desktop.json");
 
 // --- tracked folders: one per app on this Mac (ADR-023), remembered in desktop.json ---
@@ -74,7 +74,7 @@ function track(appId: string, dir: string) {
 
 function readProject(dir: string): Project | null {
   try {
-    return { dir, config: JSON.parse(readFileSync(path.join(dir, ".euclid", "project.json"), "utf8")) as ProjectConfig };
+    return { dir, config: JSON.parse(readFileSync(path.join(dir, ".lineform", "project.json"), "utf8")) as ProjectConfig };
   } catch {
     return null;
   }
@@ -118,7 +118,7 @@ function writeTypes(dir: string) {
 
 // Tests can't click native dialogs, so they supply the answer: a file holding the folder to return.
 async function pickDirectory(title: string) {
-  if (process.env.EUCLID_DESKTOP_PICK_FILE) return readFileSync(process.env.EUCLID_DESKTOP_PICK_FILE, "utf8").trim() || null;
+  if (process.env.LINEFORM_DESKTOP_PICK_FILE) return readFileSync(process.env.LINEFORM_DESKTOP_PICK_FILE, "utf8").trim() || null;
   const r = await dialog.showOpenDialog({ title, properties: ["openDirectory", "createDirectory"] });
   return r.canceled ? null : (r.filePaths[0] ?? null);
 }
@@ -141,9 +141,9 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
   }
 }
 
-// --- live preview: rebuild on every save, served from a private origin (euclid-preview://<appId>/) ---
+// --- live preview: rebuild on every save, served from a private origin (lineform-preview://<appId>/) ---
 
-const PREVIEW_SCHEME = "euclid-preview";
+const PREVIEW_SCHEME = "lineform-preview";
 // Must happen before the app is ready: a standard, secure origin that can use fetch and CORS like a real app.
 protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
@@ -216,7 +216,7 @@ function watchFolder(appId: string, dir: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const w = watch(dir, { recursive: true }, (_event, file) => {
-      if (file && /(^|[/\\])(node_modules|\.euclid|\.git)([/\\]|$)/.test(file)) return;
+      if (file && /(^|[/\\])(node_modules|\.lineform|\.git)([/\\]|$)/.test(file)) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         win?.webContents.send("folder-changed", appId);
@@ -445,7 +445,7 @@ function createWindow() {
     title: "Lineform",
     titleBarStyle: "hiddenInset",
     // Automated tests run the window hidden so it can't take the keyboard from whoever is using the Mac.
-    show: !process.env.EUCLID_DESKTOP_HIDDEN,
+    show: !process.env.LINEFORM_DESKTOP_HIDDEN,
     webPreferences: { preload: path.join(appRoot, "dist", "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.loadFile(path.join(appRoot, "dist", "renderer", "index.html"));

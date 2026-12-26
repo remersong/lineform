@@ -1,5 +1,5 @@
 // Pull to refresh and toasts.
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { spring, type Stop } from "./spring";
@@ -42,7 +42,7 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promis
       setPull(distance);
       if (!start.armed && distance >= THRESHOLD) {
         start.armed = true;
-        euclid.haptics.impact("light");
+        lineform.haptics.impact("light");
       }
     };
     const onEnd = async () => {
@@ -88,8 +88,8 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promis
 function Spinner({ progress, spinning }: { progress: number; spinning: boolean }) {
   const spokes = 8;
   return (
-    <svg width="26" height="26" viewBox="0 0 26 26" role={spinning ? "img" : undefined} aria-label={spinning ? "Refreshing" : undefined} style={{ animation: spinning ? "euclid-spin 0.8s steps(8) infinite" : undefined }}>
-      <style>{"@keyframes euclid-spin { to { transform: rotate(360deg) } }"}</style>
+    <svg width="26" height="26" viewBox="0 0 26 26" role={spinning ? "img" : undefined} aria-label={spinning ? "Refreshing" : undefined} style={{ animation: spinning ? "lineform-spin 0.8s steps(8) infinite" : undefined }}>
+      <style>{"@keyframes lineform-spin { to { transform: rotate(360deg) } }"}</style>
       {Array.from({ length: spokes }, (_, i) =>
         i / spokes < progress ? (
           <line key={i} x1="13" y1="3" x2="13" y2="8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity={0.25 + (0.75 * (i + 1)) / spokes} transform={`rotate(${(i * 360) / spokes} 13 13)`} />
@@ -129,7 +129,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               position: "fixed",
               left: 16,
               right: 16,
-              bottom: "calc(env(safe-area-inset-bottom) + var(--euclid-tab-bar, 0px) + 12px)",
+              bottom: "calc(env(safe-area-inset-bottom) + var(--lineform-tab-bar, 0px) + 12px)",
               zIndex: 2000,
               margin: "0 auto",
               maxWidth: 440,
@@ -142,10 +142,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               color: "#fff",
               font: "500 15px/1.3 system-ui, -apple-system, sans-serif",
               boxShadow: "0 8px 30px rgba(0,0,0,0.25)",
-              animation: "euclid-toast-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2)",
+              animation: "lineform-toast-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2)",
             }}
           >
-            <style>{"@keyframes euclid-toast-in { from { transform: translateY(20px); opacity: 0 } }"}</style>
+            <style>{"@keyframes lineform-toast-in { from { transform: translateY(20px); opacity: 0 } }"}</style>
             <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.text}</span>
             {item.action && (
               <button
@@ -153,7 +153,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   item.action!.onAction();
                   setItem(null);
                 }}
-                style={{ padding: "6px 10px", border: 0, borderRadius: 8, background: "none", color: "var(--euclid-toast-action, #64d2ff)", font: "600 15px/1 system-ui, -apple-system, sans-serif", cursor: "pointer" }}
+                style={{ padding: "6px 10px", border: 0, borderRadius: 8, background: "none", color: "var(--lineform-toast-action, #64d2ff)", font: "600 15px/1 system-ui, -apple-system, sans-serif", cursor: "pointer" }}
               >
                 {item.action.label}
               </button>

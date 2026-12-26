@@ -2,8 +2,8 @@
 // to check it off (TV Time's "To Watch", without the extra taps). Shows you're caught up on wait below, with when
 // the next episode airs, and come back up by themselves when it does. Shows we don't know your place in are a shelf of
 // posters. Then a few things from your want-to-watch list. "Who's watching?" narrows all of it to what you share.
-import { euclid, type Doc } from "@euclid/sdk";
-import { Screen, Scroll, TAB_BAR_SPACE, useNavigator, useToast } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { Screen, Scroll, TAB_BAR_SPACE, useNavigator, useToast } from "@lineform/ui";
 import { useState } from "react";
 import { useMarquee } from "../App";
 import {
@@ -68,13 +68,13 @@ export function UpNext({ onSeeAll }: { onSeeAll: () => void }) {
   const check = (r: Row) => {
     if (!r.p?.next || !r.episodes) return;
     const ep = r.p.next;
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     const done = setSeen(r.e, r.episodes, [ep], true, { diary: ep });
     done.catch((x: Error) => toast(x.message));
     toast(`${epLabel(ep)} of ${r.e.title} watched`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
   const log = (r: Row) => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     const done = logWatch(r.e, today());
     done.catch((x: Error) => toast(x.message));
     toast(`${r.e.title} logged for today`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });

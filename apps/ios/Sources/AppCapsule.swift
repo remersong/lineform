@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The hub's control while an app is open: the app's own icon, small, in the top-right corner. You opened the app from
 /// that icon and closing shrinks the app back into it. Tap it for the app's panel (in the hub's style, not an iOS
-/// menu); hold it for the dial (Switcher.swift). Apps keep the corner clear with --euclid-capsule-width/-height.
+/// menu); hold it for the dial (Switcher.swift). Apps keep the corner clear with --lineform-capsule-width/-height.
 struct AppCapsule: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
@@ -22,7 +22,7 @@ struct AppCapsule: View {
         IconView(design: app.summary.design, size: Self.size.width - 4)
             .padding(2)
             .background(Circle().fill(.white.opacity(0.0)))
-            .overlay(EuclidTile().strokeBorder(.white.opacity(0.9), lineWidth: 2.5).padding(-1))
+            .overlay(LineformTile().strokeBorder(.white.opacity(0.9), lineWidth: 2.5).padding(-1))
             .scaleEffect(pressed || wheel.showing ? 0.88 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: pressed || wheel.showing)
             .contentShape(Rectangle().inset(by: -8))

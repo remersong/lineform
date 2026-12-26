@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Stand-in for euclid.data until the SDK exists.
+// Stand-in for lineform.data until the SDK exists.
 const Dose = z.object({ date: z.string(), takenAt: z.string() });
 export type Dose = z.infer<typeof Dose>;
 

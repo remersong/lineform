@@ -1,11 +1,11 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Screen, Scroll, Segmented, SwipeRow } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Screen, Scroll, Segmented, SwipeRow } from "@lineform/ui";
 import { useState } from "react";
 import { addNote, isMine, removeNote, toggleNote, useAuthor, useNotes, useStats, type Space } from "./data";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const [space, setSpace] = useState<Space>("notes");
   const { data: notes } = useNotes(space);
   const author = useAuthor();
@@ -26,7 +26,7 @@ export function App() {
     // The screen fits the phone; only the list scrolls.
     <Screen className="mx-auto max-w-md gap-4 p-4 text-slate-900">
       <div>
-        <h1 className="text-[28px] font-bold tracking-tight">{euclid.app.name}</h1>
+        <h1 className="text-[28px] font-bold tracking-tight">{lineform.app.name}</h1>
         {stats && <p className="text-sm text-slate-500">{stats.notes + stats.board === 1 ? "1 note" : `${stats.notes + stats.board} notes`} from everyone so far</p>}
       </div>
       <Segmented

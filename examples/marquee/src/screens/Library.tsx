@@ -1,7 +1,7 @@
 // Library: everything on your list as posters, one list at a time. Paused shows sit at the end of Watching. Sorting and
 // narrowing hide behind one button, and the line under each poster shows whatever you sorted by.
-import type { Doc } from "@euclid/sdk";
-import { Screen, Scroll, Segmented, TAB_BAR_SPACE, useNavigator } from "@euclid/ui";
+import type { Doc } from "@lineform/sdk";
+import { Screen, Scroll, Segmented, TAB_BAR_SPACE, useNavigator } from "@lineform/ui";
 import { ArrowUpDown, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMarquee } from "../App";

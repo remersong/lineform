@@ -1,5 +1,5 @@
 // Packs the helper (src/lineform.ts) into one file, dist/lineform.mjs, that runs on any computer with Node. The web shell's
-// build copies it to public/ and describes the big files it fetches in lineform.json (apps/web/scripts/copy-builder-assets.mjs).
+// build copies it to public/ and describes the big files it fetches in helper.json (apps/web/scripts/copy-builder-assets.mjs).
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

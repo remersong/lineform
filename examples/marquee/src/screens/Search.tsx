@@ -1,8 +1,8 @@
 // One search for everything: what's on your list (by title, friend, channel or note) comes first and opens, then
 // everything else, which goes on a list in one tap. The same sheet
 // finds the right title for one that was added by name.
-import { euclid } from "@euclid/sdk";
-import { Sheet, useNavigator, useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { Sheet, useNavigator, useToast } from "@lineform/ui";
 import { Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useMarquee } from "../App";
@@ -63,7 +63,7 @@ export function SearchSheet() {
   }, [q]);
 
   const add = async (r: SearchResult, list: List) => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     try {
       await addTitle(r, list); // the result says which list it's on at once
     } catch (e) {
@@ -71,7 +71,7 @@ export function SearchSheet() {
     }
   };
   const addNamed = (kind: Kind, list: List) => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     const title = q.trim();
     void addByName(title, kind, list).catch((e: Error) => toast(e.message));
     toast(`${title} is in ${listLabel(list)}`);
@@ -87,7 +87,7 @@ export function SearchSheet() {
   const use = (r: SearchResult) => {
     if (!fix) return;
     if (mine.has(r.imdbId) && r.imdbId !== fix.imdbId) return toast(`${r.title} is already on your list`);
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     void rematch(fix, r, watches.items ?? []).catch((e: Error) => toast(e.message));
     toast(`Now it's ${r.title}${r.year ? `, ${years(r.year)}` : ""}`);
     onClose();
@@ -96,7 +96,7 @@ export function SearchSheet() {
   return (
     <Sheet open={open} onClose={onClose} detents={[0.93]} label={fix ? "Find the right title" : "Add a title"}>
       <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 pt-1 pb-3 pl-4" style={{ paddingRight: "max(16px, calc(var(--euclid-capsule-width, 0px) + 6px))" }}>
+        <div className="flex items-center gap-2 pt-1 pb-3 pl-4" style={{ paddingRight: "max(16px, calc(var(--lineform-capsule-width, 0px) + 6px))" }}>
           <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-raise px-3.5">
             <SearchIcon size={18} className="text-muted" />
             <input

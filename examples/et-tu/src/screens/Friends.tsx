@@ -1,6 +1,6 @@
 // What friends are eating, and which places are winning.
-import { euclid } from "@euclid/sdk";
-import { PullToRefresh } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { PullToRefresh } from "@lineform/ui";
 import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { useNav } from "../App";
@@ -17,10 +17,10 @@ export function Friends() {
   if (!store.ready) return null;
   return (
     <div className="flex h-full flex-col bg-parm">
-      <header className="shrink-0 px-5" style={{ paddingTop: TOP, paddingRight: "calc(20px + var(--euclid-capsule-width, 0px))" }}>
+      <header className="shrink-0 px-5" style={{ paddingTop: TOP, paddingRight: "calc(20px + var(--lineform-capsule-width, 0px))" }}>
         <div role="tablist" className="flex gap-5 font-fat text-[27px] leading-[1.12]">
           {(["latest", "best"] as const).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} onClick={() => (euclid.haptics.selection(), setView(v))} className={`border-b-[3px] pb-0.5 ${view === v ? "border-ink" : "border-transparent text-ink/60"}`}>
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => (lineform.haptics.selection(), setView(v))} className={`border-b-[3px] pb-0.5 ${view === v ? "border-ink" : "border-transparent text-ink/60"}`}>
               {v === "latest" ? "Latest" : "Best"}
             </button>
           ))}
@@ -94,7 +94,7 @@ export function FeedItem({ wrap: w }: { wrap: LoggedWrap }) {
             aria-pressed={on}
             aria-label={`Hail this wrap, ${cheers.length} so far`}
             onClick={() => {
-              euclid.haptics.impact(on ? "light" : "medium");
+              lineform.haptics.impact(on ? "light" : "medium");
               void store.cheer(w.id, !on);
             }}
             className="-ml-2 flex h-11 items-center gap-1.5 rounded-full px-2 active:scale-95"
@@ -134,7 +134,7 @@ function RunCard({ run }: { run: Run }) {
           <button
             aria-pressed={on}
             onClick={() => {
-              euclid.haptics.impact("medium");
+              lineform.haptics.impact("medium");
               void store.join(run.id, !on);
             }}
             className={`h-11 rounded-[14px] px-4 text-[15.5px] font-bold active:scale-95 ${on ? "bg-white/15" : "bg-parm text-ink"}`}

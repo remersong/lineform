@@ -171,7 +171,7 @@ function Activity() {
       const d = app.pendingDeployment;
       // A version that still needs building gets built when you try it (the runner offers "Build and try").
       if (d) out.push({ at: d.createdAt, app, text: <><b>{app.name}</b> version {d.number} is ready to try</>, to: d.status === "ready" ? `/apps/${app.id}/preview/${d.id}` : `/apps/${app.id}` });
-      if (app.liveNote && localStorage.getItem("euclid.whatsNew") !== "off") out.push({ at: app.liveNote.since, app, text: <><b>{app.name}</b>: {app.liveNote.message}</>, to: `/apps/${app.id}` });
+      if (app.liveNote && localStorage.getItem("lineform.whatsNew") !== "off") out.push({ at: app.liveNote.since, app, text: <><b>{app.name}</b>: {app.liveNote.message}</>, to: `/apps/${app.id}` });
       const errs = errors[app.id] ?? [];
       if (errs.length) {
         const last = errs.reduce((m, e) => (e.lastSeen > m ? e.lastSeen : m), "");

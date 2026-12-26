@@ -83,7 +83,7 @@ Four rules always hold:
 ## Who people can find
 
 Nobody can browse strangers unless the developer says so. In a `connections` app you see your connections, requests, and whoever is
-behind something you can already see. `"findPeople"` in `euclid.json` adds more:
+behind something you can already see. `"findPeople"` in `lineform.json` adds more:
 
 | `findPeople` | Who else you see |
 |---|---|
@@ -161,7 +161,7 @@ person may see, so there is nothing to filter.
 ## Example: a roommate app (`groups`)
 
 ```jsonc
-// euclid.json
+// lineform.json
 {
   "name": "Turns",
   "sharing": "groups",
@@ -174,9 +174,9 @@ person may see, so there is nothing to filter.
 ```tsx
 const { data: chores } = useQuery("chores");                          // this group's chores, live
 
-await euclid.data.insert("chores", { name: "Dishes", done: false });  // goes to the current group
-await euclid.data.update("chores", chore.id, { done: true });         // works on anyone's chore
-await euclid.people.invite();                                         // Lineform's share screen
+await lineform.data.insert("chores", { name: "Dishes", done: false });  // goes to the current group
+await lineform.data.update("chores", chore.id, { done: true });         // works on anyone's chore
+await lineform.people.invite();                                         // Lineform's share screen
 ```
 Your friend's flat uses the same app and neither flat ever sees the other. No code is needed for that.
 
@@ -197,9 +197,9 @@ Your friend's flat uses the same app and neither flat ever sees the other. No co
 const { data: feed } = useQuery("photos");              // yours and your connections', newest first
 const { data: comments } = useQuery("comments", { where: { on: photo.id } });
 
-await euclid.data.insert("photos", { caption: "Lake day" });
-await euclid.data.insert("comments", { text: "Jealous" }, { on: photo.id });
-await euclid.people.open();                             // who you share with, requests, add people
+await lineform.data.insert("photos", { caption: "Lake day" });
+await lineform.data.insert("comments", { text: "Jealous" }, { on: photo.id });
+await lineform.people.open();                             // who you share with, requests, add people
 ```
 If Joe is connected with you and Eva, you both see all the comments on his photo, even though you and Eva aren't
 connected. Eva's other connections see neither the photo nor her comment.
@@ -217,9 +217,9 @@ connected. Eva's other connections see neither the photo nor her comment.
 }
 ```
 ```tsx
-const people = await euclid.people.pick({ title: "New chat" });
-const chat = await euclid.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
-await euclid.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });
+const people = await lineform.people.pick({ title: "New chat" });
+const chat = await lineform.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
+await lineform.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });
 ```
 One person or ten, it's the same code. Add these two collections to Snaps and it has direct messages.
 
@@ -236,7 +236,7 @@ One person or ten, it's the same code. Add these two collections to Snaps and it
 ```
 It works the same for five friends or for everyone with the link.
 
-## Reference: `euclid.json`
+## Reference: `lineform.json`
 
 **`sharing`**: `"everyone"` (default), `"groups"` or `"connections"`.
 
@@ -279,21 +279,21 @@ So a coach posting a schedule that a team can only read is a `groups` app with a
 
 There are three ways to show people, from least work to most control:
 
-1. **Lineform's screen:** `euclid.people.open()`.
-2. **Lineform's screen in your words:** `euclid.people.open({ title: "Your circle", message: "…" })`.
+1. **Lineform's screen:** `lineform.people.open()`.
+2. **Lineform's screen in your words:** `lineform.people.open({ title: "Your circle", message: "…" })`.
 3. **Your own screen**, using the calls below. Lineform shows a short notice when a connection changes.
 
 ```ts
 const members = useMembers();              // id, name, role, isYou, picture (an address or null), and connection:
                                            // "you" | "connected" | "requested" | "incoming" | "none"
-await euclid.people.request(id);           // ask to connect
-await euclid.people.accept(id);
-await euclid.people.decline(id);
-await euclid.people.disconnect(id);
+await lineform.people.request(id);           // ask to connect
+await lineform.people.accept(id);
+await lineform.people.decline(id);
+await lineform.people.disconnect(id);
 
-await euclid.people.invite();              // the share screen
-await euclid.people.pick({ title });       // choose people: "Assign to", "Send to"
-await euclid.people.report(id, { collection: "photos", id: photo.id });   // report or block; the item is optional
+await lineform.people.invite();              // the share screen
+await lineform.people.pick({ title });       // choose people: "Assign to", "Send to"
+await lineform.people.report(id, { collection: "photos", id: photo.id });   // report or block; the item is optional
 ```
 
 ## Reference: groups
@@ -302,10 +302,10 @@ Opening a `groups` app without an invite to a group starts one for you, so the a
 and look at one at a time. All data belongs to the current group, including `private` data.
 
 ```ts
-euclid.group;                              // { id, name }
-await euclid.groups.list();
-await euclid.groups.create("Our flat");
-await euclid.groups.open(id);              // the app reloads in that group
+lineform.group;                              // { id, name }
+await lineform.groups.list();
+await lineform.groups.create("Our flat");
+await lineform.groups.open(id);              // the app reloads in that group
 ```
 
 ## Reference: server code
@@ -381,7 +381,7 @@ Versions already live keep working, and so does new source with the old names. T
 | Adding someone to a `circles` app directly connected you | It sends an invitation, and accepting connects you unless either of you turns that off |
 | App admins could change anyone's `shared` items | They can't, in `connections` apps |
 | A request to connect counted everywhere | It counts in the app it was made in |
-| `euclid.space(s)`, `ctx.space(s)` | `euclid.group(s)`, `ctx.group(s)`. The old names still work, and the database, HTTP API and bridge keep theirs |
+| `lineform.space(s)`, `ctx.space(s)` | `lineform.group(s)`, `ctx.group(s)`. The old names still work, and the database, HTTP API and bridge keep theirs |
 
 
 ## Left to build

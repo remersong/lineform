@@ -1,6 +1,6 @@
 // Library cards (ADR-029): one request gives the library every card's data, and each card's page is served from its
 // (immutable) deployment. Signed-in people only; each card's data is read as them, with the app's access rules.
-import { CARD_FILE, sharingOf, type Manifest } from "@euclid/contracts";
+import { CARD_FILE, sharingOf, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireAccount } from "./auth";

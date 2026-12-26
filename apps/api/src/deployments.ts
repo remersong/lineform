@@ -12,7 +12,7 @@ import {
   validateFilesJson,
   validateSource,
   type FileEntry,
-} from "@euclid/contracts";
+} from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
@@ -61,13 +61,13 @@ const toDeployment = (r: DeploymentRow) => ({
   files: r.files_json ? (JSON.parse(r.files_json) as FileEntry[]).map((f) => ({ path: f.path, sha256: f.sha256 })) : null,
 });
 
-/** euclid.json's icon and color as a tile design. Null for the template's own icon, or one that isn't a Lucide name. */
+/** lineform.json's icon and color as a tile design. Null for the template's own icon, or one that isn't a Lucide name. */
 function manifestIcon(m: Manifest): IconDesign | null {
   if (!m.icon || m.icon === TEMPLATE_ICON) return null;
   const design = IconDesign.safeParse({ v: 3, mark: { kind: "glyph", name: m.icon }, fill: { kind: "solid", color: m.color ?? "#2563eb" } });
   return design.success ? design.data : null;
 }
-const TEMPLATE_ICON = (JSON.parse(TEMPLATE_FILES["euclid.json"]!) as { icon: string }).icon;
+const TEMPLATE_ICON = (JSON.parse(TEMPLATE_FILES["lineform.json"]!) as { icon: string }).icon;
 
 const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
 
@@ -154,7 +154,7 @@ deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
     .bind(id, app.id, base?.id ?? null, body.message ?? null, JSON.stringify(checked.manifest), account.id, c.get("via"), app.id)
     .run();
 
-  // A new app's tile: the icon its maker (often an AI) chose in euclid.json, until it's first live or someone designs one.
+  // A new app's tile: the icon its maker (often an AI) chose in lineform.json, until it's first live or someone designs one.
   const icon = manifestIcon(checked.manifest);
   if (icon) await DB.prepare("update apps set icon_design = ? where id = ? and icon_design is null and live_deployment_id is null").bind(JSON.stringify(icon), app.id).run();
 
@@ -334,7 +334,7 @@ function forDevices<T extends { path: string }>(files: T[]) {
   return files.filter((f) => !f.path.startsWith("server/"));
 }
 
-// Live preview (dev session): a preview-env token whose access rules come from the person's local euclid.json, so
+// Live preview (dev session): a preview-env token whose access rules come from the person's local lineform.json, so
 // unpushed collections work. Admins only, preview data only: no more than deploying that manifest would allow.
 // Calling again with an updated manifest (or the same one) also refreshes the token.
 deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
@@ -387,7 +387,7 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
   )
     .bind(app.id, account.id, JSON.stringify(files))
     .first<{ build: number; updated_at: string }>();
-  // The preview's access rules follow this build's euclid.json, as for dev-token.
+  // The preview's access rules follow this build's lineform.json, as for dev-token.
   await c.env.DB.prepare(
     `insert into dev_manifests (app_id, account_id, manifest) values (?, ?, ?)
      on conflict (app_id, account_id) do update set manifest = excluded.manifest, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,

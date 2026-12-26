@@ -2,7 +2,7 @@ import { NAME } from "../brand";
 import { ChevronLeft, Code2, Info, RotateCw, LogOut, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
-import { hostBridge } from "@euclid/shell-kit";
+import { hostBridge } from "@lineform/shell-kit";
 import { buildDeployment } from "../build/client";
 import { buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass } from "../components";
 import { AppIcon } from "../icon";

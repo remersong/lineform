@@ -12,10 +12,10 @@ const MANIFEST = JSON.stringify({
 async function appWithCard() {
   const owner = await signIn("owner");
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Meds" } })).json;
-  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": MANIFEST, "src/main.tsx": "", "src/card.tsx": "" } } })).json;
+  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": MANIFEST, "src/main.tsx": "", "src/card.tsx": "" } } })).json;
   const bundle = await fakeBundle();
-  bundle.files["card.html"] = "<!doctype html><div id=card></div><script>window.__euclidCardInput</script>";
-  const { sha256Hex } = await import("@euclid/contracts");
+  bundle.files["card.html"] = "<!doctype html><div id=card></div><script>window.__lineformCardInput</script>";
+  const { sha256Hex } = await import("@lineform/contracts");
   const bytes = new TextEncoder().encode(bundle.files["card.html"]);
   bundle.filesJson.push({ path: "card.html", sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });
   expect((await uploadBundle(owner.token, dep.id, bundle)).status).toBe(200);
@@ -45,7 +45,7 @@ describe("cards", () => {
 
     const script = await raw("GET", `/v1/cards/${dep.id}/card.html`, { token: owner.token });
     expect(script.status).toBe(200);
-    expect(await script.text()).toContain("__euclidCardInput");
+    expect(await script.text()).toContain("__lineformCardInput");
   });
 
   it("gives other members their own private data, and strangers nothing", async () => {
@@ -61,7 +61,7 @@ describe("cards", () => {
     expect((await raw("GET", `/v1/cards/${dep.id}/card.html`, { token: stranger.token })).status).toBe(404);
   });
 
-  it("gives a live-preview session its card data from test data and the working euclid.json", async () => {
+  it("gives a live-preview session its card data from test data and the working lineform.json", async () => {
     const { owner, app } = await appWithCard();
     const manifest = { name: "Meds", collections: { doses: { access: "private" } }, card: { data: { today: { collection: "doses", id: "{date}" } } } };
     const dev = (await call("POST", `/v1/apps/${app.id}/dev-token`, { token: owner.token, body: { manifest } })).json.appToken as string;

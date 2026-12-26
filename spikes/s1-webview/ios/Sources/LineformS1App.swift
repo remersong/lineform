@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 @main
-struct EuclidS1App: App {
+struct LineformS1App: App {
     @StateObject private var harness = Harness()
 
     var body: some Scene {

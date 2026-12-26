@@ -1,7 +1,7 @@
 // Friends (ADR-036): two people who both agreed, for all of Lineform, with or without an app in common. Friends see each
 // other's profiles and can share apps with each other in a tap. Being friends never opens anyone's data in an app: that's
 // a connection in the app (connections.ts), which they still ask for there.
-import { sharingOf } from "@euclid/contracts";
+import { sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireAccount } from "./auth";

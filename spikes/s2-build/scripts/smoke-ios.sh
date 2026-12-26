@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 S1=../s1-webview
-BUNDLE_ID=dev.euclid.spike.s1
+BUNDLE_ID=dev.lineform.spike.s1
 
 [ -f out/good/index.html ] || { echo "Run 'pnpm bench' first"; exit 1; }
 rm -rf "$S1/ios/Bundles/test-app" && mkdir -p "$S1/ios/Bundles" && cp -R out/good "$S1/ios/Bundles/test-app"
@@ -15,12 +15,12 @@ UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
   const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;
   console.log(Object.entries(d).filter(([rt]) => rt.includes("iOS")).flatMap(([, ds]) => ds).find((x) => x.name.startsWith("iPhone")).udid);
 ')}
-xcodebuild -project "$S1/ios/EuclidS1.xcodeproj" -scheme EuclidS1 -sdk iphonesimulator -destination "id=$UDID" \
+xcodebuild -project "$S1/ios/LineformS1.xcodeproj" -scheme LineformS1 -sdk iphonesimulator -destination "id=$UDID" \
   -derivedDataPath "$S1/ios/build" CODE_SIGNING_ALLOWED=NO build -quiet
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-xcrun simctl install "$UDID" "$S1/ios/build/Build/Products/Debug-iphonesimulator/EuclidS1.app"
+xcrun simctl install "$UDID" "$S1/ios/build/Build/Products/Debug-iphonesimulator/LineformS1.app"
 
 # Launch without auto-exit so the app stays up for the screenshot, then stop it.
 SIMCTL_CHILD_S1_SMOKE=1 xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE_ID" > out/smoke.log 2>&1 &

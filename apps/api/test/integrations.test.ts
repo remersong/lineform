@@ -5,13 +5,13 @@ import { call, fakeBundle, raw, signIn, uploadBundle } from "./helpers";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 
-/** Creates an app with a live version using this euclid.json; returns it and a launch for its owner. */
+/** Creates an app with a live version using this lineform.json; returns it and a launch for its owner. */
 async function liveApp(owner: User, manifest: object) {
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: (manifest as { name: string }).name } })).json;
   const dep = (
     await call("POST", `/v1/apps/${app.id}/deployments`, {
       token: owner.token,
-      body: { files: { "euclid.json": JSON.stringify(manifest), "src/main.tsx": "" } },
+      body: { files: { "lineform.json": JSON.stringify(manifest), "src/main.tsx": "" } },
     })
   ).json;
   expect(dep.id).toBeTruthy();
@@ -50,7 +50,7 @@ describe("declared connections", () => {
     for (const host of ["127.0.0.1", "localhost", "https://api.example.org", "router.local", "api.foo.com:8080"]) {
       const res = await call("POST", `/v1/apps/${app.id}/deployments`, {
         token: owner.token,
-        body: { files: { "euclid.json": JSON.stringify({ name: "Bad", collections: {}, connects: [host] }), "src/main.tsx": "" } },
+        body: { files: { "lineform.json": JSON.stringify({ name: "Bad", collections: {}, connects: [host] }), "src/main.tsx": "" } },
       });
       expect(res.status, host).toBe(400);
     }
@@ -196,7 +196,7 @@ describe("reading another app's exports", () => {
     const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Leaky" } })).json;
     const res = await call("POST", `/v1/apps/${app.id}/deployments`, {
       token: owner.token,
-      body: { files: { "euclid.json": JSON.stringify({ name: "Leaky", collections: { notes: { access: "private" } }, exports: { notes: "read" } }), "src/main.tsx": "" } },
+      body: { files: { "lineform.json": JSON.stringify({ name: "Leaky", collections: { notes: { access: "private" } }, exports: { notes: "read" } }), "src/main.tsx": "" } },
     });
     expect(res.status).toBe(400);
     expect(JSON.stringify(res.json)).toMatch(/only shared or readonly/);

@@ -1,5 +1,5 @@
 // The app map (ADR-040): what an app is made of, on its page, and the messages to give an AI to change it.
-import { SERVER_FILE } from "@euclid/contracts";
+import { SERVER_FILE } from "@lineform/contracts";
 import { useEffect, useState, type ReactNode } from "react";
 import { plain, whoSees } from "../access";
 import { api, type App, type Deployment } from "../api";

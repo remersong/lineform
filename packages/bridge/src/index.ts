@@ -47,7 +47,7 @@ export type AppToShell = {
   "reminders.markDone": { id: string; date?: string };
   "reminders.remove": { id: string };
   "reminders.list": undefined;
-  /** The device's location; the app must declare `"device": ["location"]` in euclid.json. */
+  /** The device's location; the app must declare `"device": ["location"]` in lineform.json. */
   "device.location": undefined;
   // Native feel (ADR-026), modeled on Telegram's mini-app API. Haptics are fire-and-forget (no reply).
   "haptics.impact": { style: HapticImpact };

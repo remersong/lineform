@@ -1,7 +1,7 @@
 // Docs: how to make Lineform apps, for people (Claude reads the same rules from the template's CLAUDE.md). Guides as pages
 // with their own list on the left; the UI kit page runs every component live in a phone-sized frame.
 import { NAME } from "../brand";
-import { previewDocument } from "@euclid/shell-kit";
+import { previewDocument } from "@lineform/shell-kit";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { buildInWorker } from "../build/client";
 import { KIT_DEMO_FILES } from "../docs/kit-demo";
@@ -112,16 +112,16 @@ node lineform.mjs live                # make the newest draft live`}</Code>
 function Files() {
   return (
     <>
-      <Code lang="layout">{`euclid.json      name, icon, color, collections, what it connects to
+      <Code lang="layout">{`lineform.json      name, icon, color, collections, what it connects to
 index.html
-src/main.tsx     starts the app (keep import "@euclid/sdk")
+src/main.tsx     starts the app (keep import "@lineform/sdk")
 src/data.ts      the app's data layer: types, hooks to read, functions to write
 src/App.tsx      the screens
 src/card.tsx     the library card (optional)
 server/index.ts  the app's backend (optional)`}</Code>
-      <P>Only <C>euclid.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@euclid/sdk</C>, <C>@euclid/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
-      <H>euclid.json</H>
-      <Code lang="euclid.json">{`{
+      <P>Only <C>lineform.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@lineform/sdk</C>, <C>@lineform/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
+      <H>lineform.json</H>
+      <Code lang="lineform.json">{`{
   "name": "Turns",
   "icon": "repeat",
   "color": "#0d9488",
@@ -159,7 +159,7 @@ function Versions() {
 function Data() {
   return (
     <>
-      <P>Every app gets its own database, ready to use: nothing to set up, host or connect. It holds <b>collections</b> (like folders) of <b>documents</b> (small JSON objects). You list the collections in <C>euclid.json</C>; {NAME} stores them, keeps them in sync on every device and enforces <A to="/docs/access">who sees what</A>.</P>
+      <P>Every app gets its own database, ready to use: nothing to set up, host or connect. It holds <b>collections</b> (like folders) of <b>documents</b> (small JSON objects). You list the collections in <C>lineform.json</C>; {NAME} stores them, keeps them in sync on every device and enforces <A to="/docs/access">who sees what</A>.</P>
       <Figure caption="Turns' database: three collections, each full of documents">
         <div className="mx-auto grid max-w-[560px] gap-3 sm:grid-cols-3">
           {[
@@ -204,13 +204,13 @@ function Data() {
 const { data: chores } = useQuery<Chore>("chores", { orderBy: "at" });
 
 // Write
-await euclid.data.insert("notes", { text: "Buy dish soap" });      // a new document
-await euclid.data.set("chores", "dishes", { name: "Dishes", at: "20:00" }); // own id
-await euclid.data.update("chores", "dishes", { at: "20:30" });     // change some fields
-await euclid.data.remove("chores", "dishes");`}</Code>
+await lineform.data.insert("notes", { text: "Buy dish soap" });      // a new document
+await lineform.data.set("chores", "dishes", { name: "Dishes", at: "20:00" }); // own id
+await lineform.data.update("chores", "dishes", { at: "20:30" });     // change some fields
+await lineform.data.remove("chores", "dishes");`}</Code>
       <P>Keep these in <C>src/data.ts</C>, like the template, so screens just call them.</P>
       <H>Finding things</H>
-      <Code lang="ts">{`const page = await euclid.data.query("done", {
+      <Code lang="ts">{`const page = await lineform.data.query("done", {
   where: { choreId: "dishes", date: { gte: "2026-12-01" } },
   orderBy: "-date",
   limit: 50,
@@ -234,7 +234,7 @@ await euclid.data.remove("chores", "dishes");`}</Code>
       <List
         items={[
           <>Documents are up to 64 KB, and keep their shape when your code changes: old ones keep old fields, so handle missing ones.</>,
-          <>A collection that isn't in <C>euclid.json</C> fails with <C>unknown_collection</C>.</>,
+          <>A collection that isn't in <C>lineform.json</C> fails with <C>unknown_collection</C>.</>,
           <>Don't keep app data in <C>localStorage</C>: it doesn't sync, and on the web it isn't kept.</>,
         ]}
       />
@@ -263,7 +263,7 @@ function Access() {
   );
   return (
     <>
-      <P>Each collection has one <C>access</C> setting in <C>euclid.json</C>, and {NAME} enforces it on every read and write. Pick one to see what it means for a document Sam wrote:</P>
+      <P>Each collection has one <C>access</C> setting in <C>lineform.json</C>, and {NAME} enforces it on every read and write. Pick one to see what it means for a document Sam wrote:</P>
       <div className="my-5 rounded-[20px] bg-tile p-4 ring-1 ring-line">
         <div className="flex flex-wrap gap-1.5 rounded-xl bg-surface p-1">
           {(["private", "shared", "collect", "readonly"] as Mode[]).map((m) => (
@@ -315,10 +315,10 @@ function Live() {
       <P>When anyone changes data, every device with the app open updates within a moment, without refreshing. You don't have to do anything for data read with <C>useQuery</C>.</P>
       <H>Data read another way</H>
       <P>If your app reads through its server (or keeps its own copy), refetch when collections change anywhere:</P>
-      <Code lang="tsx">{`import { useLive } from "@euclid/sdk/react";
+      <Code lang="tsx">{`import { useLive } from "@lineform/sdk/react";
 
 useLive(["chores", "done"], refresh);   // refresh when either collection changes`}</Code>
-      <P>Outside React: <C>{"const off = euclid.data.onChange(\"done\", refresh)"}</C>, and call <C>off()</C> to stop.</P>
+      <P>Outside React: <C>{"const off = lineform.data.onChange(\"done\", refresh)"}</C>, and call <C>off()</C> to stop.</P>
       <H>How it works</H>
       <List
         items={[
@@ -336,7 +336,7 @@ function Backend() {
   return (
     <>
       <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. {NAME} runs it in its own sandbox, never on people's phones. Turns uses one to keep score fairly and to record each chore once a day.</P>
-      <Code lang="server/index.ts">{`import { route, type Server } from "@euclid/server";
+      <Code lang="server/index.ts">{`import { route, type Server } from "@lineform/server";
 
 export default {
   requests: route({
@@ -367,7 +367,7 @@ export default {
   }),
 } satisfies Server;`}</Code>
       <P>Call it from the app:</P>
-      <Code lang="ts">{`const res = await euclid.server.fetch("/tally");
+      <Code lang="ts">{`const res = await lineform.server.fetch("/tally");
 const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
       <H>What the server gets</H>
       <Table
@@ -381,7 +381,7 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
       />
       <H>Sending data both ways</H>
       <Code lang="src/data.ts">{`export async function markDone(choreId: string) {
-  const res = await euclid.server.fetch(\`/chores/\${choreId}/done\`, {
+  const res = await lineform.server.fetch(\`/chores/\${choreId}/done\`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ date: today() }),
@@ -404,8 +404,8 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
         items={[
           <>The server acts as the app: it can see and change every document. Check <C>ctx.user</C> and their role before doing something for someone.</>,
           <>Pass <C>{"{ as: ctx.user.id }"}</C> when saving so the document belongs to that person. Without it, it belongs to the app's owner.</>,
-          <>Collections must still be listed in <C>euclid.json</C>. <C>fetch</C> works only for hosts in <C>connects</C>.</>,
-          <>Imports: <C>@euclid/server</C>, <C>zod</C> and <C>date-fns</C>. No React, SDK or browser APIs.</>,
+          <>Collections must still be listed in <C>lineform.json</C>. <C>fetch</C> works only for hosts in <C>connects</C>.</>,
+          <>Imports: <C>@lineform/server</C>, <C>zod</C> and <C>date-fns</C>. No React, SDK or browser APIs.</>,
           <>Each request gets about 50 ms of computing and 20 outside calls (waiting on data doesn't count), and a body up to 1 MB.</>,
           <>Drafts run their server against test data. The editor's live preview doesn't run the server yet: save a draft and try it.</>,
           <>Everything the server writes reaches everyone's screen live.</>,
@@ -448,10 +448,10 @@ function Accounts() {
         </div>
       </Figure>
       <H>Who's using the app</H>
-      <Code lang="ts">{`euclid.user;          // { id, displayName, picture }: always there, no sign-in code
-euclid.app.role;      // "owner", "admin" or "member"
+      <Code lang="ts">{`lineform.user;          // { id, displayName, picture }: always there, no sign-in code
+lineform.app.role;      // "owner", "admin" or "member"
 // Everyone in the app: [{ id, name, picture, role, isYou }]
-const people = await euclid.members();`}</Code>
+const people = await lineform.members();`}</Code>
       <P>Every document remembers who wrote it (<C>ownerId</C>), and it matches these ids, so showing "done by Sam" is one lookup.</P>
       <H>Sharing an app</H>
       <P>Share from the app page: invite someone by email or make an invite link. Someone invited by email sees it on their Home page and is in once they accept. Everyone in the app has a role:</P>
@@ -477,24 +477,24 @@ const people = await euclid.members();`}</Code>
 function Outside() {
   return (
     <>
-      <P>Apps can't reach other sites unless they say so in <C>euclid.json</C>. People see the list in the app's info.</P>
+      <P>Apps can't reach other sites unless they say so in <C>lineform.json</C>. People see the list in the app's info.</P>
       <H>Sites without a key</H>
-      <Code lang="euclid.json">{`"connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"]`}</Code>
+      <Code lang="lineform.json">{`"connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"]`}</Code>
       <P>Then use <C>fetch</C> as usual.</P>
       <H>Services with a key</H>
       <P>Declare the service, then add the key on the app page. {NAME} keeps the key and adds it to each request, so it never reaches the app or anyone's phone.</P>
-      <Code lang="euclid.json">{`"services": {
+      <Code lang="lineform.json">{`"services": {
   "weather": {
     "url": "https://api.example.com",
     "key": { "header": "Authorization", "prefix": "Bearer " }
   }
 }`}</Code>
-      <Code lang="ts">{`const res = await euclid.services.fetch("weather", "/forecast?city=Boston");`}</Code>
+      <Code lang="ts">{`const res = await lineform.services.fetch("weather", "/forecast?city=Boston");`}</Code>
       <H>Other apps' data</H>
-      <P>An app can offer a <C>shared</C> or <C>readonly</C> collection to your other apps with <C>"exports"</C>; they read it with <C>euclid.apps.read(appId, collection)</C> after listing it in <C>"reads"</C>.</P>
+      <P>An app can offer a <C>shared</C> or <C>readonly</C> collection to your other apps with <C>"exports"</C>; they read it with <C>lineform.apps.read(appId, collection)</C> after listing it in <C>"reads"</C>.</P>
       <H>Location</H>
-      <Code lang="ts">{`// "device": ["location"] in euclid.json
-const { latitude, longitude } = await euclid.location.get();`}</Code>
+      <Code lang="ts">{`// "device": ["location"] in lineform.json
+const { latitude, longitude } = await lineform.location.get();`}</Code>
     </>
   );
 }
@@ -504,12 +504,12 @@ function Native() {
     <>
       <P>On iPhone these are the real system features; on the web {NAME} does the closest thing.</P>
       <H>Haptics</H>
-      <Code lang="ts">{`euclid.haptics.impact("light");          // something physical: tapping Done
-euclid.haptics.notification("success");  // an outcome: success, warning, error
-euclid.haptics.selection();              // changing a choice`}</Code>
+      <Code lang="ts">{`lineform.haptics.impact("light");          // something physical: tapping Done
+lineform.haptics.notification("success");  // an outcome: success, warning, error
+lineform.haptics.selection();              // changing a choice`}</Code>
       <P>Use them sparingly. The <A to="/docs/kit">UI kit</A>'s controls already include them.</P>
       <H>Dialogs</H>
-      <Code lang="ts">{`const answer = await euclid.ui.dialog({
+      <Code lang="ts">{`const answer = await lineform.ui.dialog({
   title: "Delete this chore?",
   message: "Its history goes too.",
   buttons: [
@@ -520,21 +520,21 @@ euclid.haptics.selection();              // changing a choice`}</Code>
 if (answer === "delete") …`}</Code>
       <P><C>alert</C> and <C>confirm</C> are blocked; use this. Add <C>kind: "sheet"</C> for an action sheet.</P>
       <H>Sharing</H>
-      <Code lang="ts">{`await euclid.ui.share({ text: "Join our house on Turns", url: inviteLink });`}</Code>
+      <Code lang="ts">{`await lineform.ui.share({ text: "Join our house on Turns", url: inviteLink });`}</Code>
       <H>Links out</H>
-      <Code lang="ts">{`await euclid.ui.open("https://maps.google.com/?q=Hudson+Deli");`}</Code>
+      <Code lang="ts">{`await lineform.ui.open("https://maps.google.com/?q=Hudson+Deli");`}</Code>
       <P>Opens a website or map from a tap, in its own app if the phone has it. <C>target="_blank"</C> and <C>window.open</C> are blocked.</P>
       <H>Photos</H>
-      <Code lang="ts">{`const [photo] = await euclid.photos.pick({ camera: true });   // a File, resized on iPhone`}</Code>
+      <Code lang="ts">{`const [photo] = await lineform.photos.pick({ camera: true });   // a File, resized on iPhone`}</Code>
       <P>Call it from a tap. Storing photos is coming with file uploads; for now show them or send them to a service.</P>
       <H>The corner button</H>
-      <P>On iPhone, {NAME} shows your app's icon in the top-right corner (tap for the menu, hold to switch apps). Keep it clear with <C>padding-top: max(24px, var(--euclid-capsule-height, 0px))</C>, or pad your top row with <C>var(--euclid-capsule-width, 0px)</C>. The kit's <C>Navigator</C> handles it for you.</P>
+      <P>On iPhone, {NAME} shows your app's icon in the top-right corner (tap for the menu, hold to switch apps). Keep it clear with <C>padding-top: max(24px, var(--lineform-capsule-height, 0px))</C>, or pad your top row with <C>var(--lineform-capsule-width, 0px)</C>. The kit's <C>Navigator</C> handles it for you.</P>
     </>
   );
 }
 
 function Cards() {
-  // The library cuts a notch from each card's bottom-right corner for the app's icon (CARD_NOTCH in @euclid/contracts).
+  // The library cuts a notch from each card's bottom-right corner for the app's icon (CARD_NOTCH in @lineform/contracts).
   const Shape = ({ w, h, notch, label, size }: { w: number; h: number; notch: number; label: string; size: string }) => (
     <div className="text-center">
       <div className="relative" style={{ width: w, height: h }}>
@@ -570,15 +570,15 @@ function Cards() {
       </Figure>
       <H>Make one in three steps</H>
       <div className="my-4 space-y-5">
-        <Step n={1} title="Say what data it needs, in euclid.json">
-          <Code lang="euclid.json">{`"card": { "data": {
+        <Step n={1} title="Say what data it needs, in lineform.json">
+          <Code lang="lineform.json">{`"card": { "data": {
   "chores": { "collection": "chores", "orderBy": "at" },
   "today":  { "collection": "done", "where": { "date": "{date}" } }
 } }`}</Code>
           <p className="text-[14px] text-muted">Up to 5 queries. <C>{"{date}"}</C> is today in the viewer's time zone and <C>{"{me}"}</C> is the viewer. The library fetches it all in one go, under the normal access rules.</p>
         </Step>
         <Step n={2} title="Draw it in src/card.tsx">
-          <Code lang="src/card.tsx">{`import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+          <Code lang="src/card.tsx">{`import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 
 type Chore = { name: string; at: string };
 type Data = {
@@ -620,7 +620,7 @@ function Reminders() {
   return (
     <>
       <P>On iPhone, apps can set daily reminders that repeat until something's done, with a button right on the lock screen. In Turns: at 8 pm, "Your turn: dishes", again every half hour until someone taps Done.</P>
-      <Code lang="ts">{`await euclid.reminders.set({
+      <Code lang="ts">{`await lineform.reminders.set({
   id: "dishes",                                          // a-z, 0-9 and -
   title: "Your turn: dishes",
   body: "Tap Done when they're put away",
@@ -641,8 +641,8 @@ function Reminders() {
         items={[
           <><C>{"{date}"}</C> becomes that day's date and <C>{"{now}"}</C> the moment the button is tapped.</>,
           <>Tapping Done on the lock screen writes the document without opening the app, and everyone's list updates.</>,
-          <>When the app marks it done itself, call <C>{"euclid.reminders.markDone(\"dishes\")"}</C> to stop today's repeats. <C>remove</C> deletes the reminder.</>,
-          <>On the web these calls do nothing; <C>euclid.reminders.supported</C> is false there.</>,
+          <>When the app marks it done itself, call <C>{"lineform.reminders.markDone(\"dishes\")"}</C> to stop today's repeats. <C>remove</C> deletes the reminder.</>,
+          <>On the web these calls do nothing; <C>lineform.reminders.supported</C> is false there.</>,
         ]}
       />
     </>
@@ -679,13 +679,13 @@ function Help() {
       <Table
         head={["You see", "What to do"]}
         rows={[
-          [<C>unknown_collection</C>, <>Add the collection to <C>"collections"</C> in <C>euclid.json</C> and save a new version.</>],
+          [<C>unknown_collection</C>, <>Add the collection to <C>"collections"</C> in <C>lineform.json</C> and save a new version.</>],
           [<>A site is blocked</>, <>Add its hostname to <C>"connects"</C>. For APIs with a key, use <C>"services"</C> instead.</>],
           [<C>missing_key</C>, <>The app uses a service whose key isn't set: add it on the app page under Connections.</>],
           [<C>no_server</C>, <>This version has no <C>server/index.ts</C>, or you're in the editor's live preview, which doesn't run servers yet. Save a draft and try it.</>],
-          [<>The server answers 500</>, <>Your server code threw an error. The response's <C>x-euclid-error</C> header has the message; check what the handler does with that input.</>],
+          [<>The server answers 500</>, <>Your server code threw an error. The response's <C>x-lineform-error</C> header has the message; check what the handler does with that input.</>],
           [<C>server_failed</C>, <>The server ran past its limits (about 50 ms of computing, 20 outside calls) or couldn't load. Do less per request, or split the work.</>],
-          [<>"This app didn't start"</>, <>Keep <C>import "@euclid/sdk"</C> in <C>src/main.tsx</C>. Otherwise it's a bug in that version: go back to the previous one from the app page.</>],
+          [<>"This app didn't start"</>, <>Keep <C>import "@lineform/sdk"</C> in <C>src/main.tsx</C>. Otherwise it's a bug in that version: go back to the previous one from the app page.</>],
           [<>A build error</>, <>The message has the file and line. Only the allowed imports work (<A to="/docs/files">An app's files</A>).</>],
           [<>The page scrolls and the console warns</>, <>A screen doesn't fit. Put the long part in a <C>Scroll</C> (<A to="/docs/kit">UI kit</A>).</>],
           [<>Data you changed doesn't show</>, <>Drafts use test data and live versions use real data. Check which one you're looking at.</>],
@@ -739,13 +739,13 @@ function Kit() {
   return (
     <>
       <P>
-        <C>@euclid/ui</C> has the pieces that make an app feel native on iPhone: real gestures and springs, haptics on the phone, and light and dark built in. Everything here is running; try it. Import what you need:
+        <C>@lineform/ui</C> has the pieces that make an app feel native on iPhone: real gestures and springs, haptics on the phone, and light and dark built in. Everything here is running; try it. Import what you need:
       </P>
       <Code lang="tsx">{`import {
   Screen, Scroll, Navigator, useNavigator, Sheet, SwipeRow, TabBar,
   Segmented, Toggle, Stepper, ToastProvider, useToast, PullToRefresh,
-} from "@euclid/ui";`}</Code>
-      <P>Theme it from your CSS: <C>--euclid-accent</C> (buttons, selection), <C>--euclid-screen</C> and <C>--euclid-sheet</C> (backgrounds), <C>--euclid-row</C>, <C>--euclid-switch</C> and <C>--euclid-thumb</C>.</P>
+} from "@lineform/ui";`}</Code>
+      <P>Theme it from your CSS: <C>--lineform-accent</C> (buttons, selection), <C>--lineform-screen</C> and <C>--lineform-sheet</C> (backgrounds), <C>--lineform-row</C>, <C>--lineform-switch</C> and <C>--lineform-thumb</C>.</P>
       <div className="space-y-12 pt-4 xl:w-[860px]">
         {KIT.map((k) => (
           <section key={k.id} id={k.id} className="flex flex-col gap-6 sm:flex-row sm:items-start">

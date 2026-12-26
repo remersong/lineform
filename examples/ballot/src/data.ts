@@ -1,7 +1,7 @@
 // Ballot's data layer: everything goes through the app's server (server/index.ts), which counts the private votes.
 // It refetches whenever polls or votes change anywhere, so every screen stays live (ADR-032).
-import { euclid } from "@euclid/sdk";
-import { useLive } from "@euclid/sdk/react";
+import { lineform } from "@lineform/sdk";
+import { useLive } from "@lineform/sdk/react";
 import { useCallback, useEffect, useState } from "react";
 
 export type PollView = {
@@ -28,7 +28,7 @@ export type PollView = {
 export type NewPoll = { question: string; options: string[]; multi: boolean; named: boolean; closesAt: string | null };
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await euclid.server.fetch(path, {
+  const res = await lineform.server.fetch(path, {
     method: init.method ?? "GET",
     headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -58,7 +58,7 @@ export function usePolls() {
     [],
   );
   useEffect(() => {
-    euclid.ready().then(refresh);
+    lineform.ready().then(refresh);
     const onShow = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);

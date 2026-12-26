@@ -5,24 +5,24 @@ together, and what we tell AI tools, is ADR-040. The walkthrough at `/start` lea
 
 ## The helper: `lineform.mjs`
 One file that AI coding tools (Codex, Claude Code) download from the site and run with Node 18 or newer. It's the CLI's
-operations (`@euclid/local`) packed by `packages/cli/scripts/build-helper.mjs`, with `src/site-host.ts` in place of the parts
+operations (`@lineform/local`) packed by `packages/cli/scripts/build-helper.mjs`, with `src/site-host.ts` in place of the parts
 that need this repo: the builder (esbuild's wasm), the libraries, the types and the template come from the site.
 
 | Command | Does |
 |---|---|
 | `login [--email <you>]` | Signs in through the browser; keeps a token per site in `~/.lineform/config.json`. `--email` is for development servers |
-| `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.euclid/types`, and `.claude/launch.json` so Claude Code can show the preview |
+| `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.lineform/types`, and `.claude/launch.json` so Claude Code can show the preview |
 | `open <app> [--in <folder>]` | The same, for an app you already have |
 | `apps` | Your apps' short names |
 | `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Saves nothing |
-| `look [--tap <name>] [--type <text>] [--dark]` | A picture of the app at phone size, `.euclid/look.png`, after tapping and typing in the order given, with the text on the screen. Uses the Chrome or Edge on the computer, hidden |
+| `look [--tap <name>] [--type <text>] [--dark]` | A picture of the app at phone size, `.lineform/look.png`, after tapping and typing in the order given, with the text on the screen. Uses the Chrome or Edge on the computer, hidden |
 | `preview [--port N]` | The app at `http://localhost:4321` with test data, rebuilt on every save. Prints what the app logs. Server code doesn't run here |
 | `save "<what changed>" [--force]` | Builds, then saves a draft |
 | `live [n]` | Makes the newest built version (or `n`) live |
 | `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
 
 - `GET /start.md` has the setup steps an AI follows, `GET /lineform.mjs` the helper with the site's address written in, and
-  `/lineform.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`.
+  `/helper.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`.
 - The app's folder is the person's to keep, so it's always somewhere they can find: the folder they opened the AI in if that's
   empty, else a new one inside it with the app's name. If the AI was opened in a temporary or hidden folder, or inside another app, it
   goes in `Documents/Lineform`. It can be moved: the link to the app and the helper are inside it.
@@ -33,9 +33,9 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
   too, for versions from a chat and for copy and paste.
 - Test it with `packages/cli/scripts/helper-e2e.sh <base url>` against a local API.
 
-## CLI: `euclid`
-Node package `@euclid/cli`. Config lives in `~/.config/euclid/config.json`. Each project's link is stored in
-`.euclid/project.json` (`{ appId, apiUrl }`), which is git-ignored.
+## CLI: `lineform`
+Node package `@lineform/cli`. Config lives in `~/.config/lineform/config.json`. Each project's link is stored in
+`.lineform/project.json` (`{ appId, apiUrl }`), which is git-ignored.
 
 Built so far: `login` (dev login against a local API until Google sign-in ships), `whoami`, `create`, `link`,
 `status`, `deploy` (builds locally first; a failing build or leftover conflict markers never become a deployment;
@@ -45,19 +45,19 @@ Not yet: `dev`, `logs`, `members`.
 
 | Command | Does |
 |---|---|
-| `euclid login` | Opens browser → shell login → creates a PAT → stores it |
-| `euclid create <name>` | Copies `templates/react`, creates the app, writes `.euclid/project.json` |
-| `euclid link <app>` | Links the current directory to an existing app |
-| `euclid dev` | Runs Vite plus a **dev harness**: a page at `localhost:5173/__euclid` that frames the app like the web shell, does the bridge handshake and issues preview-env app tokens |
-| `euclid deploy [-m msg]` | Uploads the changed source relative to the last deployment, waits for the build, prints the log and a preview link |
-| `euclid promote [n]` | Promotes deployment `n` (default: latest ready) to live |
-| `euclid deployments` | Lists deployments |
-| `euclid logs [--errors]` | Shows recent build logs or runtime errors |
-| `euclid members [add <email> --role member\|admin \| rm <email> \| ls]` | Manages app members (invite links arrive in M3) |
-| `euclid pull [n]` | Writes deployment `n`'s source to the current directory (how you recover or move machines) |
+| `lineform login` | Opens browser → shell login → creates a PAT → stores it |
+| `lineform create <name>` | Copies `templates/react`, creates the app, writes `.lineform/project.json` |
+| `lineform link <app>` | Links the current directory to an existing app |
+| `lineform dev` | Runs Vite plus a **dev harness**: a page at `localhost:5173/__lineform` that frames the app like the web shell, does the bridge handshake and issues preview-env app tokens |
+| `lineform deploy [-m msg]` | Uploads the changed source relative to the last deployment, waits for the build, prints the log and a preview link |
+| `lineform promote [n]` | Promotes deployment `n` (default: latest ready) to live |
+| `lineform deployments` | Lists deployments |
+| `lineform logs [--errors]` | Shows recent build logs or runtime errors |
+| `lineform members [add <email> --role member\|admin \| rm <email> \| ls]` | Manages app members (invite links arrive in M3) |
+| `lineform pull [n]` | Writes deployment `n`'s source to the current directory (how you recover or move machines) |
 
 The CLI builds locally with native esbuild before uploading (ADR-017), using the same builder package as the web
-shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@euclid/template-deps`, which the
+shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@lineform/template-deps`, which the
 template depends on.
 
 ## MCP server
@@ -86,7 +86,7 @@ Builds happen in the person's browser (ADR-017), on the app's page or the walkth
 a background tab, and save the errors for `check_build`.
 
 ### Resource, prompt and instructions
-- Resource `euclid://docs/sdk`: the guide (`templates/react/CLAUDE.md`).
+- Resource `lineform://docs/sdk`: the guide (`templates/react/CLAUDE.md`).
 - Prompt `build_app`, and the server's `instructions`: the four rules in ADR-040, and nothing about how to talk to the person.
 
 ### Safety rules (enforced by the server)

@@ -15,7 +15,7 @@ await esbuild.build({
   platform: "node",
   format: "esm",
   target: "node22",
-  // esbuild has a native binary and is resolved at runtime; @euclid/builder is resolved at runtime for its snapshot.
+  // esbuild has a native binary and is resolved at runtime; @lineform/builder is resolved at runtime for its snapshot.
   external: ["electron", "esbuild"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "warning",

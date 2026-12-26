@@ -1,8 +1,8 @@
-import { useEuclid } from "@euclid/sdk/react";
-import { Navigator, TabBar, ToastProvider, useNavigator } from "@euclid/ui";
+import { useLineform } from "@lineform/sdk/react";
+import { Navigator, TabBar, ToastProvider, useNavigator } from "@lineform/ui";
 import { BookOpen, LibraryBig, Tv } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import type { Doc } from "@euclid/sdk";
+import type { Doc } from "@lineform/sdk";
 import { useEntries, usePrefs, useWatches, type Entry } from "./data";
 import { Diary } from "./screens/Diary";
 import { Library } from "./screens/Library";
@@ -17,7 +17,7 @@ const MarqueeContext = createContext<Marquee | null>(null);
 export const useMarquee = () => useContext(MarqueeContext)!;
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6 text-red-400">{error.message}</p>;
   if (!ready) return null;
   return (

@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 import { age, status, type Thing } from "./model";
 
 // The library card: the most overdue things as the app's own tiles, glasses that drain until they're due.

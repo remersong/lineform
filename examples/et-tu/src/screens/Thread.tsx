@@ -1,6 +1,6 @@
 // One wrap and what people said back.
-import { euclid } from "@euclid/sdk";
-import { useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useToast } from "@lineform/ui";
 import { Ellipsis, SendHorizontal } from "lucide-react";
 import { useState } from "react";
 import { useNav } from "../App";
@@ -19,7 +19,7 @@ export function Thread({ wrap: given }: { wrap: LoggedWrap }) {
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    euclid.haptics.impact("light");
+    lineform.haptics.impact("light");
     setText("");
     store.comment(w.id, t).catch(() => {
       setText(t);
@@ -27,7 +27,7 @@ export function Thread({ wrap: given }: { wrap: LoggedWrap }) {
     });
   };
   const more = async () => {
-    const pick = await euclid.ui.dialog({ kind: "sheet", title: `Your wrap at ${w.place.name}`, buttons: [{ id: "edit", label: "Edit" }, { id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] });
+    const pick = await lineform.ui.dialog({ kind: "sheet", title: `Your wrap at ${w.place.name}`, buttons: [{ id: "edit", label: "Edit" }, { id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] });
     if (pick === "edit") open({ kind: "log", editing: w });
     if (pick === "delete") {
       close();

@@ -178,9 +178,9 @@ enum PeopleRequest {
     case pick(title: String?, multiple: Bool, connections: Bool)
     case invite(SheetText)
     case connect(id: String, SheetText)
-    /// The drop-in people screen (euclid.people.open).
+    /// The drop-in people screen (lineform.people.open).
     case manage(SheetText)
-    /// Report or block someone, and optionally about an item of theirs (euclid.people.report).
+    /// Report or block someone, and optionally about an item of theirs (lineform.people.report).
     case report(id: String, item: ReportedItem?)
     /// The app's server connected the person with these people.
     case introduced([Introduction])
@@ -256,7 +256,7 @@ private final class PaddedLabel: UILabel {
     }
 }
 
-/// Apps' own people screens: do it now, with a notice (euclid.people.request/accept/decline/disconnect).
+/// Apps' own people screens: do it now, with a notice (lineform.people.request/accept/decline/disconnect).
 enum PeopleActions {
     @MainActor
     static func run(_ kind: String, id: String, api: API, appId: String, appName: String) async throws -> [String: Any] {

@@ -1,6 +1,6 @@
-// @euclid/ui: native-feeling building blocks for Lineform apps (ADR-026). Gestures and springs tuned for iPhone; plain
+// @lineform/ui: native-feeling building blocks for Lineform apps (ADR-026). Gestures and springs tuned for iPhone; plain
 // inline styles (no Tailwind classes, which aren't generated for library code), themable with CSS variables:
-// --euclid-screen, --euclid-sheet, --euclid-row (backgrounds) and --euclid-accent.
+// --lineform-screen, --lineform-sheet, --lineform-row (backgrounds) and --lineform-accent.
 export { Navigator, useNavigator } from "./navigator";
 export { Screen, Scroll } from "./screen";
 export { Sheet, type SheetProps } from "./sheet";

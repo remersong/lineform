@@ -37,10 +37,10 @@ function validate(files: Record<string, string>) {
     bytes += content.length;
     if (path.startsWith("/") || path.split("/").some((s) => s === ".." || s === "." || s === ""))
       errors.push(`Invalid path "${path}"`);
-    else if (!["euclid.json", "index.html"].includes(path) && !/^src\/.+\.(tsx|ts|jsx|js|css|json)$/.test(path))
+    else if (!["lineform.json", "index.html"].includes(path) && !/^src\/.+\.(tsx|ts|jsx|js|css|json)$/.test(path))
       errors.push(`Unsupported file "${path}"`);
   }
-  if (!("euclid.json" in files)) errors.push("Missing euclid.json");
+  if (!("lineform.json" in files)) errors.push("Missing lineform.json");
   if (!("src/main.tsx" in files)) errors.push("Missing src/main.tsx");
   if (bytes > MAX_SOURCE_BYTES) errors.push(`Source is ${bytes} bytes; the limit is ${MAX_SOURCE_BYTES}`);
   return { errors, bytes };
@@ -64,11 +64,11 @@ async function log(tool: string, detail: Record<string, unknown>) {
 }
 
 function createServer() {
-  const server = new McpServer({ name: "euclid-spike", version: "0.1.0" });
+  const server = new McpServer({ name: "lineform-spike", version: "0.1.0" });
 
   server.registerTool(
     "whoami",
-    { description: "Show which Euclid account this connection is signed in as." },
+    { description: "Show which Lineform account this connection is signed in as." },
     async (context) => {
       const auth = getMcpAuthContext();
       await log("whoami", { clientId: context.http?.authInfo?.clientId });
@@ -78,7 +78,7 @@ function createServer() {
 
   server.registerTool(
     "list_apps",
-    { description: "List the user's Euclid apps and their latest deployment number." },
+    { description: "List the user's Lineform apps and their latest deployment number." },
     async () => {
       const keys = await env.DATA.list({ prefix: "app:" });
       const apps = keys.keys.filter((k) => k.name.endsWith(":latest")).map((k) => k.name.split(":")[1]);
@@ -106,9 +106,9 @@ function createServer() {
     "deploy",
     {
       description:
-        "Deploy a new version of a Euclid app as a preview. Pass every changed file as { path: content } and set a " +
+        "Deploy a new version of a Lineform app as a preview. Pass every changed file as { path: content } and set a " +
         "file to null to delete it; unchanged files carry over from the latest deployment. A new app needs " +
-        "euclid.json and src/main.tsx (React + TypeScript + Tailwind). Note: this spike stores the source but does " +
+        "lineform.json and src/main.tsx (React + TypeScript + Tailwind). Note: this spike stores the source but does " +
         "not build it.",
       inputSchema: z.object({
         app: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).describe("App name: lowercase letters, digits and dashes"),
@@ -159,7 +159,7 @@ function createServer() {
 
 const mcpHandler = createMcpHandler(createServer);
 
-// --- Consent + passphrase page. The passphrase stands in for real Euclid sign-in. ---
+// --- Consent + passphrase page. The passphrase stands in for real Lineform sign-in. ---
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -170,7 +170,7 @@ function page(details: ConsentDescription, handle: string, error?: string) {
     : "This app registered itself; its name is not verified.";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect ${name} to Euclid</title>
+<title>Connect ${name} to Lineform</title>
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem; color: #0f172a; background: #fff; }
   h1 { font-size: 1.3rem; } .muted { color: #475569; } .err { color: #b91c1c; }
@@ -178,7 +178,7 @@ function page(details: ConsentDescription, handle: string, error?: string) {
   button { padding: .7rem 1.2rem; font-size: 1rem; border-radius: .6rem; border: 0; margin-right: .5rem; }
   .allow { background: #0f766e; color: #fff; } .deny { background: #e2e8f0; color: #0f172a; }
 </style></head><body>
-<h1>Allow ${name} to manage your Euclid apps?</h1>
+<h1>Allow ${name} to manage your Lineform apps?</h1>
 <p class="muted">${origin} Access will be sent to <strong>${escape(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? "<p><strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.</p>" : ""}
 <p class="muted">It will be able to list your apps, read their source and deploy previews.</p>
@@ -186,7 +186,7 @@ ${error ? `<p class="err">${escape(error)}</p>` : ""}
 <form method="post">
   <input type="hidden" name="handle" value="${escape(handle)}">
   ${details.scope.map((s) => `<input type="hidden" name="scope" value="${escape(s)}">`).join("")}
-  <p><label>Euclid passphrase<br><input type="password" name="passphrase" autocomplete="current-password" autofocus></label></p>
+  <p><label>Lineform passphrase<br><input type="password" name="passphrase" autocomplete="current-password" autofocus></label></p>
   <p><button class="allow" name="decision" value="approve">Allow</button><button class="deny" name="decision" value="deny">Deny</button></p>
 </form></body></html>`;
 }
@@ -200,7 +200,7 @@ async function timingSafeEqual(a: string, b: string) {
 const authHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/") return new Response("Euclid spike S3 MCP server. Connect a client to /mcp.");
+    if (url.pathname === "/") return new Response("Lineform spike S3 MCP server. Connect a client to /mcp.");
     if (url.pathname !== "/authorize") return new Response("Not found", { status: 404 });
     const oauth = env.OAUTH_PROVIDER;
 

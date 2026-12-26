@@ -1,4 +1,4 @@
--- Live preview (dev sessions): the euclid.json from someone's local working copy, so preview data follows unpushed
+-- Live preview (dev sessions): the lineform.json from someone's local working copy, so preview data follows unpushed
 -- collections. One per app per person; preview env only, admins only.
 create table dev_manifests (
   app_id      text not null references apps(id) on delete cascade,

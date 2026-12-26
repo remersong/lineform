@@ -2,7 +2,7 @@
 //  - Google Places, if the app's owner added a key (Connections, "places"): knows menus and live hours.
 //  - OpenStreetMap otherwise: free, but it lists places and hours, not dishes, so each spot carries how likely it is.
 // What friends logged or reported beats both (see `withIntel`).
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { clockIn, status, type Clock } from "./hours";
 
 export type Point = { lat: number; lon: number };
@@ -97,7 +97,7 @@ export async function suggestShops(text: string, near?: Point): Promise<PlaceRef
 }
 /** Where you are, called by its neighborhood. */
 export async function here(): Promise<Spot> {
-  const at = await euclid.location.get();
+  const at = await lineform.location.get();
   const point = { lat: at.latitude, lon: at.longitude };
   const p = await photon(`/reverse?lat=${point.lat}&lon=${point.lon}&limit=1&lang=en`).then((f) => f[0]?.properties, () => undefined);
   return { ...point, label: (/community board/i.test(p?.locality ?? "") ? undefined : p?.locality) ?? p?.district ?? p?.city ?? "you" };
@@ -197,7 +197,7 @@ let googleOff = false;
 /** null when there's no key, so the caller uses OpenStreetMap. */
 async function google(at: Point, radius: number): Promise<Place[] | null> {
   if (googleOff) return null;
-  const res = await euclid.services.fetch("places", `/places:searchText?fields=${encodeURIComponent(FIELDS)}`, {
+  const res = await lineform.services.fetch("places", `/places:searchText?fields=${encodeURIComponent(FIELDS)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

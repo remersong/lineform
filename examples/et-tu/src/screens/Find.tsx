@@ -1,6 +1,6 @@
 // Where's the nearest one? A line of dressing runs from you through every open spot, closest first.
-import { euclid, EuclidError } from "@euclid/sdk";
-import { PullToRefresh, Sheet } from "@euclid/ui";
+import { lineform, LineformError } from "@lineform/sdk";
+import { PullToRefresh, Sheet } from "@lineform/ui";
 import { ChevronDown, LocateFixed, MapPin, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNav } from "../App";
@@ -32,7 +32,7 @@ export function useFinder(store: Store) {
       return at;
     } catch (e) {
       if (mine !== turn.current) return null;
-      const code = e instanceof EuclidError ? e.code : "";
+      const code = e instanceof LineformError ? e.code : "";
       if (code === "permission_denied") setProblem({ text: "Location is off for this app. Type a place instead, or turn it on in Settings.", denied: true });
       else if (code === "location_unavailable" || code === "timeout") setProblem({ text: "Couldn't tell where you are. Try again, or type a place.", denied: true });
       else setProblem({ text: e instanceof Error && !/fetch|abort|load failed|timed? ?out/i.test(`${e.name} ${e.message}`) ? e.message : "The map didn't answer. Check your connection and try again." });
@@ -116,7 +116,7 @@ export function Find() {
         </div>
       ) : (
         <>
-          <header className="shrink-0 px-5 pb-3" style={{ paddingTop: TOP, paddingRight: "calc(20px + var(--euclid-capsule-width, 0px))" }}>
+          <header className="shrink-0 px-5 pb-3" style={{ paddingTop: TOP, paddingRight: "calc(20px + var(--lineform-capsule-width, 0px))" }}>
             <h1 className="font-fat text-[27px] leading-[1.12]">
               {looking && !settled ? "Looking near" : "Open now near"}{" "}
               <button onClick={() => setChoosing(true)} className="inline-flex max-w-full items-center gap-1 border-b-[3px] border-ink/30 text-left active:opacity-60">
@@ -275,7 +275,7 @@ function Where({ onHere, onSpot }: { onHere: () => void; onSpot: (s: Spot) => vo
     };
   }, [text, near]);
   const pick = (s: Spot) => {
-    euclid.haptics.selection();
+    lineform.haptics.selection();
     onSpot({ label: s.label, lat: s.lat, lon: s.lon });
   };
   return (

@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 
 // What's still on the household's list.
 export default function Card({ data, size }: CardProps<{ items: Doc<{ name: string }>[] | null }>) {

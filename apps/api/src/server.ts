@@ -1,6 +1,6 @@
 // Requests from an app to its own backend (ADR-031, docs/backends.md): /v1/server/<appId>/<path>, with the app token.
 // The token decides the app, env, version and caller; the backend gets them in headers this route sets itself.
-import { SERVER_FILE, type Manifest } from "@euclid/contracts";
+import { SERVER_FILE, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bundleKey } from "./bundles";
@@ -31,9 +31,9 @@ serverRoutes.all("/:appId/*", async (c) => {
   const url = new URL(incoming.url);
   const headers = new Headers();
   // Pass the content headers through; never the caller's credentials or anything claiming to come from Lineform.
-  for (const [k, v] of incoming.headers) if (!/^(authorization|cookie|x-euclid-.*|host|cf-.*)$/i.test(k)) headers.set(k, v);
-  headers.set("x-euclid-kind", "request");
-  headers.set("x-euclid-user", JSON.stringify({ id: claims.sub, name: account?.display_name?.trim() || account?.email.split("@")[0] || "", role: claims.role }));
+  for (const [k, v] of incoming.headers) if (!/^(authorization|cookie|x-lineform-.*|host|cf-.*)$/i.test(k)) headers.set(k, v);
+  headers.set("x-lineform-kind", "request");
+  headers.set("x-lineform-user", JSON.stringify({ id: claims.sub, name: account?.display_name?.trim() || account?.email.split("@")[0] || "", role: claims.role }));
   const request = new Request(`https://server.internal${url.pathname.slice(prefix.length) || "/"}${url.search}`, {
     method: incoming.method,
     headers,

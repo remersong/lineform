@@ -1,7 +1,7 @@
 import { NAME } from "../brand";
-import type { Manifest } from "@euclid/contracts";
-import { hostBridge, previewDocument, type Token } from "@euclid/shell-kit";
-import { CardWorkbench, localDate } from "@euclid/shell-kit/card";
+import type { Manifest } from "@lineform/contracts";
+import { hostBridge, previewDocument, type Token } from "@lineform/shell-kit";
+import { CardWorkbench, localDate } from "@lineform/shell-kit/card";
 import { Monitor, Smartphone, TabletSmartphone, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Account, type App } from "../api";
@@ -19,7 +19,7 @@ function base64(bytes: Uint8Array) {
 /**
  * The app as you type: the working copy is rebuilt in the background worker shortly after each pause, packed into
  * one self-contained page and shown in a sandboxed iframe. Nothing is uploaded. Data comes from a dev session: your
- * euclid.json as it is in the editor, preview data only.
+ * lineform.json as it is in the editor, preview data only.
  */
 export function LivePreview(props: {
   app: App;
@@ -170,7 +170,7 @@ export function LivePreview(props: {
           <TabletSmartphone className="size-3.5" />
           {phone.on ? (phone.error ? "iPhone: failed" : phone.build ? `On iPhone · build ${phone.build}` : "Sending…") : "Show on iPhone"}
         </button>
-        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your euclid.json from the editor, preview data only">
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200" title="Your lineform.json from the editor, preview data only">
           Test data
         </span>
         <button aria-label="Phone size" onClick={() => setDevice("phone")} className={`rounded p-1 ${device === "phone" ? "bg-slate-200 dark:bg-[#333]" : ""}`}>

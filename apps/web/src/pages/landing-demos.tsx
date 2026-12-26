@@ -1,6 +1,6 @@
 // The landing page's demos of Lineform itself (Landing.tsx): the version history, the iPhone app, and sharing. Buttons and
 // behavior follow the real ones: Manage.tsx, Runner.tsx and Invite.tsx here, AppCapsule, Switcher and Library in apps/ios.
-import { shade, type IconDesign } from "@euclid/contracts";
+import { shade, type IconDesign } from "@lineform/contracts";
 import { ChevronDown, Play, RotateCcw, Rocket } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { NAME } from "../brand";

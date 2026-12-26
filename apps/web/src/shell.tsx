@@ -2,7 +2,7 @@
 // Account) beside the page. Kin to the iPhone hub (the brand color, Onest) but laid out as a site.
 // The apps, their cards, drafts, errors, people and requests load once here and are shared by the pages.
 import { NAME } from "./brand";
-import { localDate } from "@euclid/shell-kit/card";
+import { localDate } from "@lineform/shell-kit/card";
 import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, isAdmin, type Account, type App, type AppInvitation, type AppRequest, type Deployment, type Member, type Friends, type RecordedError, type Report, type SentInvitation } from "./api";
@@ -157,7 +157,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const needYou = useRequestsForYou().length + reports.length;
   const recent = useRecentApps(4);
   const you = { id: account.id, name: account.displayName ?? account.email, picture: account.picture };
-  const palette = () => dispatchEvent(new CustomEvent("euclid:palette"));
+  const palette = () => dispatchEvent(new CustomEvent("lineform:palette"));
   const places = [
     { to: "/", label: "Home", icon: House, on: path === "/" },
     { to: "/apps", label: "Apps", icon: LayoutGrid, on: path === "/apps" },

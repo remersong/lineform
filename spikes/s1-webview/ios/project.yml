@@ -1,10 +1,10 @@
-name: EuclidS1
+name: LineformS1
 options:
-  bundleIdPrefix: dev.euclid.spike
+  bundleIdPrefix: dev.lineform.spike
   deploymentTarget:
     iOS: "17.0"
 targets:
-  EuclidS1:
+  LineformS1:
     type: application
     platform: iOS
     sources:
@@ -14,7 +14,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.euclid.spike.s1
+        PRODUCT_BUNDLE_IDENTIFIER: dev.lineform.spike.s1
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES

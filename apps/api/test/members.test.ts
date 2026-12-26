@@ -66,7 +66,7 @@ describe("members for apps (app token)", () => {
   it("lists everyone's name and role, marks you, and never shows emails", async () => {
     const { fakeBundle, uploadBundle } = await import("./helpers");
     const { owner, friend, app } = await setup();
-    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": JSON.stringify({ name: "Household", collections: {} }), "src/main.tsx": "" } } })).json;
+    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": JSON.stringify({ name: "Household", collections: {} }), "src/main.tsx": "" } } })).json;
     await uploadBundle(owner.token, dep.id, await fakeBundle());
     await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
     await addMember(owner, app.id, friend);

@@ -1,7 +1,7 @@
 // The page `lineform preview` serves: the app in a phone-sized frame, the shell side of its bridge, and any errors where
 // both people and AI tools looking at the page can read them. Bundled into the helper as text (build-helper.mjs).
-import type { InitPayload } from "@euclid/bridge";
-import { hostBridge, type Token } from "@euclid/shell-kit";
+import type { InitPayload } from "@lineform/bridge";
+import { hostBridge, type Token } from "@lineform/shell-kit";
 
 type State = {
   buildId: number;

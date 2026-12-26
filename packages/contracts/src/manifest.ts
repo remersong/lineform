@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CardSpec } from "./card";
 
-// euclid.json, as documented in docs/sdk.md.
+// lineform.json, as documented in docs/sdk.md.
 export const ACCESS_MODES = ["private", "shared", "sent", "collect", "readonly"] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
 /** How many "on" steps a collection may be from its first item (reactions on messages on chats is 2). */
@@ -121,7 +121,7 @@ export function withDependents(collections: Record<string, Collection>, name: st
 /** Settings that still work but have a newer name, for build output. */
 export function manifestWarnings(m: Manifest): string[] {
   if (typeof m.sharing !== "string" || !OLD_SHARING[m.sharing]) return [];
-  return [`euclid.json: "sharing": "${m.sharing}" is an old name. Use "${OLD_SHARING[m.sharing]}"${m.sharing === "solo" ? ' with "private" collections' : ""}`];
+  return [`lineform.json: "sharing": "${m.sharing}" is an old name. Use "${OLD_SHARING[m.sharing]}"${m.sharing === "solo" ? ' with "private" collections' : ""}`];
 }
 
 export const Manifest = z
@@ -192,17 +192,17 @@ export type Manifest = z.infer<typeof Manifest>;
 export type ManifestResult = { ok: true; manifest: Manifest } | { ok: false; error: string };
 
 export function parseManifest(text: string | undefined): ManifestResult {
-  if (text === undefined) return { ok: false, error: "Missing euclid.json" };
+  if (text === undefined) return { ok: false, error: "Missing lineform.json" };
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    return { ok: false, error: "euclid.json is not valid JSON" };
+    return { ok: false, error: "lineform.json is not valid JSON" };
   }
   const result = Manifest.safeParse(json);
   return result.success
     ? { ok: true, manifest: result.data }
-    : { ok: false, error: `euclid.json: ${z.prettifyError(result.error)}` };
+    : { ok: false, error: `lineform.json: ${z.prettifyError(result.error)}` };
 }
 
 /** What an app connects to, for showing people before and while they use it. */

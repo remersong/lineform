@@ -90,7 +90,7 @@ spaceRoutes.get("/:appId/spaces", async (c) => {
 spaceRoutes.post("/:appId/spaces", async (c) => {
   const me = c.get("account").id;
   const app = await appForMember(c.env.DB, c.req.param("appId"), me);
-  if ((await appSharing(c.env.DB, app.id)).groups !== "spaces") throw forbidden('This app has one group. More need "sharing": "groups" in euclid.json');
+  if ((await appSharing(c.env.DB, app.id)).groups !== "spaces") throw forbidden('This app has one group. More need "sharing": "groups" in lineform.json');
   const { name } = await parseJson(c.req.raw, z.object({ name: Name }));
   return c.json(await createSpace(c.env.DB, app.id, me, name), 201);
 });
@@ -134,7 +134,7 @@ spaceRoutes.delete("/:appId/spaces/:spaceId/members/:accountId", async (c) => {
   return c.body(null, 204);
 });
 
-// --- For apps (app token, mounted at /v1/spaces): the SDK's euclid.spaces ---
+// --- For apps (app token, mounted at /v1/spaces): the SDK's lineform.spaces ---
 
 export const appSpaceRoutes = new Hono<DataEnv>();
 appSpaceRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST"], maxAge: 86400 }));
@@ -148,7 +148,7 @@ appSpaceRoutes.get("/", async (c) => {
 
 appSpaceRoutes.post("/", async (c) => {
   const claims = c.get("claims");
-  if (!claims.space) throw forbidden('This app has one group. More need "sharing": "groups" in euclid.json');
+  if (!claims.space) throw forbidden('This app has one group. More need "sharing": "groups" in lineform.json');
   const { name } = await parseJson(c.req.raw, z.object({ name: Name }));
   return c.json(await createSpace(c.env.DB, claims.app, claims.sub, name), 201);
 });

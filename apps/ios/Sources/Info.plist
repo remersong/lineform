@@ -4,7 +4,7 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>euclid.reminders.refresh</string>
+		<string>lineform.reminders.refresh</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
@@ -29,7 +29,7 @@
 			<string>invites</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>euclid</string>
+				<string>lineform</string>
 			</array>
 		</dict>
 	</array>

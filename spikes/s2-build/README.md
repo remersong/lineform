@@ -8,7 +8,7 @@ need a container? See `docs/roadmap.md` (M0) and ADR-006.
   every file, every resolution decision and each package's `sideEffects` flag into `dist/snapshot.json`. The
   builder replays resolution from that, with no filesystem.
 - `src/builder.ts` builds `{ path: content }` → `{ files, files.json }` entirely in memory: path and size
-  validation, `euclid.json` validation (Zod), an import allowlist, esbuild through a virtual-FS plugin, Tailwind
+  validation, `lineform.json` validation (Zod), an import allowlist, esbuild through a virtual-FS plugin, Tailwind
   v4's JS `compile()` with candidates scanned from source, and `index.html` rewriting. It runs on any esbuild
   instance, native or wasm.
 - `src/fast-timers.ts` is required for in-thread wasm (see results).
@@ -16,8 +16,8 @@ need a container? See `docs/roadmap.md` (M0) and ADR-006.
 
 ## Run
 ```sh
-pnpm --filter @euclid-spike/s2-build snapshot        # dist/snapshot.json
-pnpm --filter @euclid-spike/s2-build bench           # esbuild-wasm in Node: timings, determinism, failure cases → out/good
+pnpm --filter @lineform-spike/s2-build snapshot        # dist/snapshot.json
+pnpm --filter @lineform-spike/s2-build bench           # esbuild-wasm in Node: timings, determinism, failure cases → out/good
 npx wrangler dev   # in this folder; then: npx tsx scripts/bench-worker.ts
 bash scripts/smoke-ios.sh                            # load out/good in the S1 iOS harness, screenshot → out/smoke.png
 ```

@@ -1,12 +1,12 @@
-import { euclid, type Member } from "@euclid/sdk";
-import { useEuclid, useMembers, useQuery } from "@euclid/sdk/react";
-import { Sheet, ToastProvider, useToast } from "@euclid/ui";
+import { lineform, type Member } from "@lineform/sdk";
+import { useLineform, useMembers, useQuery } from "@lineform/sdk/react";
+import { Sheet, ToastProvider, useToast } from "@lineform/ui";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Reply } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 // Nudge: everyone you share this app with, and a quick way to poke them. The app is the group (people join through
-// the app's invite link), so euclid.members() is "your people". Nudges are shared documents addressed to someone;
+// the app's invite link), so lineform.members() is "your people". Nudges are shared documents addressed to someone;
 // reactions are separate documents, because in a shared collection you can only change your own.
 
 type Nudge = { to: string; emoji: string; text: string; replyTo?: string };
@@ -34,7 +34,7 @@ export function App() {
 }
 
 function Home() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const members = useMembers();
   const nudges = useQuery<Nudge>("nudges", { orderBy: "-createdAt", limit: 50 });
   const reactions = useQuery<Reaction>("reactions", { orderBy: "-createdAt", limit: 100 });
@@ -45,7 +45,7 @@ function Home() {
   // Stay live while open: check every 4 seconds.
   useEffect(() => {
     if (!ready) return;
-    euclid.shell.setTitle("Nudge");
+    lineform.shell.setTitle("Nudge");
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
         nudges.refetch();
@@ -71,7 +71,7 @@ function Home() {
       if (seen.current.has(n.id)) continue;
       seen.current.add(n.id);
       if (n.to === me.id && n.ownerId !== me.id) {
-        euclid.haptics.notification("success");
+        lineform.haptics.notification("success");
         toast(`${name(n.ownerId)} nudged you: ${n.emoji} ${n.text}`);
       }
     }
@@ -86,8 +86,8 @@ function Home() {
   async function send(person: Member, emoji: string, text: string, replyTo?: string) {
     setTo(null);
     try {
-      await euclid.data.insert<Nudge>("nudges", { to: person.id, emoji, text, ...(replyTo && { replyTo }) });
-      euclid.haptics.impact("medium");
+      await lineform.data.insert<Nudge>("nudges", { to: person.id, emoji, text, ...(replyTo && { replyTo }) });
+      lineform.haptics.impact("medium");
       toast(`Nudged ${person.name}`);
     } catch (e) {
       toast(`Couldn't send: ${(e as Error).message}`);
@@ -95,12 +95,12 @@ function Home() {
   }
 
   async function react(nudgeId: string, emoji: string) {
-    euclid.haptics.selection();
-    await euclid.data.set<Reaction>("reactions", `${nudgeId}-${me!.id}`, { nudgeId, emoji }); // one reaction per person
+    lineform.haptics.selection();
+    await lineform.data.set<Reaction>("reactions", `${nudgeId}-${me!.id}`, { nudgeId, emoji }); // one reaction per person
   }
 
   return (
-    <main className="mx-auto max-w-md px-5" style={{ paddingTop: "max(20px, var(--euclid-capsule-height, 0px))", paddingBottom: "calc(env(safe-area-inset-bottom) + 40px)" }}>
+    <main className="mx-auto max-w-md px-5" style={{ paddingTop: "max(20px, var(--lineform-capsule-height, 0px))", paddingBottom: "calc(env(safe-area-inset-bottom) + 40px)" }}>
       <header className="mb-5">
         <h1 className="font-display text-[34px] leading-tight font-bold tracking-tight">Nudge</h1>
         <p className="text-[15px] text-muted">{others.length ? `You and ${others.length === 1 ? others[0]!.name : `${others.length} others`}` : "Just you so far"}</p>
@@ -211,7 +211,7 @@ function Compose({ person, onSend }: { person: Member; onSend: (emoji: string, t
 }
 
 function Invite() {
-  const ios = euclid.surface === "ios";
+  const ios = lineform.surface === "ios";
   return (
     <div className="mb-7 rounded-3xl bg-card p-5 ring-1 ring-line">
       <p className="text-[40px] leading-none">👋</p>

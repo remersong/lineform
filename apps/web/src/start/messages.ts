@@ -19,7 +19,7 @@ export const connectorMessage = (idea: string, app?: App | null) =>
 const FORMAT = `Put all the files in ONE code block, so I can copy everything with one button. Not a block per file, and not a canvas or files to download. Mark each file inside it like this, whole, with nothing left out ("the rest stays the same" won't work):
 
 \`\`\`
-FILE: euclid.json
+FILE: lineform.json
 the whole file
 END FILE
 
@@ -50,7 +50,7 @@ You can't run anything here, so I'll paste your answer into ${NAME}, which build
 
 ${FORMAT}
 
-${existing ? "Send only the files you change." : `Send euclid.json, src/App.tsx, src/data.ts and any others the app needs. The files at the end are already there: leave them out unless you change them.`}
+${existing ? "Send only the files you change." : `Send lineform.json, src/App.tsx, src/data.ts and any others the app needs. The files at the end are already there: leave them out unless you change them.`}
 Don't ask me for passwords or API keys here: those go on the app's page in ${NAME}.
 
 ----- How to build a ${NAME} app -----

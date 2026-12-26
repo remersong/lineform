@@ -1,6 +1,6 @@
 // The Lineform helper (ADR-040): what an AI coding tool downloads as lineform.mjs to make apps on someone's computer. One
 // file, needs only Node. Its output is read by an AI as often as by a person, so it says what happened and what to run next.
-// The operations are the CLI's and desktop app's (@euclid/local); the builder and template come from the site.
+// The operations are the CLI's and desktop app's (@lineform/local); the builder and template come from the site.
 import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -27,7 +27,7 @@ import {
   writeTypeDefinitions,
   type App,
   type Deployment,
-} from "@euclid/local";
+} from "@lineform/local";
 import { look, type Action } from "./look";
 import { startPreview } from "./preview";
 import { buildSource, HOME, ORIGIN, siteFiles, typeDefinitions, typeProblems } from "./site-host";
@@ -76,7 +76,7 @@ function here() {
     project = findProject();
   } catch (e) {
     // Run by its full path from somewhere else: the app it sits in.
-    if (!existsSync(path.join(path.dirname(SELF), ".euclid", "project.json"))) throw e;
+    if (!existsSync(path.join(path.dirname(SELF), ".lineform", "project.json"))) throw e;
     project = findProject(path.dirname(SELF));
   }
   const a = api(project.config.apiUrl);
@@ -246,7 +246,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const logs: string[] = [];
     const p = await startPreview({ project, api: a, port: 0, portFixed: true, watching: false, print: (l) => void (l.startsWith("[app") && logs.push(l)) });
     try {
-      const file = path.resolve(values.out ?? path.join(project.dir, ".euclid", "look.png"));
+      const file = path.resolve(values.out ?? path.join(project.dir, ".lineform", "look.png"));
       const { problem, text } = await look(p.url, file, actions, !!values.dark);
       console.log(`Picture: ${file}\nOpen it to see the screen. It shows test data, which stays between looks.`);
       if (problem) console.log(`\n${problem}`);

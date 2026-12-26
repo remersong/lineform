@@ -1,5 +1,5 @@
 // A list row with actions behind it, like Mail: swipe left to reveal them, swipe all the way to run the first one.
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { useRef, type ReactNode } from "react";
 import { useHorizontalDrag } from "./drag";
 import { spring, velocityTracker, type Stop } from "./spring";
@@ -52,7 +52,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
       const nowArmed = -v > width * 0.6;
       if (nowArmed !== armed.current) {
         armed.current = nowArmed;
-        euclid.haptics.impact("medium"); // the tick you feel in Mail as a full swipe arms
+        lineform.haptics.impact("medium"); // the tick you feel in Mail as a full swipe arms
       }
     },
     end: () => {
@@ -103,7 +103,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
             settle(0);
           }
         }}
-        style={{ position: "relative", background: "var(--euclid-row, Canvas)", touchAction: "pan-y", willChange: "transform" }}
+        style={{ position: "relative", background: "var(--lineform-row, Canvas)", touchAction: "pan-y", willChange: "transform" }}
       >
         {children}
       </div>

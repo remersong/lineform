@@ -107,7 +107,7 @@ const call = async (name: string, args: unknown) => {
 };
 console.log("   whoami →", await call("whoami", {}));
 const files = {
-  "euclid.json": JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } }),
+  "lineform.json": JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } }),
   "src/main.tsx": "export {}",
 };
 console.log("   deploy →", await call("deploy", { app: "e2e-test", files, message: "first" }));

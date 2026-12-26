@@ -1,5 +1,5 @@
 // Marquee's own pieces: posters, rating marks, headers. Dark and poster-led: the artwork does the talking.
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { Ban, Heart, Meh, Search, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ratingOf, RATINGS, type Entry, type Rating } from "./data";
@@ -62,7 +62,7 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   return (
     <button
       aria-pressed={on}
-      onClick={() => (euclid.haptics.selection(), onClick())}
+      onClick={() => (lineform.haptics.selection(), onClick())}
       className={`h-10 max-w-full shrink-0 truncate rounded-full px-4 text-[15px] font-semibold active:scale-[0.97] ${on ? "bg-gold text-black" : "bg-raise text-ink"}`}
     >
       {children}
@@ -73,8 +73,8 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
 /** A large iOS-style title, with search on the right (clear of the hub's corner button on iPhone). */
 export function Header({ title, onSearch, children }: { title: string; onSearch: () => void; children?: ReactNode }) {
   return (
-    <div className="shrink-0 px-5 pb-3" style={{ paddingTop: "max(16px, var(--euclid-capsule-height, 0px))" }}>
-      <div className="flex items-center gap-3" style={{ paddingRight: "var(--euclid-capsule-width, 0px)" }}>
+    <div className="shrink-0 px-5 pb-3" style={{ paddingTop: "max(16px, var(--lineform-capsule-height, 0px))" }}>
+      <div className="flex items-center gap-3" style={{ paddingRight: "var(--lineform-capsule-width, 0px)" }}>
         <h1 className="flex-1 text-[32px] font-bold tracking-tight">{title}</h1>
         <button aria-label="Find a show or movie" onClick={onSearch} className="grid size-10 place-items-center rounded-full bg-card text-ink active:bg-raise">
           <Search size={19} strokeWidth={2.4} />

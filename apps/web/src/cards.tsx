@@ -1,8 +1,8 @@
 // Apps shown as their library cards (ADR-029), the way Home and Apps show them: a grid that fits as many columns as the
 // page allows and scales every card to fill its column, so cards stay big on a wide window. An app without a card gets
 // a poster: its icon's mark, big, on a wash of its own colors, in the card's notched shape.
-import { CARD_NOTCH, CARD_SIZES } from "@euclid/contracts";
-import { CardFrame } from "@euclid/shell-kit/card";
+import { CARD_NOTCH, CARD_SIZES } from "@lineform/contracts";
+import { CardFrame } from "@lineform/shell-kit/card";
 import { Settings2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isAdmin, type App } from "./api";

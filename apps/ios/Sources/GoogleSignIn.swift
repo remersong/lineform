@@ -2,7 +2,7 @@ import AuthenticationServices
 import UIKit
 
 /// Google sign-in through Apple's secure browser sheet: the server runs the Google flow and finishes at
-/// euclid://auth?token=…, which ASWebAuthenticationSession hands back to the hub only (not to other apps).
+/// lineform://auth?token=…, which ASWebAuthenticationSession hands back to the hub only (not to other apps).
 @MainActor
 final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private static var current: GoogleSignIn? // kept alive while the sheet is up
@@ -15,7 +15,7 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
         var start = URLComponents(url: server.appendingPathComponent("/v1/auth/google/start"), resolvingAgainstBaseURL: false)!
         start.queryItems = [URLQueryItem(name: "surface", value: "ios")]
         let callback: URL = try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: start.url!, callbackURLScheme: "euclid") { url, error in
+            let session = ASWebAuthenticationSession(url: start.url!, callbackURLScheme: "lineform") { url, error in
                 if let url { continuation.resume(returning: url) } else { continuation.resume(throwing: error ?? CancellationError()) }
             }
             session.presentationContextProvider = flow

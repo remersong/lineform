@@ -8,11 +8,11 @@ On top of that, Lineform keeps **connections**: the people you know here. Sharin
 they're used: share any app with a connection in a tap, or pick people inside an app ("assign to Sam") without the app
 building any of it.
 
-How sharing behaves is the developer's choice: a few prebuilt **modes**, each one line in `euclid.json`, with options
+How sharing behaves is the developer's choice: a few prebuilt **modes**, each one line in `lineform.json`, with options
 to let the person sharing or the person joining decide.
 
 ## Concepts
-- **Account.** One per person. Apps get `euclid.user` (id, name) and nothing else unless the person allows it.
+- **Account.** One per person. Apps get `lineform.user` (id, name) and nothing else unless the person allows it.
 - **Connection.** Two accounts that know each other on Lineform, remembered across apps. Each person sees theirs on a
   People page (web and iPhone) and can remove any. Apps never get a list of your connections; they get only the people
   you pick (below).
@@ -20,7 +20,7 @@ to let the person sharing or the person joining decide.
   model). Apps can have many: each household in a grocery app is its own space, with its own list and its own people.
 - **Member.** Someone in an app (or one of its spaces), with a role: owner, admin, member.
 
-## Modes (`euclid.json` → `"sharing"`)
+## Modes (`lineform.json` → `"sharing"`)
 | Preset | What sharing does | Good for |
 |---|---|---|
 | `"together"` (default) | One group. Joining puts you in the app with everyone, and connects you with everyone in it. | Family lists, a group's polls |
@@ -41,19 +41,19 @@ connect with Alex and Sam?" before joining. Without it, the mode just happens.
 
 ## For developers (SDK)
 ```ts
-euclid.user;                                   // { id, displayName }: always there, no sign-in code
-await euclid.members();                        // the people in this app (or this space)
+lineform.user;                                   // { id, displayName }: always there, no sign-in code
+await lineform.members();                        // the people in this app (or this space)
 
 // One call for "send to", "assign to", "share with": a native picker over the person's connections.
 // The app learns only who was picked. Picking someone not in the app offers to invite them.
-const [sam] = await euclid.people.pick({ title: "Assign to", multiple: false });
+const [sam] = await lineform.people.pick({ title: "Assign to", multiple: false });
 
-await euclid.people.invite();                  // the share sheet for this app/space, mode applied
+await lineform.people.invite();                  // the share sheet for this app/space, mode applied
 
 // Spaces (when "groups": "spaces")
-euclid.space;                                  // { id, name }: the space this session is in
-await euclid.spaces.list();                    // spaces you're in
-await euclid.spaces.create("Our flat");        // and switch to it
+lineform.space;                                  // { id, name }: the space this session is in
+await lineform.spaces.list();                    // spaces you're in
+await lineform.spaces.create("Our flat");        // and switch to it
 ```
 ## On the server: the same accounts, the same building blocks
 An app's server works with the same Lineform accounts and the same sharing; there's no second identity system. Its
@@ -96,7 +96,7 @@ the shell's own UI (People pages, share sheets), so people always see who's in w
 | # | Ticket | Acceptance |
 |---|---|---|
 | P1 | Connections: table, formed by joining per mode; People page on web and iPhone; share an app with a connection in one tap | Joining a `together` app connects you with everyone; `pairs` with the sharer only |
-| P2 | `euclid.people.pick` and `invite` through the shell (web dialog, native sheet on iPhone) | Ballot can "ask Sam" from a picker without its own sharing code |
+| P2 | `lineform.people.pick` and `invite` through the shell (web dialog, native sheet on iPhone) | Ballot can "ask Sam" from a picker without its own sharing code |
 | P3 | Spaces: `space_id` on documents, space in tokens, SDK and server `ctx.space`, space switcher | Two households in one grocery app never see each other's lists |
 | P4 | `choose` options in the share sheet and on joining | The sharer picks "just me"; the joiner confirms connections |
 | P5 | Server sharing API (`ctx.spaces`, `ctx.invites` with codes and approval, `ctx.people`) | An app lets people join with a code, and another with "ask to join", without its own tables |

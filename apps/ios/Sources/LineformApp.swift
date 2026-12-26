@@ -3,7 +3,7 @@ import SwiftUI
 import UserNotifications
 
 @main
-struct EuclidApp: App {
+struct LineformApp: App {
     @StateObject private var session = Session()
     @StateObject private var host = AppHost()
     @StateObject private var reminders = Reminders.shared
@@ -22,7 +22,7 @@ struct EuclidApp: App {
         }
     }
 
-    static let refreshTask = "euclid.reminders.refresh"
+    static let refreshTask = "lineform.reminders.refresh"
 
     /// Asks iOS for a background wake-up in a few hours to keep the week of reminders topped up.
     static func scheduleRefresh() {
@@ -92,7 +92,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await Reminders.shared.refresh() } }
             if phase == .background {
-                EuclidApp.scheduleRefresh()
+                LineformApp.scheduleRefresh()
                 if let app = host.presented { host.snapshots.capture(app) }
             }
             guard phase == .active, let app = host.presented else { return }
@@ -103,7 +103,7 @@ struct RootView: View {
             if state == .signedIn { Task { await Reminders.shared.refresh() }; openFriendLink() }
         }
         .onOpenURL { url in
-            guard url.scheme == "euclid" else { return }
+            guard url.scheme == "lineform" else { return }
             if url.host == "friend" { pendingFriend = url; openFriendLink() }
             guard url.host == "invite" else { return }
             Task { await host.join(link: url.absoluteString, session: session) }
@@ -137,9 +137,9 @@ struct RootView: View {
     /// For automated runs (run.sh): sign in and open an app from launch arguments. Does nothing otherwise.
     private func autopilot() async {
         let defaults = UserDefaults.standard
-        guard ["EuclidDevEmail", "EuclidOpenApp", "EuclidOpenPreview", "EuclidJoinLink"].contains(where: { defaults.string(forKey: $0) != nil }) else { return }
+        guard ["LineformDevEmail", "LineformOpenApp", "LineformOpenPreview", "LineformJoinLink"].contains(where: { defaults.string(forKey: $0) != nil }) else { return }
         while session.state == .loading { try? await Task.sleep(for: .milliseconds(100)) }
-        if session.state == .signedOut, let email = defaults.string(forKey: "EuclidDevEmail") {
+        if session.state == .signedOut, let email = defaults.string(forKey: "LineformDevEmail") {
             do {
                 try await session.signIn(email: email, server: session.serverURL)
                 log("signed in as \(email)")
@@ -148,17 +148,17 @@ struct RootView: View {
             }
         }
         guard session.state == .signedIn else { return }
-        if let link = defaults.string(forKey: "EuclidJoinLink") {
-            if link.hasPrefix("euclid://friend/"), let url = URL(string: link) { pendingFriend = url; return openFriendLink() }
-            await host.join(link: link, session: session) // what opening euclid://invite/<token> does
+        if let link = defaults.string(forKey: "LineformJoinLink") {
+            if link.hasPrefix("lineform://friend/"), let url = URL(string: link) { pendingFriend = url; return openFriendLink() }
+            await host.join(link: link, session: session) // what opening lineform://invite/<token> does
             return
         }
-        if let slug = defaults.string(forKey: "EuclidOpenPreview") {
+        if let slug = defaults.string(forKey: "LineformOpenPreview") {
             guard let app = (try? await session.api.apps()).flatMap({ ($0.owned + $0.shared).first { $0.slug == slug } }) else { return }
             await host.openPreview(app, session: session)
             return
         }
-        guard let slug = defaults.string(forKey: "EuclidOpenApp") else { return }
+        guard let slug = defaults.string(forKey: "LineformOpenApp") else { return }
         let list = (try? await session.api.apps()).map { $0.owned + $0.shared } ?? host.cache.savedLibrary()
         guard let app = list.first(where: { $0.slug == slug }) else { return }
         await host.open(app, session: session)
@@ -167,7 +167,7 @@ struct RootView: View {
         guard let running = host.running[app.id] else { return }
         for _ in 0..<50 where !running.started { try? await Task.sleep(for: .milliseconds(200)) }
         log(running.started ? "app started" : "app didn't start")
-        if let text = defaults.string(forKey: "EuclidAutoAdd") {
+        if let text = defaults.string(forKey: "LineformAutoAdd") {
             try? await Task.sleep(for: .seconds(1))
             let literal = (try? JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
             let js = """
@@ -183,35 +183,35 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(2))
             log("added \(text)")
         }
-        if let label = defaults.string(forKey: "EuclidAutoTap") {
+        if let label = defaults.string(forKey: "LineformAutoTap") {
             try? await Task.sleep(for: .seconds(1))
             let literal = (try? JSONSerialization.data(withJSONObject: label, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
             _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
             log("tapped \(label)")
         }
-        if let label = defaults.string(forKey: "EuclidAutoTap2") {
+        if let label = defaults.string(forKey: "LineformAutoTap2") {
             try? await Task.sleep(for: .seconds(1.5))
             let literal = (try? JSONSerialization.data(withJSONObject: label, options: .fragmentsAllowed)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
             _ = try? await running.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === \(literal))?.click()")
             log("tapped \(label)")
         }
-        if defaults.bool(forKey: "EuclidLogSafeArea") {
+        if defaults.bool(forKey: "LineformLogSafeArea") {
             try? await Task.sleep(for: .seconds(1))
             let js = "(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding-bottom:env(safe-area-inset-bottom)'; document.body.append(d); const v = getComputedStyle(d).paddingBottom; d.remove(); return v; })()"
             let css = (try? await running.webView.evaluateJavaScript(js)) as? String ?? "?"
             log("safe area bottom: page sees \(css), web view reports \(running.webView.safeAreaInsets.bottom)")
         }
-        if defaults.bool(forKey: "EuclidTestReminderDone") {
+        if defaults.bool(forKey: "LineformTestReminderDone") {
             // Press "Taken" on today's reminder, as if from the lock screen, after the app has set it up.
             try? await Task.sleep(for: .seconds(4))
             log("reminders pending before: \(await Reminders.shared.pendingCount())")
             await Reminders.shared.handleDone(appId: app.id, ruleId: "daily-dose", day: Reminders.day())
             log("reminders pending after: \(await Reminders.shared.pendingCount())")
         }
-        if defaults.bool(forKey: "EuclidAutoHome") {
+        if defaults.bool(forKey: "LineformAutoHome") {
             host.presented = nil
             log("back to library")
-            let wait = defaults.integer(forKey: "EuclidAutoReopenAfter")
+            let wait = defaults.integer(forKey: "LineformAutoReopenAfter")
             if wait > 0 {
                 try? await Task.sleep(for: .seconds(wait))
                 await host.open(app, session: session)

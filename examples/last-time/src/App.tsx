@@ -1,7 +1,7 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
 import { format } from "date-fns";
-import { PullToRefresh, Sheet } from "@euclid/ui";
+import { PullToRefresh, Sheet } from "@lineform/ui";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Details } from "./Details";
@@ -15,7 +15,7 @@ type Panel = { kind: "add" } | { kind: "details"; id: string } | { kind: "edit";
 const withDate = (history: string[] = [], date: string) => [...new Set([date, ...history])].sort().reverse().slice(0, MAX_HISTORY);
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const [things, setThings] = useState<Doc[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -26,7 +26,7 @@ export function App() {
   // Shared with everyone in the app (a household), so reload whenever the app comes back to the front.
   const load = useCallback(async () => {
     try {
-      const page = await euclid.data.query<Thing>("things", { limit: 100 });
+      const page = await lineform.data.query<Thing>("things", { limit: 100 });
       setThings(page.items);
       setProblem(null);
     } catch (e) {
@@ -35,7 +35,7 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!ready) return;
-    euclid.shell.setTitle("Last Time");
+    lineform.shell.setTitle("Last Time");
     load();
     const onShow = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onShow);
@@ -54,7 +54,7 @@ export function App() {
     if (!before) return;
     setThings((list) => list!.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
-      await euclid.data.update("things", id, patch);
+      await lineform.data.update("things", id, patch);
     } catch (e) {
       setThings((list) => list!.map((t) => (t.id === id ? before : t)));
       show(`Couldn't save: ${(e as Error).message}`);
@@ -65,7 +65,7 @@ export function App() {
     const previous = t.history ?? [];
     if (previous[0] === date && date === today()) return show(`${t.name} is already done today`);
     change(t.id, { history: withDate(previous, date) });
-    euclid.haptics.impact("medium");
+    lineform.haptics.impact("medium");
     setJustDone(t.id);
     setTimeout(() => setJustDone((id) => (id === t.id ? null : id)), 1000);
     show(date === today() ? `${t.name}: done today` : `${t.name}: added ${format(new Date(`${date}T12:00`), "MMM d")}`, () =>
@@ -76,7 +76,7 @@ export function App() {
   async function add(t: Thing) {
     setPanel(null);
     try {
-      const doc = await euclid.data.insert<Thing>("things", t);
+      const doc = await lineform.data.insert<Thing>("things", t);
       setThings((list) => [...(list ?? []), doc]);
     } catch (e) {
       show(`Couldn't add it: ${(e as Error).message}`);
@@ -84,7 +84,7 @@ export function App() {
   }
 
   async function remove(t: Doc) {
-    const choice = await euclid.ui.dialog({
+    const choice = await lineform.ui.dialog({
       kind: "sheet",
       title: `Delete ${t.name}?`,
       message: "Its history goes too.",
@@ -94,11 +94,11 @@ export function App() {
       ],
     });
     if (choice !== "delete") return;
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     setPanel(null);
     setThings((list) => list!.filter((x) => x.id !== t.id));
     try {
-      await euclid.data.remove("things", t.id);
+      await lineform.data.remove("things", t.id);
       show(`Deleted ${t.name}`);
     } catch (e) {
       setThings((list) => [...list!, t]);

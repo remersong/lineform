@@ -1,5 +1,5 @@
 // A person's wraps. On your own page you can dress yours.
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 import { useNav } from "../App";
 import { TOPPERS, TORTILLAS, Wrap, type Topper, type Tortilla } from "../art";
 import { useEtTu } from "../data";
@@ -15,7 +15,7 @@ export function PersonPage({ id }: { id: string }) {
   const places = new Set(wraps.map((w) => w.place.name)).size;
   const spent = wraps.reduce((n, w) => n + (w.price ?? 0), 0);
   const dress = (look: Partial<typeof p.look>) => {
-    euclid.haptics.selection();
+    lineform.haptics.selection();
     void store.dress({ ...p.look, ...look });
   };
   return (

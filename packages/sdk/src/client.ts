@@ -21,19 +21,19 @@ import type {
   RemindersListReply,
   Theme,
   TokenRefreshReply,
-} from "@euclid/bridge";
+} from "@lineform/bridge";
 import { detectTransport, type Transport } from "./transport";
 
 export const SDK_VERSION = "0.1.0";
 
-export class EuclidError extends Error {
+export class LineformError extends Error {
   constructor(
     readonly code: string,
     message: string,
     readonly status?: number,
   ) {
     super(message);
-    this.name = "EuclidError";
+    this.name = "LineformError";
   }
 }
 
@@ -71,7 +71,7 @@ export type CreateOptions = {
 const REFRESH_MARGIN_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export function createEuclid(opts: CreateOptions = {}) {
+export function createLineform(opts: CreateOptions = {}) {
   const transport = opts.transport === undefined ? detectTransport() : opts.transport;
   const doFetch = opts.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const now = opts.now ?? Date.now;
@@ -99,12 +99,12 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
 
   function request<R>(type: keyof AppToShell, payload?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<R> {
-    if (!transport) return Promise.reject(new EuclidError("not_in_shell", "Not running inside Lineform"));
+    if (!transport) return Promise.reject(new LineformError("not_in_shell", "Not running inside Lineform"));
     return new Promise<R>((resolve, reject) => {
       const id = send(type, payload as never);
       const timer = setTimeout(() => {
         pending.delete(id);
-        reject(new EuclidError("timeout", `The shell didn't answer ${type}`));
+        reject(new LineformError("timeout", `The shell didn't answer ${type}`));
       }, timeoutMs);
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     });
@@ -117,7 +117,7 @@ export function createEuclid(opts: CreateOptions = {}) {
       pending.delete(msg.replyTo);
       clearTimeout(p.timer);
       const err = (msg.payload as ErrorReply | undefined)?.error;
-      if (err) p.reject(new EuclidError(err.code, err.message));
+      if (err) p.reject(new LineformError(err.code, err.message));
       else p.resolve(msg.payload);
       return;
     }
@@ -156,13 +156,13 @@ export function createEuclid(opts: CreateOptions = {}) {
 
   if (transport) {
     send("hello", { sdkVersion: SDK_VERSION });
-    setTimeout(() => !init && rejectReady(new EuclidError("not_in_shell", "The Lineform shell didn't respond")), opts.helloTimeoutMs ?? 5000);
+    setTimeout(() => !init && rejectReady(new LineformError("not_in_shell", "The Lineform shell didn't respond")), opts.helloTimeoutMs ?? 5000);
   } else {
-    rejectReady(new EuclidError("not_in_shell", "Not running inside Lineform. Open this app in Lineform, or in a preview of it."));
+    rejectReady(new LineformError("not_in_shell", "Not running inside Lineform. Open this app in Lineform, or in a preview of it."));
   }
 
   function requireInit(): InitPayload {
-    if (!init) throw new EuclidError("not_ready", "Call `await euclid.ready()` first");
+    if (!init) throw new LineformError("not_ready", "Call `await lineform.ready()` first");
     return init;
   }
 
@@ -194,15 +194,15 @@ export function createEuclid(opts: CreateOptions = {}) {
       res = await attempt();
     } catch (e) {
       // Network blips happen on phones; only safe-to-repeat requests are retried.
-      if (!retry) throw new EuclidError("network", String(e));
+      if (!retry) throw new LineformError("network", String(e));
       await new Promise((r) => setTimeout(r, 300));
       res = await attempt().catch((e2) => {
-        throw new EuclidError("network", String(e2));
+        throw new LineformError("network", String(e2));
       });
     }
     if (res.status === 204 || res.status === 202) return undefined as R;
     const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
-    if (!res.ok) throw new EuclidError(json?.error?.code ?? "http_error", json?.error?.message ?? `HTTP ${res.status}`, res.status);
+    if (!res.ok) throw new LineformError(json?.error?.code ?? "http_error", json?.error?.message ?? `HTTP ${res.status}`, res.status);
     return json as R;
   }
 
@@ -235,7 +235,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     const url = init.apiUrl.replace(/^http/, "ws") + "/v1/live";
     let ws: WebSocket;
     try {
-      ws = new WebSocket(url, ["euclid", await authToken()]);
+      ws = new WebSocket(url, ["lineform", await authToken()]);
     } catch {
       return reconnectLater();
     }
@@ -390,7 +390,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
-  // Integrations (ADR-025). Hosts listed in euclid.json "connects" are just fetch()ed directly.
+  // Integrations (ADR-025). Hosts listed in lineform.json "connects" are just fetch()ed directly.
   const services = {
     /**
      * Call one of the app's `services` through Lineform, which adds the owner's key: `services.fetch("maps",
@@ -406,7 +406,7 @@ export function createEuclid(opts: CreateOptions = {}) {
           headers: { ...init.headers, Authorization: `Bearer ${await authToken()}` },
         });
       } catch (e) {
-        throw new EuclidError("network", String(e));
+        throw new LineformError("network", String(e));
       }
     },
   };
@@ -427,13 +427,13 @@ export function createEuclid(opts: CreateOptions = {}) {
           headers: { ...init.headers, Authorization: `Bearer ${await authToken()}` },
         });
       } catch (e) {
-        throw new EuclidError("network", String(e));
+        throw new LineformError("network", String(e));
       }
     },
   };
 
   const apps = {
-    /** Read a collection another app exports (list that app's id in euclid.json "reads"). */
+    /** Read a collection another app exports (list that app's id in lineform.json "reads"). */
     read<T = Record<string, unknown>>(appId: string, collection: string, query: Query = {}) {
       return api<{ items: Omit<Doc<T>, "ownerId">[]; nextCursor?: string }>("POST", `/v1/exports/${enc(appId)}/${enc(collection)}/query`, query, true);
     },
@@ -441,7 +441,7 @@ export function createEuclid(opts: CreateOptions = {}) {
 
   /**
    * The people this person can see here (names and roles), so apps can show who did what. In "connections" apps that's their
-   * connections and requests, and whoever is behind something they can see, unless "findPeople" in euclid.json says more.
+   * connections and requests, and whoever is behind something they can see, unless "findPeople" in lineform.json says more.
    */
   const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
 
@@ -493,7 +493,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     disconnect: (id: string) => act("people.disconnect", id).then(() => undefined),
     /**
      * Lineform's screen for reporting or blocking someone, with the item it's about if there is one:
-     * `euclid.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to whoever runs the app.
+     * `lineform.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to whoever runs the app.
      */
     report: async (id: string, item?: { collection: string; id: string }): Promise<ReportReply> => {
       const r = await request<ReportReply>("people.report", { id, ...(item && { item }) }, LONG_WAIT_MS);
@@ -525,7 +525,7 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
 
   const geo = {
-    /** Where the device is. Declare `"device": ["location"]` in euclid.json; the system may ask the person first. */
+    /** Where the device is. Declare `"device": ["location"]` in lineform.json; the system may ask the person first. */
     get: () => request<LocationReply>("device.location", undefined, 60_000),
   };
 
@@ -544,7 +544,7 @@ export function createEuclid(opts: CreateOptions = {}) {
   const ui = {
     /**
      * A native dialog. Resolves with the tapped button's id, or null if dismissed.
-     * `await euclid.ui.dialog({ title: "Delete?", buttons: [{ id: "cancel", label: "Cancel", style: "cancel" }, { id: "delete", label: "Delete", style: "destructive" }] })`
+     * `await lineform.ui.dialog({ title: "Delete?", buttons: [{ id: "cancel", label: "Cancel", style: "cancel" }, { id: "delete", label: "Delete", style: "destructive" }] })`
      */
     dialog: async (options: DialogOptions) => (await request<DialogReply>("ui.dialog", options, LONG_WAIT_MS)).buttonId,
     /** The system share sheet with text and/or a link. Resolves true if the person shared (or copied) it. */
@@ -557,7 +557,7 @@ export function createEuclid(opts: CreateOptions = {}) {
       try {
         return (await request<OpenReply>("ui.open", { url }, 1500)).opened;
       } catch (e) {
-        if (e instanceof EuclidError && e.code === "timeout") return ui.share({ url });
+        if (e instanceof LineformError && e.code === "timeout") return ui.share({ url });
         throw e;
       }
     },
@@ -653,7 +653,7 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
 }
 
-export type Euclid = ReturnType<typeof createEuclid>;
+export type Lineform = ReturnType<typeof createLineform>;
 
 function safeStringify(value: unknown) {
   if (value instanceof Error) return `${value.name}: ${value.message}`;

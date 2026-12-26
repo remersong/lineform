@@ -1,8 +1,8 @@
-import { euclid } from "@euclid/sdk";
-import { PullToRefresh, Segmented, Sheet, Stepper, SwipeRow, Toggle, useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { PullToRefresh, Segmented, Sheet, Stepper, SwipeRow, Toggle, useToast } from "@lineform/ui";
 import { useEffect, useState } from "react";
 
-// One hands-on demo per test (see tests.ts). Navigation, sheets and swipe rows come from @euclid/ui (ADR-026), the
+// One hands-on demo per test (see tests.ts). Navigation, sheets and swipe rows come from @lineform/ui (ADR-026), the
 // platform's answer to "web apps have to rebuild what UIKit gives native apps".
 
 const card = "rounded-2xl border border-slate-200 p-4 dark:border-slate-800";
@@ -99,7 +99,7 @@ function SheetDemo() {
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} detents={[0.45, 0.9]} label="Example sheet">
         <div className="space-y-3 px-5 pb-6">
-          <h3 className="text-lg font-semibold">A sheet from @euclid/ui</h3>
+          <h3 className="text-lg font-semibold">A sheet from @lineform/ui</h3>
           <p className="text-slate-500">
             Drag it between its two stops, flick it down to close, or tap outside. The speed of your flick carries into the spring, like in Maps.
           </p>
@@ -149,12 +149,12 @@ function KeyboardDemo() {
 function HapticsDemo() {
   const web = typeof navigator !== "undefined" && "vibrate" in navigator;
   const buttons: [string, () => void][] = [
-    ["Light", () => euclid.haptics.impact("light")],
-    ["Heavy", () => euclid.haptics.impact("heavy")],
-    ["Tick", () => euclid.haptics.selection()],
-    ["Success", () => euclid.haptics.notification("success")],
-    ["Warning", () => euclid.haptics.notification("warning")],
-    ["Error", () => euclid.haptics.notification("error")],
+    ["Light", () => lineform.haptics.impact("light")],
+    ["Heavy", () => lineform.haptics.impact("heavy")],
+    ["Tick", () => lineform.haptics.selection()],
+    ["Success", () => lineform.haptics.notification("success")],
+    ["Warning", () => lineform.haptics.notification("warning")],
+    ["Error", () => lineform.haptics.notification("error")],
   ];
   return (
     <div className="space-y-3">
@@ -176,7 +176,7 @@ function CameraDemo() {
   const [url, setUrl] = useState<string | null>(null);
   const [info, setInfo] = useState("");
   async function pick(camera: boolean) {
-    const [file] = await euclid.photos.pick({ camera });
+    const [file] = await lineform.photos.pick({ camera });
     if (!file) return;
     setUrl(URL.createObjectURL(file));
     setInfo(`${file.type}, ${(file.size / 1024).toFixed(0)} KB. Resized on the phone before the app got it.`);
@@ -203,7 +203,7 @@ function LocationDemo() {
     setState("Locating…");
     const started = performance.now();
     try {
-      const l = await euclid.location.get();
+      const l = await lineform.location.get();
       setState(`${l.latitude.toFixed(4)}, ${l.longitude.toFixed(4)} (±${Math.round(l.accuracy)} m) in ${Math.round(performance.now() - started)} ms`);
     } catch (e) {
       setState(`Couldn't: ${(e as Error).message}`);
@@ -286,7 +286,7 @@ function OfflineDemo() {
   }, []);
   async function trySave() {
     try {
-      await euclid.data.set("ratings", "offline-probe", { at: new Date().toISOString() });
+      await lineform.data.set("ratings", "offline-probe", { at: new Date().toISOString() });
       setResult("Saved to Lineform.");
     } catch (e) {
       setResult(`Didn't save: ${(e as Error).message}`);
@@ -308,7 +308,7 @@ function OfflineDemo() {
 function UpdateDemo() {
   return (
     <p className={`${card} text-sm`}>
-      You're on <strong>version {euclid.app.deploymentNumber}</strong>.{" "}
+      You're on <strong>version {lineform.app.deploymentNumber}</strong>.{" "}
       {/* Changed in each published version so the update is visible. */}
       <span className="text-slate-500">Message from this version: "first build".</span>
     </p>

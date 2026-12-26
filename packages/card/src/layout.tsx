@@ -22,12 +22,12 @@ export function CardLayout(props: {
   style?: CSSProperties;
 }) {
   const { children, footer, padding = 16, className, style } = props;
-  const icon = "calc(var(--euclid-card-notch, 52px) - 7px)";
+  const icon = "calc(var(--lineform-card-notch, 52px) - 7px)";
   return (
     <div className={className} style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", boxSizing: "border-box", ...style }}>
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding, paddingBottom: footer == null ? padding : 6 }}>{children}</div>
       {footer != null && (
-        <div style={{ height: icon, flexShrink: 0, display: "flex", alignItems: "center", minWidth: 0, paddingLeft: padding, paddingRight: "calc(var(--euclid-card-notch, 52px) + 6px)" }}>
+        <div style={{ height: icon, flexShrink: 0, display: "flex", alignItems: "center", minWidth: 0, paddingLeft: padding, paddingRight: "calc(var(--lineform-card-notch, 52px) + 6px)" }}>
           {footer}
         </div>
       )}

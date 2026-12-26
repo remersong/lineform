@@ -1,5 +1,5 @@
 {
-  "name": "@euclid-spike/s2-build",
+  "name": "@lineform-spike/s2-build",
   "private": true,
   "type": "module",
   "scripts": {

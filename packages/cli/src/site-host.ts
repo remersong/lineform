@@ -1,4 +1,4 @@
-// The helper's stand-in for @euclid/local's host.ts (packages/cli/scripts/build-helper.mjs swaps them): the builder, its
+// The helper's stand-in for @lineform/local's host.ts (packages/cli/scripts/build-helper.mjs swaps them): the builder, its
 // libraries, the template and the types all come from the Lineform site the helper was downloaded from. Big files are kept in
 // ~/.lineform, named by their hash, so each is downloaded once and a changed one is never mistaken for the old.
 import { createHash } from "node:crypto";
@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { build, installFastZeroTimers, type BuildOptions, type BuildResult, type Snapshot } from "@euclid/builder";
+import { build, installFastZeroTimers, type BuildOptions, type BuildResult, type Snapshot } from "@lineform/builder";
 import * as esbuild from "esbuild-wasm/esm/browser.js";
 import type { Api } from "../../local/src/api";
 import { LocalError } from "../../local/src/config";
@@ -26,7 +26,7 @@ let site: Promise<SiteFiles> | undefined;
 export function siteFiles(): Promise<SiteFiles> {
   return (site ??= (async () => {
     try {
-      const res = await fetch(`${ORIGIN}/lineform.json`, { signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(`${ORIGIN}/helper.json`, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const files = (await res.json()) as SiteFiles;
       mkdirSync(cacheDir, { recursive: true });

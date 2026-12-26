@@ -1,4 +1,4 @@
-import type { CardSize, Manifest } from "@euclid/contracts";
+import type { CardSize, Manifest } from "@lineform/contracts";
 
 // Library cards (ADR-029) on the web and desktop: the app's card.html with its input injected, for a sandboxed frame.
 
@@ -7,7 +7,7 @@ export type CardInput = { data: unknown; size: CardSize; me: string; now?: strin
 /** card.html with the data it should draw. JSON is escaped so nothing in it can close the script. */
 export function cardDocument(html: string, input: CardInput) {
   const json = JSON.stringify({ ...input, now: input.now ?? new Date().toISOString() }).replace(/</g, "\\u003c");
-  return html.replace(/<head>/i, `<head>\n    <script>window.__euclidCardInput = ${json};</script>`);
+  return html.replace(/<head>/i, `<head>\n    <script>window.__lineformCardInput = ${json};</script>`);
 }
 
 /** What a card gets when there's no data at all: null for id queries, [] for lists. Cards must handle this. */

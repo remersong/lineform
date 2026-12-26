@@ -5,7 +5,7 @@ small.
 
 ## App source layout (from `templates/react`)
 ```
-euclid.json
+lineform.json
 index.html
 src/main.tsx
 src/App.tsx
@@ -15,7 +15,7 @@ src/**/*.ts(x), src/**/*.css
 CLAUDE.md          agent instructions for building on Lineform (shipped with the template)
 ```
 
-## Manifest: `euclid.json`
+## Manifest: `lineform.json`
 ```jsonc
 {
   "name": "Turns",
@@ -43,8 +43,8 @@ Integrations (ADR-025), all optional:
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
 ```
-SDK: `euclid.services.fetch(name, path, init?)` → `Response`; `euclid.apps.read(appId, collection, query?)` →
-`{ items, nextCursor? }` (no `ownerId`); `euclid.location.get()` → `{ latitude, longitude, accuracy }` (bridge
+SDK: `lineform.services.fetch(name, path, init?)` → `Response`; `lineform.apps.read(appId, collection, query?)` →
+`{ items, nextCursor? }` (no `ownerId`); `lineform.location.get()` → `{ latitude, longitude, accuracy }` (bridge
 message `device.location`; errors `not_declared`, `permission_denied`, `location_unavailable`).
 
 Library card (ADR-029), optional: what `src/card.tsx` reads, at most 5 queries. String values may use `{date}` (the
@@ -60,23 +60,23 @@ Validated with Zod by the builder. `name` is at most 40 chars. Collection names 
 Each collection has either `access` (`private | shared | sent | collect | readonly`) or `on` (the collection its items
 belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` collections (see `data-model.md`).
 
-## SDK: `@euclid/sdk`
+## SDK: `@lineform/sdk`
 ```ts
-import { euclid } from "@euclid/sdk";
+import { lineform } from "@lineform/sdk";
 
-await euclid.ready();                         // resolves after the shell's `init`
+await lineform.ready();                         // resolves after the shell's `init`
 
 // Context
-euclid.user;        // { id, displayName, email, picture }: picture is an address for an <img>, or null
-euclid.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'preview', deploymentNumber }
-euclid.surface;     // 'ios' | 'web'
+lineform.user;        // { id, displayName, email, picture }: picture is an address for an <img>, or null
+lineform.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'preview', deploymentNumber }
+lineform.surface;     // 'ios' | 'web'
 
 // Data
-const n = await euclid.data.insert("notes", { text: "Buy dish soap" });
-await euclid.data.update("notes", n.id, { done: true });      // shallow merge
-await euclid.data.remove("notes", n.id);
-const one  = await euclid.data.get("chores", "dishes");
-const page = await euclid.data.query("done", {
+const n = await lineform.data.insert("notes", { text: "Buy dish soap" });
+await lineform.data.update("notes", n.id, { done: true });      // shallow merge
+await lineform.data.remove("notes", n.id);
+const one  = await lineform.data.get("chores", "dishes");
+const page = await lineform.data.query("done", {
   where:   { choreId: "dishes", date: { gte: "2026-12-01" } }, // ops: eq (bare value), ne, gt, gte, lt, lte, in
   orderBy: "-createdAt",                                      // field or -field; createdAt/updatedAt or a data field
   limit:   50,                                                // max 100
@@ -87,15 +87,15 @@ const page = await euclid.data.query("done", {
 // Documents written by earlier deployments may have an older shape: handle missing or old fields in code.
 
 // "on" collections: say which item it belongs to. "sent" collections: say who gets it.
-await euclid.data.insert("replies", { text: "I'll do it" }, { on: chore.id });   // → { …, on }
-await euclid.data.query("replies", { where: { on: chore.id } });
-await euclid.data.insert("swaps", { text: "Trade days?" }, { to: [sam.id] });    // → { …, to }
-await euclid.data.update("swaps", id, {}, { to: [sam.id, alex.id] });            // its author; others may only take themselves off
+await lineform.data.insert("replies", { text: "I'll do it" }, { on: chore.id });   // → { …, on }
+await lineform.data.query("replies", { where: { on: chore.id } });
+await lineform.data.insert("swaps", { text: "Trade days?" }, { to: [sam.id] });    // → { …, to }
+await lineform.data.update("swaps", id, {}, { to: [sam.id, alex.id] });            // its author; others may only take themselves off
 
-await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
+await lineform.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
 
-// Reminders (iOS only; on web, euclid.reminders.supported === false and calls are no-ops)
-await euclid.reminders.set({
+// Reminders (iOS only; on web, lineform.reminders.supported === false and calls are no-ops)
+await lineform.reminders.set({
   id: "dishes",                               // unique within the app: a-z, 0-9 and -
   title: "Your turn: dishes",
   body: "Tap Done when they're put away",
@@ -108,70 +108,70 @@ await euclid.reminders.set({
     set: { collection: "done", id: "dishes-{date}", data: { choreId: "dishes", date: "{date}", at: "{now}" } },
   },
 });
-await euclid.reminders.markDone("dishes");        // cancels the rest of today; call after writing the doc
-await euclid.reminders.remove("dishes");
-const list = await euclid.reminders.list();
+await lineform.reminders.markDone("dishes");        // cancels the rest of today; call after writing the doc
+await lineform.reminders.remove("dishes");
+const list = await lineform.reminders.list();
 // Templates: {date} = local YYYY-MM-DD for the occurrence, {now} = ISO timestamp when the action runs.
 
 // The app's own backend (server/index.ts, ADR-031): Lineform tells it who's calling
-const res = await euclid.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
+const res = await lineform.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
 
 // People (ADR-034). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only
 // what the person chose and never sees anyone's connections.
-const members = await euclid.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
+const members = await lineform.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
                                               // The people they can see: in "connections" apps, connections, requests and whoever
                                               // is behind something they can see, plus "findPeople". Suggested: `mutual`
-const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "friends" also lists
+const [sam] = await lineform.people.pick({ title: "Assign to" });   // [] if cancelled; include: "friends" also lists
                                                                   // Lineform friends to invite; they can be picked once they accept.
                                                                   // "connections" apps offer connections only
-await euclid.people.open({ title, message }); // the drop-in people screen: requests, friends, Share and Stop sharing, Add people
-await euclid.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many were invited
-await euclid.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
+await lineform.people.open({ title, message }); // the drop-in people screen: requests, friends, Share and Stop sharing, Add people
+await lineform.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many were invited
+await lineform.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
 // Apps' own screens: act at once, and the shell shows a short notice ("Sharing with Sam in Picks").
-await euclid.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
-await euclid.people.accept(sam.id); await euclid.people.decline(sam.id);
-await euclid.people.disconnect(sam.id);       // in this app only ("shared" data stops being seen, both ways)
-await euclid.people.requests();               // { incoming: [{ id, name, at }], outgoing } made in this app
-await euclid.people.report(sam.id, { collection: "posts", id });  // the shell's report-or-block screen; the item is
+await lineform.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
+await lineform.people.accept(sam.id); await lineform.people.decline(sam.id);
+await lineform.people.disconnect(sam.id);       // in this app only ("shared" data stops being seen, both ways)
+await lineform.people.requests();               // { incoming: [{ id, name, at }], outgoing } made in this app
+await lineform.people.report(sam.id, { collection: "posts", id });  // the shell's report-or-block screen; the item is
                                               // optional. → { reported, blocked }
-euclid.people.onChange(refresh);              // when people join, leave or connect, here or anywhere (useMembers refreshes)
+lineform.people.onChange(refresh);              // when people join, leave or connect, here or anywhere (useMembers refreshes)
 
 // Groups ("sharing": "groups"): each with its own people and data. Data, members, live updates and the app's server all
-// act inside the current group; nothing else in the app changes. (euclid.space and euclid.spaces are the old names.)
-euclid.group;                                 // { id, name } (null in other apps)
-await euclid.groups.list();                   // [{ id, name, role, people, current }], most recently opened first
-const g = await euclid.groups.create("Our flat");
-await euclid.groups.open(g.id);               // the app reloads in that group
+// act inside the current group; nothing else in the app changes. (lineform.space and lineform.spaces are the old names.)
+lineform.group;                                 // { id, name } (null in other apps)
+await lineform.groups.list();                   // [{ id, name, role, people, current }], most recently opened first
+const g = await lineform.groups.create("Our flat");
+await lineform.groups.open(g.id);               // the app reloads in that group
 
 // Shell
-euclid.shell.home();                          // return to the library
-euclid.shell.setTitle("Leg day");             // used by app switcher
+lineform.shell.home();                          // return to the library
+lineform.shell.setTitle("Leg day");             // used by app switcher
 
 // Live data (ADR-032): called when a collection changes anywhere (this app, someone else, the app's server)
-const off = euclid.data.onChange("polls", refresh);
+const off = lineform.data.onChange("polls", refresh);
 
 // React helpers (sub-path import)
-import { useQuery, useLive } from "@euclid/sdk/react";
+import { useQuery, useLive } from "@lineform/sdk/react";
 // useQuery updates live by itself; useLive is for data read another way, like through the app's server
 useLive(["polls", "votes"], refresh);
 ```
-- Errors are thrown as `EuclidError { code, message, status }`. Codes match the API error codes.
+- Errors are thrown as `LineformError { code, message, status }`. Codes match the API error codes.
 - The SDK keeps an in-memory cache keyed by query, used by `useQuery` for instant re-renders. Persistent
   caching is the shell's job, not the app's.
 - **Dev mode:** if no shell responds to `hello` within 500 ms and the page is on `localhost`, the SDK connects to
   the CLI's dev harness (see `cli-mcp.md`).
 
-## UI kit: `@euclid/ui` (ADR-026)
+## UI kit: `@lineform/ui` (ADR-026)
 Native-feeling building blocks, allowed in every app and tree-shaken (apps that don't use it pay nothing):
 `Screen` (a full-height column that never scrolls) and `Scroll` (the part of a screen that scrolls, taking the
 space that's left). The builder's base styles keep the page itself from scrolling, so screens fit the phone; if an
-app's content still overflows, `@euclid/sdk` lets the page scroll and logs a warning.
+app's content still overflows, `@lineform/sdk` lets the page scroll and logs a warning.
 `Navigator`/`useNavigator` (screen stack with interactive edge-swipe back), `Sheet` (detents, flick to close) and
 `SwipeRow` (swipe actions, full swipe runs the first), `Segmented`, `Toggle`, `Stepper`, `TabBar`, `PullToRefresh`
 and `ToastProvider`/`useToast`. Gestures are pointer events; springs come from Motion's core
 `animate()` (about 30 KB gzipped when used; Motion's React components would be 62 KB, so they aren't used). Inline
-styles only (library code isn't scanned for Tailwind classes), themed with `--euclid-screen`, `--euclid-sheet`,
-`--euclid-row` and `--euclid-accent`. While a `TabBar` is showing it sets `--euclid-tab-bar` (its height) so toasts and
+styles only (library code isn't scanned for Tailwind classes), themed with `--lineform-screen`, `--lineform-sheet`,
+`--lineform-row` and `--lineform-accent`. While a `TabBar` is showing it sets `--lineform-tab-bar` (its height) so toasts and
 other bottom-pinned pieces sit above it.
 
 The builder also injects a base stylesheet (in the lowest cascade layer), sets the viewport
@@ -182,21 +182,21 @@ CLI prints.
 ## Library cards (ADR-029)
 An app may have `src/card.tsx`: a React component that draws the small, non-interactive picture the library shows
 for it. The builder wraps it, adds the app's Tailwind theme and packs it into one self-contained `card.html`
-(imports: `react`, `@euclid/card` for types, `lucide-react`, `date-fns`, `clsx` and the app's own modules; not the
+(imports: `react`, `@lineform/card` for types, `lucide-react`, `date-fns`, `clsx` and the app's own modules; not the
 SDK). Its security policy allows no data calls (`connect-src 'none'`) and images only from the app's `connects`.
 ```tsx
-import type { CardProps, Doc } from "@euclid/card";
+import type { CardProps, Doc } from "@lineform/card";
 export default function Card({ data, size, now, me }: CardProps<{ today: Doc<{ takenAt: string }> | null }>) {
   return <div className="grid h-full place-items-center bg-emerald-500 text-white">{data.today ? "Taken" : "Not yet"}</div>;
 }
 ```
-Shells inject `window.__euclidCardInput = { data, size, me, now }` (or send `{ euclidCardInput }` by message), render
+Shells inject `window.__lineformCardInput = { data, size, me, now }` (or send `{ lineformCardInput }` by message), render
 it at 350×236 (`wide`) or 167×196 (`small`) with pointer events off, and wait for it to report
 `{ ok: true }` (after images and fonts load) or an error (via `webkit.messageHandlers.card` on iPhone,
-`parent.postMessage({ euclidCard })` elsewhere). The hub renders cards in one hidden web view and shows snapshots;
+`parent.postMessage({ lineformCard })` elsewhere). The hub renders cards in one hidden web view and shows snapshots;
 the web and desktop show them in sandboxed frames. A card that fails falls back to the app's snapshot. The library cuts a rounded notch from each card's bottom-right
 corner for the app's icon (`CARD_NOTCH`: 52 points square on wide cards, 42 on small); card.html sets
-`--euclid-card-notch` to it, and the Card tab draws it. `CardLayout` from `@euclid/card` lays a card out around
+`--lineform-card-notch` to it, and the Card tab draws it. `CardLayout` from `@lineform/card` lays a card out around
 it: a main part on top and a `footer` in the strip beside the icon (the template uses it).
 
 **Working on a card:** the web editor and desktop app have a **Card** tab next to the app preview, showing both sizes
@@ -226,7 +226,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `haptics.selection` | app → shell | none | No reply |
 | `ui.dialog` | app → shell | `{ kind?: 'alert'|'sheet', title?, message?, buttons: [{ id, label, style?: 'default'|'cancel'|'destructive' }] }` (1–6 buttons) | Reply: `{ buttonId }` (null if dismissed). iPhone: UIAlertController. Web: a dialog drawn by the shell |
 | `console` | app → shell | `{ level: 'log'|'info'|'warn'|'error', text }` | No reply. Sent only in previews (the SDK wraps console.*, ≤ 50 lines/s); shells show it in a console drawer, and the hub forwards phone previews' lines to `dev-build/console` |
-| `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `euclid.photos.pick()` uses a file input on the web |
+| `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `lineform.photos.pick()` uses a file input on the web |
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `people.open` | app → shell | `{ title?, message? }` | Reply `{ changed }`. The drop-in people screen, in the app's color |
 | `people.request`, `people.accept`, `people.decline`, `people.disconnect` | app → shell | `{ id }` | Done at once by the shell (no sheet), which shows a short notice. Replies `{ status }` (request, accept) or `{ ok }` |
@@ -236,7 +236,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `people.report` | app → shell | `{ id, item?: { collection, id } }` | Reply: `{ reported, blocked }`. The shell's report-or-block screen |
 | `people.changed` | app → shell | none | No reply. People changed (the SDK heard `"*"` on the live channel); the shell checks for introductions to show |
 | `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that group (it must be one of the person's) |
-| `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
+| `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `lineform.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 
 Transport:

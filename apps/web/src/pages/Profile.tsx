@@ -180,7 +180,7 @@ export function FriendLink({ token }: { token: string }) {
             <>
               <button disabled={busy} onClick={add} className={`${buttonClass} w-full justify-center py-3`}>Add {p.name} as a friend</button>
               <p className="text-[13.5px] text-muted">You'll see each other's profiles. It doesn't share anything you have inside apps.</p>
-              <a href={`euclid://friend/${token}`} className="block text-sm text-muted underline">Open in the {NAME} iPhone app</a>
+              <a href={`lineform://friend/${token}`} className="block text-sm text-muted underline">Open in the {NAME} iPhone app</a>
             </>
           )}
         </div>

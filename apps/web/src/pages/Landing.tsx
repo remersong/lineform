@@ -1,7 +1,7 @@
 // The landing page: what people who aren't signed in see at / (see App.tsx). The iPhone and Mac apps aren't out, and it says so.
 // One white page with one line running through it (landing-line.tsx): out of the headline, into an app, through what
 // happens to the app, and into the logo. Lineform isn't an app builder, so the page starts where the AI stops.
-import type { IconDesign } from "@euclid/contracts";
+import type { IconDesign } from "@lineform/contracts";
 import { ChevronDown } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { NAME } from "../brand";

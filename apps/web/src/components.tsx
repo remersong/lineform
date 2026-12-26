@@ -1,7 +1,7 @@
 import { NAME } from "./brand";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { Capabilities } from "@euclid/contracts";
+import type { Capabilities } from "@lineform/contracts";
 import { Link } from "./router";
 
 export { AppIcon } from "./icon";

@@ -3,7 +3,7 @@
 // over TLS, with our client secret, so its claims can be trusted without checking the signature, per OpenID Connect)
 // and starts a Lineform session for the surface that asked:
 //   web → session cookie, then back to the page you started from
-//   ios → euclid://auth?token=… (ASWebAuthenticationSession delivers it only to the hub)
+//   ios → lineform://auth?token=… (ASWebAuthenticationSession delivers it only to the hub)
 //   cli → http://127.0.0.1:<port>/callback?token=… (the CLI or desktop app listens on that port)
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
@@ -109,7 +109,7 @@ googleRoutes.get("/callback", async (c) => {
 
   const accountId = await accountForGoogle(c.env.DB, claims.sub, claims.email, claims.name);
   const session = await createSession(c.env.DB, accountId, flow.surface);
-  if (flow.surface === "ios") return c.redirect(`euclid://auth?token=${encodeURIComponent(session.token)}`, 302);
+  if (flow.surface === "ios") return c.redirect(`lineform://auth?token=${encodeURIComponent(session.token)}`, 302);
   if (flow.surface === "cli") return c.redirect(`http://127.0.0.1:${flow.port}/callback?token=${encodeURIComponent(session.token)}`, 302);
   setCookie(c, SESSION_COOKIE, session.token, { httpOnly: true, secure: true, sameSite: "Lax", path: "/", expires: new Date(session.expires) });
   return c.redirect(flow.return ?? "/", 302);

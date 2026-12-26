@@ -596,7 +596,7 @@ private struct AddFriendPage: View {
     }
 }
 
-/// Opening someone's friend link (euclid://friend/<token>). Nothing happens until you say yes.
+/// Opening someone's friend link (lineform://friend/<token>). Nothing happens until you say yes.
 struct FriendLinkPage: View {
     let token: String
     let session: Session

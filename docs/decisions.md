@@ -25,14 +25,14 @@
 | 020 | Desktop app (Electron) for coders: link folders, see changes, push/pull with merge, history, local live preview | Accepted |
 | 022 | Syncing is overwrite-only: on a conflict, the person picks which snapshot wins (upload mine, or discard mine and get theirs). Merging belongs to Git (GitHub integration) | Accepted |
 | 023 | The desktop app is account-centric: it lists every app on the account; each is on this Mac (a tracked folder) or not (download, or locate an existing folder) | Accepted |
-| 021 | Don't publish packages to npm yet (keeps the working name private); linked folders get the SDK's type definitions copied in for editor support | Accepted |
-| 025 | Integrations without permission prompts: apps declare what they connect to in euclid.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
+| 021 | Don't publish packages to npm yet (a published name is hard to take back); linked folders get the SDK's type definitions copied in for editor support | Accepted |
+| 025 | Integrations without permission prompts: apps declare what they connect to in lineform.json, and everyone who uses an app can see it. Direct hosts (`connects`), keyed APIs through a server proxy that adds the owner's key (`services`), app-to-app reads of shared/readonly collections (`exports`/`reads`, granted by the provider's owner, automatic between one owner's apps), and device location (`device`) | Accepted |
 | 026 | Native feel comes from the platform, not from each app: plain React plus a hub-tuned UI kit, native UI through the bridge (dialogs, share sheet, haptics), hub fixes (keyboard), and a builder that injects a base stylesheet, flags webby patterns and turns a screens folder into a native-feeling navigation stack. No custom framework | Accepted |
-| 027 | Third-party code: own the contracts (bridge, SDK, `@euclid/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
+| 027 | Third-party code: own the contracts (bridge, SDK, `@lineform/ui` API, design), borrow commodity implementations. Only permissive licenses (MIT, ISC, BSD, Apache, …), checked in CI with justified exceptions; generated notices shipped with the web shell and linked from the hub; exact versions for libraries bundled into apps | Accepted |
 | 028 | Shared runtime: the hub and web shell provide React, the SDK and the kit as versioned runtime packages that apps load instead of bundling | Accepted, built 2026-12-24 |
-| 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in euclid.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
+| 029 | The library is a gallery of the apps themselves: each app shows its own card (a small, non-interactive picture its creator draws in `src/card.tsx` with React and Tailwind, packed into `card.html`, with its data declared in lineform.json; the hub renders and snapshots it), else a snapshot of its last screen, else a poster made from its icon | Accepted, building 2026-12-24 |
 | 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Lineform tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
-| 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
+| 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local lineform.json (admins only); desktop serves builds from a private lineform-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Accepted (2026-12-25) |
 | 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
 | 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks; servers get the same toolkit | Superseded by 034 (accounts, shell-owned screens and the server toolkit still apply) |
@@ -40,9 +40,10 @@
 | 038 | "Friends" are only Lineform friends. The setting is `"sharing": "connections"`, and people using an app see it as sharing: Share, Sharing with, Stop sharing | Accepted (2026-12-26) |
 | 039 | Deleting your account deletes your apps for everyone in them, after offering a copy. Nothing is kept | Accepted (2026-12-26) |
 | 040 | Making apps with AI: our walkthrough teaches the person; the AI gets facts, tools that show it its own errors, and four rules | Accepted (2026-12-26) |
+| 041 | One name everywhere: Lineform replaces the working name in code, files and packages, with nothing kept for the old one | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
-| — | Product name and domain | **Lineform**, for now (2026-12-26). Identifiers keep the old working name "Euclid" (CLAUDE.md, "The name"). No domain bought yet |
+| — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
 | — | Pricing and free-tier limits | Later (after S4) |
 | — | Return-to-hub gesture | Open (prototype in M1) |
@@ -165,9 +166,9 @@ version, pull with merge, history, open in an editor, and a live preview with te
 warnings; personal use doesn't.
 
 ### ADR-021: No npm publishing yet
-**Context.** Publishing `@euclid/*` would publish a working name that will change.
+**Context.** Publishing `@lineform/*` would publish a name that may change.
 **Decision.** Don't publish. Building never needs npm, because the builder's snapshot bundles the SDK. For editor
-support outside this repo, linking a folder writes the SDK's type definitions into it (`.euclid/types`) with a
+support outside this repo, linking a folder writes the SDK's type definitions into it (`.lineform/types`) with a
 `tsconfig.json` that points at them.
 **Consequences.** Local editing works from any folder once the CLI or desktop app is installed from this repo. Revisit
 when the name is final.
@@ -187,7 +188,7 @@ files at the same time should use the GitHub integration.
 **Context.** The first desktop app listed folders. People think in apps: "my account has these apps; some are on
 this Mac."
 **Decision.** The sidebar is the account's apps (ones you can change). An app is either on this Mac (one tracked
-folder per app, remembered in `~/.config/euclid/desktop.json`) or not, in which case you can **download** it (choose
+folder per app, remembered in `~/.config/lineform/desktop.json`) or not, in which case you can **download** it (choose
 where; the folder is created and filled with the newest version) or **choose a folder** you already have (linked to the
 newest version, so any differences show up as changes to upload or discard). Status refreshes on file changes, on
 window focus and every 30 seconds.
@@ -196,19 +197,19 @@ window focus and every 30 seconds.
 ### ADR-024: Live preview with dev sessions
 **Context.** Previews should update as you edit, before anything is pushed. A normal preview token binds to a
 deployment, whose manifest decides the access rules, so collections added locally wouldn't work until pushed.
-**Decision.** `POST /v1/apps/:id/dev-token { manifest }` (admins only) stores the person's local euclid.json in
+**Decision.** `POST /v1/apps/:id/dev-token { manifest }` (admins only) stores the person's local lineform.json in
 `dev_manifests` and issues a preview-env token with `dep: "dev"`. The data API reads access rules from that manifest
 for such tokens. Errors from dev sessions aren't filed under a deployment.
 - **Desktop:** the main process rebuilds on every save (native esbuild, roughly 60 ms) and serves the build from a
-  privileged `euclid-preview://<appId>/` origin with the normal app CSP. Measured about 200 ms from save to updated
+  privileged `lineform-preview://<appId>/` origin with the normal app CSP. Measured about 200 ms from save to updated
   preview.
 - **Web editor:** rebuilds in the worker about 0.5 s after typing pauses and shows a self-contained page (CSS/JS
   inlined, CSP as a meta tag) in a sandboxed srcdoc iframe. Measured about 0.75 s from starting to type, typing
   included.
-- The bridge host is shared (`@euclid/shell-kit`).
+- The bridge host is shared (`@lineform/shell-kit`).
 - **Phone (added 2026-12-24):** with "Show on iPhone" on, the desktop app and web editor upload each build to
   `dev_builds` (one per app per person, replaced each time). The hub lists recent ones under "Live preview", serves
-  them from a separate origin (`euclid://dev-<appId>`), and polls `dev-build/status` every 1.5 s while one is on
+  them from a separate origin (`lineform://dev-<appId>`), and polls `dev-build/status` every 1.5 s while one is on
   screen, reloading on a new build. Polling, not push, keeps it on the free plan; it only runs while a preview is
   open.
 
@@ -221,7 +222,7 @@ loses in-app state (no hot module replacement).
 stop apps leaking data. But your own apps are written by you, and the owner of a shared app can already see what you
 save in it, so prompts would add friction without protecting much. What's actually new is data reaching a third party
 or tracking, and API keys being stolen from app code. Those call for transparency and keeping keys on the server.
-**Decision.** Apps declare their connections in euclid.json. People aren't asked; they can see the list ("Connects
+**Decision.** Apps declare their connections in lineform.json. People aren't asked; they can see the list ("Connects
 to", "Through Lineform", "Reads data from", "Uses your location") in the app's info on the web and iPhone.
 - **`connects`**: public hostnames (no IPs, localhost, ports or paths; `*.` for subdomains) added to the app's CSP
   `connect-src` and `img-src`. Undeclared hosts stay blocked, so a stray dependency can't phone home.
@@ -235,7 +236,7 @@ to", "Through Lineform", "Reads data from", "Uses your location") in the app's i
   from production, without who wrote each document.
 - **`device: ["location"]`**: a bridge request answered by the shell (CoreLocation on iPhone, the browser's
   geolocation on web). The system asks once for the hub; undeclared apps are refused.
-**Consequences.** The things to see live in one place (euclid.json → capabilities). Server code (webhooks, scheduled
+**Consequences.** The things to see live in one place (lineform.json → capabilities). Server code (webhooks, scheduled
 jobs) and per-person account links (OAuth to someone's Google or Spotify) are later; the latter needs that service's
 own consent screen. The proxy costs only waiting time on Workers, which the free plan allows.
 
@@ -248,7 +249,7 @@ by Guideline 4.7 (mini apps must be web content in WebKit; see Expo Go).
 **Decision.** Apps stay plain React. The platform provides the feel, in layers:
 - **Hub fixes** that apply to every app: no form accessory bar, apps resize above the keyboard, handle hidden while typing (done).
 - **Done (2026-12-24):** builder base stylesheet, viewport and warnings; bridge haptics, dialogs and share sheet;
-  `@euclid/ui` with Navigator (edge-swipe back), Sheet, SwipeRow, Segmented, Toggle, Stepper, TabBar, PullToRefresh and
+  `@lineform/ui` with Navigator (edge-swipe back), Sheet, SwipeRow, Segmented, Toggle, Stepper, TabBar, PullToRefresh and
   Toast. Dropped: the `src/screens/` file convention (`nav.push(<Screen />)` already does it; a file convention pays
   off with URLs and deep links, which hub apps don't have) and routing `confirm` to native dialogs (it's synchronous;
   the builder warns instead). Still to do: a native navigation bar.
@@ -256,7 +257,7 @@ by Guideline 4.7 (mini apps must be web content in WebKit; see Expo Go).
   webby patterns as build warnings Claude sees, routes `alert`/`confirm` to native dialogs, and wires
   `src/screens/` into a navigation stack with an interactive edge-swipe back (like Expo Router; native navigation
   around web content like Hotwire Native).
-- **`@euclid/ui`:** sheets, swipe rows, lists, tab bars and toasts with iOS timing.
+- **`@lineform/ui`:** sheets, swipe rows, lists, tab bars and toasts with iOS timing.
 - **Bridge-native UI:** alerts and action sheets, share sheet, haptics, later a native navigation bar.
 The agent guide tells Claude to use them. Precedents: WeChat Mini Programs (host plus bridge), Hotwire Native,
 Ionic/Capacitor, Expo Router. Build order follows the Feel Test ratings.
@@ -265,15 +266,15 @@ bridge feature is iOS work, done once for all apps.
 
 **Amended (2026-12-25): screens fit the phone.** A page that scrolls as a whole (and rubber-bands even when it
 fits) is the commonest web tell. The builder's base styles now fix the page (`html, body { height: 100%; overflow:
-hidden }`), the hub turns off the web view's bounce, and `@euclid/ui` adds `Screen` and `Scroll` so only the long
-parts of a screen scroll, inside their own area. Apps don't have to opt in. As a safety net, `@euclid/sdk` lets the
+hidden }`), the hub turns off the web view's bounce, and `@lineform/ui` adds `Screen` and `Scroll` so only the long
+parts of a screen scroll, inside their own area. Apps don't have to opt in. As a safety net, `@lineform/sdk` lets the
 page scroll again (and warns in the console) when an app's content is taller than the screen, so nothing becomes
 unreachable.
 
 ### ADR-027: Borrowing third-party code
 **Context.** Lineform will be published, and the native-feel work (ADR-026) can either rebuild solved problems or
 use existing open-source work (Capacitor, Motion, Ionic, Telegram's mini-app API).
-**Decision.** Own the contracts, borrow the implementations: the bridge protocol, SDK, `@euclid/ui` component API,
+**Decision.** Own the contracts, borrow the implementations: the bridge protocol, SDK, `@lineform/ui` component API,
 hub, builder and design are ours; gesture physics, sheet mechanics and platform quirks come from proven projects,
 used as a dependency (big and maintained, e.g. Motion), copied into the repo with attribution (small and stable,
 e.g. Capacitor Swift snippets), or reimplemented from their ideas (Ionic's swipe-back, Telegram's API shape).
@@ -298,7 +299,7 @@ desktop previews keep bundling everything (they're single self-contained pages).
 371 → 64 KB, Feel Test 352 → 39 KB, Liquor Finder 235 → 12 KB. The runtime is 326 KB, downloaded once. Apps built
 before keep working. An app built with the runtime needs a hub that ships it (update the hub before redeploying).
 
-**Context.** Every app bundles its own copy of React, the SDK and `@euclid/ui` (with Motion). Measured on Meds
+**Context.** Every app bundles its own copy of React, the SDK and `@lineform/ui` (with Motion). Measured on Meds
 (359 KB minified): React and react-dom are 218 KB, the kit up to 97 KB, the SDK 7 KB; Meds' own code is about 40 KB.
 So 80–90% of every app is the same code, downloaded, parsed and cached once per app. Worse, fixing the SDK or kit
 means rebuilding every app (done three times on 2026-12-24 alone), and an app built with a buggy SDK keeps the bug
@@ -309,7 +310,7 @@ until someone redeploys it. WeChat Mini Programs solve this with a "base library
   published by us (in the web shell's assets and in the hub's app bundle, so it works offline and on the free plan).
 - **Builder:** marks those imports external and writes the runtime version the app was built against into
   `files.json` (e.g. `"runtime": "1.4"`). App bundles shrink to their own code (Meds: ~40 KB instead of 359 KB).
-- **Shells:** serve the runtime from the app's own origin (`euclid://<appId>/_runtime/1.4/…` in the hub,
+- **Shells:** serve the runtime from the app's own origin (`lineform://<appId>/_runtime/1.4/…` in the hub,
   `/b/…/_runtime/…` on the web) and resolve the app's bare imports with an import map. CSP is unchanged ('self').
 - **Compatibility:** minor runtime releases are additive and bug-fix only; an app built for 1.2 runs on the newest
   1.x the shell has, which is how fixes reach every app without a redeploy. A major (for example a new React) is
@@ -330,10 +331,10 @@ the most recent one large. Robert asked that creators can make "a little preview
 limited place to do it, and that apps without one still look good.
 
 **Decision.**
-- **Card, if the app has one.** `src/card.tsx` exports a function built only from `@euclid/card`'s pieces (Title,
+- **Card, if the app has one.** `src/card.tsx` exports a function built only from `@lineform/card`'s pieces (Title,
   Value, Text, Caption, Row, Column, Spacer, Pill, Dots, Progress, List; tones instead of colors). The builder
-  makes `card.js` from it (imports limited to `@euclid/card` and `date-fns`). The data it reads is declared in
-  euclid.json (`card.data`, at most 5 queries with `{date}`/`{me}`), so `GET /v1/cards` reads every card's data in
+  makes `card.js` from it (imports limited to `@lineform/card` and `date-fns`). The data it reads is declared in
+  lineform.json (`card.data`, at most 5 queries with `{date}`/`{me}`), so `GET /v1/cards` reads every card's data in
   one request, as the person, with the normal access rules. Shells run the function in a sandbox without DOM or
   network (JavaScriptCore on iPhone), validate the tree (`parseCard`) and draw it natively in the library's style,
   with the app's color as the accent. Cards update without opening the app (a dose logged from a notification
@@ -401,8 +402,8 @@ services, and scheduled jobs. Running many people's server code safely needs one
   maker's own Cloudflare account (free and isolated, but every maker needs one). Leaving Cloudflare was considered
   and rejected: everything is built here and nothing else isolates untrusted code as cheaply.
 - **What it can do** (docs/backends.md): handle requests from its app with the caller verified; receive webhooks at a
-  public URL; run scheduled jobs declared in euclid.json. Drafts run against test data, like the app.
-- **One data model: documents.** The server gets the same `euclid.data` API as the app, acting as the app (it can read
+  public URL; run scheduled jobs declared in lineform.json. Drafts run against test data, like the app.
+- **One data model: documents.** The server gets the same `lineform.data` API as the app, acting as the app (it can read
   and write every document in its app and env, which is why only admins can deploy server code, as today). The model
   grows where people would otherwise want SQL: totals and group-by, batches of writes that succeed or fail together,
   and indexes when needed. A hosted MongoDB was considered: it would add a second vendor, a network hop and a bill,
@@ -425,7 +426,7 @@ rides in the WebSocket subprotocol, since browsers can't set headers), reconnect
 back to the foreground, and then tells every listener to refetch, so nothing is missed while disconnected. Every write
 (the data API, an app's server, the data viewer) tells the hub which collection changed. Messages carry only the
 collection name, never data: each device refetches through the normal access rules, so live updates can't leak a
-private document. `useQuery` subscribes to its collection automatically; `euclid.data.onChange` and `useLive` are for
+private document. `useQuery` subscribes to its collection automatically; `lineform.data.onChange` and `useLive` are for
 apps that read through their server. Polling was considered and rejected: laggy, and its cost grows with every open app.
 **Consequences.** Every existing app gets live updates without changes once the hub (iPhone) and SDK are updated.
 A connection outlives its token by at most the token's lifetime: the hub drops connections whose token has expired, and
@@ -438,10 +439,10 @@ strength (no accounts inside apps) and wants a built-in connections system that 
 everyone, only with the sharer, or keep groups isolated, with prebuilt options and the choice optionally handed to the
 person sharing or joining. Lineform accounts stay the sign-in for every app, whatever the mode.
 **Decision.** See docs/people.md. Connections are a platform concept (pairs of accounts, with where they came from),
-visible to each person on a People page. Apps declare `"sharing"` in euclid.json: presets `together` (default, today's
+visible to each person on a People page. Apps declare `"sharing"` in lineform.json: presets `together` (default, today's
 behavior plus connections), `pairs`, `spaces`, `solo`, or `{ groups, connect, choose }`. Spaces add `space_id` to
 documents and tokens; scoping stays "from the token, never the request". Apps reach people only through shell-owned
-UI (`euclid.people.pick`, `invite`), so they learn only who was picked. Servers use the same accounts and get the full
+UI (`lineform.people.pick`, `invite`), so they learn only who was picked. Servers use the same accounts and get the full
 sharing toolkit (`ctx.spaces`, `ctx.invites` with codes and approval, `ctx.people`), so custom rules are composed, not
 built.
 **Consequences.** Existing apps keep working (one space each, `together`). The data model and tokens gain a space; the
@@ -554,5 +555,13 @@ the AI tool's scratch space.
 people add before that; never ask for passwords or keys in the chat. How it asks, plans, explains and designs is its own business.
 *No provider is preferred.* Every path works on the same app, so people can switch.
 **Consequences.** The helper needs Node, which some people will have to install (their AI helps). Versions from a chat only build
-while a Lineform page is open; both pages keep building from a background tab. A new app takes its first icon from `euclid.json`.
+while a Lineform page is open; both pages keep building from a background tab. A new app takes its first icon from `lineform.json`.
 The builder never runs on our servers (ADR-017 stands), and nothing here costs money.
+
+### ADR-041: One name everywhere
+**Context.** The working name stayed in the code when the product became Lineform: `CLAUDE.md` in every app had to explain it, and each
+new app added files with it. There were ten apps, all ours, and the iPhone app hadn't shipped.
+**Decision.** Rename all of it, including what apps import, and convert the ten apps instead of accepting both names. Names inside apps
+carry the brand (`lineform.json`, not something neutral).
+**Consequences.** Versions from before can be read but not made live again. A later rename costs more the more apps other people have:
+what it takes, and what is permanent, is in `docs/renaming.md`.

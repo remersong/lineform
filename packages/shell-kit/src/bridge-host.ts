@@ -1,8 +1,8 @@
 // The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
 // preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
 // window and validated before use.
-import type { ConnectReply, InitPayload, Msg, PickedPerson, ReportReply, SheetText, Theme } from "@euclid/bridge";
-import { AppMessage } from "@euclid/bridge/schemas";
+import type { ConnectReply, InitPayload, Msg, PickedPerson, ReportReply, SheetText, Theme } from "@lineform/bridge";
+import { AppMessage } from "@lineform/bridge/schemas";
 import { showDialog } from "./dialog";
 
 export type Token = { token: string; expiresAt: string };
@@ -23,7 +23,7 @@ export type BridgeHostOptions = {
   onConsole?: (level: "log" | "info" | "warn" | "error", text: string) => void;
   /** A short message for the person, e.g. "Copied to the clipboard". */
   onNotice?: (message: string) => void;
-  /** Device features the app declared in euclid.json; undeclared ones are refused. */
+  /** Device features the app declared in lineform.json; undeclared ones are refused. */
   device?: readonly string[];
   /** The space this session is in ("spaces" apps), and how to reopen the app in another one. */
   space?: { id: string; name: string };
@@ -105,7 +105,7 @@ export function hostBridge(opts: BridgeHostOptions) {
         break;
       case "device.location":
         if (!opts.device?.includes("location")) {
-          replyError(msg.id, "not_declared", 'Add "device": ["location"] to euclid.json to use location');
+          replyError(msg.id, "not_declared", 'Add "device": ["location"] to lineform.json to use location');
           break;
         }
         navigator.geolocation.getCurrentPosition(

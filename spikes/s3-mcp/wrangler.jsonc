@@ -1,5 +1,5 @@
 {
-  "name": "euclid-spike-s3-mcp",
+  "name": "lineform-spike-s3-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // Needed for Client ID Metadata Documents (the provider fetches the client's metadata URL).

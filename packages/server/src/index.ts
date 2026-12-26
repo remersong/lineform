@@ -1,4 +1,4 @@
-// @euclid/server: what an app's server code (server/index.ts) imports. Types for the handlers and their context, the
+// @lineform/server: what an app's server code (server/index.ts) imports. Types for the handlers and their context, the
 // route() helper, and serve(), which the builder wraps around the app's export (ADR-031, docs/backends.md).
 
 export type Role = "owner" | "admin" | "member";
@@ -115,11 +115,11 @@ export type Handler = (request: Request, ctx: Context) => Response | Promise<Res
 export type Job = (ctx: Context) => void | Promise<void>;
 
 export type Server = {
-  /** Requests from the app: euclid.server.fetch("/path"). */
+  /** Requests from the app: lineform.server.fetch("/path"). */
   requests?: Handler;
-  /** Webhooks from other services: https://<euclid>/hooks/<appId>/<path>. Nobody is signed in. */
+  /** Webhooks from other services: https://<lineform>/hooks/<appId>/<path>. Nobody is signed in. */
   hooks?: Handler;
-  /** Scheduled jobs by the names in euclid.json "schedules". */
+  /** Scheduled jobs by the names in lineform.json "schedules". */
   schedules?: Record<string, Job>;
 };
 
@@ -169,15 +169,15 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
 
 /**
  * Turns the app's Server into the isolate's fetch handler. Lineform calls it with the kind of call and the verified
- * user in headers it sets itself (callers' own x-euclid-* headers are stripped before they get here).
+ * user in headers it sets itself (callers' own x-lineform-* headers are stripped before they get here).
  */
 export function serve(server: Server) {
   return {
-    async fetch(request: Request, env: { EUCLID: Binding }) {
-      const kind = request.headers.get("x-euclid-kind");
-      const user = request.headers.get("x-euclid-user");
-      const scope = await env.EUCLID.whoami();
-      const e = env.EUCLID;
+    async fetch(request: Request, env: { LINEFORM: Binding }) {
+      const kind = request.headers.get("x-lineform-kind");
+      const user = request.headers.get("x-lineform-user");
+      const scope = await env.LINEFORM.whoami();
+      const e = env.LINEFORM;
       const group = scope.space ? { id: scope.space } : null;
       const groups: Groups = {
         list: (personId) => e.spacesList(personId),
@@ -226,7 +226,7 @@ export function serve(server: Server) {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });
         if (kind === "hook") return server.hooks ? await server.hooks(request, { ...ctx, user: null }) : new Response("Not found", { status: 404 });
         if (kind === "schedule") {
-          const job = server.schedules?.[request.headers.get("x-euclid-schedule") ?? ""];
+          const job = server.schedules?.[request.headers.get("x-lineform-schedule") ?? ""];
           if (!job) return new Response("No such schedule", { status: 404 });
           await job({ ...ctx, user: null });
           return new Response(null, { status: 204 });
@@ -234,7 +234,7 @@ export function serve(server: Server) {
         return new Response("Unknown call", { status: 400 });
       } catch (e) {
         console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
-        return new Response("The app's server hit an error", { status: 500, headers: { "x-euclid-error": e instanceof Error ? e.message.slice(0, 500) : "error" } });
+        return new Response("The app's server hit an error", { status: 500, headers: { "x-lineform-error": e instanceof Error ? e.message.slice(0, 500) : "error" } });
       }
     },
   };

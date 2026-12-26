@@ -1,11 +1,11 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Screen, Scroll, ToastProvider, useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Screen, Scroll, ToastProvider, useToast } from "@lineform/ui";
 import { useState } from "react";
 import { addPlace, useMyVote, usePlaces, useTotals, vote } from "./data";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6">{error.message}</p>;
   if (!ready) return null;
   return <ToastProvider><Today /></ToastProvider>;
@@ -29,7 +29,7 @@ function Today() {
             <button
               key={p.id}
               onClick={() => {
-                euclid.haptics.selection();
+                lineform.haptics.selection();
                 vote(p.id).catch((e: Error) => toast(e.message));
               }}
               className={`relative flex w-full justify-between overflow-hidden rounded-2xl bg-white/10 p-4 text-left text-lg font-semibold active:opacity-70 ${p.id === mine ? "ring-2 ring-white" : ""}`}

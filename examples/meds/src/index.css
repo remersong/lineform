@@ -23,8 +23,8 @@
   }
 }
 :root {
-  --euclid-sheet: var(--color-card);
-  --euclid-thumb: var(--color-card);
+  --lineform-sheet: var(--color-card);
+  --lineform-thumb: var(--color-card);
 }
 html,
 body {

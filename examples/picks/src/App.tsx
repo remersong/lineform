@@ -1,12 +1,12 @@
-import { euclid, type Doc } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
-import { Screen, Scroll, Sheet, SwipeRow, ToastProvider } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
+import { Screen, Scroll, Sheet, SwipeRow, ToastProvider } from "@lineform/ui";
 import { Plus, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { addPick, KINDS, removePick, useCircle, usePicks, type Kind, type Pick } from "./data";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
   if (!ready) return null;
   return (
@@ -21,7 +21,7 @@ const kindOf = (k: string) => KINDS.find((x) => x.value === k) ?? KINDS[0];
 
 // Choosing who you share with is Lineform's own screen, in Picks' words and color.
 const openCircle = () =>
-  euclid.people.open({ title: "Your circle", message: "Share with people to see each other's picks. Only your circle sees yours." });
+  lineform.people.open({ title: "Your circle", message: "Share with people to see each other's picks. Only your circle sees yours." });
 
 function Feed() {
   const { data: picks } = usePicks();
@@ -33,8 +33,8 @@ function Feed() {
   return (
     <Screen>
       <Scroll>
-        <div className="px-5 pb-28" style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))" }}>
-          <header style={{ paddingRight: "var(--euclid-capsule-width, 0px)" }}>
+        <div className="px-5 pb-28" style={{ paddingTop: "max(24px, var(--lineform-capsule-height, 0px))" }}>
+          <header style={{ paddingRight: "var(--lineform-capsule-width, 0px)" }}>
             <h1 className="text-[34px] leading-none font-black tracking-tight text-[#3b1d0e]">Picks</h1>
             <p className="mt-1.5 text-[15px] text-[#3b1d0e]/60">What your circle is into.</p>
           </header>
@@ -135,7 +135,7 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    euclid.haptics.impact("light");
+    lineform.haptics.impact("light");
     onClose();
     await addPick({ kind, title: title.trim(), ...(note.trim() && { note: note.trim() }) });
     setTitle("");

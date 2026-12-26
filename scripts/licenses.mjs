@@ -41,7 +41,7 @@ function dependencies() {
   for (const [license, list] of Object.entries(byLicense)) {
     for (const p of list) pkgs.push({ ...p, license });
   }
-  return pkgs.filter((p) => !p.name.startsWith("@euclid/")).sort((a, b) => a.name.localeCompare(b.name));
+  return pkgs.filter((p) => !p.name.startsWith("@lineform/")).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function licenseText(dir) {

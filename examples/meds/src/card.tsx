@@ -1,4 +1,4 @@
-import { CardLayout, type CardProps, type Doc } from "@euclid/card";
+import { CardLayout, type CardProps, type Doc } from "@lineform/card";
 import { format, parseISO, startOfWeek, addDays } from "date-fns";
 
 // The library card: a capsule that fills in once today's dose is taken, and this week's doses under it.

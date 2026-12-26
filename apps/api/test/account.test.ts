@@ -61,7 +61,7 @@ describe("deleting your account", () => {
   it("the copy to keep has code that was never made live", async () => {
     const you = await signIn("you");
     const app = (await call("POST", "/v1/apps", { token: you.token, body: { name: "Draft" } })).json;
-    await call("POST", `/v1/apps/${app.id}/deployments`, { token: you.token, body: { files: { "euclid.json": JSON.stringify({ name: "Draft", collections: {} }), "src/main.tsx": "draft" } } });
+    await call("POST", `/v1/apps/${app.id}/deployments`, { token: you.token, body: { files: { "lineform.json": JSON.stringify({ name: "Draft", collections: {} }), "src/main.tsx": "draft" } } });
     const copy = (await call("GET", `/v1/apps/${app.id}/export`, { token: you.token })).json;
     expect(copy.liveVersion).toBe(null);
     expect(copy.newestVersion).toMatchObject({ number: 1, source: { "src/main.tsx": "draft" } });

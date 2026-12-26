@@ -1,6 +1,6 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid, useMembers } from "@euclid/sdk/react";
-import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Toggle, ToastProvider, useNavigator, useToast } from "@euclid/ui";
+import { lineform } from "@lineform/sdk";
+import { useLineform, useMembers } from "@lineform/sdk/react";
+import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Toggle, ToastProvider, useNavigator, useToast } from "@lineform/ui";
 import { Check, ChevronRight, Clock, EyeOff, Lock, Plus, UserPlus, Users, X } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { closePoll, createPoll, deletePoll, unvote, usePolls, vote, type PollView } from "./data";
@@ -10,7 +10,7 @@ const PollsContext = createContext<Polls | null>(null);
 const usePollsContext = () => useContext(PollsContext)!;
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
   if (!ready) return null;
   return (
@@ -137,7 +137,7 @@ function Home() {
   );
 }
 
-// --- People: who votes here. Adding people and connecting are Lineform's own screens (euclid.people). ---
+// --- People: who votes here. Adding people and connecting are Lineform's own screens (lineform.people). ---
 
 function PeopleRow() {
   const people = useMembers();
@@ -160,7 +160,7 @@ function PeopleScreen() {
       <Scroll>
         <div className="space-y-4 px-4 pt-2 pb-10">
           <button
-            onClick={() => euclid.people.invite({ title: "Invite people to vote", message: "They'll see every poll and can start their own." })}
+            onClick={() => lineform.people.invite({ title: "Invite people to vote", message: "They'll see every poll and can start their own." })}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-semibold text-white active:scale-[0.98]"
           >
             <UserPlus size={19} /> Add people
@@ -241,7 +241,7 @@ function PollScreen({ id }: { id: string }) {
     try {
       replace(choices.length ? await vote(poll.id, choices) : await unvote(poll.id));
       setPicked(null);
-      euclid.haptics.notification("success");
+      lineform.haptics.notification("success");
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -250,20 +250,20 @@ function PollScreen({ id }: { id: string }) {
   };
   const tap = (i: number) => {
     if (closed || busy) return;
-    euclid.haptics.selection();
+    lineform.haptics.selection();
     if (poll.multi) setPicked(current.includes(i) ? current.filter((c) => c !== i) : [...current, i]);
     else if (poll.myChoices?.[0] !== i) void send([i]);
   };
   const close = async () => {
     try {
       replace(await closePoll(poll.id));
-      euclid.haptics.notification("success");
+      lineform.haptics.notification("success");
     } catch (e) {
       toast((e as Error).message);
     }
   };
   const del = async () => {
-    const answer = await euclid.ui.dialog({
+    const answer = await lineform.ui.dialog({
       title: "Delete this poll?",
       message: "Its votes are deleted too.",
       buttons: [
@@ -429,7 +429,7 @@ function NewPollSheet({ open, onClose }: { open: boolean; onClose: () => void })
     setBusy(true);
     try {
       add(await createPoll({ question, options: filled, named, multi, closesAt: endTime(end) }));
-      euclid.haptics.notification("success");
+      lineform.haptics.notification("success");
       setQuestion("");
       setOptions(["", ""]);
       setNamed(false);

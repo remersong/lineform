@@ -4,12 +4,12 @@ import { runProbes } from "./probes";
 
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { euclid?: { postMessage(msg: unknown): void } } };
+    webkit?: { messageHandlers?: { lineform?: { postMessage(msg: unknown): void } } };
   }
 }
 
 function post(msg: unknown) {
-  if (window.webkit?.messageHandlers?.euclid) window.webkit.messageHandlers.euclid.postMessage(msg);
+  if (window.webkit?.messageHandlers?.lineform) window.webkit.messageHandlers.lineform.postMessage(msg);
   else console.log(msg);
 }
 

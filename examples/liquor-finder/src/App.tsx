@@ -1,10 +1,10 @@
-import { euclid } from "@euclid/sdk";
-import { useEuclid } from "@euclid/sdk/react";
+import { lineform } from "@lineform/sdk";
+import { useLineform } from "@lineform/sdk/react";
 import { useState } from "react";
 
 // Finds the nearest liquor stores to you or to a place you type, using OpenStreetMap (free, no key):
 // Nominatim turns a place into coordinates, Overpass finds shops tagged shop=alcohol around them.
-// Both hosts are declared in euclid.json "connects"; location is declared in "device".
+// Both hosts are declared in lineform.json "connects"; location is declared in "device".
 
 type Point = { lat: number; lon: number };
 type Store = Point & { id: number; name: string; address: string; km: number };
@@ -41,7 +41,7 @@ async function storesNear(at: Point): Promise<Store[]> {
 }
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   const [place, setPlace] = useState("");
   const [where, setWhere] = useState<string | null>(null);
   const [stores, setStores] = useState<Store[] | null>(null);
@@ -60,7 +60,7 @@ export function App() {
       const found = await storesNear(at);
       setStores(found);
       // Remembered for the library card: the nearest few from your last search.
-      void euclid.data
+      void lineform.data
         .set("searches", "last", {
           where: at.label,
           at: new Date().toISOString(),
@@ -77,7 +77,7 @@ export function App() {
 
   const nearMe = () =>
     search(async () => {
-      const here = await euclid.location.get();
+      const here = await lineform.location.get();
       return { lat: here.latitude, lon: here.longitude, label: "you" };
     });
 

@@ -30,9 +30,9 @@ submitting.
 - **Service workers** need App-Bound Domains (max 10). **We don't use them.** Offline launch comes from the hub
   caching bundles and serving them through `WKURLSchemeHandler`.
 - **Storage can be evicted.** The server is the source of truth and local storage is a cache.
-- **Each app gets its own origin** (`euclid://<appId>`). Spike S1 confirmed (simulator) that localStorage and
+- **Each app gets its own origin** (`lineform://<appId>`). Spike S1 confirmed (simulator) that localStorage and
   IndexedDB are isolated per origin and persist, that `fetch` to an https API with a CORS preflight works with
-  `Origin: euclid://<appId>`, that the page is a secure context, and that a CSP header from the scheme handler
+  `Origin: lineform://<appId>`, that the page is a secure context, and that a CSP header from the scheme handler
   is enforced.
 - **Safe areas:** the hub passes insets in `init`, and the template also uses `env(safe-area-inset-*)`.
 
@@ -52,7 +52,7 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
 - **The capsule (decided 2026-12-24):** a pill in the top-right of the row under the status bar, like WeChat Mini
   Programs. ◎ returns to the library; ••• opens a native menu: switch to another app (running ones first), About,
   Share link, Reload, App page. The earlier bottom handle was dropped: it looked like iOS's own home bar. Pages get
-  `--euclid-capsule-width` (108px) and `--euclid-capsule-height` (44px) to keep the corner clear; the kit's Navigator
+  `--lineform-capsule-width` (108px) and `--lineform-capsule-height` (44px) to keep the corner clear; the kit's Navigator
   bar lines up with it. Edge gestures stay free for in-app navigation.
 - **App switching:** keep the last 3 `WKWebView`s alive for instant switching. Evict least-recently-used.
 - **Keep one spare warmed `WKWebView`.** Create it at hub launch (load an empty document) and replace it each
@@ -66,19 +66,19 @@ AppRunnerView      full-screen WKWebView; hub chrome hidden
 - `Application Support/bundles/blobs/<sha256>` (content-addressed, checked on download) plus
   `bundles/apps/<appId>.json` naming the app's current version and its files. Unchanged files are shared between
   versions and apps. The last library list is saved too (`bundles/library.json`), so apps open offline.
-- The `WKURLSchemeHandler` maps `euclid://<appId>/<path>` to the active deployment for that app and env.
+- The `WKURLSchemeHandler` maps `lineform://<appId>/<path>` to the active deployment for that app and env.
   Unknown paths fall back to `index.html` for client-side routing.
 
 ### Native bridge
-- App → hub: `window.webkit.messageHandlers.euclid.postMessage(msg)`.
-- Hub → app: `evaluateJavaScript("window.__euclidReceive(<json>)")`.
+- App → hub: `window.webkit.messageHandlers.lineform.postMessage(msg)`.
+- Hub → app: `evaluateJavaScript("window.__lineformReceive(<json>)")`.
 - Message types are defined in `docs/sdk.md`. Swift `Codable` types mirror `packages/bridge` by hand.
   Keep them in sync.
 
 ## Reminders (local notifications, M1; ADR-015) — built 2026-12-24
 Implemented in `apps/ios/Sources/Reminders.swift` as described below, with: rules stored in Application Support
 (`reminders.json`, up to 10 per app); "Open Lineform to keep reminders going" scheduled one minute after the last
-kept reminder; a `BGAppRefreshTask` (`euclid.reminders.refresh`, about every 6 hours) plus a refresh whenever the
+kept reminder; a `BGAppRefreshTask` (`lineform.reminders.refresh`, about every 6 hours) plus a refresh whenever the
 hub becomes active; lock-screen writes queued and retried if offline; reminders refused in live previews (their
 action would write test data). Automated runs use provisional permission (`QUIET_NOTIFICATIONS=1` in run.sh).
 Example: `examples/meds`.

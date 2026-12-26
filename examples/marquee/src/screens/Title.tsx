@@ -1,8 +1,8 @@
 // One show or movie. For shows, episodes are the backbone: what's next (with one tap to check it off), how far
 // through you are, and every season's episodes with their stills, air dates and summaries. Checking one far ahead
 // offers to mark the ones before it, so starting mid-show is one move.
-import { euclid, type Doc } from "@euclid/sdk";
-import { Screen, Scroll, Segmented, Sheet, Stepper, useNavigator, useToast } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { Screen, Scroll, Segmented, Sheet, Stepper, useNavigator, useToast } from "@lineform/ui";
 import { CalendarClock, ChevronLeft, Clock, PartyPopper, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import { useMarquee } from "../App";
@@ -53,7 +53,7 @@ export function TitleScreen({ id }: { id: string }) {
 function Gone() {
   const nav = useNavigator();
   return (
-    <div className="p-6" style={{ paddingTop: "max(16px, var(--euclid-capsule-height, 0px))" }}>
+    <div className="p-6" style={{ paddingTop: "max(16px, var(--lineform-capsule-height, 0px))" }}>
       <BackButton onClick={nav.pop} />
       <p className="mt-6 text-muted">This isn't on your list any more.</p>
     </div>
@@ -88,7 +88,7 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
   const [picking, setPicking] = useState<Episode | "log" | null>(null);
   const [placing, setPlacing] = useState(false);
   const undoable = (work: Promise<() => Promise<unknown>>, text: string) => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     work.catch((x: Error) => toast(x.message));
     toast(text, { action: { label: "Undo", onAction: () => void work.then((undo) => undo()) } });
   };
@@ -111,11 +111,11 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
   const toggle = (ep: Episode, date = today()) => {
     if (!episodes) return;
     if (p.seen.has(epKey(ep.season, ep.number))) {
-      euclid.haptics.selection();
+      lineform.haptics.selection();
       void setSeen(e, episodes, [ep], false, { watches: watches.items ?? [] }).catch((x: Error) => toast(x.message));
       return;
     }
-    euclid.haptics.impact("light");
+    lineform.haptics.impact("light");
     const at = episodes.indexOf(ep);
     const before = episodes.slice(0, at).filter((x) => aired(x) && !p.seen.has(epKey(x.season, x.number)));
     const done = setSeen(e, episodes, [ep], true, { date, diary: ep });
@@ -158,7 +158,7 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
         <div className="relative overflow-hidden">
           {e.poster && <img src={e.poster} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-2xl" />}
           <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-bg/40 to-bg" />
-          <div className="relative px-5 pb-5" style={{ paddingTop: "max(14px, var(--euclid-capsule-height, 0px))" }}>
+          <div className="relative px-5 pb-5" style={{ paddingTop: "max(14px, var(--lineform-capsule-height, 0px))" }}>
             <BackButton onClick={nav.pop} />
             <div className="mt-4 flex items-end gap-4">
               <Poster src={info?.poster ?? e.poster} title={e.title} width={118} className="shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]" />
@@ -225,7 +225,7 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
               <div className="space-y-2">
                 <GoldButton
                   onClick={() => {
-                    euclid.haptics.notification("success");
+                    lineform.haptics.notification("success");
                     const done = logWatch(e, today());
                     toast("Logged for today", { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
                   }}
@@ -478,7 +478,7 @@ function useDragMark(list: Episode[], p: Progress, commit: (eps: Episode[], mark
     const i = rowAt(d.x, d.y);
     if (i !== null && i !== d.to) {
       d.to = i;
-      euclid.haptics.selection();
+      lineform.haptics.selection();
       setPaint({ from: d.from, to: i, mark: d.mark });
     }
   };
@@ -534,7 +534,7 @@ function useDragMark(list: Episode[], p: Progress, commit: (eps: Episode[], mark
         d.active = true;
         // Capture only now: capturing on press would send a plain tap's click to this wrapper, not the check.
         ev.currentTarget.setPointerCapture(ev.pointerId);
-        euclid.haptics.selection();
+        lineform.haptics.selection();
         setPaint({ from: d.from, to: d.from, mark: d.mark });
         d.raf = requestAnimationFrame(tick);
       }
@@ -575,7 +575,7 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
   const toast = useToast();
   const range = (eps: Episode[]) => (eps.length === 1 ? epLabel(eps[0]!) : `S${eps[0]!.season} E${eps[0]!.number}–E${eps.at(-1)!.number}`);
   const drag = useDragMark(list, p, (eps, mark) => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     const done = setSeen(e, episodes, eps, mark);
     done.catch((x: Error) => toast(x.message));
     toast(`${mark ? "Marked" : "Unmarked"} ${range(eps)}`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
@@ -600,7 +600,7 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
             <button
               key={s}
               data-season={s}
-              onClick={() => (euclid.haptics.selection(), setSeason(s))}
+              onClick={() => (lineform.haptics.selection(), setSeason(s))}
               className={`shrink-0 rounded-2xl px-4 pt-2.5 pb-2 text-left transition ${on ? "bg-ink text-bg" : "bg-card text-ink"}`}
             >
               <p className="text-[14px] font-bold whitespace-nowrap">Season {s}</p>
@@ -660,7 +660,7 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
 function SeasonAction({ e, season, allSeen, aired: list, episodes }: { e: Doc<Entry>; season: number; allSeen: boolean; aired: Episode[]; episodes: Episode[] }) {
   const toast = useToast();
   const go = () => {
-    euclid.haptics.notification("success");
+    lineform.haptics.notification("success");
     const done = setSeen(e, episodes, list, !allSeen);
     done.catch((x: Error) => toast(x.message));
     toast(allSeen ? `Season ${season} unmarked` : `Season ${season} watched`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
@@ -689,7 +689,7 @@ function Rating({ e, highlight, onRate, onGiveUp }: { e: Entry; highlight: boole
   };
   const move = (n: number) => {
     if (n === sliding) return;
-    euclid.haptics.selection();
+    lineform.haptics.selection();
     setSliding(n);
   };
   return (
@@ -742,7 +742,7 @@ function Rating({ e, highlight, onRate, onGiveUp }: { e: Entry; highlight: boole
           );
         })}
       </div>
-      <button onClick={() => (euclid.haptics.selection(), onGiveUp(!gaveUp))} className="mt-1 -ml-1 h-10 px-1 text-[14px] font-semibold text-muted active:opacity-60">
+      <button onClick={() => (lineform.haptics.selection(), onGiveUp(!gaveUp))} className="mt-1 -ml-1 h-10 px-1 text-[14px] font-semibold text-muted active:opacity-60">
         {gaveUp ? "Pick it back up" : "I gave up on it"}
       </button>
     </section>

@@ -1,6 +1,6 @@
 // Builds app source in the browser (ADR-017). Runs in a Web Worker so the zero-delay timer shim esbuild-wasm needs
 // can't affect the shell's UI thread.
-import { build, installFastZeroTimers, type BuildOptions, type Snapshot } from "@euclid/builder";
+import { build, installFastZeroTimers, type BuildOptions, type Snapshot } from "@lineform/builder";
 import * as esbuild from "esbuild-wasm/esm/browser.js";
 
 installFastZeroTimers();

@@ -1,13 +1,13 @@
 {
-  "name": "@euclid/example-pantry",
+  "name": "@lineform/example-pantry",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/sdk": "workspace:*",
-    "@euclid/ui": "workspace:*",
+    "@lineform/sdk": "workspace:*",
+    "@lineform/ui": "workspace:*",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -16,7 +16,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2",
-    "@euclid/card": "workspace:*",
-    "@euclid/server": "workspace:*"
+    "@lineform/card": "workspace:*",
+    "@lineform/server": "workspace:*"
   }
 }

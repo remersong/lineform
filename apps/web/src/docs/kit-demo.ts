@@ -1,6 +1,6 @@
 // The UI kit's live demos: one small Lineform app, built in the browser once (the editor's live-preview build) and shown
 // in a phone-sized frame per component. Each frame picks its demo from <html data-demo="…">.
-const APP = String.raw`import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Stepper, SwipeRow, TabBar, Toggle, ToastProvider, useNavigator, useToast } from "@euclid/ui";
+const APP = String.raw`import { Navigator, PullToRefresh, Screen, Scroll, Segmented, Sheet, Stepper, SwipeRow, TabBar, Toggle, ToastProvider, useNavigator, useToast } from "@lineform/ui";
 import { House, Search, User } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -146,11 +146,11 @@ export function App() {
 `;
 
 export const KIT_DEMO_FILES: Record<string, string> = {
-  "euclid.json": JSON.stringify({ name: "UI kit", icon: "sparkles", color: "#2563eb", collections: {} }, null, 2),
+  "lineform.json": JSON.stringify({ name: "UI kit", icon: "sparkles", color: "#2563eb", collections: {} }, null, 2),
   "index.html":
     '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <title>UI kit</title>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n',
   "src/main.tsx":
-    'import "@euclid/sdk";\nimport { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./index.css";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n',
+    'import "@lineform/sdk";\nimport { createRoot } from "react-dom/client";\nimport { App } from "./App";\nimport "./index.css";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n',
   "src/index.css": '@import "tailwindcss";\n\nhtml, body, #root { height: 100%; }\nbody { background: #f2f2f7; color: #0f172a; font-family: system-ui, -apple-system, sans-serif; }\n',
   "src/css.d.ts": 'declare module "*.css";\n',
   "src/App.tsx": APP,

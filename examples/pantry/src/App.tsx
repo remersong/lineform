@@ -1,12 +1,12 @@
-import { euclid, type Doc } from "@euclid/sdk";
-import { useEuclid, useMembers } from "@euclid/sdk/react";
-import { Screen, Scroll, Sheet, SwipeRow, ToastProvider, useToast } from "@euclid/ui";
+import { lineform, type Doc } from "@lineform/sdk";
+import { useLineform, useMembers } from "@lineform/sdk/react";
+import { Screen, Scroll, Sheet, SwipeRow, ToastProvider, useToast } from "@lineform/ui";
 import { Check, ChevronDown, Home, Plus, UserPlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { addItem, clearGot, removeItem, toggleItem, useItems, type Item } from "./data";
 
 export function App() {
-  const { ready, error } = useEuclid();
+  const { ready, error } = useLineform();
   if (error) return <p className="p-6 text-red-700">{error.message}</p>;
   if (!ready) return null;
   return (
@@ -43,17 +43,17 @@ function List() {
   return (
     <Screen>
       <Scroll>
-        <div className="px-5 pb-16" style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))" }}>
-          <header className="flex items-center gap-3" style={{ paddingRight: "var(--euclid-capsule-width, 0px)" }}>
+        <div className="px-5 pb-16" style={{ paddingTop: "max(24px, var(--lineform-capsule-height, 0px))" }}>
+          <header className="flex items-center gap-3" style={{ paddingRight: "var(--lineform-capsule-width, 0px)" }}>
             <button onClick={() => setHouseholds(true)} className="flex min-w-0 items-center gap-1.5 text-left active:opacity-60">
-              <h1 className="truncate text-[30px] font-extrabold tracking-tight text-[#14321f]">{euclid.group?.name ?? "Pantry"}</h1>
+              <h1 className="truncate text-[30px] font-extrabold tracking-tight text-[#14321f]">{lineform.group?.name ?? "Pantry"}</h1>
               <ChevronDown size={22} strokeWidth={2.6} className="mt-1 shrink-0 text-[#15803d]" />
             </button>
           </header>
           <div className="mt-2 flex items-center gap-2">
             <button
               aria-label="People in this household"
-              onClick={() => euclid.people.open({ title: `${euclid.group?.name ?? "Household"} people`, message: "Everyone here shares this list." })}
+              onClick={() => lineform.people.open({ title: `${lineform.group?.name ?? "Household"} people`, message: "Everyone here shares this list." })}
               className="flex -space-x-1.5 active:opacity-70"
             >
               {people?.map((p) => (
@@ -62,7 +62,7 @@ function List() {
                 </span>
               ))}
             </button>
-            <button onClick={() => euclid.people.invite()} className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-[#15803d] shadow-sm active:scale-95">
+            <button onClick={() => lineform.people.invite()} className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-[#15803d] shadow-sm active:scale-95">
               <UserPlus size={15} /> Add people
             </button>
           </div>
@@ -118,18 +118,18 @@ function Rows({ items }: { items: Doc<Item>[] }) {
   );
 }
 
-/** Switch households, or start a new one (euclid.groups). */
+/** Switch households, or start a new one (lineform.groups). */
 function Households({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [list, setList] = useState<Awaited<ReturnType<typeof euclid.groups.list>> | null>(null);
+  const [list, setList] = useState<Awaited<ReturnType<typeof lineform.groups.list>> | null>(null);
   const [name, setName] = useState("");
   useEffect(() => {
-    if (open) euclid.groups.list().then(setList, () => setList([]));
+    if (open) lineform.groups.list().then(setList, () => setList([]));
   }, [open]);
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const group = await euclid.groups.create(name.trim());
-    await euclid.groups.open(group.id);
+    const group = await lineform.groups.create(name.trim());
+    await lineform.groups.open(group.id);
   };
   return (
     <Sheet open={open} onClose={onClose} label="Households">
@@ -139,7 +139,7 @@ function Households({ open, onClose }: { open: boolean; onClose: () => void }) {
         <ul className="mt-4 overflow-hidden rounded-2xl bg-slate-50">
           {list?.map((s) => (
             <li key={s.id} className="border-t border-slate-200/70 first:border-0">
-              <button onClick={() => (s.current ? onClose() : euclid.groups.open(s.id))} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+              <button onClick={() => (s.current ? onClose() : lineform.groups.open(s.id))} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                 <Home size={18} className="text-[#15803d]" />
                 <span className="flex-1">
                   <span className="block font-semibold">{s.name}</span>

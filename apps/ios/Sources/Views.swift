@@ -304,8 +304,8 @@ struct RunnerView: View {
         // The hub's control: top-right, centered in the row under the status bar (docs/ios.md).
         .overlay { AppPanel(app: app, open: $panelOpen) }
         .task {
-            // For automated runs (sim screenshots): EuclidAppScreen = panel | dial.
-            guard let screen = UserDefaults.standard.string(forKey: "EuclidAppScreen") else { return }
+            // For automated runs (sim screenshots): LineformAppScreen = panel | dial.
+            guard let screen = UserDefaults.standard.string(forKey: "LineformAppScreen") else { return }
             try? await Task.sleep(for: .seconds(3))
             if screen == "panel" { withAnimation { panelOpen = true } }
             if screen.hasPrefix("switch:"), let target = host.cache.savedLibrary().first(where: { $0.slug == String(screen.dropFirst(7)) }) {
@@ -396,7 +396,7 @@ struct AccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var inviteLink = ""
     @State private var hexField = ""
-    @State private var deleting = UserDefaults.standard.string(forKey: "EuclidScreen") == "account:delete"
+    @State private var deleting = UserDefaults.standard.string(forKey: "LineformScreen") == "account:delete"
 
     var body: some View {
         VStack(spacing: 0) {

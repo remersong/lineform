@@ -25,7 +25,7 @@ async function world() {
   const dep = (
     await call("POST", `/v1/apps/${app.id}/deployments`, {
       token: owner.token,
-      body: { files: { "euclid.json": MANIFEST, "src/main.tsx": "" } },
+      body: { files: { "lineform.json": MANIFEST, "src/main.tsx": "" } },
     })
   ).json;
   await uploadBundle(owner.token, dep.id, await fakeBundle());
@@ -229,7 +229,7 @@ describe("export", () => {
     const res = await call("GET", `/v1/apps/${fresh.app.id}/export`, { token: fresh.owner.token });
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toMatch(/attachment; filename=".+-export\.json"/);
-    expect(res.json.liveVersion.source["euclid.json"]).toContain("Data test");
+    expect(res.json.liveVersion.source["lineform.json"]).toContain("Data test");
     expect(res.json.data.notes.map((d: { text: string }) => d.text)).toEqual(["alice private"]);
     expect(res.json.data.quotes[0].total).toBe(5);
     expect(res.json.data.board).toBeUndefined();

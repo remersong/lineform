@@ -1,11 +1,11 @@
 // Getting an app's code out of Lineform (zip download) and back in (zip or folder upload).
-import { selectSourceFiles } from "@euclid/contracts";
+import { selectSourceFiles } from "@lineform/contracts";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { api, type App, type Deployment } from "./api";
 
 /** Recorded in every download, so an upload can tell which app and version the files started from. */
 export type DownloadOrigin = { appId: string; deploymentId: string; number: number };
-const ORIGIN_FILE = ".euclid/download.json";
+const ORIGIN_FILE = ".lineform/download.json";
 
 export async function downloadVersion(app: App, dep: Pick<Deployment, "id" | "number">) {
   const { files } = await api.source(dep.id);

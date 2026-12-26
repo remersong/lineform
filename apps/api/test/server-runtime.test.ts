@@ -3,18 +3,18 @@ import { describe, expect, it } from "vitest";
 import { hostAllowed } from "../src/server-runtime";
 import { BASE, MANIFEST, addMember, call, fakeBundle, raw, signIn, uploadBundle } from "./helpers";
 
-// A backend as the builder would produce it (serve() from @euclid/server does this dispatch in real apps).
+// A backend as the builder would produce it (serve() from @lineform/server does this dispatch in real apps).
 const SERVER = `export default {
   async fetch(req, env) {
-    const user = JSON.parse(req.headers.get("x-euclid-user"));
+    const user = JSON.parse(req.headers.get("x-lineform-user"));
     const path = new URL(req.url).pathname;
-    if (path === "/add") return Response.json(await env.EUCLID.insert("doses", { n: 1 }, { as: user.id }));
-    if (path === "/add-as-app") return Response.json(await env.EUCLID.insert("doses", { n: 2 }));
+    if (path === "/add") return Response.json(await env.LINEFORM.insert("doses", { n: 1 }, { as: user.id }));
+    if (path === "/add-as-app") return Response.json(await env.LINEFORM.insert("doses", { n: 2 }));
     if (path === "/count") return Response.json({
-      n: await env.EUCLID.count("doses"), user, kind: req.headers.get("x-euclid-kind"),
-      sawAuth: req.headers.has("authorization"), spoof: req.headers.get("x-euclid-evil"), me: await env.EUCLID.whoami(),
+      n: await env.LINEFORM.count("doses"), user, kind: req.headers.get("x-lineform-kind"),
+      sawAuth: req.headers.has("authorization"), spoof: req.headers.get("x-lineform-evil"), me: await env.LINEFORM.whoami(),
     });
-    if (path === "/undeclared") return Response.json(await env.EUCLID.count("secrets"));
+    if (path === "/undeclared") return Response.json(await env.LINEFORM.count("secrets"));
     if (path === "/outside") return new Response(String((await fetch("https://evil.example.org/")).status));
     if (path === "/service") { const r = await fetch("https://api.example-movies.com/v1/search?q=dune"); return new Response(r.status + " " + (await r.text())); }
     return new Response("nope", { status: 404 });
@@ -28,10 +28,10 @@ async function world(withServer = true, manifest = MANIFEST, code = SERVER) {
   const alice = await signIn("alice");
   const bob = await signIn("bob");
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Server test" } })).json;
-  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": manifest, "src/main.tsx": "" } } })).json;
+  const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": manifest, "src/main.tsx": "" } } })).json;
   const bundle = await fakeBundle();
   if (withServer) {
-    const { sha256Hex } = await import("@euclid/contracts");
+    const { sha256Hex } = await import("@lineform/contracts");
     const bytes = new TextEncoder().encode(code);
     bundle.files["server/index.js"] = code;
     bundle.filesJson.push({ path: "server/index.js", sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });
@@ -65,7 +65,7 @@ describe("app backends (ADR-031)", () => {
     expect(added.ownerId).toBe(alice.accountId);
 
     // The server sees every document (Bob can't see Alice's private dose, but the server counts it).
-    const seen = await (await server(app.id, "/count", b, { headers: { "x-euclid-evil": "1", "x-euclid-user": '{"id":"forged"}' } })).json<Record<string, unknown>>();
+    const seen = await (await server(app.id, "/count", b, { headers: { "x-lineform-evil": "1", "x-lineform-user": '{"id":"forged"}' } })).json<Record<string, unknown>>();
     expect(seen).toMatchObject({ n: 1, kind: "request", sawAuth: false, spoof: null, me: { appId: app.id, env: "prod" } });
     expect((seen.user as { id: string }).id).toBe(bob.accountId);
 
@@ -107,7 +107,7 @@ describe("app backends (ADR-031)", () => {
 // The sharing toolkit (ADR-033 P5): an app with its own rules (join with a code and approval, a space per project).
 const TOOLKIT = `export default {
   async fetch(req, env) {
-    const e = env.EUCLID;
+    const e = env.LINEFORM;
     const url = new URL(req.url);
     const q = (k) => url.searchParams.get(k);
     try {

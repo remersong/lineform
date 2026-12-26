@@ -1,10 +1,10 @@
 import Foundation
 import WebKit
 
-/// Serves `euclid://<appId>/<path>` from `<root>/<appId>/<path>`, the way the real hub serves cached bundles.
+/// Serves `lineform://<appId>/<path>` from `<root>/<appId>/<path>`, the way the real hub serves cached bundles.
 /// Unknown extensionless paths fall back to index.html so client-side routes work.
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "euclid"
+    static let scheme = "lineform"
 
     let root: URL
     let csp: String

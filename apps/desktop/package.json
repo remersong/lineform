@@ -1,5 +1,5 @@
 {
-  "name": "@euclid/desktop",
+  "name": "@lineform/desktop",
   "private": true,
   "type": "module",
   "main": "dist/main.mjs",
@@ -9,14 +9,14 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@euclid/builder": "workspace:*",
-    "@euclid/contracts": "workspace:*",
-    "@euclid/local": "workspace:*",
+    "@lineform/builder": "workspace:*",
+    "@lineform/contracts": "workspace:*",
+    "@lineform/local": "workspace:*",
     "esbuild": "0.28.2"
   },
   "devDependencies": {
-    "@euclid/bridge": "workspace:*",
-    "@euclid/shell-kit": "workspace:*",
+    "@lineform/bridge": "workspace:*",
+    "@lineform/shell-kit": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

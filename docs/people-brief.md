@@ -48,11 +48,11 @@ someone; having the app is what "being in the app" means.
 ## What's built today (live)
 - Accounts; app members with roles owner/admin/member; invite links with codes and optional approval.
 - Lineform-wide connections plus connections per app; connection requests; People pages (web and iPhone).
-- Sharing presets in `euclid.json` (`together`, `community`/`pairs`, `circles`, `spaces`, `solo`) and per-collection
+- Sharing presets in `lineform.json` (`together`, `community`/`pairs`, `circles`, `spaces`, `solo`) and per-collection
   access modes (`private`, `shared`, `collect`, `readonly`).
 - Groups as "spaces" (each with its own people and data), switched per session.
-- SDK: `euclid.members()`, `euclid.people.open/invite/connect/pick/request/accept/decline/disconnect`,
-  `euclid.space(s)`; the shell shows notices for actions apps take.
+- SDK: `lineform.members()`, `lineform.people.open/invite/connect/pick/request/accept/decline/disconnect`,
+  `lineform.space(s)`; the shell shows notices for actions apps take.
 - Server: `ctx.members`, `ctx.spaces`, `ctx.invites`, `ctx.people`.
 - Examples: Ballot (open), Picks (connections-only), Pantry (a group per household).
 
