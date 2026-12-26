@@ -22,7 +22,7 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const [link, setLink] = useState<string | null>(null);
-  // "friends" apps: whether whoever you share it with is connected with you.
+  // "connections" apps: whether you and whoever gets it see each other's things.
   const [connectOnShare, setConnectOnShare] = useState(false);
   const [connectUs, setConnectUs] = useState(true);
 
@@ -108,10 +108,10 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
         {connectOnShare && (
           <label className="flex items-center gap-3">
             <span className="min-w-0 flex-1 text-sm">
-              Connect us
+              Share with each other
               <span className="block text-xs text-muted">{connectUs ? `You'll see each other's things in ${app.name}, unless they say no.` : `They get ${app.name}, but you won't see each other's things.`}</span>
             </span>
-            <Switch checked={connectUs} onChange={(on) => (setConnectUs(on), setLink(null))} label="Connect us" />
+            <Switch checked={connectUs} onChange={(on) => (setConnectUs(on), setLink(null))} label="Share with each other" />
           </label>
         )}
         <form onSubmit={add} className="flex gap-2">

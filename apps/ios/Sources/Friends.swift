@@ -45,7 +45,7 @@ struct Friends: Decodable {
     var waiting: Int { incoming.count + asks.count + friends.filter(\.isNew).count }
 }
 
-/// Someone inviting you to an app (ADR-037), or if you have it, to connect in it. `connectUs`: accepting can connect you.
+/// Someone inviting you to an app (ADR-037), or if you have it, to share in it. `connectUs`: accepting can also start sharing.
 struct AppInvitation: Decodable, Identifiable {
     let id: String; let app: ProfileApp; let space: String?; let role: String; let from: Person; let alreadyIn: Bool; let connectUs: Bool
 }
@@ -113,7 +113,7 @@ struct InvitationList: View {
     @EnvironmentObject private var session: Session
     let invitations: [AppInvitation]
     let answered: () async -> Void
-    /// The ones where you turned connecting off.
+    /// The ones where you turned sharing off.
     @State private var apart: Set<String> = []
     @State private var busy: String?
     @State private var error: String?
@@ -139,7 +139,7 @@ struct InvitationList: View {
             IconView(design: i.app.design, size: 48, depth: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(i.app.name).font(.hub(size: 16, weight: .semibold))
-                Text("\(i.from.name) \(i.alreadyIn ? "wants to connect" : i.space.map { "invited you to \($0)" } ?? (i.role == "admin" ? "invited you to help run it" : "invited you"))")
+                Text("\(i.from.name) \(i.alreadyIn ? "wants to share with you" : i.space.map { "invited you to \($0)" } ?? (i.role == "admin" ? "invited you to help run it" : "invited you"))")
                     .font(.hub(size: 14)).foregroundStyle(.secondary)
                 if i.connectUs && !i.alreadyIn {
                     HStack {
@@ -150,7 +150,7 @@ struct InvitationList: View {
                     .padding(.top, 8)
                 }
                 HStack(spacing: 8) {
-                    pill(i.alreadyIn ? "Connect" : "Accept", strong: true) { answer(i, true) }
+                    pill(i.alreadyIn ? "Share" : "Accept", strong: true) { answer(i, true) }
                     pill("Decline", strong: false) { answer(i, false) }
                 }
                 .disabled(busy != nil).opacity(busy == i.id ? 0.5 : 1).padding(.top, 8)
@@ -227,16 +227,16 @@ struct PeoplePage: View {
                     pill("Decline", strong: false) { act { try await session.api.answerJoinRequest(r, approve: false) } }
                 }
             }
-            section("Asking to connect in an app", connecting) { r in
+            section("Asking to share with you", connecting) { r in
                 row(r.personId, r.name, nil, note: r.app.map { "To see each other's things in \($0)" }) {
-                    pill("Connect", strong: true) { act { try await session.api.acceptConnection(from: r.personId, inApp: r.appId) } }
+                    pill("Share", strong: true) { act { try await session.api.acceptConnection(from: r.personId, inApp: r.appId) } }
                     pill("Decline", strong: false) { act { try await session.api.dropConnectionRequest(r.personId, inApp: r.appId) } }
                 }
             }
-            section("Connected by an app", introduced) { p in
-                row(p.personId, p.name, nil, note: "\(p.app) connected you") {
+            section("Introduced by an app", introduced) { p in
+                row(p.personId, p.name, nil, note: "\(p.app) introduced you") {
                     pill("OK", strong: true) { act { try await session.api.seen(p) } }
-                    pill("Disconnect", strong: false) { act { try await session.api.disconnect(p.personId, inApp: p.appId) } }
+                    pill("Undo", strong: false) { act { try await session.api.disconnect(p.personId, inApp: p.appId) } }
                 }
             }
             if let people {
@@ -254,7 +254,7 @@ struct PeoplePage: View {
                 section("Invited to an app", invited) { i in
                     line(i.to.id, i.to.name, i.to.picture, note: i.space.map { "\($0) in \(i.app.name)" } ?? i.app.name) { pill("Cancel", strong: false) { act { try await session.api.cancelInvitation(i.id) } } }
                 }
-                section("Waiting to connect", outgoing) { r in
+                section("Asked to share", outgoing) { r in
                     line(r.personId, r.name, nil, note: r.app) { pill("Cancel", strong: false) { act { try await session.api.dropConnectionRequest(r.personId, inApp: r.appId) } } }
                 }
                 section("Blocked", blocked) { p in

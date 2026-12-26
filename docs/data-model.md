@@ -193,10 +193,10 @@ create table join_requests (id text primary key, invite_id text, app_id text, sp
 create table app_connections (app_id text, a text, b text, created_at text, primary key (app_id, a, b), check (a < b));
 ```
 Backfilled for every Lineform connection in every app both people were already in, so nothing changed for existing
-apps. `connections` stays the Lineform-wide list (friends and suggestions, see 0018); `app_connections` is what "friends" apps go by.
+apps. `connections` stays the Lineform-wide list (friends and suggestions, see 0018); `app_connections` is what "connections" apps go by.
 
 ```sql
--- migration 0016: "on" and "sent" collections, Connect us (ADR-034)
+-- migration 0016: "on" and "sent" collections, connect_us (ADR-034)
 alter table documents add column on_collection text;     -- the item this one belongs to
 alter table documents add column on_id text;
 alter table documents add column root_collection text;   -- the first item of the chain, which decides who sees it
@@ -263,7 +263,7 @@ directions and any removal.
 | Mode | Read | Create | Update / delete | Use case |
 |---|---|---|---|---|
 | `private` | own docs | any member | own docs | each person's own notes |
-| `shared` | all docs; in "friends" apps, own and friends' | any member | own docs; admin+ any, except in "friends" apps | shared lists |
+| `shared` | all docs; in "connections" apps, own and connections' | any member | own docs; admin+ any, except in "connections" apps | shared lists |
 | `sent` | docs you wrote or were sent | any member | own docs | messages |
 | `collect` | own docs; admin+ all | any member | own docs; admin+ any | quote tool: employees submit, owner sees everything |
 | `readonly` | all docs | admin+ | admin+ | price list or catalog maintained by the owner |

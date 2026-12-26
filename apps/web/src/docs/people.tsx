@@ -97,7 +97,7 @@ const SNAPS = "#be185d"; // the example app's color
 type Level = "ready" | "words" | "own";
 
 const LEVELS: { id: Level; label: string; say: string; code: string }[] = [
-  { id: "ready", label: "Use ours", say: "Opens a screen in your app's color with the people in the app, requests to connect, and a button to add people.", code: `<button onClick={() => euclid.people.open()}>Friends</button>` },
+  { id: "ready", label: "Use ours", say: "Opens a screen in your app's color with the people in the app, requests, a Share button for each person, and a button to add people.", code: `<button onClick={() => euclid.people.open()}>People</button>` },
   { id: "words", label: "Use ours, in your words", say: "The same screen, with your own title and message.", code: `euclid.people.open({
   title: "Your circle",
   message: "Only your circle sees your photos.",
@@ -109,7 +109,7 @@ const LEVELS: { id: Level; label: string; say: string; code: string }[] = [
     {p.connection === "none" && <button onClick={() => euclid.people.request(p.id)}>Say hi</button>}
     {p.connection === "requested" && "Waiting"}
     {p.connection === "incoming" && <button onClick={() => euclid.people.accept(p.id)}>Let in</button>}
-    {p.connection === "connected" && "Friends"}
+    {p.connection === "connected" && <button onClick={() => euclid.people.disconnect(p.id)}>Leave the crew</button>}
   </Bubble>
 ))}` },
 ];
@@ -135,16 +135,16 @@ function OurScreen({ status, set, title, message }: ScreenProps & { title: strin
     <div className="rounded-[22px] bg-menu p-4 shadow-xl ring-1 ring-line">
       <p className="text-[18px] font-extrabold tracking-tight">{title}</p>
       {message && <p className="mt-0.5 text-[13.5px] leading-snug text-muted">{message}</p>}
-      {asking.length > 0 && <p className={head}>Asking to connect</p>}
+      {asking.length > 0 && <p className={head}>Asking to share with you</p>}
       {asking.map((f) => row(f, <>
-        <button onClick={() => set(f.id, "connected")} className={fill} style={{ background: SNAPS }}>Connect</button>
+        <button onClick={() => set(f.id, "connected")} className={fill} style={{ background: SNAPS }}>Share</button>
         <button onClick={() => set(f.id, "none")} className="h-8 text-[13px] font-semibold text-muted">Decline</button>
       </>))}
       <p className={head}>In Snaps</p>
       {FRIENDS.filter((f) => status[f.id] !== "incoming").map((f) => row(f,
-        status[f.id] === "connected" ? <span className="flex items-center gap-1 text-[13px] font-semibold text-muted"><Check className="size-3.5" /> Connected</span>
+        status[f.id] === "connected" ? <button aria-label={`Stop sharing with ${f.name}`} onClick={() => set(f.id, "none")} className="flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink"><Check className="size-3.5" /> Sharing</button>
         : status[f.id] === "requested" ? <span className="text-[13px] font-semibold text-muted">Asked</span>
-        : <button onClick={() => set(f.id, "requested")} className={fill} style={{ background: SNAPS }}>Connect</button>,
+        : <button onClick={() => set(f.id, "requested")} className={fill} style={{ background: SNAPS }}>Share</button>,
       ))}
       <p className="mt-2 flex h-10 items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-white" style={{ background: SNAPS }}><UserPlus className="size-4" /> Add people</p>
     </div>
@@ -162,8 +162,10 @@ function OwnScreen({ status, set }: ScreenProps) {
             <div key={f.id} className="flex flex-col items-center gap-1.5">
               <span className={`rounded-full p-1 ${s === "connected" ? "bg-[#fda4c4]" : "bg-white/15"}`}><Avatar f={f} size={58} /></span>
               <span className="text-[14px] font-semibold">{f.name}</span>
-              {s === "connected" || s === "requested" ? (
-                <span className="grid h-8 place-items-center text-[13px] text-white/70">{s === "connected" ? "Friends" : "Waiting"}</span>
+              {s === "requested" ? (
+                <span className="grid h-8 place-items-center text-[13px] text-white/70">Waiting</span>
+              ) : s === "connected" ? (
+                <button onClick={() => set(f.id, "none")} className="h-8 text-[12.5px] text-white/70 hover:text-white">Leave the crew</button>
               ) : (
                 <button onClick={() => set(f.id, s === "incoming" ? "connected" : "requested")} className="h-8 rounded-full bg-white px-3 text-[13px] font-bold text-[#2a0f1e]">{s === "incoming" ? "Let in" : "Say hi"}</button>
               )}
@@ -194,7 +196,7 @@ function Screens() {
 
 // --- The four kinds of app ---
 
-type Kind = "personal" | "everyone" | "groups" | "friends";
+type Kind = "personal" | "everyone" | "groups" | "connections";
 const both = (a: Item, b: Item) => [a, b];
 const J: Record<Who, Item> = { you: { by: "you", text: "Slept well" }, joe: { by: "joe", text: "Long run" }, eva: { by: "eva", text: "New job!" } };
 const POLL: Record<Who, Item> = { you: { by: "you", text: "Pizza or tacos?" }, joe: { by: "joe", text: "Beach day?" }, eva: { by: "eva", text: "Best movie?" } };
@@ -230,11 +232,11 @@ const KINDS: { id: Kind; label: string; what: string; share: string; code: strin
     ties: [{ from: 0, to: 2, text: "Your flat" }, { from: 2, to: 3, text: "Eva's flat" }],
   },
   {
-    id: "friends",
-    label: "Friends",
-    what: "A photo app. You're connected with Joe, and Joe with Eva. You and Eva aren't connected, so you don't see each other's photos.",
+    id: "connections",
+    label: "Connections",
+    what: "A photo app where people choose who they share with. You're connected with Joe, and Joe with Eva. You and Eva aren't connected, so you don't see each other's photos.",
     share: "You're connected with them, unless either of you turns that off.",
-    code: `"sharing": "friends",\n"collections": { "photos": { "access": "shared" } }`,
+    code: `"sharing": "connections",\n"collections": { "photos": { "access": "shared" } }`,
     show: { you: both(PHOTO.you, PHOTO.joe), joe: [PHOTO.you, PHOTO.joe, PHOTO.eva], eva: both(PHOTO.joe, PHOTO.eva) },
     ties: [{ from: 0.5, to: 1.5, text: "Connected" }, { from: 1.5, to: 2.5, text: "Connected" }],
   },
@@ -258,9 +260,9 @@ function Kinds() {
 
 const STEPS: { say: string; pairs: [Who, Who][] }[] = [
   { say: "You made a photo app. Nobody else has it yet.", pairs: [] },
-  { say: "You share it with Joe and leave “Connect us” on. You see each other's photos.", pairs: [["you", "joe"]] },
+  { say: "You share it with Joe and leave “Share with each other” on. You see each other's photos.", pairs: [["you", "joe"]] },
   { say: "Joe shares it with Eva. They're connected. You and Eva aren't.", pairs: [["you", "joe"], ["joe", "eva"]] },
-  { say: "You see Eva's comment on Joe's photo and ask to connect. She accepts, and now you see each other's photos too.", pairs: [["you", "joe"], ["joe", "eva"], ["you", "eva"]] },
+  { say: "You see Eva's comment on Joe's photo and ask to share. She accepts, and now you see each other's photos too.", pairs: [["you", "joe"], ["joe", "eva"], ["you", "eva"]] },
 ];
 
 function Connecting() {
@@ -301,7 +303,7 @@ const TALK = [
   {
     id: "message",
     label: "A message",
-    say: "You start a chat with Joe. Eva is Joe's friend, but the chat wasn't sent to her, so she sees nothing.",
+    say: "You start a chat with Joe. Eva is connected with Joe, but the chat wasn't sent to her, so she sees nothing.",
     show: { you: DM, joe: DM, eva: [] },
     code: `"chats":    { "access": "sent" },   // only the people it's sent to\n"messages": { "on": "chats" }       // whoever sees the chat sees its messages`,
   },
@@ -345,32 +347,32 @@ await euclid.people.invite();                     // the share screen`,
     label: "Mini Instagram",
     json: `{
   "name": "Snaps",
-  "sharing": "friends",
+  "sharing": "connections",
   "collections": {
     "photos":   { "access": "shared" },
     "comments": { "on": "photos" },
     "likes":    { "on": "photos" }
   }
 }`,
-    code: `const { data: feed } = useQuery("photos");        // yours and your friends'
+    code: `const { data: feed } = useQuery("photos");        // yours and your connections'
 const { data: comments } = useQuery("comments", { where: { on: photo.id } });
 
 await euclid.data.insert("photos", { caption: "Lake day" });
 await euclid.data.insert("comments", { text: "Jealous!" }, { on: photo.id });
-await euclid.people.open();                       // friends, requests, find people`,
+await euclid.people.open();                       // who you share with, requests, add people`,
   },
   {
     id: "chat",
     label: "Messaging",
     json: `{
   "name": "Chatter",
-  "sharing": "friends",
+  "sharing": "connections",
   "collections": {
     "chats":    { "access": "sent" },
     "messages": { "on": "chats" }
   }
 }`,
-    code: `const people = await euclid.people.pick({ title: "New chat" });   // one friend or ten
+    code: `const people = await euclid.people.pick({ title: "New chat" });   // one person or ten
 const chat = await euclid.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
 
 await euclid.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });`,
@@ -427,8 +429,8 @@ export function People() {
         head={["App", "Setting", "What's handled"]}
         rows={[
           ["Roommate chores", <C>"groups"</C>, "Each household has its own members and data. People join one or start their own."],
-          ["Photos for friends", <C>"friends"</C>, "Friend requests, and a feed of only your friends' photos."],
-          ["Group chat", <C>"friends"</C>, "Choosing who to message, and keeping a chat to the people in it."],
+          ["Photos for people you choose", <C>"connections"</C>, "Asking and accepting, and a feed of only the people you share with."],
+          ["Group chat", <C>"connections"</C>, "Choosing who to message, and keeping a chat to the people in it."],
           ["Polls", <C>"everyone"</C>, "Everyone with the app sees every poll, and can change only their own."],
         ]}
       />
@@ -443,18 +445,19 @@ export function People() {
       <Kinds />
       <P>People can change only what they added. For something like a chore list, add <C>"edit": "anyone"</C> so roommates can tick off each other's chores.</P>
 
-      <H>How friends find each other</H>
-      <P>In a friends app, sharing the app connects two people, and people can ask to connect with someone they come across in it.</P>
+      <H>How people get connected</H>
+      <P>In a connections app, sharing the app connects two people, and people can ask someone they come across in it.</P>
+      <P>"Connected" is the word in your code. People using your app see <b>Share</b>, <b>Sharing with Sam</b> and <b>Stop sharing</b> on {NAME}'s screens. Their friends on {NAME} are separate: being friends shows nobody their data, and your app isn't told who they are.</P>
       <Connecting />
       <P>People can also connect in person with a link or QR code, and your app's server can introduce two people, like a match in a game. Connections count only in your app, and either person can end one at any time.</P>
 
       <P>When your server introduces two people, {NAME} tells them both, and either can undo it.</P>
-      <P>There's no list of strangers to look through. In a friends app, people see only their friends, whoever asks to connect, and whoever is behind something they can already see. To show more, set <C>findPeople</C>:</P>
+      <P>There's no list of strangers to look through. In a connections app, people see only their connections, whoever asks them, and whoever is behind something they can already see. To show more, set <C>findPeople</C>:</P>
       <Table
         head={["findPeople", "Who else people see"]}
         rows={[
           ["Leave it out", "Nobody"],
-          [<C>"suggestions"</C>, "Friends of friends, with how many friends they have in common"],
+          [<C>"suggestions"</C>, "People their connections are connected with, and how many they have in common"],
           [<C>"everyone"</C>, "Everyone in the app"],
         ]}
       />
@@ -502,7 +505,7 @@ export default {
 await euclid.data.insert("followers", { personId: sam.id });   // accept Sam`}</Code>
       <P>Accepting someone is a document that <i>you</i> own, so nobody can accept themselves. This short version covers up to 49 accounts; a bigger app would load the feed in parts.</P>
       <P>To use {NAME}'s connections with your own rules, ask for them on the server:</P>
-      <Code lang="ts">{`const friends = await ctx.people.connections(ctx.user!.id);   // their ids
+      <Code lang="ts">{`const connected = await ctx.people.connections(ctx.user!.id);   // their ids
 await ctx.people.connect(a, b);                              // connect two people in the app`}</Code>
 
       <H>Settings and calls for four apps</H>
@@ -515,7 +518,7 @@ await ctx.people.connect(a, b);                              // connect two peop
         head={["Setting", "Who sees it", "Who can change it"]}
         rows={[
           [<C>"access": "private"</C>, "whoever added it", "whoever added it"],
-          [<C>"access": "shared"</C>, "everyone, the group, or friends of whoever added it", "whoever added it. Outside friends apps, the person in charge can too"],
+          [<C>"access": "shared"</C>, "everyone, the group, or connections of whoever added it", "whoever added it. Outside connections apps, the person in charge can too"],
           [<C>"access": "sent"</C>, "whoever added it, and the people it's sent to", "whoever added it"],
           [<C>"on": "photos"</C>, "whoever sees the photo", "whoever added it. The photo's owner can delete it"],
           [<C>"access": "readonly"</C>, "everyone, or the group", "only the person in charge, who is also the only one who can add"],

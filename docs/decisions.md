@@ -37,6 +37,7 @@
 | 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
 | 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks; servers get the same toolkit | Superseded by 034 (accounts, shell-owned screens and the server toolkit still apply) |
 | 034 | People, simpler: `sharing` is `everyone`, `groups` or `friends`; collections add `sent`, `on` another collection, and `"edit": "anyone"`; connections count in one app, and sharing connects two people only if both leave *Connect us* on. The system provides and never takes away: apps can use just the connections, or just the accounts | Accepted (2026-12-26) |
+| 038 | "Friends" are only Lineform friends. The setting is `"sharing": "connections"`, and people using an app see it as sharing: Share, Sharing with, Stop sharing | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -506,3 +507,18 @@ Someone removed over a report still needs one from the owner or an admin.
 **Consequences.** `people.pick` with `include: "connections"` invites friends from outside the app instead of returning them,
 since they aren't in it yet. `people.invite` resolves to how many were invited. Hubs from before this can send invitations but not
 show them, so those people answer on the web. There are no push notifications.
+
+### ADR-038: People share with each other; "friend" means one thing
+**Context.** `"sharing": "friends"` meant people connected in one app, not Lineform friends (ADR-036), so someone could be your
+friend and still have a Connect button, and "3 friends in common" counted connections. Lineform's people screen could connect two
+people but not disconnect them, though ADR-034 says either can at any time.
+**Decision.** The two stay separate, as in ADR-036; only the names change. *Friend* always means a Lineform friend.
+*In code* the in-app one is a connection: `"sharing": "connections"`, matching `connection: "connected"`. *On Lineform's screens*
+it's described by what it does: Share, Sharing with Sam, Stop sharing, and a *Share with each other* switch on invites
+(ADR-034's *Connect us*). An app's server connecting two people is "introduced you".
+*Stop sharing* is on everyone you share with in the people screen, after a confirmation.
+*Friends come first* in that screen, so sharing with several takes a tap each. Apps still aren't told who is a friend.
+`people.pick` takes `include: "friends"` for Lineform friends to invite.
+**Consequences.** `"friends"` still builds, with a warning, and live versions that use it behave the same. The bridge and HTTP API keep
+their names (`people.connect`, `connectUs`, `include: "connections"`), since installed hubs and apps use them. Hubs from before this
+keep the old words.

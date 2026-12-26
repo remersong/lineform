@@ -47,7 +47,7 @@ describe("invitations", () => {
 
   it("after leaving, you can be invited again and find your things, connected again", async () => {
     const [joe, you] = await trio();
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     await addMember(joe, app, you);
     await add(await open(joe, app), "photos", { text: "bike" });
     await add(await open(you, app), "photos", { text: "mine" });

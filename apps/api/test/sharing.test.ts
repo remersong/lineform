@@ -7,7 +7,7 @@ import { accept, add, CARD, del, link, list, makeApp, open, patch, server, SNAPS
 /** Joe made the app and shared it with you and with Eva. */
 async function friends(collections: Json = SNAPS, extra: Json = CARD) {
   const [you, joe, eva] = [await signIn("you"), await signIn("joe"), await signIn("eva")];
-  const app = await makeApp(joe, "friends", collections, extra);
+  const app = await makeApp(joe, "connections", collections, extra);
   await accept(you, await link(joe, app));
   await accept(eva, await link(joe, app));
   return { app, you, joe, eva, y: await open(you, app), j: await open(joe, app), e: await open(eva, app) };
@@ -146,7 +146,7 @@ describe('"edit": "anyone"', () => {
     expect((await patch(y, "albums", evas.id, { text: "x" })).status).toBe(404);
     expect((await del(y, "albums", evas.id)).status).toBe(404);
     expect((await del(y, "albums", album.id)).status).toBe(204);
-    // Without it, only whoever added it, and in a friends app not even the app's owner.
+    // Without it, only whoever added it, and in a connections app not even the app's owner.
     const photo = (await add(y, "photos", { text: "mine" })).json;
     expect((await patch(j, "photos", photo.id, { text: "x" })).status).toBe(403);
   });
@@ -174,7 +174,7 @@ describe('"edit": "anyone"', () => {
 describe("Connect us", () => {
   it("either person can turn it off", async () => {
     const [you, joe, eva, max] = [await signIn("you"), await signIn("joe"), await signIn("eva"), await signIn("max")];
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     await add(await open(joe, app), "photos", { text: "bike" });
 
     const on = await link(joe, app);
@@ -205,7 +205,7 @@ describe("Connect us", () => {
 
   it("accepting an invitation connects you, unless either of you leaves that off", async () => {
     const [joe, max, ann, ben] = [await signIn("joe"), await signIn("max"), await signIn("ann"), await signIn("ben")];
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     await add(await open(joe, app), "photos", { text: "bike" });
     const ask = (u: User, connectUs = true) => call("POST", `/v1/apps/${app}/members`, { token: joe.token, body: { email: u.email, role: "member", connectUs } });
     await ask(max);
@@ -223,7 +223,7 @@ describe("Connect us", () => {
 
   it("requests count in one app only", async () => {
     const [joe, a, b] = [await signIn("joe"), await signIn("ann"), await signIn("ben")];
-    const apps = [await makeApp(joe, "friends", SNAPS, { findPeople: "everyone" }), await makeApp(joe, "friends", SNAPS, { findPeople: "everyone" })];
+    const apps = [await makeApp(joe, "connections", SNAPS, { findPeople: "everyone" }), await makeApp(joe, "connections", SNAPS, { findPeople: "everyone" })];
     for (const app of apps) for (const u of [a, b]) await accept(u, await link(joe, app));
     for (const app of apps) expect((await call("POST", "/v1/connections/requests", { token: a.token, body: { to: b.accountId, appId: app } })).json.status).toBe("requested");
     const status = async (app: string) => ((await call("GET", `/v1/apps/${app}/people`, { token: b.token })).json.people as Json[]).find((p) => p.id === a.accountId)!.connection;
@@ -249,7 +249,7 @@ describe("the app's server", () => {
 describe("old sharing names", () => {
   it("still work", async () => {
     const [joe, you] = [await signIn("joe"), await signIn("you")];
-    for (const [old, now] of [["circles", { connections: true, connectUs: true }], ["together", { connections: false }], ["pairs", { connections: true, connectUs: false }]] as const) {
+    for (const [old, now] of [["friends", { connections: true, connectUs: true }], ["circles", { connections: true, connectUs: true }], ["together", { connections: false }], ["pairs", { connections: true, connectUs: false }]] as const) {
       const app = await makeApp(joe, old, SNAPS);
       await accept(you, await link(joe, app));
       expect((await call("GET", `/v1/apps/${app}/people`, { token: you.token })).json).toMatchObject(now);

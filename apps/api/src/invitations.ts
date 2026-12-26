@@ -75,7 +75,7 @@ invitationRoutes.get("/", async (c) => {
   });
 });
 
-/** The answer. `connectUs: false` takes the app without connecting ("friends" apps). Declining isn't announced. */
+/** The answer. `connectUs: false` takes the app without connecting ("connections" apps). Declining isn't announced. */
 invitationRoutes.post("/:id", async (c) => {
   const db = c.env.DB;
   const me = c.get("account").id;

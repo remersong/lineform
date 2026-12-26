@@ -6,8 +6,8 @@ import { AppIcon, buttonClass, Notice, Page, Spinner, Switch } from "../componen
 import { navigate } from "../router";
 
 /**
- * /invite/<token> or /join/<code>: who invited you to what, and Join. In a friends app, "Connect us"
- * says whether you'll be connected with them, and it works for people who already have the app too. If the invite needs approval, joining asks instead. (Signed-out visitors sign in first.)
+ * /invite/<token> or /join/<code>: who invited you to what, and Join. In a "connections" app, a switch
+ * says whether you'll share with each other, and it works for people who already have the app too. If the invite needs approval, joining asks instead. (Signed-out visitors sign in first.)
  */
 export function Invite({ by }: { by: InviteRef }) {
   const [info, setInfo] = useState<InviteInfo | null>(null);
@@ -66,9 +66,9 @@ export function Invite({ by }: { by: InviteRef }) {
             <Notice>You've asked to join. You'll find {info.app.name} in your apps once someone lets you in.</Notice>
           ) : info.alreadyIn && info.connectUs && info.usable ? (
             <div className="space-y-3">
-              <p className="text-[14.5px]">You already have {info.app.name}. Connect to see each other's things in it?</p>
+              <p className="text-[14.5px]">You already have {info.app.name}. Share with {info.invitedBy} to see each other's things in it?</p>
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
-                Connect with {info.invitedBy}
+                Share with {info.invitedBy}
               </button>
               <button className="text-sm text-muted underline" onClick={() => navigate(`/apps/${info.app.id}`, { replace: true })}>
                 Just open it
@@ -82,7 +82,7 @@ export function Invite({ by }: { by: InviteRef }) {
             <div className="space-y-3">
               {info.connectChoices && info.connectChoices.length > 0 && (
                 <div className="rounded-2xl bg-tile p-3 text-left ring-1 ring-line">
-                  <p className="px-1 pb-2 text-[13.5px] text-muted">You'll be connected with {info.invitedBy}. Also connect with:</p>
+                  <p className="px-1 pb-2 text-[13.5px] text-muted">You'll share with {info.invitedBy}. Also share with:</p>
                   {info.connectChoices.map((p) => {
                     const on = connectWith.includes(p.id);
                     return (
@@ -97,10 +97,10 @@ export function Invite({ by }: { by: InviteRef }) {
               {info.connectUs && (
                 <label className="flex items-center gap-3 rounded-2xl bg-tile p-3.5 text-left ring-1 ring-line">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">Connect with {info.invitedBy}</span>
-                    <span className="block text-[13px] text-muted">{connectUs ? `You'll see each other's things in ${info.app.name}.` : "You can still ask to connect later, in the app."}</span>
+                    <span className="block font-semibold">Share with {info.invitedBy}</span>
+                    <span className="block text-[13px] text-muted">{connectUs ? `You'll see each other's things in ${info.app.name}.` : "You can still ask to share later, in the app."}</span>
                   </span>
-                  <Switch checked={connectUs} onChange={setConnectUs} label={`Connect with ${info.invitedBy}`} />
+                  <Switch checked={connectUs} onChange={setConnectUs} label={`Share with ${info.invitedBy}`} />
                 </label>
               )}
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>

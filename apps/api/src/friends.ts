@@ -232,7 +232,7 @@ friendRoutes.post("/asks/:id", async (c) => {
     const added = await db.prepare("insert or ignore into app_members (app_id, account_id, role) values (?, ?, 'member')").bind(app.id, ask.from_id).run();
     if (added.meta.changes) {
       await connectOnJoin(db, app.id, ask.from_id, null);
-      // Sharing the app isn't sharing your data in it: in a "friends" app they get a request to connect.
+      // Sharing the app isn't sharing your data in it: in a "connections" app they get a request to connect.
       if (sharingOf(await liveManifest(db, app.id)).see === "connections") await requestConnection(db, me, ask.from_id, app.id);
       c.executionCtx.waitUntil(notifyPeople(c.env, app.id));
     }

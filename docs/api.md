@@ -173,14 +173,14 @@ an upgrade.
 
 ## Connections (account auth; ADR-034)
 People you know on Lineform: whoever shared an app with you, and the people in your groups. Names only, never emails.
-They're for quick sharing and never give access to data; what counts in a "friends" app is below, under Friends.
+They're for quick sharing and never give access to data; what counts in a "connections" app is below, under Connections in one app.
 
 | Endpoint | Notes |
 |---|---|
 | `GET /v1/connections` | Your friends, for hubs from before ADR-036; new code uses `GET /v1/friends`. → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
 | `DELETE /v1/connections/:id` | → `204`. Removes it for both people; nobody leaves an app, and sharing another app later won't reconnect you automatically |
-| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your friends (instead of `email`). In "friends" apps, a member inviting someone who already has the app gets the same answer as for anyone else, and it reaches them as an invitation to connect. In "friends" apps, accepting also connects you, unless `connectUs: false`. Members (not just admins) may invite people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
-| `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection }], canInvite, connections, connectUs }`. `connections`: whether connecting means something in this app; `connectUs`: whether sharing it connects the two people ("friends" apps). `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
+| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your friends (instead of `email`). In "connections" apps, a member inviting someone who already has the app gets the same answer as for anyone else, and it reaches them as an invitation to connect. In "connections" apps, accepting also connects you, unless `connectUs: false`. Members (not just admins) may invite people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
+| `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection, friend? }], canInvite, connections, connectUs }`. `friend: true` marks your Lineform friends (never in `GET /v1/members`: apps aren't told). `connections`: whether connecting means something in this app; `connectUs`: whether sharing it connects the two people ("connections" apps). `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
 | `GET /v1/connections/requests` | → `{ incoming: [{ id, name, appId, app, at }], outgoing: [...] }`. `id` is the other person; someone can ask in several apps |
 | `POST /v1/connections/requests` | `{ to, appId }`: ask someone you can find in that app (`404` otherwise, the same whether they aren't there, can't be found or there's a block) → `{ status: "requested" }`, or `"connected"` if they'd already asked you |
 | `POST /v1/connections/requests/:from/accept?app=` | Accepts the request made in that app (without `app`: the latest) → `{ status: "connected" }`. Accepting overrides an earlier removal |
@@ -215,7 +215,7 @@ Apps with spaces can't `exports` collections (other apps read without a space).
 
 ## Invite choices, codes and asking to join (ADR-033, built 2026-12-25)
 `POST /v1/apps/:appId/invites` also takes:
-- `connectUs: boolean` (default `true`): in "friends" apps, whether joining connects the two people.
+- `connectUs: boolean` (default `true`): in "connections" apps, whether joining connects the two people.
 - `connect: "everyone" | "sharer"`: what joining does to connections, only when the app has `"choose": ["sharer"]`
   (`400` otherwise). `GET /v1/apps/:appId/people` says `sharerChooses`.
 - `code: true`: the response adds `code` (`ABCD-2345`, 8 characters without 0/O/1/I/L), stored hashed like the link.
@@ -224,16 +224,16 @@ Apps with spaces can't `exports` collections (other apps read without a space).
 | Endpoint | Notes |
 |---|---|
 | `GET /v1/invites/:token`, `GET /v1/invites/code/:code` | the invite page: adds `space?`, `connectUs` (using it would connect you with `invitedBy`), `needsApproval`, and `connectChoices: [{ id, name }]` (people the joiner may choose to connect with, when the app has `"choose": ["joiner"]`; else `null`). Codes ignore case and the dash |
-| `POST /v1/invites/:token/accept`, `POST /v1/invites/code/:code/accept` | optional `{ connectUs?: boolean, connectWith?: [ids] }`; `connectUs: false` joins without connecting. `201` joined; `200` already in (in "friends" apps it still connects you, with `connected: true`); `202 { appId, pending: true, requestId }` when the invite needs approval |
+| `POST /v1/invites/:token/accept`, `POST /v1/invites/code/:code/accept` | optional `{ connectUs?: boolean, connectWith?: [ids] }`; `connectUs: false` joins without connecting. `201` joined; `200` already in (in "connections" apps it still connects you, with `connected: true`); `202 { appId, pending: true, requestId }` when the invite needs approval |
 | `GET /v1/apps/:appId/join-requests?space=` | app owners/admins (or the space's owners/admins) → `{ requests: [{ id, person: { id, name }, spaceId, at }] }` |
 | `POST /v1/apps/:appId/join-requests/:id` | `{ approve: boolean }`. Approving joins them, with the invite's role, space and connection choices |
 | `GET /v1/join-requests` | every request you can answer, across apps: `{ requests: [{ id, appId, app, space, name, at }] }` (the People pages) |
 
-## Friends: connections in one app (ADR-034)
-In apps with `"sharing": "friends"`, a `shared` collection returns only the caller's
+## Connections in one app (ADR-034, ADR-038)
+In apps with `"sharing": "connections"`, a `shared` collection returns only the caller's
 documents and those of people they're connected with **in that app** (`app_connections`). Being connected on
 Lineform alone doesn't count, so connecting in one app never opens up another. Connections in an app form on joining
-(unless either person turned *Connect us* off), by accepting a request made in it, or by the app's server (`ctx.people.connect`).
+(unless either person turned *Share with each other* off), by accepting a request made in it, or by the app's server (`ctx.people.connect`).
 
 - Member `connection` statuses (`GET /v1/members`, `GET /v1/apps/:appId/people`) are per app.
 - `POST /v1/connections/requests` connects you straight away only if you're already connected in that app.
@@ -270,7 +270,7 @@ Friends are for all of Lineform, need both people, and don't open anyone's data 
 | `POST /v1/friends/link` | → `{ url, expiresAt }`: a link that works for 7 days. `DELETE /v1/friends/links` turns off all of yours |
 | `GET /v1/friends/link/:token` | who it's from: `{ id, name, picture, friend }`. `POST` makes you friends |
 | `POST /v1/friends/asks` | `{ personId, appId }`: ask a friend for an app on their profile |
-| `POST /v1/friends/asks/:id` | `{ share }`: the friend's answer. Sharing makes the asker a member (in "groups" apps with a group of their own, in "friends" apps with a request to connect) |
+| `POST /v1/friends/asks/:id` | `{ share }`: the friend's answer. Sharing makes the asker a member (in "groups" apps with a group of their own, in "connections" apps with a request to connect) |
 
 ## Introductions, blocking and reports (ADR-035; account auth)
 | Endpoint | Notes |

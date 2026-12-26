@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
+import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, sharingOf, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
 const good = { "euclid.json": manifest, "src/main.tsx": "export {}" };
@@ -128,8 +128,12 @@ describe("collections and sharing (ADR-034)", () => {
     expect(ok({ a: { on: "b" }, b: { on: "a" } })).toBe(false);
   });
   it("takes the new names, and warns about the old ones", () => {
-    for (const sharing of ["everyone", "groups", "friends"]) expect(manifestWarnings((parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest)).toEqual([]);
-    expect(manifestWarnings((parse({ collections: {}, sharing: "circles" }) as { manifest: Manifest }).manifest)[0]).toContain('"friends"');
+    for (const sharing of ["everyone", "groups", "connections"]) expect(manifestWarnings((parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest)).toEqual([]);
+    expect(manifestWarnings((parse({ collections: {}, sharing: "circles" }) as { manifest: Manifest }).manifest)[0]).toContain('"connections"');
+    // "friends" was the name for a day (ADR-034): the same rules, with a warning.
+    const read = (sharing: string) => (parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest;
+    expect(sharingOf(read("friends"))).toEqual(sharingOf(read("connections")));
+    expect(manifestWarnings(read("friends"))[0]).toContain('"connections"');
     expect(parse({ collections: {}, sharing: "friend" }).ok).toBe(false);
   });
 });

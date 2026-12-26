@@ -1,5 +1,5 @@
 // Connections (ADR-034, docs/people.md), in two layers. In an app (app_connections): two people agreed to share
-// there; "friends" apps show "shared" data by them. On Lineform (connections): people you've met through apps, who are
+// there; "connections" apps show "shared" data by them. On Lineform (connections): people you've met through apps, who are
 // suggested as friends, and your friends (friends.ts). Neither gives access to anything in an app.
 import { sharingOf, type Manifest } from "@euclid/contracts";
 import { Hono } from "hono";
@@ -50,7 +50,7 @@ export async function connect(db: D1Database, x: string, y: string, appId: strin
   return made.meta.changes > 0;
 }
 
-/** Connected in this app (what friends apps go by). */
+/** Connected in this app (what connections apps go by). */
 export async function areConnectedIn(db: D1Database, appId: string, x: string, y: string) {
   const [a, b] = pair(x, y);
   return !!(await db.prepare("select 1 from app_connections where app_id = ? and a = ? and b = ?").bind(appId, a, b).first());
@@ -70,8 +70,8 @@ export async function wasRemoved(db: D1Database, x: string, y: string) {
 }
 
 /**
- * After someone joins an app, by its sharing: "friends" connects them with whoever shared it, unless either turned
- * "Connect us" off. Others only make people known to each other on Lineform: the sharer, or everyone in the group.
+ * After someone joins an app, by its sharing: "connections" connects them with whoever shared it, unless either turned
+ * that off. Others only make people known to each other on Lineform: the sharer, or everyone in the group.
  */
 export async function connectOnJoin(db: D1Database, appId: string, joinerId: string, sharerId: string | null, spaceId?: string, choice: JoinChoice = {}) {
   const rules = await appSharing(db, appId);
@@ -87,7 +87,7 @@ export async function connectOnJoin(db: D1Database, appId: string, joinerId: str
 
 /** What the person sharing (connect) and the person joining (with: account ids) chose, for apps with "choose". */
 export type JoinChoice = {
-  /** "friends" apps: false if the sharer or the joiner turned "Connect us" off. */
+  /** "connections" apps: false if the sharer or the joiner turned that off. */
   connectUs?: boolean;
   connect?: "everyone" | "sharer" | null;
   with?: string[];
@@ -278,10 +278,10 @@ connectionRoutes.delete("/introductions/:appId/:id", async (c) => {
   return c.body(null, 204);
 });
 
-/** Stops being connected in one app: friends apps stop showing you each other's things. The Lineform connection stays. */
+/** Stops being connected in one app: connections apps stop showing you each other's things. The Lineform connection stays. */
 connectionRoutes.delete("/:id/apps/:appId", async (c) => {
   const me = c.get("account").id;
-  if (!(await disconnectIn(c.env.DB, c.req.param("appId"), me, c.req.param("id")))) throw notFound("You're not connected in that app");
+  if (!(await disconnectIn(c.env.DB, c.req.param("appId"), me, c.req.param("id")))) throw notFound("You aren't sharing with them in that app");
   c.executionCtx.waitUntil(notifyPeople(c.env, c.req.param("appId")));
   return c.body(null, 204);
 });

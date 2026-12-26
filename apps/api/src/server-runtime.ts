@@ -158,7 +158,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return answerJoinRequest(this.env, this.ctx, this.ctx.props.appId, requestId, !!approve);
   }
 
-  /** Who someone is connected with in this app (whose data they see in a friends app). */
+  /** Who someone is connected with in this app (whose data they see in a connections app). */
   async peopleConnections(accountId: string) {
     const { results } = await this.env.DB.prepare("select case when a = ? then b else a end as id from app_connections where app_id = ? and (a = ? or b = ?)")
       .bind(accountId, this.ctx.props.appId, accountId, accountId)

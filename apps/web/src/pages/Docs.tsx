@@ -461,7 +461,7 @@ const people = await euclid.members();`}</Code>
       <P>Your profile has your name, picture, a line about you and the apps you choose to show. Friends see all of it, and can ask you for an app. People who only share an app with you see your name and picture. No app shows until you've chosen, and you can hide any of them in your account.</P>
       <P>An app's owner can keep it off everyone's profile: on the app page, turn off <b>Show on people's profiles</b>.</P>
       <P>Apps get each person's picture with their name (<C>picture</C>, an address or null). They aren't told who is friends with whom.</P>
-      <P>Anyone can remove an app from their apps, and be invited again later. How an app shares (everyone together, separate groups, or friends) and how people add and connect inside it is on <A to="/docs/sharing">Sharing and people</A>.</P>
+      <P>Anyone can remove an app from their apps, and be invited again later. How an app shares (everyone together, separate groups, or people you're connected with) and how people add and connect inside it is on <A to="/docs/sharing">Sharing and people</A>.</P>
     </>
   );
 }

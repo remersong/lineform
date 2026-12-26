@@ -113,21 +113,21 @@ export function People() {
           </Section>
         )}
         {connecting.length > 0 && (
-          <Section title="Asking to connect in an app">
+          <Section title="Asking to share with you">
             {connecting.map((r) => (
               <Row key={r.id + r.appId} person={r} note={r.app && `To see each other's things in ${r.app}`}>
-                <button onClick={() => run(api.acceptConnection(r.id, r.appId))} className={strong}>Connect</button>
+                <button onClick={() => run(api.acceptConnection(r.id, r.appId))} className={strong}>Share</button>
                 <button onClick={() => run(api.dropConnectionRequest(r.id, r.appId))} className={quiet}>Decline</button>
               </Row>
             ))}
           </Section>
         )}
         {introduced.length > 0 && (
-          <Section title="Connected by an app">
+          <Section title="Introduced by an app">
             {introduced.map((i) => (
-              <Row key={i.appId + i.id} person={i} note={`${i.app} connected you`}>
+              <Row key={i.appId + i.id} person={i} note={`${i.app} introduced you`}>
                 <button onClick={() => run(api.seenIntroduction(i))} className={strong}>OK</button>
-                <button onClick={() => run(api.disconnectIn(i.id, i.appId))} className={quiet}>Disconnect</button>
+                <button onClick={() => run(api.disconnectIn(i.id, i.appId))} className={quiet}>Undo</button>
               </Row>
             ))}
           </Section>
@@ -181,7 +181,7 @@ export function People() {
               </Row>
             ))}
             {outgoing.map((r) => (
-              <Row key={r.id + r.appId} person={r} note={r.app && `Connecting in ${r.app}`}>
+              <Row key={r.id + r.appId} person={r} note={r.app && `Sharing in ${r.app}`}>
                 <button onClick={() => run(api.dropConnectionRequest(r.id, r.appId))} className={quiet}>Cancel</button>
               </Row>
             ))}

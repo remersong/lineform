@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Reporting, blocking, and hearing that an app connected you with someone (ADR-035). The sheets open through
+// Reporting, blocking, and hearing that an app introduced you to someone (ADR-035). The sheets open through
 // PeopleSheets (People.swift); reports waiting on you are on the Requests page.
 
 struct Introduction: Decodable, Identifiable {
@@ -79,14 +79,14 @@ extension API {
 struct ReportedItem { let collection: String; let id: String }
 
 enum Introductions {
-    /// Tells the person about anyone the app on screen connected them with, unless another sheet or alert is open
+    /// Tells the person about anyone the app on screen introduced them to, unless another sheet or alert is open
     /// (the People page keeps it until they've seen it).
     @MainActor
     static func check(api: API, appId: String, appName: String, accent: String?, stillOpen: () -> Bool) async {
         let mine = ((try? await api.introductions()) ?? []).filter { $0.appId == appId }
         guard !mine.isEmpty, stillOpen(), !(NativeUI.topViewController() is PeopleSheetController) else { return }
         PeopleSheets.present(.introduced(mine), api: api, appId: appId, appName: appName, space: nil, accent: accent) { _ in
-            // However it was closed, they've seen it. (Disconnecting removes it too.)
+            // However it was closed, they've seen it. (Undoing removes it too.)
             Task { for i in mine { try? await api.seen(i) } }
         }
     }
@@ -190,11 +190,11 @@ struct ReportForm: View {
     }
 }
 
-/// "Snaps connected you with Eva", with a way to undo it.
+/// "Snaps introduced you to Eva", with a way to undo it.
 struct IntroducedList: View {
     let api: API
     let appName: String
-    let friends: Bool
+    let sharing: Bool
     let accent: Color
     let finish: () -> Void
     @State var people: [Introduction]
@@ -202,7 +202,7 @@ struct IntroducedList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if friends { Text("You now see each other's things in \(appName).").font(.hub(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 4) }
+            if sharing { Text("You now see each other's things in \(appName).").font(.hub(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 4) }
             if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
             VStack(spacing: 0) {
                 ForEach(Array(people.enumerated()), id: \.element.id) { i, p in
@@ -211,7 +211,7 @@ struct IntroducedList: View {
                         PersonAvatar(id: p.personId, name: p.name, size: 36)
                         Text(p.name).font(.hub(size: 16, weight: .semibold))
                         Spacer(minLength: 0)
-                        Button("Disconnect") { Task { await undo(p) } }.font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                        Button(sharing ? "Stop sharing" : "Undo") { Task { await undo(p) } }.font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 10)
                 }

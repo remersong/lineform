@@ -35,10 +35,10 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
-  "sharing": "everyone",                          // or "groups" or "friends" (ADR-034, docs/people.md). Older names
+  "sharing": "everyone",                          // or "groups" or "connections" (ADR-034, 038, docs/people.md). Older names
                                                   // and the object form still build, with a warning
-  "findPeople": "suggestions",                    // "none", "suggestions" (friends of friends) or "everyone": who people
-                                                  // can find (ADR-035). Default: "none" in "friends" apps, else "everyone"
+  "findPeople": "suggestions",                    // "none", "suggestions" (connections of connections) or "everyone": who people
+                                                  // can find (ADR-035). Default: "none" in "connections" apps, else "everyone"
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
@@ -119,18 +119,18 @@ const res = await euclid.server.fetch("/leaderboard");      // or { method: "POS
 // People (ADR-034). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only
 // what the person chose and never sees anyone's connections.
 const members = await euclid.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
-                                              // The people they can see: in "friends" apps, friends, requests and whoever
+                                              // The people they can see: in "connections" apps, connections, requests and whoever
                                               // is behind something they can see, plus "findPeople". Suggested: `mutual`
-const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "connections" also offers
-                                                                  // friends to invite; they can be picked once they accept.
-                                                                  // "friends" apps offer friends only
-await euclid.people.open({ title, message }); // the drop-in people screen: everyone, requests, Connect, Add people
+const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "friends" also lists
+                                                                  // Lineform friends to invite; they can be picked once they accept.
+                                                                  // "connections" apps offer connections only
+await euclid.people.open({ title, message }); // the drop-in people screen: requests, friends, Share and Stop sharing, Add people
 await euclid.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many were invited
 await euclid.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
-// Apps' own screens: act at once, and the shell shows a short notice ("Connected with Sam").
+// Apps' own screens: act at once, and the shell shows a short notice ("Sharing with Sam in Picks").
 await euclid.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
 await euclid.people.accept(sam.id); await euclid.people.decline(sam.id);
-await euclid.people.disconnect(sam.id);       // in this app only ("friends" data stops being shared)
+await euclid.people.disconnect(sam.id);       // in this app only ("shared" data stops being seen, both ways)
 await euclid.people.requests();               // { incoming: [{ id, name, at }], outgoing } made in this app
 await euclid.people.report(sam.id, { collection: "posts", id });  // the shell's report-or-block screen; the item is
                                               // optional. → { reported, blocked }
@@ -230,8 +230,8 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `people.open` | app → shell | `{ title?, message? }` | Reply `{ changed }`. The drop-in people screen, in the app's color |
 | `people.request`, `people.accept`, `people.decline`, `people.disconnect` | app → shell | `{ id }` | Done at once by the shell (no sheet), which shows a short notice. Replies `{ status }` (request, accept) or `{ ok }` |
-| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. With `"connections"` it also lists friends outside the app with an Invite button (only if the person may invite); they aren't in the reply. "friends" apps offer only the person's friends |
-| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`, how many were invited. The shell's "add people" screen: friends to invite, or an invite link. In "friends" apps it has the *Connect us* switch. Any member can use it, unless an older app sets `"invite": "admins"` |
+| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. With `"connections"` it also lists friends outside the app with an Invite button (only if the person may invite); they aren't in the reply. "connections" apps offer only the person's connections. (The SDK sends `"connections"` for `include: "friends"`) |
+| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`, how many were invited. The shell's "add people" screen: friends to invite, or an invite link. In "connections" apps it has the *Share with each other* switch. Any member can use it, unless an older app sets `"invite": "admins"` |
 | `people.connect` | app → shell | `{ id, title?, message? }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
 | `people.report` | app → shell | `{ id, item?: { collection, id } }` | Reply: `{ reported, blocked }`. The shell's report-or-block screen |
 | `people.changed` | app → shell | none | No reply. People changed (the SDK heard `"*"` on the live channel); the shell checks for introductions to show |

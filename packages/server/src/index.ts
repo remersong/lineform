@@ -81,7 +81,7 @@ export type Invites = {
   /**
    * A link to join (the caller's group in "groups" apps; groupId: null for the app with a group of their own). `code`
    * adds a short code to type in Lineform; `needsApproval` makes joining a request you answer with approve/decline.
-   * From the caller, else the app's owner (`from` to choose someone in the app). In "friends" apps, joining connects
+   * From the caller, else the app's owner (`from` to choose someone in the app). In "connections" apps, joining connects
    * the two unless `connectUs` is false.
    */
   create(options?: InviteOptions): Promise<Invite>;

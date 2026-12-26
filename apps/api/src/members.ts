@@ -72,7 +72,7 @@ memberRoutes.post("/:appId/members", async (c) => {
   if (await isBlocked(c.env.DB, me, account.id)) throw notFound("They can't be added directly. Send them an invite link instead.");
   // Someone removed over a report comes back only if the app's owner or an admin adds them.
   if (app.role === "member" && (await c.env.DB.prepare("select 1 from app_bans where app_id = ? and account_id = ?").bind(app.id, account.id).first())) throw forbidden("They were removed from this app");
-  // They're in once they accept (invitations.ts). In a "friends" app a member can't see who else has it, so inviting
+  // They're in once they accept (invitations.ts). In a "connections" app a member can't see who else has it, so inviting
   // someone who does looks the same: it becomes an invitation to connect.
   if (space) {
     if (await spaceRole(c.env.DB, space.id, account.id)) throw new ApiError(409, "conflict", `They're already in ${space.name}`);
@@ -138,7 +138,7 @@ memberRoutes.get("/:appId/people", async (c) => {
   return c.json({
     people: await peopleFor(c.env.DB, { app: app.id, env: "prod", sub: me, role, space: space?.id }, rules, manifest, { friends: true, requestUrl: c.req.url }),
     canInvite: rules.groups !== "none" && (role === "owner" || role === "admin" || rules.invite === "everyone"),
-    /** Whether connecting means something in this app: its people screen offers it, and its invites have "Connect us". */
+    /** Whether connecting means something in this app: its people screen offers it, and its invites have the switch. */
     connections: rules.inApp,
     connectUs: rules.see === "connections",
     /** With "choose": ["sharer"], invites can say whether joining connects with everyone or just the sharer. */

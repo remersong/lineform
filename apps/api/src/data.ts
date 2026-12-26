@@ -31,8 +31,8 @@ const isAdmin = (role: Role) => role === "owner" || role === "admin";
 // Who sees an item is decided in SQL, in one place (`visible`), so lists, single items, cards and an app server's
 // per-person view can't disagree.
 
-/** "friends" is how a "shared" collection behaves in a friends app: your own items and those of people you're connected with there. */
-type Mode = AccessMode | "friends";
+/** "connections" is how a "shared" collection behaves in a connections app: your own items and those of people you're connected with there. */
+type Mode = AccessMode | "connections";
 
 /** A collection's rules, worked out from the manifest. */
 type Rule = {
@@ -61,7 +61,7 @@ function ruleFor(manifest: Pick<Manifest, "collections" | "sharing"> | null, col
   return {
     depth,
     blocks: access === "sent" || sharingOf(manifest).groups !== "spaces",
-    mode: access === "shared" && sharingOf(manifest).see === "connections" ? "friends" : access,
+    mode: access === "shared" && sharingOf(manifest).see === "connections" ? "connections" : access,
     on: c.on ?? null,
     root,
     edit: c.edit === "anyone",
@@ -75,7 +75,7 @@ type Viewer = { sub: string; app: string; role: Role };
 /** Which rows of `t` (a documents table or alias) this person sees under a mode. Null: all of them. */
 function visibleIn(mode: Mode, v: Viewer, t: string): Sql | null {
   if (mode === "shared" || mode === "readonly" || (mode === "collect" && isAdmin(v.role))) return null;
-  if (mode === "friends")
+  if (mode === "connections")
     return {
       sql: `(${t}.owner_id = ? or ${t}.owner_id in (select case when a = ? then b else a end from app_connections where app_id = ? and (a = ? or b = ?)))`,
       params: [v.sub, v.sub, v.app, v.sub, v.sub],
@@ -276,7 +276,7 @@ async function parentOf(db: D1Database, scope: Scope, rule: Rule, collection: st
 }
 
 /**
- * Checks who an item is being sent to: people the author already shares things with here (connections in a friends app,
+ * Checks who an item is being sent to: people the author already shares things with here (connections in a connections app,
  * else anyone in the app or group). Gives them back without the author.
  */
 async function checkRecipients(db: D1Database, scope: Scope, manifest: Manifest | null, author: string, to: string[], viaServer = false) {
@@ -291,7 +291,7 @@ async function checkRecipients(db: D1Database, scope: Scope, manifest: Manifest 
     .prepare(`${inHere.sql}${viaServer ? "" : ` and account_id not in (${BLOCKED_WITH})`}${friendsOnly ? " and account_id in (select case when a = ? then b else a end from app_connections where app_id = ? and (a = ? or b = ?))" : ""}`)
     .bind(...inHere.params, ...(viaServer ? [] : [author, author]), ...(friendsOnly ? [author, scope.app, author, author] : []))
     .all<{ id: string }>();
-  if (results.length !== others.length) throw forbidden(friendsOnly ? "You can only send things to people you're connected with in this app" : `You can only send things to people in this ${scope.space ? "group" : "app"}`);
+  if (results.length !== others.length) throw forbidden(friendsOnly ? "You can only send things to people you're sharing with in this app" : `You can only send things to people in this ${scope.space ? "group" : "app"}`);
   return others;
 }
 

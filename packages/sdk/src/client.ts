@@ -440,8 +440,8 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
 
   /**
-   * The people this person can see here (names and roles), so apps can show who did what. In "friends" apps that's their
-   * friends and requests, and whoever is behind something they can see, unless "findPeople" in euclid.json says more.
+   * The people this person can see here (names and roles), so apps can show who did what. In "connections" apps that's their
+   * connections and requests, and whoever is behind something they can see, unless "findPeople" in euclid.json says more.
    */
   const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
 
@@ -455,11 +455,11 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
   const people = {
     /**
-     * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "connections"` it also lists
-     * friends who aren't in the app, to invite; they can be picked once they accept. Resolves to [] if cancelled.
+     * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "friends"` it also lists
+     * friends who aren't in the app, to invite; they can be picked once they accept. ("connections" is the old name for that, and still what the bridge says.) Resolves to [] if cancelled.
      */
-    pick: async (options: { title?: string; multiple?: boolean; include?: "members" | "connections" } = {}): Promise<PickedPerson[]> => {
-      const picked = (await request<PeopleReply>("people.pick", options, LONG_WAIT_MS)).people;
+    pick: async (options: { title?: string; multiple?: boolean; include?: "members" | "friends" | "connections" } = {}): Promise<PickedPerson[]> => {
+      const picked = (await request<PeopleReply>("people.pick", { ...options, ...(options.include === "friends" && { include: "connections" }) }, LONG_WAIT_MS)).people;
       if (picked.length) peopleChanged();
       return picked;
     },
@@ -489,7 +489,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     request: (id: string) => act<{ status: "connected" | "requested" }>("people.request", id).then((r) => r.status),
     accept: (id: string) => act("people.accept", id).then(() => undefined),
     decline: (id: string) => act("people.decline", id).then(() => undefined),
-    /** Stop being connected in this app (in a friends app, you stop seeing each other's shared data). */
+    /** Stop being connected in this app (in a connections app, you stop seeing each other's shared data). */
     disconnect: (id: string) => act("people.disconnect", id).then(() => undefined),
     /**
      * Lineform's screen for reporting or blocking someone, with the item it's about if there is one:

@@ -122,7 +122,7 @@ describe("profiles", () => {
 
   it("asking a friend for an app: they say yes, and nobody's data opens", async () => {
     const [joe, eva] = [await signIn("joe"), await signIn("eva")];
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     await add(await open(joe, app), "photos", { text: "bike" });
     expect((await post(eva, "/v1/friends/asks", { personId: joe.accountId, appId: app })).status).toBe(404);
     await befriend(joe, eva);
@@ -143,11 +143,13 @@ describe("profiles", () => {
 
   it("friends who show the app are easy to find in it, in Lineform's screen only", async () => {
     const [joe, you, eva] = [await signIn("joe"), await signIn("you"), await signIn("eva")];
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     for (const u of [you, eva]) await accept(u, await link(joe, app), { connectUs: false });
     await befriend(you, eva);
     const shell = async () => ((await get(you, `/v1/apps/${app}/people`)).json.people as Json[]).map((p) => p.id);
     expect(await shell()).not.toContain(eva.accountId); // she hasn't shown her apps
+    const marked = async () => ((await get(you, `/v1/apps/${app}/people`)).json.people as Json[]).filter((p) => p.friend).map((p) => p.id);
+    expect(await marked()).toEqual([]);
     // Sharing it with her answers the same as if she didn't have it.
     const again = await post(you, `/v1/apps/${app}/members`, { accountId: eva.accountId, role: "member" });
     expect([again.status, again.json]).toEqual([201, { invited: true }]);
@@ -157,8 +159,14 @@ describe("profiles", () => {
     await post(eva, `/v1/invitations/${waiting[0]!.id}`, { accept: false });
     await patch(eva, "/v1/me", { showApps: true });
     expect(await shell()).toContain(eva.accountId);
+    expect(await marked()).toEqual([eva.accountId]); // the screen lists friends first
     expect(((await call("GET", "/v1/members", { token: await open(you, app) })).json.members as Json[]).map((m) => m.id)).not.toContain(eva.accountId);
-    expect((await post(you, "/v1/connections/requests", { to: eva.accountId, appId: app })).json.status).toBe("requested");
+    // Even once the app can see her, it isn't told she's a friend.
+    await post(you, "/v1/connections/requests", { to: eva.accountId, appId: app });
+    await post(eva, `/v1/connections/requests/${you.accountId}/accept?app=${app}`);
+    const seen = ((await call("GET", "/v1/members", { token: await open(you, app) })).json.members as Json[]).find((m) => m.id === eva.accountId);
+    expect(seen).toMatchObject({ connection: "connected" });
+    expect(seen).not.toHaveProperty("friend");
   });
 
   it("a reported profile goes to Lineform only, which can clear it", async () => {

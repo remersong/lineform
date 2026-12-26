@@ -49,7 +49,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
     setBusy(true);
     void answer(accept, connectUs).finally(() => setBusy(false));
   };
-  const what = i.alreadyIn ? "wants to connect" : i.space ? `invited you to ${i.space}` : i.role === "admin" ? "invited you to help run it" : "invited you";
+  const what = i.alreadyIn ? "wants to share with you" : i.space ? `invited you to ${i.space}` : i.role === "admin" ? "invited you to help run it" : "invited you";
   return (
     <li className="border-t border-line px-5 py-3.5 first:border-0">
       <div className="flex flex-wrap items-center gap-3">
@@ -65,7 +65,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
             <Link to={`/apps/${i.app.id}`} className={strong}>Open</Link>
           ) : (
             <>
-              <button onClick={() => go(true)} disabled={busy} className={strong}>{i.alreadyIn ? "Connect" : "Accept"}</button>
+              <button onClick={() => go(true)} disabled={busy} className={strong}>{i.alreadyIn ? "Share" : "Accept"}</button>
               <button onClick={() => go(false)} disabled={busy} className={quiet}>Decline</button>
             </>
           )}
@@ -74,7 +74,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
       {!accepted && i.connectUs && !i.alreadyIn && (
         <label className="mt-3 flex items-center gap-3 rounded-[14px] bg-surface px-3.5 py-2.5 text-[13.5px]">
           <span className="min-w-0 flex-1">See each other's things in {i.app.name}</span>
-          <Switch checked={connectUs} onChange={setConnectUs} label={`Connect with ${i.from.name}`} />
+          <Switch checked={connectUs} onChange={setConnectUs} label={`Share with ${i.from.name}`} />
         </label>
       )}
     </li>

@@ -1,4 +1,4 @@
-// Picks' data. The app is "friends" (euclid.json): you see your own picks and those of people you're connected with
+// Picks' data. The app is "connections" (euclid.json): you see your own picks and those of people you're connected with
 // in Picks. There's no code for that here; Lineform filters "shared" collections by connection.
 //
 //   picks  "shared": what each person recommends.

@@ -2,7 +2,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-// People (ADR-034): connecting in apps, and the people screens apps open over the bridge
+// People (ADR-034, wording ADR-038): sharing with people in apps, and the people screens apps open over the bridge
 // (`people.pick`, `people.invite`, `people.connect`). The People page is in Friends.swift. Apps never see friends: they get only what the person chose here.
 
 struct Connection: Decodable, Identifiable {
@@ -30,12 +30,14 @@ struct JoinRequest: Decodable, Identifiable { let id: String; let appId: String;
 
 /// Someone in an app, with how you stand with them: "you", "connected", "requested", "incoming" or "none".
 struct AppPerson: Decodable, Identifiable { let id: String; let name: String; let role: String; let isYou: Bool; let connection: String
-    /// Someone suggested: how many friends in the app you have in common.
+    /// Someone suggested: how many people in the app you have in common.
     let mutual: Int?
+    /// One of your Lineform friends.
+    let friend: Bool?
     let picture: String?
 }
 
-/// Who's in an app. `connections`: whether connecting means something there ("friends" apps). `connectUs`: whether sharing
+/// Who's in an app. `connections`: whether connecting means something there ("connections" apps). `connectUs`: whether sharing
 /// it connects the two people, unless one of them turns that off.
 struct AppPeople: Decodable {
     let people: [AppPerson]
@@ -74,7 +76,7 @@ extension API {
     /// Stop being connected in one app; the Lineform connection stays.
     func disconnect(_ id: String, inApp appId: String) async throws { try await sendNoContent("DELETE", "/v1/connections/\(id)/apps/\(appId)") }
     /// Invites someone you know to an app, as a member; they're in once they accept. In "groups" apps, `spaceId` shares that group (and the app, if
-    /// they aren't in it). In "friends" apps, `connectUs` also asks them to connect.
+    /// they aren't in it). In "connections" apps, `connectUs` also asks them to share.
     func addToApp(appId: String, accountId: String, spaceId: String? = nil, connectUs: Bool = true) async throws {
         var body: [String: Any] = ["accountId": accountId, "role": "member", "connectUs": connectUs]
         if let spaceId { body["spaceId"] = spaceId }
@@ -203,24 +205,24 @@ enum PeopleRequest {
 }
 
 extension NativeUI {
-    /// "Connect us", for whoever opens an invite link. → whether to connect, or nil if they closed it.
+    /// "Share with each other", for whoever opens an invite link. → whether to share, or nil if they closed it.
     @MainActor
     static func askToConnect(with name: String, app: String, alreadyIn: Bool) async -> Bool? {
         guard let presenter = topViewController() else { return nil }
         return await withCheckedContinuation { reply in
             let alert = UIAlertController(
-                title: alreadyIn ? "Connect with \(name)?" : "\(name) invited you to \(app)",
-                message: "If you connect, you'll see each other's things in \(app).", preferredStyle: .alert)
-            let yes = UIAlertAction(title: alreadyIn ? "Connect" : "Join and connect with \(name)", style: .default) { _ in reply.resume(returning: true) }
+                title: alreadyIn ? "Share with \(name)?" : "\(name) invited you to \(app)",
+                message: "If you share, you'll see each other's things in \(app).", preferredStyle: .alert)
+            let yes = UIAlertAction(title: alreadyIn ? "Share" : "Join and share with \(name)", style: .default) { _ in reply.resume(returning: true) }
             alert.addAction(yes)
-            alert.addAction(UIAlertAction(title: alreadyIn ? "Just open \(app)" : "Join without connecting", style: .default) { _ in reply.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: alreadyIn ? "Just open \(app)" : "Join without sharing", style: .default) { _ in reply.resume(returning: false) })
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply.resume(returning: nil) })
             alert.preferredAction = yes
             presenter.present(alert, animated: true)
         }
     }
 
-    /// A short message at the bottom of the screen ("Connected with Sam"), over whatever is showing.
+    /// A short message at the bottom of the screen ("Sharing with Sam in Picks"), over whatever is showing.
     static func notice(_ text: String) {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
         let label = PaddedLabel()
@@ -262,11 +264,11 @@ enum PeopleActions {
         switch kind {
         case "request":
             let status = try await api.requestConnection(to: id, appId: appId)
-            NativeUI.notice(status == "connected" ? "Connected with \(name)" : "Asked \(name) to connect")
+            NativeUI.notice(status == "connected" ? "Sharing with \(name) in \(appName)" : "Asked \(name) to share")
             return ["status": status]
         case "accept":
             try await api.acceptConnection(from: id, inApp: appId)
-            NativeUI.notice("Connected with \(name)")
+            NativeUI.notice("Sharing with \(name) in \(appName)")
             return ["status": "connected"]
         case "decline":
             try await api.dropConnectionRequest(id, inApp: appId)
@@ -274,7 +276,7 @@ enum PeopleActions {
             return ["ok": true]
         default:
             try await api.disconnect(id, inApp: appId)
-            NativeUI.notice("No longer connected with \(name) in \(appName)")
+            NativeUI.notice("Stopped sharing with \(name) in \(appName)")
             return ["ok": true]
         }
     }
@@ -354,6 +356,8 @@ private struct PeopleSheetView: View {
     @State private var added: Set<String> = []
     /// Friends with an unanswered invitation from you here.
     @State private var invited: Set<String> = []
+    /// Who "Stop sharing" is asking about.
+    @State private var stopping: AppPerson?
     @State private var busy = false
     @State private var error: String?
 
@@ -378,6 +382,10 @@ private struct PeopleSheetView: View {
         }
         .background(Color.library)
         .disabled(busy)
+        .alert("Stop sharing with \(stopping?.name ?? "them")?", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping) { p in
+            Button("Stop sharing", role: .destructive) { Task { await manage("disconnect", p) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("You won't see each other's things in \(appName) any more. Anything you've sent each other stays.") }
         .task { await load() }
     }
 
@@ -388,8 +396,8 @@ private struct PeopleSheetView: View {
         case .invite: "Add people to \(space?.name ?? appName)"
         case .manage: "People in \(space?.name ?? appName)"
         case .report(let id, _): "Report or block \(person(id)?.name ?? "them")"
-        case .introduced(let list): list.count == 1 ? "\(appName) connected you with \(list[0].name)" : "\(appName) connected you with \(list.count) people"
-        case .connect(let id, _): person(id).map { $0.connection == "connected" ? "You're connected with \($0.name)" : "Connect with \($0.name)?" } ?? "Connect"
+        case .introduced(let list): list.count == 1 ? "\(appName) introduced you to \(list[0].name)" : "\(appName) introduced you to \(list.count) people"
+        case .connect(let id, _): person(id).map { $0.connection == "connected" ? "You're sharing with \($0.name)" : "Share with \($0.name)?" } ?? "Share"
         }
     }
     private var doneLabel: String {
@@ -413,7 +421,7 @@ private struct PeopleSheetView: View {
             if people != nil {
                 ReportForm(api: api, appId: appId, appName: appName, space: space, personId: id, name: person(id)?.name ?? "them", item: item, accent: accent, setReply: setReply)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-        case .introduced(let list): IntroducedList(api: api, appName: appName, friends: connectOnShare, accent: accent, finish: { finish(nil) }, people: list)
+        case .introduced(let list): IntroducedList(api: api, appName: appName, sharing: connectOnShare, accent: accent, finish: { finish(nil) }, people: list)
         }
     }
 
@@ -432,10 +440,10 @@ private struct PeopleSheetView: View {
     // Pick: people in the app, then (if asked for and allowed) friends to invite.
     @ViewBuilder private func pickList(multiple: Bool, connections: Bool) -> some View {
         if let people {
-            // "friends" apps: only friends can be picked, since only they can be sent things.
+            // "connections" apps: only people they share with can be picked, since only they can be sent things.
             let others = people.filter { connectOnShare ? $0.connection == "connected" : !$0.isYou }
             SettingsGroup("In \(appName)") {
-                if others.isEmpty { Text(connectOnShare ? "Nobody yet. Connect with people in \(appName) first." : "Nobody else yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading) }
+                if others.isEmpty { Text(connectOnShare ? "Nobody yet. Share with people in \(appName) first." : "Nobody else yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading) }
                 ForEach(Array(others.enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Divider() }
                     pickRow(id: p.id, name: p.name, note: nil, multiple: multiple)
@@ -505,7 +513,7 @@ private struct PeopleSheetView: View {
             if connectOnShare {
                 Toggle(isOn: $connectUs) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Connect us").font(.hub(size: 16, weight: .semibold))
+                        Text("Share with each other").font(.hub(size: 16, weight: .semibold))
                         Text(connectUs ? "You'll see each other's things in \(appName), unless they turn this off." : "They get \(appName), but you won't see each other's things.")
                             .font(.hub(size: 13)).foregroundStyle(.secondary)
                     }
@@ -562,7 +570,7 @@ private struct PeopleSheetView: View {
                 Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(width: 190, height: 190)
                     .padding(12).background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityLabel("QR code for an invite link")
-                Text(connectOnShare && connectUs ? "They scan this with their camera. If they already have \(appName), it just connects you." : "They scan this with their camera.")
+                Text(connectOnShare && connectUs ? "They scan this with their camera. If they already have \(appName), you just start sharing." : "They scan this with their camera.")
                     .font(.hub(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
                 Button { Task { await showQR() } } label: {
@@ -585,20 +593,20 @@ private struct PeopleSheetView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
     }
 
-    // The drop-in people screen: requests, everyone with Connect, Add people.
+    // The drop-in people screen: requests, your friends, who you share with, everyone else, Add people.
     @ViewBuilder private var manageList: some View {
         if let people {
             let others = people.filter { !$0.isYou }
             let incoming = connecting ? others.filter { $0.connection == "incoming" } : []
             if !incoming.isEmpty {
-                SettingsGroup("Asking to connect") {
+                SettingsGroup("Asking to share with you") {
                     ForEach(Array(incoming.enumerated()), id: \.element.id) { i, p in
                         if i > 0 { Divider() }
                         HStack(spacing: 12) {
                             PersonAvatar(id: p.id, name: p.name, picture: p.picture, size: 36)
                             Text(p.name).font(.hub(size: 16, weight: .semibold))
                             Spacer(minLength: 0)
-                            pill("Connect", strong: true, color: accent) { Task { await manage("accept", p) } }
+                            pill("Share", strong: true, color: accent) { Task { await manage("accept", p) } }
                             pill("Decline", strong: false, color: accent) { Task { await manage("decline", p) } }
                             more(p)
                         }
@@ -606,34 +614,19 @@ private struct PeopleSheetView: View {
                     }
                 }
             }
-            SettingsGroup("In \(space?.name ?? appName)") {
-                let rest = others.filter { !connecting || ($0.connection != "incoming" && $0.mutual == nil) }
-                if rest.isEmpty { Text("Nobody else yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading) }
-                ForEach(Array(rest.enumerated()), id: \.element.id) { i, p in
-                    if i > 0 { Divider() }
-                    HStack(spacing: 12) {
-                        Button { ProfilePage.open(p.id) } label: {
-                            HStack(spacing: 12) {
-                                PersonAvatar(id: p.id, name: p.name, picture: p.picture, size: 36)
-                                Text(p.name).font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.primary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens their profile")
-                        Spacer(minLength: 0)
-                        switch connecting ? p.connection : "" {
-                        case "": EmptyView()
-                        case "connected": Text("Connected").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
-                        case "requested": Text("Asked").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
-                        default: pill("Connect", strong: true, color: accent) { Task { await manage("request", p) } }
-                        }
-                        more(p)
-                    }
-                    .padding(.vertical, 10)
+            // Friends come first, so sharing with several is one tap each; they stay there once asked.
+            let friends = connecting ? others.filter { $0.friend == true && ($0.connection == "none" || $0.connection == "requested") } : []
+            let sharing = connecting ? others.filter { $0.connection == "connected" } : []
+            let rest = !connecting ? others : others.filter { $0.friend != true && $0.mutual == nil && ($0.connection == "none" || $0.connection == "requested") }
+            if !friends.isEmpty { personGroup("Your friends", friends) }
+            if !sharing.isEmpty { personGroup("Sharing with", sharing) }
+            if !rest.isEmpty { personGroup("In \(space?.name ?? appName)", rest) }
+            if others.isEmpty {
+                SettingsGroup("In \(space?.name ?? appName)") {
+                    Text("Nobody else yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                 }
             }
-            let suggested = connecting ? others.filter { $0.mutual != nil } : []
+            let suggested = connecting ? others.filter { $0.mutual != nil && $0.friend != true } : []
             if !suggested.isEmpty {
                 SettingsGroup("You may know") {
                     ForEach(Array(suggested.enumerated()), id: \.element.id) { i, p in
@@ -642,10 +635,10 @@ private struct PeopleSheetView: View {
                             PersonAvatar(id: p.id, name: p.name, picture: p.picture, size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name).font(.hub(size: 16, weight: .semibold))
-                                Text("\(p.mutual ?? 0) friend\(p.mutual == 1 ? "" : "s") in common").font(.hub(size: 13)).foregroundStyle(.secondary)
+                                Text("\(p.mutual ?? 0) \(p.mutual == 1 ? "person" : "people") in common").font(.hub(size: 13)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
-                            pill("Connect", strong: true, color: accent) { Task { await manage("request", p) } }
+                            pill("Share", strong: true, color: accent) { Task { await manage("request", p) } }
                             more(p)
                         }
                         .padding(.vertical, 10)
@@ -665,6 +658,37 @@ private struct PeopleSheetView: View {
         } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
     }
 
+    private func personGroup(_ title: String, _ list: [AppPerson]) -> some View {
+        SettingsGroup(title) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+                if i > 0 { Divider() }
+                HStack(spacing: 12) {
+                    Button { ProfilePage.open(p.id) } label: {
+                        HStack(spacing: 12) {
+                            PersonAvatar(id: p.id, name: p.name, picture: p.picture, size: 36)
+                            Text(p.name).font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.primary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens their profile")
+                    Spacer(minLength: 0)
+                    switch connecting ? p.connection : "" {
+                    case "": EmptyView()
+                    case "connected":
+                        pill("Sharing", strong: false) { stopping = p }
+                            .accessibilityLabel("Sharing with \(p.name)").accessibilityHint("Lets you stop sharing")
+                    case "requested": Text("Asked").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                    default: pill("Share", strong: true, color: accent) { Task { await manage("request", p) } }
+                            .accessibilityLabel("Share with \(p.name)")
+                    }
+                    more(p)
+                }
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
     private func manage(_ kind: String, _ p: AppPerson) async {
         do {
             _ = try await PeopleActions.run(kind, id: p.id, api: api, appId: appId, appName: appName)
@@ -679,12 +703,12 @@ private struct PeopleSheetView: View {
             VStack(spacing: 14) {
                 PersonAvatar(id: p.id, name: p.name, picture: p.picture, size: 64)
                 Text(p.connection == "connected" ? "You already see each other's things in \(appName)."
-                     : p.connection == "incoming" ? "\(p.name) asked to connect with you. Once you're connected, you see each other's things in \(appName)."
+                     : p.connection == "incoming" ? "\(p.name) asked to share with you. If you say yes, you'll see each other's things in \(appName)."
                      : "\(p.name) gets a request. Once they accept, you'll see each other's things in \(appName).")
                     .font(.hub(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if p.connection != "connected" {
                     Button { Task { await connect(p) } } label: {
-                        Text(p.connection == "incoming" ? "Connect" : p.connection == "requested" ? "Ask again" : "Send request")
+                        Text(p.connection == "incoming" ? "Share" : p.connection == "requested" ? "Ask again" : "Send request")
                             .font(.hub(size: 17, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

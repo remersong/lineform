@@ -21,7 +21,7 @@ export type InviteOptions = {
   spaceId?: string | null;
   expiresInDays?: number;
   maxUses?: number | null;
-  /** "friends" apps: whether using this invite connects them with whoever made it (default: yes). */
+  /** "connections" apps: whether using this invite connects them with whoever made it (default: yes). */
   connectUs?: boolean;
   /** What joining does to connections, when the app lets the sharer choose (ADR-033's "choose"). */
   connect?: "everyone" | "sharer" | null;
@@ -105,7 +105,7 @@ export async function findInvite(db: D1Database, by: { token: string } | { code:
 
 const nameOf = (r: { display_name: string | null; email: string }) => r.display_name?.trim() || r.email.split("@")[0]!;
 
-/** Whether an invite would connect this person with whoever made it: only in "friends" apps, if the maker left that on. */
+/** Whether an invite would connect this person with whoever made it: only in "connections" apps, if the maker left that on. */
 async function offersConnection(db: D1Database, invite: Pick<InviteRow, "app_id" | "created_by" | "connect_us">, accountId: string) {
   if (!invite.connect_us || invite.created_by === accountId || (await appSharing(db, invite.app_id)).see !== "connections") return false;
   return !(await areConnectedIn(db, invite.app_id, invite.created_by, accountId)) && !(await wasRemoved(db, invite.created_by, accountId));
@@ -139,7 +139,7 @@ export async function inviteView(db: D1Database, found: Awaited<ReturnType<typeo
     reason: why,
     alreadyIn: member ?? null,
     needsApproval: !!invite.needs_approval,
-    /** "friends" apps: whether using it connects you with invitedBy, unless you turn it off (connectUs on accept). */
+    /** "connections" apps: whether using it connects you with invitedBy, unless you turn it off (connectUs on accept). */
     connectUs: await offersConnection(db, invite, accountId),
     /** The joiner may choose which of these to connect with (connectWith on accept). Null when it isn't theirs to choose. */
     connectChoices: others,

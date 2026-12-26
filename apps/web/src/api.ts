@@ -121,8 +121,8 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
-export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; picture?: string | null };
-/** An app's server connected you with someone, and you haven't seen it yet. */
+export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; friend?: boolean; picture?: string | null };
+/** An app's server introduced you to someone, and you haven't seen it yet. */
 export type Introduction = { appId: string; app: string; id: string; name: string; at: string };
 export type ReportReason = "harassment" | "inappropriate" | "spam" | "other";
 export type Report = {
@@ -152,7 +152,7 @@ export type InviteInfo = {
   reason: string | null;
   alreadyIn: Role | null;
   needsApproval: boolean;
-  /** "friends" apps: using it connects you with invitedBy, unless you turn that off. */
+  /** "connections" apps: using it connects you with invitedBy, unless you turn that off. */
   connectUs?: boolean;
   /** People the joiner may choose to connect with; null when it isn't theirs to choose. */
   connectChoices: { id: string; name: string }[] | null;
@@ -281,7 +281,7 @@ export const api = {
   /** Reports waiting on you: from apps you run, or for a moderator, all of Lineform's. */
   reports: () => req<{ moderator: boolean; reports: Report[] }>("GET", "/v1/reports"),
   answerReport: (id: string, action: "remove_item" | "remove_person" | "dismiss") => req<{ status: string }>("POST", `/v1/reports/${id}`, { action }),
-  /** Stop being connected in one app (the Lineform connection stays). */
+  /** Stop sharing with someone in one app (being friends stays). */
   disconnectIn: (other: string, appId: string) => req<void>("DELETE", `/v1/connections/${other}/apps/${appId}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),

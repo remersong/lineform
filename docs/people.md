@@ -1,6 +1,6 @@
 # People and sharing
 
-Status: **built** (2026-12-26, ADR-034, ADR-035 and ADR-036). It replaces the first version (ADR-033, kept in `docs/old/people/people-adr-033.md`).
+Status: **built** (2026-12-26, ADR-034 to ADR-038). It replaces the first version (ADR-033, kept in `docs/old/people/people-adr-033.md`).
 
 Part 1 is the model. Part 2 is the developer guide. Part 3 tests it against real apps, including ones that don't fit.
 Part 4 is what became of the older names, and what's left.
@@ -34,7 +34,9 @@ and checking every read and write.
 |---|---|---|
 | `everyone` | everyone who has the app | They're in, and see what everyone sees |
 | `groups` | the people in your group | You choose: *join my group* or *start your own* |
-| `friends` | people you're connected with in this app | You're connected with them, unless either of you turns that off |
+| `connections` | people you're connected with in this app | You're connected with them, unless either of you turns that off |
+
+`connections` is not about Lineform friends: being friends shows nobody your data (see Friends and profiles).
 
 A personal app needs no fourth kind. If all its data is private, everyone who has it gets their own empty copy.
 
@@ -43,7 +45,7 @@ A personal app needs no fourth kind. If all its data is private, everyone who ha
 | | Who sees it | Example |
 |---|---|---|
 | `private` | only you | a journal entry |
-| `shared` | everyone, your group or your friends, depending on `sharing` | a chore, a photo |
+| `shared` | everyone, your group or your connections, depending on `sharing` | a chore, a photo |
 | `sent` | you and the people you send it to | a direct message |
 | `on` another item | whoever can see that item | a comment on a photo |
 
@@ -57,14 +59,17 @@ others read) and `collect` (others submit, only they see everything).
 
 ## How people get connected
 
-Connections matter only in `friends` apps. In the others, having the app or being in the group is enough.
+**Connected** is the developer's word, and it's what the SDK returns. People using an app never see it: Lineform's screens
+say *Share*, *Sharing with Sam* and *Stop sharing*. "Friend" there always means a Lineform friend.
+
+Connections matter only in `connections` apps. In the others, having the app or being in the group is enough.
 
 | Way | What happens | Status |
 |---|---|---|
-| **Sharing the app** | The share screen has a *Connect us* switch, on by default. The person joining sees it too and can turn it off. | built |
-| **Asking inside the app** | You come across someone (say, a comment on a friend's photo) and ask. They accept or decline. | built |
+| **Sharing the app** | The share screen has a *Share with each other* switch, on by default. The person joining sees it too and can turn it off. | built |
+| **Asking inside the app** | You come across someone (say, a comment on a photo you can see) and ask. They accept or decline. | built |
 | **Your link or QR code** | Show it to someone in person. If they have the app, it connects you. If they don't, it gets them the app first. | built |
-| **Suggestions** | "3 friends in common". You still ask, and they still accept. Off unless the developer turns it on. | built |
+| **Suggestions** | "3 people in common". You still ask, and they still accept. Off unless the developer turns it on. | built |
 | **The app introduces you** | The app's own server connects two people, such as a match in a game. | built |
 
 Four rules always hold:
@@ -73,17 +78,17 @@ Four rules always hold:
   can undo it.
 - **Connections don't pass along.** You share with Joe and Joe shares with Eva. You and Eva aren't connected.
 - **They count in one app only.** Connecting in a photo app shows nobody your data in a book app.
-- **Either person can disconnect** at any time. Shared things stop being visible at once, both ways.
+- **Either person can disconnect** at any time, with *Stop sharing* in Lineform's people screen or in the app's own. Shared things stop being visible at once, both ways.
 
 ## Who people can find
 
-Nobody can browse strangers unless the developer says so. In a `friends` app you see your friends, requests, and whoever is
+Nobody can browse strangers unless the developer says so. In a `connections` app you see your connections, requests, and whoever is
 behind something you can already see. `"findPeople"` in `euclid.json` adds more:
 
 | `findPeople` | Who else you see |
 |---|---|
 | left out (`"none"`) | nobody |
-| `"suggestions"` | friends of friends, with how many friends you have in common (not who) |
+| `"suggestions"` | people your connections are connected with, and how many you have in common (not who) |
 | `"everyone"` | everyone in the app |
 
 You can only ask to connect with people you can find. `everyone` apps list everyone, and can turn that off with `"none"`. A
@@ -105,7 +110,7 @@ Both are on every person in Lineform's people screen, in every app.
 ## Being invited to an app
 
 Inviting someone by email, or picking a friend, sends an invitation. They see it on Home, Apps and People (the library on
-iPhone) with who sent it, and get the app once they accept. In a `friends` app they can accept without connecting. Opening a
+iPhone) with who sent it, and get the app once they accept. In a `connections` app they can accept without connecting. Opening a
 link or typing a code is already a yes, and so is asking a friend for an app.
 
 Anyone can remove an app from their apps, except its owner, who can only delete it. That ends their groups and connections in
@@ -117,8 +122,8 @@ Friends are for all of Lineform, with or without an app in common. You add someo
 person you share an app with, and both of you agree. There's no search. People you've shared an app with are suggested.
 Anyone without a name is asked for one when they sign in. There are no usernames.
 
-**Being friends shows nobody your data.** In a `friends` app you still connect there, but a friend who shows the app on their
-profile is listed in Lineform's people screen, so asking takes one tap. Apps don't learn who your friends are.
+**Being friends shows nobody your data.** In a `connections` app you still connect there, but a friend who shows the app on their
+profile is listed first in Lineform's people screen, so asking takes one tap. Apps don't learn who your friends are.
 
 | Your profile | Who sees it |
 |---|---|
@@ -144,8 +149,8 @@ the app lets them.
 | A journal, tracker or tool | leave out | `private` |
 | A poll, a club board, a feed for five friends | `everyone` | `shared` |
 | Something for a household, team or trip | `groups` | `shared`, often with `"edit": "anyone"` |
-| A social app where people choose their friends | `friends` | `shared`, plus `on` for comments |
-| Messaging | `friends` | `sent`, plus `on` for messages |
+| A social app where people choose who sees their things | `connections` | `shared`, plus `on` for comments |
+| Messaging | `connections` | `sent`, plus `on` for messages |
 
 You never write sign-in, invites, friend requests, membership tables or permission checks. Queries return only what the
 person may see, so there is nothing to filter.
@@ -172,12 +177,12 @@ await euclid.people.invite();                                         // Linefor
 ```
 Your friend's flat uses the same app and neither flat ever sees the other. No code is needed for that.
 
-## Example: a mini Instagram (`friends`)
+## Example: a mini Instagram (`connections`)
 
 ```jsonc
 {
   "name": "Snaps",
-  "sharing": "friends",
+  "sharing": "connections",
   "collections": {
     "photos":   { "access": "shared" },
     "comments": { "on": "photos" },
@@ -186,22 +191,22 @@ Your friend's flat uses the same app and neither flat ever sees the other. No co
 }
 ```
 ```tsx
-const { data: feed } = useQuery("photos");              // yours and your friends', newest first
+const { data: feed } = useQuery("photos");              // yours and your connections', newest first
 const { data: comments } = useQuery("comments", { where: { on: photo.id } });
 
 await euclid.data.insert("photos", { caption: "Lake day" });
 await euclid.data.insert("comments", { text: "Jealous" }, { on: photo.id });
-await euclid.people.open();                             // friends, requests, find people
+await euclid.people.open();                             // who you share with, requests, add people
 ```
-If Joe is friends with you and Eva, you both see all the comments on his photo, even though you and Eva aren't
-connected. Eva's other friends see neither the photo nor her comment.
+If Joe is connected with you and Eva, you both see all the comments on his photo, even though you and Eva aren't
+connected. Eva's other connections see neither the photo nor her comment.
 
-## Example: messaging (`friends`)
+## Example: messaging (`connections`)
 
 ```jsonc
 {
   "name": "Notes to Friends",
-  "sharing": "friends",
+  "sharing": "connections",
   "collections": {
     "chats":    { "access": "sent" },
     "messages": { "on": "chats" }
@@ -230,7 +235,7 @@ It works the same for five friends or for everyone with the link.
 
 ## Reference: `euclid.json`
 
-**`sharing`**: `"everyone"` (default), `"groups"` or `"friends"`.
+**`sharing`**: `"everyone"` (default), `"groups"` or `"connections"`.
 
 **Each collection** has either `access` or `on`:
 
@@ -248,7 +253,7 @@ It works the same for five friends or for everyone with the link.
 |---|---|---|---|
 | `private` | the author | anyone | the author |
 | `shared` in `everyone` and `groups` | everyone, or the group | anyone there | the author and the person in charge |
-| `shared` in `friends` | the author and their friends | anyone | the author |
+| `shared` in `connections` | the author and their connections | anyone | the author |
 | `sent` | the author and who it was sent to | anyone | the author |
 | `on` | whoever sees the parent item | whoever sees the parent item | the author. The parent's author can also delete it |
 | `shared`, `sent` or `on` with `"edit": "anyone"` | as above | as above | anyone who can see it |
@@ -259,7 +264,7 @@ So a coach posting a schedule that a team can only read is a `groups` app with a
 
 ### Details of `sent` and `on`
 
-- **Who you can send to:** your friends in a `friends` app, your group in a `groups` app, anyone in an `everyone` app.
+- **Who you can send to:** your connections in a `connections` app, your group in a `groups` app, anyone in an `everyone` app.
 - **Changing who it's sent to:** the author passes a new list, `update("chats", id, {}, { to: [...] })`. New people see
   earlier messages. Anyone can remove themselves.
 - **Disconnecting** doesn't take back what was sent. You can't send that person anything new, but a chat you're both in
@@ -326,8 +331,8 @@ deleted. Letting developers choose can come later.
 | Journal | all `private` |
 | Social app for five friends; public polls | `everyone` + `shared` |
 | Roommates, and a friend's roommates | `groups` + `shared` + `"edit": "anyone"` |
-| Messaging, with group chats | `friends` + `sent` + `on` |
-| Mini Instagram | `friends` + `shared` + `on` |
+| Messaging, with group chats | `connections` + `sent` + `on` |
+| Mini Instagram | `connections` + `shared` + `on` |
 | Mini Twitter: anyone can follow anyone | `everyone` + `shared`. Who you follow is `private` data that picks your feed |
 | Marketplace with buyer and seller chats | `everyone` + `shared` + `sent` |
 | Documents shared with chosen people | `sent` + `"edit": "anyone"` |
@@ -364,12 +369,14 @@ Versions already live keep working, and so does new source with the old names. T
 
 | Before | Now |
 |---|---|
-| `together`, `spaces`, `circles` | `everyone`, `groups`, `friends`. The old names mean exactly the same |
+| `together`, `spaces`, `circles` | `everyone`, `groups`, `connections`. The old names mean exactly the same |
+| `"sharing": "friends"` | `"connections"`, exactly the same. "Friends" are only the Lineform kind now |
+| `pick({ include: "connections" })` | `pick({ include: "friends" })`, exactly the same |
 | `community`, `pairs`, `solo`, the `sharing` object, `choose` | Still read, with a warning. Not in the guides |
 | Joining a `together` app connected everyone in it on Lineform | Only with whoever shared it |
-| Joining a `circles` app always connected you with the sharer | *Connect us*, which either person can turn off |
+| Joining a `circles` app always connected you with the sharer | *Share with each other*, which either person can turn off |
 | Adding someone to a `circles` app directly connected you | It sends an invitation, and accepting connects you unless either of you turns that off |
-| App admins could change a friend's `shared` items | They can't, in `friends` apps |
+| App admins could change anyone's `shared` items | They can't, in `connections` apps |
 | A request to connect counted everywhere | It counts in the app it was made in |
 | `euclid.space(s)`, `ctx.space(s)` | `euclid.group(s)`, `ctx.group(s)`. The old names still work, and the database, HTTP API and bridge keep theirs |
 

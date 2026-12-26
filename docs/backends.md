@@ -82,7 +82,7 @@ const res = await euclid.server.fetch("/tally");
   - `ctx.invites.create({ groupId?, role?, expiresInDays?, maxUses?, code?, needsApproval?, connectUs?, from? })` →
     `{ id, url, code?, expiresAt, needsApproval }`. `code` adds a short code people type on their People page;
     `needsApproval` turns joining into a request. `groupId: null` in a "groups" app shares the app with a group of
-    their own. `connectUs: false` stops a "friends" app's invite from connecting the two. From the caller, else the app's owner.
+    their own. `connectUs: false` stops a "connections" app's invite from connecting the two. From the caller, else the app's owner.
   - `ctx.invites.requests(groupId?)`, `approve(id)`, `decline(id)`.
   - `ctx.people.connect(a, b)`: two people in the app become connections (unless either removed or blocked the other). Lineform tells
     them both.

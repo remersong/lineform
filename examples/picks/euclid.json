@@ -2,7 +2,7 @@
   "name": "Picks",
   "icon": "sparkle",
   "color": "#c2410c",
-  "sharing": "friends",
+  "sharing": "connections",
   "collections": {
     "picks": {
       "access": "shared"

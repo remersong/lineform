@@ -195,7 +195,7 @@ struct AppPanel: View {
         sharing = true
         defer { sharing = false }
         do {
-            // A friends app has a choice to make first ("Connect us"), so it gets the whole screen.
+            // A "connections" app has a choice to make first ("Share with each other"), so it gets the whole screen.
             if (try? await session.api.appPeople(appId: app.summary.id))?.connectUs == true {
                 close()
                 return PeopleSheets.present(.invite(SheetText(nil)), api: session.api, appId: app.summary.id, appName: app.summary.name, space: nil, accent: app.summary.color) { _ in }

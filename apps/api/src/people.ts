@@ -7,11 +7,11 @@ import { peopleSeen } from "./data";
 import type { Role } from "./env";
 import { ON_PROFILE, pictureUrl } from "./person";
 
-export type Person = { id: string; name: string; role: string; isYou: boolean; connection: ConnectionStatus; mutual?: number; picture?: string | null };
+export type Person = { id: string; name: string; role: string; isYou: boolean; connection: ConnectionStatus; mutual?: number; friend?: true; picture?: string | null };
 type Viewer = { app: string; env: "prod" | "preview"; sub: string; role: Role; space?: string };
 const MAX_SUGGESTIONS = 20;
 
-/** Friends of friends: how many friends in this app you have in common. The people in between aren't named. */
+/** People your connections are connected with: how many people in this app you have in common. The people in between aren't named. */
 async function suggestions(db: D1Database, v: Viewer) {
   const { results } = await db
     .prepare(
@@ -26,24 +26,25 @@ async function suggestions(db: D1Database, v: Viewer) {
   return new Map(results.map((r) => [r.id, r.mutual]));
 }
 
+/** Your Lineform friends who have this app, and whether each shows it on their profile. */
 async function friendsWithApp(db: D1Database, v: Viewer) {
   const { results } = await db
     .prepare(
-      `select m.account_id as id from connections c join app_members m on m.app_id = ?2 and m.account_id = case when c.a = ?1 then c.b else c.a end
+      `select m.account_id as id, ${ON_PROFILE("a", "m", "acc")} as shown from connections c join app_members m on m.app_id = ?2 and m.account_id = case when c.a = ?1 then c.b else c.a end
        join apps a on a.id = m.app_id join accounts acc on acc.id = m.account_id
-       where (c.a = ?1 or c.b = ?1) and c.state = 'friends' and ${ON_PROFILE("a", "m", "acc")}`,
+       where (c.a = ?1 or c.b = ?1) and c.state = 'friends'`,
     )
     .bind(v.sub, v.app)
-    .all<{ id: string }>();
-  return results.map((r) => r.id);
+    .all<{ id: string; shown: number }>();
+  return new Map(results.map((r) => [r.id, !!r.shown]));
 }
 
 /**
  * Everyone in a group, or in an app where people can find each other. Elsewhere ("findPeople" in euclid.json, off in
- * friends apps): you, your friends and requests, whoever is behind things you can see, and suggestions if they're on.
+ * connections apps): you, your connections and requests, whoever is behind things you can see, and suggestions if they're on.
  * People with a block between you are left out, except in your group.
  *
- * `friends` adds your Lineform friends who show this app on their profile. Only the shell asks for it: apps don't learn
+ * `friends` adds your Lineform friends who show this app on their profile, and marks friends (`friend`). Only the shell asks for it: apps don't learn
  * who anyone's friends are. `requestUrl` adds pictures.
  */
 export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, manifest: Manifest | null, opts: { friends?: boolean; requestUrl?: string } = {}): Promise<Person[]> {
@@ -62,7 +63,8 @@ export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, 
   const everyone = !!v.space || rules.find === "everyone";
   const mutual = !everyone && rules.find === "suggestions" ? await suggestions(db, v) : new Map<string, number>();
   const seen = everyone ? null : await peopleSeen(db, v, manifest);
-  if (seen && opts.friends) for (const id of await friendsWithApp(db, v)) seen.add(id);
+  const friends = opts.friends ? await friendsWithApp(db, v) : null;
+  if (seen && friends) for (const [id, shown] of friends) if (shown) seen.add(id);
   return results
     .filter((r) => !blocked.has(r.account_id) && (!seen || status[r.account_id] !== "none" || seen.has(r.account_id) || mutual.has(r.account_id)))
     .map((r) => ({
@@ -72,6 +74,7 @@ export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, 
       isYou: r.account_id === v.sub,
       ...(opts.requestUrl && { picture: pictureUrl(opts.requestUrl, r.picture) }),
       connection: status[r.account_id]!,
+      ...(friends?.has(r.account_id) && { friend: true as const }),
       ...(status[r.account_id] === "none" && mutual.has(r.account_id) && { mutual: mutual.get(r.account_id)! }),
     }));
 }

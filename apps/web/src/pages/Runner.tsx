@@ -29,7 +29,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const preview = !!previewDeploymentId;
   /** "groups" apps: the group to open in (undefined: the one opened last). */
   const [spaceId, setSpaceId] = useState<string | undefined>();
-  // A short message from the shell over the app ("Connected with Sam", "Copied to the clipboard").
+  // A short message from the shell over the app ("Sharing with Sam in Picks", "Copied to the clipboard").
   const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
   const showNotice = useCallback((text: string) => setNotice({ text, key: Date.now() }), []);
   useEffect(() => {
@@ -40,7 +40,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const { sheet: peopleSheet, handlers: peopleHandlers, checkIntroductions } = usePeopleSheet(app, launch?.space, showNotice);
   const peopleRef = useRef(peopleHandlers);
 
-  // Anyone the app's server connected you with since you last looked; while it's open, the app says when to check.
+  // Anyone the app's server introduced you to since you last looked; while it's open, the app says when to check.
   useEffect(() => {
     if (app && !preview) void checkIntroductions();
   }, [app?.id, preview, checkIntroductions]);

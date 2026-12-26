@@ -36,11 +36,11 @@ const ServiceKey = z.union([
 // Sharing (ADR-034, docs/people.md): who people are to each other in an app, which decides who "shared" means.
 /**
  * everyone: everyone who has the app (the default). groups: the people in your group; each group has its own people and
- * data. friends: people you're connected with in this app.
+ * data. connections: people you're connected with in this app (not Lineform friends, ADR-038).
  */
-export const SHARING_KINDS = ["everyone", "groups", "friends"] as const;
-/** Names from ADR-033. Versions that use them keep working, and new ones still build (with a warning). */
-export const OLD_SHARING: Record<string, string> = { together: "everyone", spaces: "groups", circles: "friends", community: "everyone", pairs: "everyone", solo: "everyone" };
+export const SHARING_KINDS = ["everyone", "groups", "connections"] as const;
+/** Names from ADR-033 and 034. Versions that use them keep working, and new ones still build (with a warning). */
+export const OLD_SHARING: Record<string, string> = { together: "everyone", spaces: "groups", circles: "connections", friends: "connections", community: "everyone", pairs: "everyone", solo: "everyone" };
 const SharingObject = z
   .object({
     groups: z.enum(["one", "spaces"]).optional(),
@@ -50,22 +50,22 @@ const SharingObject = z
     choose: z.array(z.enum(["sharer", "joiner"])).max(2).optional(),
   })
   .strict();
-export const Sharing = z.union([z.enum([...SHARING_KINDS, "together", "community", "circles", "pairs", "spaces", "solo"]), SharingObject]);
+export const Sharing = z.union([z.enum([...SHARING_KINDS, "together", "community", "circles", "friends", "pairs", "spaces", "solo"]), SharingObject]);
 export type Sharing = z.infer<typeof Sharing>;
 export const FIND_PEOPLE = ["none", "suggestions", "everyone"] as const;
 export type SharingRules = {
   groups: "one" | "spaces" | "none";
   /** Who joining makes you known to on Lineform (People pages, quick sharing). Never gives access to data by itself. */
   connect: "everyone" | "sharer" | "none";
-  /** Whether that also connects you in the app, which is what "friends" apps go by. */
+  /** Whether that also connects you in the app, which is what "connections" apps go by. */
   inApp: boolean;
   /** Who sees "shared" collections: everyone (in the app or group), or each person's connections in the app. */
   see: "everyone" | "connections";
   invite: "everyone" | "admins";
   choose: ("sharer" | "joiner")[];
   /**
-   * Who a person can find in the app (ADR-035). everyone: the whole list. suggestions: also friends of friends. none:
-   * their friends and requests, and whoever is behind things they can see.
+   * Who a person can find in the app (ADR-035). everyone: the whole list. suggestions: also people your connections are connected with. none:
+   * their connections and requests, and whoever is behind things they can see.
    */
   find: "everyone" | "suggestions" | "none";
 };
@@ -73,12 +73,12 @@ export type SharingRules = {
 /** A manifest's sharing as plain rules. No manifest (or no "sharing") means "everyone". */
 export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules {
   const s = m?.sharing ?? "everyone";
-  // Off in "friends" apps unless the developer turns it on. Apps from before this setting keep listing everyone.
-  const find = m?.findPeople ?? (s === "friends" ? "none" : "everyone");
+  // Off in "connections" apps unless the developer turns it on. Apps from before this setting keep listing everyone.
+  const find = m?.findPeople ?? (s === "connections" || s === "friends" ? "none" : "everyone");
   const base = { find, see: "everyone", invite: "everyone", inApp: false, choose: [] as SharingRules["choose"] } as const;
   if (s === "everyone" || s === "together") return { ...base, groups: "one", connect: "sharer" };
   if (s === "groups" || s === "spaces") return { ...base, groups: "spaces", connect: "everyone" };
-  if (s === "friends" || s === "circles") return { ...base, groups: "one", connect: "sharer", inApp: true, see: "connections" };
+  if (s === "connections" || s === "friends" || s === "circles") return { ...base, groups: "one", connect: "sharer", inApp: true, see: "connections" };
   if (s === "community" || s === "pairs") return { ...base, groups: "one", connect: "sharer", inApp: true };
   if (s === "solo") return { ...base, groups: "none", connect: "none", invite: "admins" };
   return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", inApp: true, see: s.see ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [], find };
@@ -147,9 +147,9 @@ export const Manifest = z
     device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
     /** The library card (ADR-029): the data src/card.tsx reads. */
     card: CardSpec.optional(),
-    /** Who "shared" means (ADR-034): "everyone" (default), "groups" or "friends". */
+    /** Who "shared" means (ADR-034): "everyone" (default), "groups" or "connections". */
     sharing: Sharing.optional(),
-    /** Who people can find in the app (ADR-035). Friends apps: "none" unless set. Everyone apps: "everyone" unless set. */
+    /** Who people can find in the app (ADR-035). Connections apps: "none" unless set. Everyone apps: "everyone" unless set. */
     findPeople: z.enum(FIND_PEOPLE).optional(),
   })
   .strict()
@@ -162,12 +162,12 @@ export const Manifest = z
     }
     if (m.findPeople && rules.groups === "spaces") ctx.addIssue({ code: "custom", path: ["findPeople"], message: "Groups already keep people apart: everyone in a group sees each other" });
     if (m.findPeople === "suggestions" && rules.see !== "connections")
-      ctx.addIssue({ code: "custom", path: ["findPeople"], message: '"suggestions" are friends of friends, so they need "sharing": "friends"' });
+      ctx.addIssue({ code: "custom", path: ["findPeople"], message: '"suggestions" are people your connections are connected with, so they need "sharing": "connections"' });
     if (rules.see === "connections" && rules.groups === "spaces")
       ctx.addIssue({ code: "custom", path: ["sharing", "see"], message: '"see": "connections" works with one group; groups are already kept apart' });
-    // Friends' shared data is per person, so another app can't read it as a whole.
+    // In a connections app, shared data is per person, so another app can't read it as a whole.
     if (rules.see === "connections" && Object.keys(m.exports ?? {}).some((c) => m.collections[c]?.access === "shared"))
-      ctx.addIssue({ code: "custom", path: ["exports"], message: "In a friends app, shared collections are seen only by each person's connections, so they can't be exported" });
+      ctx.addIssue({ code: "custom", path: ["exports"], message: "In a connections app, shared collections are seen only by each person's connections, so they can't be exported" });
     // Other apps read exports without a space, so a "groups" app has nothing it could export.
     if (rules.groups === "spaces" && Object.keys(m.exports ?? {}).length)
       ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with groups can't export collections: each group's data is private to it" });

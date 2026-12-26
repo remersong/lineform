@@ -19,9 +19,9 @@ export function App() {
 const hue = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
 const kindOf = (k: string) => KINDS.find((x) => x.value === k) ?? KINDS[0];
 
-// Connecting is Lineform's own screen, in Picks' words and color.
+// Choosing who you share with is Lineform's own screen, in Picks' words and color.
 const openCircle = () =>
-  euclid.people.open({ title: "Your circle", message: "Connect with people in Picks to see each other's picks. Only your circle sees yours." });
+  euclid.people.open({ title: "Your circle", message: "Share with people to see each other's picks. Only your circle sees yours." });
 
 function Feed() {
   const { data: picks } = usePicks();
@@ -59,7 +59,7 @@ function Feed() {
               </span>
               <span className="block text-[13px] text-[#3b1d0e]/55">
                 {waiting.length
-                  ? `${waiting.length} asking to connect`
+                  ? `${waiting.length} asking to share`
                   : notYet.length
                     ? `${notYet.length} more ${notYet.length === 1 ? "person" : "people"} in Picks`
                     : "Add people to Picks"}
@@ -85,7 +85,7 @@ function Feed() {
             <div className="mt-14 text-center">
               <p className="text-[18px] font-bold text-[#3b1d0e]">{picks.length ? "Nothing here yet" : "No picks yet"}</p>
               <p className="mx-auto mt-1 max-w-[260px] text-[14px] text-[#3b1d0e]/55">
-                {circle.length ? "Add something you'd recommend." : "Add a pick, and connect with people to see theirs."}
+                {circle.length ? "Add something you'd recommend." : "Add a pick, and share with people to see theirs."}
               </p>
             </div>
           )}

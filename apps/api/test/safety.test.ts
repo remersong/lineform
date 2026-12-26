@@ -10,7 +10,7 @@ const block = (u: User, who: User) => call("POST", "/v1/blocks", { token: u.toke
 const cards = async (u: User, app: string) => (await call("GET", "/v1/cards?date=2026-12-26", { token: u.token })).json.cards.find((c: Json) => c.appId === app).data;
 
 /** Joe made it and shared it with you and Eva. You and Eva aren't connected. */
-async function trio(sharing: unknown = "friends", extra: Json = {}, collections: Json = SNAPS) {
+async function trio(sharing: unknown = "connections", extra: Json = {}, collections: Json = SNAPS) {
   const [you, joe, eva] = [await signIn("you"), await signIn("joe"), await signIn("eva")];
   const app = await makeApp(joe, sharing, collections, { ...CARD, ...extra });
   await accept(you, await link(joe, app));
@@ -19,7 +19,7 @@ async function trio(sharing: unknown = "friends", extra: Json = {}, collections:
 }
 
 describe("finding people", () => {
-  it("friends apps list only your friends, and you can't ask someone you can't find", async () => {
+  it("connections apps list only your connections, and you can't ask someone you can't find", async () => {
     const { app, you, eva, y, j, e } = await trio();
     expect(await names(y)).toEqual(["joe"]);
     expect(await names(j)).toEqual(["eva", "you"]);
@@ -35,14 +35,14 @@ describe("finding people", () => {
   });
 
   it("suggestions and the whole list are the developer's choice", async () => {
-    const a = await trio("friends", { findPeople: "suggestions" });
+    const a = await trio("connections", { findPeople: "suggestions" });
     expect(await member(a.y, a.eva.accountId)).toMatchObject({ connection: "none", mutual: 1 });
     const lone = await signIn("lone");
     await accept(lone, await link(a.joe, a.app, { connectUs: false }));
     expect(await names(a.y)).toEqual(["eva", "joe"]); // no friends in common with lone
     expect(await names(await open(lone, a.app))).toEqual([]);
 
-    const b = await trio("friends", { findPeople: "everyone" });
+    const b = await trio("connections", { findPeople: "everyone" });
     expect(await names(b.y)).toEqual(["eva", "joe"]);
     const old = await trio("circles");
     expect(await names(old.y)).toEqual(["eva", "joe"]); // as it was when they were made
@@ -56,7 +56,7 @@ describe("finding people", () => {
   });
 
   it("cards' people lists follow the same rule", async () => {
-    const { app, you } = await trio("friends", { card: { data: { people: { members: true } } } });
+    const { app, you } = await trio("connections", { card: { data: { people: { members: true } } } });
     expect((await cards(you, app)).people.map((p: Json) => p.name.split("-")[0]).sort()).toEqual(["joe", "you"]);
   });
 });
@@ -121,7 +121,7 @@ describe("blocking", () => {
 
   it("ends connections in every app", async () => {
     const { app, you, joe, y, j } = await trio();
-    const other = await makeApp(you, "friends", SNAPS);
+    const other = await makeApp(you, "connections", SNAPS);
     await accept(joe, await link(you, other));
     await add(await open(joe, other), "photos", { text: "in the other app" });
     await add(j, "photos", { text: "bike" });
@@ -156,10 +156,10 @@ describe("blocking", () => {
     const [you, joe] = [await signIn("you"), await signIn("joe")];
     expect((await block(you, joe)).status).toBe(404);
     expect((await block(you, you)).status).toBe(400);
-    const app = await makeApp(joe, "friends", SNAPS);
+    const app = await makeApp(joe, "connections", SNAPS);
     await accept(you, await link(joe, app));
     await block(you, joe);
-    const other = await makeApp(joe, "friends", SNAPS);
+    const other = await makeApp(joe, "connections", SNAPS);
     expect((await call("POST", `/v1/apps/${other}/members`, { token: joe.token, body: { email: you.email, role: "member" } })).status).toBe(404);
   });
 });

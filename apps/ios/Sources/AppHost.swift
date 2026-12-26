@@ -297,7 +297,7 @@ final class AppHost: ObservableObject {
             return
         }
         do {
-            // In a friends app the link also connects you with whoever sent it: say so, and let them turn it down.
+            // In a "connections" app the link also has you share with whoever sent it: say so, and let them turn it down.
             var connectUs = true
             let invite = try await session.api.invite(token: token)
             if invite.connectUs == true, invite.usable {
