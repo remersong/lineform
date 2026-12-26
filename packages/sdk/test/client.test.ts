@@ -260,5 +260,11 @@ describe("native feel", () => {
     const share = shell.sent.find((m) => m.type === "ui.share")!;
     shell.deliver({ v: 1, id: "s1", type: "reply", replyTo: share.id, payload: { completed: false } });
     expect(await shared).toBe(false);
+
+    const opening = euclid.ui.open("https://example.com/menu");
+    const open = shell.sent.find((m) => m.type === "ui.open")!;
+    expect(open.payload).toEqual({ url: "https://example.com/menu" });
+    shell.deliver({ v: 1, id: "o1", type: "reply", replyTo: open.id, payload: { opened: true } });
+    expect(await opening).toBe(true);
   });
 });

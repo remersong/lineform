@@ -134,6 +134,13 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 return
             }
             NativeUI.share(text: text, url: url) { [weak self] completed in self?.reply(to: id, ["completed": completed]) }
+        case "ui.open":
+            guard let url = (payload?["url"] as? String).flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
+                return reply(to: id, ["error": ["code": "invalid", "message": "Only http and https links can be opened"]])
+            }
+            // Only the app on screen, and one page at a time: an app in the background can't send anyone anywhere.
+            guard webView?.window != nil else { return reply(to: id, ["opened": false]) }
+            NativeUI.open(url) { [weak self] opened in self?.reply(to: id, ["opened": opened]) }
         case "reminders.list":
             Task {
                 let permission = await Reminders.shared.permission()

@@ -378,7 +378,7 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
-  examples/couch:
+  examples/et-tu:
     dependencies:
       '@euclid/sdk':
         specifier: workspace:*
@@ -386,6 +386,9 @@ importers:
       '@euclid/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      date-fns:
+        specifier: 4.4.0
+        version: 4.4.0
       lucide-react:
         specifier: 1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -399,9 +402,6 @@ importers:
       '@euclid/card':
         specifier: workspace:*
         version: link:../../packages/card
-      '@euclid/server':
-        specifier: workspace:*
-        version: link:../../packages/server
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4

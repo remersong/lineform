@@ -128,6 +128,15 @@ export function hostBridge(opts: BridgeHostOptions) {
         }
         break;
       }
+      case "ui.open":
+        // The tap in the app's frame counts for this page too, so the browser allows it; without a tap it's blocked.
+        // `noopener` always returns null, so success can't be told apart: cut the link by hand instead.
+        {
+          const opened = window.open(msg.payload.url, "_blank");
+          if (opened) opened.opener = null;
+          reply(msg.id, { opened: !!opened });
+        }
+        break;
       case "reminders.list":
         reply(msg.id, { supported: false, permission: "denied", reminders: [] });
         break;

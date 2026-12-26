@@ -191,6 +191,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `console` | app → shell | `{ level: 'log'|'info'|'warn'|'error', text }` | No reply. Sent only in previews (the SDK wraps console.*, ≤ 50 lines/s); shells show it in a console drawer, and the hub forwards phone previews' lines to `dev-build/console` |
 | `photos.pick` | app → shell | `{ source: 'library'|'camera', multiple?, maxDimension? }` | Reply: `{ photos: [{ name, type, width, height, base64 }] }` ([] if cancelled). iPhone only (PHPicker / camera, resized JPEG); the SDK's `euclid.photos.pick()` uses a file input on the web |
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
+| `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 
 Transport:

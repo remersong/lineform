@@ -54,6 +54,8 @@ export type AppToShell = {
   "ui.dialog": DialogOptions;
   /** The system share sheet. Reply: `{ completed }`. */
   "ui.share": { text?: string; url?: string };
+  /** Opens an http(s) link outside the app: its own app if installed, else a browser. Reply: `{ opened }`. */
+  "ui.open": { url: string };
   /** A console line from a preview (live data apps don't send these). No reply. */
   console: { level: "log" | "info" | "warn" | "error"; text: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
@@ -66,6 +68,7 @@ export type DialogButton = { id: string; label: string; style?: "default" | "can
 export type DialogOptions = { kind?: "alert" | "sheet"; title?: string; message?: string; buttons: DialogButton[] };
 export type DialogReply = { buttonId: string | null };
 export type ShareReply = { completed: boolean };
+export type OpenReply = { opened: boolean };
 export type PickedPhoto = { name: string; type: string; width: number; height: number; base64: string };
 export type PhotosReply = { photos: PickedPhoto[] };
 

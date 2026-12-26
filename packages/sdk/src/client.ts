@@ -1,6 +1,7 @@
 import type {
   AppToShell,
   ErrorReply,
+  OpenReply,
   ShareReply,
   DialogOptions,
   DialogReply,
@@ -444,6 +445,18 @@ export function createEuclid(opts: CreateOptions = {}) {
     dialog: async (options: DialogOptions) => (await request<DialogReply>("ui.dialog", options, LONG_WAIT_MS)).buttonId,
     /** The system share sheet with text and/or a link. Resolves true if the person shared (or copied) it. */
     share: async (content: { text?: string; url?: string }) => (await request<ShareReply>("ui.share", content, LONG_WAIT_MS)).completed,
+    /**
+     * Opens a link outside the app (a website, Google Maps): the link's own app if the phone has it, else a browser. Call it
+     * from a tap. Resolves false if it couldn't. Hubs from before this existed offer the share sheet instead.
+     */
+    open: async (url: string) => {
+      try {
+        return (await request<OpenReply>("ui.open", { url }, 1500)).opened;
+      } catch (e) {
+        if (e instanceof EuclidError && e.code === "timeout") return ui.share({ url });
+        throw e;
+      }
+    },
   };
 
   const photos = {

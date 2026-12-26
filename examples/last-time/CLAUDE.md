@@ -102,6 +102,8 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
   buttons: [{ id: "delete", label: "Delete", style: "destructive" }, { id: "cancel", label: "Cancel", style: "cancel" }] })`,
   which resolves to the tapped button's id (null if dismissed). It's a real iOS alert or action sheet on iPhone.
 - **Sharing:** `await euclid.ui.share({ text, url })` opens the share sheet.
+- **Links out:** `await euclid.ui.open(url)` (from a tap) opens a website or Google Maps, in its own app if there is one.
+  `<a target="_blank">` and `window.open` are blocked.
 - **Photos:** `const files = await euclid.photos.pick({ camera?: true, multiple?: true })` (from a tap) gives `File`s:
   the native picker or camera on iPhone, resized; a file picker on the web. Don't use `<input type="file">`.
 - **Top-right corner:** on iPhone the hub shows your app's icon (tap: menu and back to the library; hold: switch apps) in

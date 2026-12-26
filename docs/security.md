@@ -42,6 +42,7 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | App reads another app's data | Invariants 2 and 3, plus per-app origins |
 | App steals the user's session | Session only in the shell (invariant 1) and origin isolation |
 | App exfiltrates data to a third party | CSP `connect-src` limited to the API and declared hosts, which everyone can see in the app's info; `form-action 'none'`; no `allow-popups`/top navigation in the iframe sandbox. iOS: navigation delegate blocks leaving `euclid://` |
+| App sends people (or data in a link) to another site | Links open only through `ui.open`: http(s) only, only for the app on screen on iPhone, and only from a tap on the web (the browser blocks the rest). The site's address is always showing |
 | A member escalates privileges | Roles come from `app_members` at launch time, tokens are short-lived, and role changes take effect at the next refresh (≤15 min) |
 | Malicious build input (path traversal, giant files, hostile imports) | Path validation, 2 MB source cap, import allowlist. The server never builds (ADR-017); builds run on the developer's own device |
 | Malicious uploaded bundle | Only app admins can upload. The server checks size caps, allowed paths and content types, and `files.json` hashes. A bundle is no more trusted than code its admin could write anyway, and CSP plus origin isolation contain it at runtime |

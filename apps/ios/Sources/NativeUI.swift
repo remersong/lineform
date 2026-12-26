@@ -1,3 +1,4 @@
+import SafariServices
 import UIKit
 
 /// Native feel for apps (ADR-026): real haptics, iOS dialogs and the share sheet, asked for through the bridge.
@@ -74,6 +75,18 @@ enum NativeUI {
             alert.addAction(UIAlertAction(title: b.label, style: style) { _ in done(b.id) })
         }
         presenter.present(alert, animated: true)
+    }
+
+    /// Opens a link in its own app if the phone has it (Google Maps, a restaurant's app), else in a browser over the hub,
+    /// with its address showing. Closing it lands back in the app.
+    static func open(_ url: URL, done: @escaping (Bool) -> Void) {
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { inApp in
+            Task { @MainActor in
+                if inApp { return done(true) }
+                guard let presenter = topViewController(), !(presenter is SFSafariViewController) else { return done(false) }
+                presenter.present(SFSafariViewController(url: url), animated: true) { done(true) }
+            }
+        }
     }
 
     static func share(text: String?, url: URL?, done: @escaping (Bool) -> Void) {

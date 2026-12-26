@@ -245,6 +245,8 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         // code lives in assets/, so the runtime is one level up.
         const shared = runtime ? RUNTIME_MODULES[args.path] : undefined;
         if (shared) return { path: `../_runtime/${RUNTIME_MAJOR}/${shared}.js`, external: true };
+        // Fonts and pictures written into the CSS (the apps' security policy allows them).
+        if (args.kind === "url-token" && args.path.startsWith("data:")) return { path: args.path, external: true };
         if (args.namespace === "snap") {
           const hit = snapshot.resolve[`${args.importer}\0${args.kind}\0${args.path}`];
           return hit ? snap(hit) : { errors: [{ text: `Internal: unresolved "${args.path}" in ${args.importer}` }] };

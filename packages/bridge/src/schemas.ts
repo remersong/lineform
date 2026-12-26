@@ -58,5 +58,6 @@ export const AppMessage = z.discriminatedUnion("type", [
     type: z.literal("ui.share"),
     payload: z.object({ text: z.string().max(4000).optional(), url: z.url({ protocol: /^https?$/ }).max(2000).optional() }).refine((p) => p.text || p.url, "Share text or a URL"),
   }),
+  Envelope.extend({ type: z.literal("ui.open"), payload: z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }) }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

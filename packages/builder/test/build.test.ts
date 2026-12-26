@@ -38,6 +38,13 @@ describe("build (native esbuild)", () => {
     expect(js).toContain("token.refresh"); // the SDK is bundled
   });
 
+  it("keeps fonts inlined in the CSS", async () => {
+    const font = "data:font/woff2;base64,d09GMgABAAAA";
+    const r = await build(native, snapshot, { ...meds, "src/index.css": `${meds["src/index.css"]}\n@font-face { font-family: "Own"; src: url(${font}) format("woff2"); }` });
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(text(r.files[r.filesJson.find((f) => f.path.endsWith(".css"))!.path]!)).toContain(font);
+  });
+
   it("tree-shakes: one React copy, two lucide icons, small bundle", async () => {
     const r = await build(native, snapshot, meds);
     if (!r.ok) throw new Error(r.errors.join("\n"));
