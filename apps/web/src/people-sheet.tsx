@@ -20,7 +20,7 @@ function Avatar({ id, name }: { id: string; name: string }) {
 }
 
 /** Returns the sheet to render and the three handlers for hostBridge's `people` option. */
-export function usePeopleSheet(app: App | null) {
+export function usePeopleSheet(app: App | null, space?: { id: string; name: string }) {
   const [request, setRequest] = useState<Request | null>(null);
   const handlers = {
     pick: useCallback((options: Extract<Request, { kind: "pick" }>["options"]) => new Promise<PickedPerson[]>((resolve) => setRequest({ kind: "pick", options, resolve })), []),
@@ -28,7 +28,7 @@ export function usePeopleSheet(app: App | null) {
     connect: useCallback((id: string) => new Promise<ConnectReply["status"]>((resolve) => setRequest({ kind: "connect", id, resolve })), []),
   };
   const close = () => setRequest(null);
-  const sheet = request && app ? <PeopleSheet app={app} request={request} close={close} /> : null;
+  const sheet = request && app ? <PeopleSheet app={app} space={space} request={request} close={close} /> : null;
   return { sheet, handlers };
 }
 
@@ -53,32 +53,35 @@ function Frame({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function PeopleSheet({ app, request, close }: { app: App; request: Request; close: () => void }) {
+type SpaceRef = { id: string; name: string } | undefined;
+
+function PeopleSheet({ app, space, request, close }: { app: App; space: SpaceRef; request: Request; close: () => void }) {
   const [people, setPeople] = useState<AppPerson[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [canInvite, setCanInvite] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.appPeople(app.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite)), (e: Error) => setError(e.message));
+    api.appPeople(app.id, space?.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite)), (e: Error) => setError(e.message));
     if (request.kind !== "connect") api.connections().then((r) => setConnections(r.connections), () => {});
-  }, [app.id, request.kind]);
+  }, [app.id, space?.id, request.kind]);
   const inApp = new Set(people?.map((p) => p.id));
   const outside = connections.filter((c) => !inApp.has(c.id));
 
   if (request.kind === "connect") return <ConnectSheet app={app} id={request.id} person={people?.find((p) => p.id === request.id)} error={error} done={(s) => (request.resolve(s), close())} />;
-  if (request.kind === "invite") return <InviteSheet app={app} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
-  return <PickSheet app={app} options={request.options} people={people} outside={canInvite && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
+  if (request.kind === "invite") return <InviteSheet app={app} space={space} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
+  return <PickSheet app={app} space={space} options={request.options} people={people} outside={canInvite && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
 }
 
 function PickSheet(props: {
   app: App;
+  space: SpaceRef;
   options: { title?: string; multiple?: boolean };
   people: AppPerson[] | null;
   outside: Connection[];
   error: string | null;
   done: (picked: PickedPerson[]) => void;
 }) {
-  const { app, options, people, outside, done } = props;
+  const { app, space, options, people, outside, done } = props;
   const [chosen, setChosen] = useState<PickedPerson[]>([]);
   const [error, setError] = useState(props.error);
   const [busy, setBusy] = useState(false);
@@ -86,7 +89,7 @@ function PickSheet(props: {
   const finish = async (picked: PickedPerson[]) => {
     setBusy(true);
     try {
-      for (const p of picked) if (outside.some((o) => o.id === p.id)) await api.addConnection(app.id, p.id);
+      for (const p of picked) if (outside.some((o) => o.id === p.id)) await (space ? api.addToSpace(app.id, p.id, space.id) : api.addConnection(app.id, p.id));
       done(picked);
     } catch (e) {
       setError((e as Error).message);
@@ -136,30 +139,33 @@ function PickSheet(props: {
   );
 }
 
-function InviteSheet({ app, outside, canInvite, error: loadError, done }: { app: App; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
+function InviteSheet(props: { app: App; space: SpaceRef; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
+  const { app, space, outside, canInvite, error: loadError, done } = props;
   const [added, setAdded] = useState<string[]>([]);
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<{ url: string; own: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(loadError);
   const add = async (c: Connection) => {
     try {
-      await api.addConnection(app.id, c.id);
+      await (space ? api.addToSpace(app.id, c.id, space.id) : api.addConnection(app.id, c.id));
       setAdded((a) => [...a, c.id]);
     } catch (e) {
       setError((e as Error).message);
     }
   };
-  const makeLink = async () => {
+  // In "spaces" apps a link brings people into this space, or (own) gives them the app with a space of their own.
+  const makeLink = async (own = false) => {
     try {
-      const invite = await api.createInvite(app.id, "member");
-      setLink(invite.url);
+      const invite = await api.createInvite(app.id, "member", own ? { ownSpace: true } : { spaceId: space?.id });
+      setLink({ url: invite.url, own });
+      setCopied(false);
       await navigator.clipboard.writeText(invite.url).then(() => setCopied(true), () => {});
     } catch (e) {
       setError((e as Error).message);
     }
   };
   return (
-    <Frame title={`Add people to ${app.name}`} onClose={() => done(added.length)}>
+    <Frame title={`Add people to ${space?.name ?? app.name}`} onClose={() => done(added.length)}>
       {error && <p className="px-2.5 py-2 text-[13.5px] text-red-600">{error}</p>}
       {!canInvite && !error && <p className="px-2.5 py-2 text-[14px] text-muted">Only the people who make {app.name} can add people. Ask them.</p>}
       {canInvite && (
@@ -179,15 +185,29 @@ function InviteSheet({ app, outside, canInvite, error: loadError, done }: { app:
           })}
           <div className="mx-2.5 mt-3 rounded-[16px] bg-surface p-3">
             <p className="flex items-center gap-1.5 text-[14px] font-semibold"><Link2 className="size-4" /> Anyone else: send a link</p>
-            {link ? (
-              <button onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-tile px-3 py-2 text-left font-mono text-[12px] break-all ring-1 ring-line">
-                <span className="min-w-0 flex-1">{link}</span>
+            {link && (
+              <button onClick={() => navigator.clipboard.writeText(link.url).then(() => setCopied(true))} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-tile px-3 py-2 text-left font-mono text-[12px] break-all ring-1 ring-line">
+                <span className="min-w-0 flex-1">{link.url}</span>
                 {copied ? <Check className="size-4 shrink-0 text-emerald-600" /> : <Copy className="size-4 shrink-0 text-muted" />}
               </button>
-            ) : (
-              <button onClick={makeLink} className="mt-2 h-9 rounded-lg bg-tile px-3 text-[13px] font-semibold ring-1 ring-line">Make an invite link</button>
             )}
-            <p className="mt-1.5 text-[12px] text-muted">Works for 7 days. They sign in with their account and join as a member.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(!link || link.own) && (
+                <button onClick={() => makeLink(false)} className="h-9 rounded-lg bg-tile px-3 text-[13px] font-semibold ring-1 ring-line">
+                  {space ? `Link to join ${space.name}` : "Make an invite link"}
+                </button>
+              )}
+              {space && (!link || !link.own) && (
+                <button onClick={() => makeLink(true)} className="h-9 rounded-lg bg-tile px-3 text-[13px] font-semibold ring-1 ring-line">
+                  Link to {app.name}, with their own space
+                </button>
+              )}
+            </div>
+            <p className="mt-1.5 text-[12px] text-muted">
+              {link?.own
+                ? `They get ${app.name} to use with their own people. They won't see ${space?.name}.`
+                : `Works for 7 days. They sign in with their account and join as a member.`}
+            </p>
           </div>
         </>
       )}

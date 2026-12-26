@@ -44,7 +44,7 @@ serverRoutes.all("/:appId/*", async (c) => {
     const res = await runServer(
       c.env,
       c.executionCtx as ExecutionContext,
-      { id: claims.dep, code: async () => code, connects: manifest?.connects ?? [], services: manifest?.services, scope: { appId: claims.app, env: claims.env, deploymentId: claims.dep } },
+      { id: claims.dep, code: async () => code, connects: manifest?.connects ?? [], services: manifest?.services, scope: { appId: claims.app, env: claims.env, deploymentId: claims.dep, space: claims.space } },
       request,
     );
     const out = new Headers(res.headers);

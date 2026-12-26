@@ -94,7 +94,9 @@ export const Manifest = z
   .superRefine((m, ctx) => {
     const rules = sharingOf(m);
     // Being built in order (docs/people.md); say so rather than accept something that doesn't work yet.
-    if (rules.groups === "spaces") ctx.addIssue({ code: "custom", path: ["sharing"], message: 'sharing: spaces are coming soon; use "together" or "pairs" for now' });
+    // Other apps read exports without a space, so a "spaces" app has nothing it could export.
+    if (rules.groups === "spaces" && Object.keys(m.exports ?? {}).length)
+      ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with spaces can't export collections: each space's data is private to it" });
     if (rules.choose.length) ctx.addIssue({ code: "custom", path: ["sharing", "choose"], message: "sharing.choose is coming soon; leave it out for now" });
     for (const [name, q] of Object.entries(m.card?.data ?? {})) {
       if ("collection" in q && !m.collections[q.collection]) ctx.addIssue({ code: "custom", path: ["card", "data", name], message: `card.data.${name}: "${"collection" in q ? q.collection : ""}" isn't one of your collections` });

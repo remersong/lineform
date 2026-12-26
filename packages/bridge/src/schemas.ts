@@ -65,5 +65,6 @@ export const AppMessage = z.discriminatedUnion("type", [
   }),
   Envelope.extend({ type: z.literal("people.invite") }),
   Envelope.extend({ type: z.literal("people.connect"), payload: z.object({ id: z.string().min(1).max(64) }) }),
+  Envelope.extend({ type: z.literal("spaces.open"), payload: z.object({ id: z.string().min(1).max(64) }) }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

@@ -33,13 +33,25 @@ extension API {
     func dropConnectionRequest(_ other: String) async throws { try await sendNoContent("DELETE", "/v1/connections/requests/\(other)") }
     func removeConnection(_ id: String) async throws { try await sendNoContent("DELETE", "/v1/connections/\(id)") }
     /// Shares an app with one of your connections, as a member.
-    func addToApp(appId: String, accountId: String) async throws {
-        let _: AnyCodable = try await send("POST", "/v1/apps/\(appId)/members", body: ["accountId": accountId, "role": "member"])
+    /// In "spaces" apps, `spaceId` shares that space (and the app, if they aren't in it).
+    func addToApp(appId: String, accountId: String, spaceId: String? = nil) async throws {
+        var body: [String: Any] = ["accountId": accountId, "role": "member"]
+        if let spaceId { body["spaceId"] = spaceId }
+        let _: AnyCodable = try await send("POST", "/v1/apps/\(appId)/members", body: body)
     }
-    func appPeople(appId: String) async throws -> (people: [AppPerson], canInvite: Bool) {
+    func appPeople(appId: String, spaceId: String? = nil) async throws -> (people: [AppPerson], canInvite: Bool) {
         struct R: Decodable { let people: [AppPerson]; let canInvite: Bool }
-        let r: R = try await send("GET", "/v1/apps/\(appId)/people")
+        let r: R = try await send("GET", "/v1/apps/\(appId)/people" + (spaceId.map { "?space=\($0)" } ?? ""))
         return (r.people, r.canInvite)
+    }
+    /// An invite link into a space ("spaces" apps), or with `ownSpace` the app with a space of their own.
+    func createInvite(appId: String, spaceId: String?, ownSpace: Bool) async throws -> URL {
+        struct Created: Decodable { let url: String }
+        var body: [String: Any] = ["role": "member"]
+        if ownSpace { body["ownSpace"] = true } else if let spaceId { body["spaceId"] = spaceId }
+        let r: Created = try await send("POST", "/v1/apps/\(appId)/invites", body: body)
+        guard let url = URL(string: r.url) else { throw APIError(status: 500, code: "invalid", message: "The server sent a bad invite link") }
+        return url
     }
     func requestConnection(to: String, appId: String) async throws -> String {
         struct R: Decodable { let status: String }
@@ -234,7 +246,7 @@ private final class PeopleSheetController: UIHostingController<AnyView> {
 enum PeopleSheets {
     /// Shows the sheet for an app's request over whatever is on screen; `done` gets the reply for the app.
     @MainActor
-    static func present(_ request: PeopleRequest, api: API, appId: String, appName: String, done: @escaping ([String: Any]) -> Void) {
+    static func present(_ request: PeopleRequest, api: API, appId: String, appName: String, space: SpaceRef?, done: @escaping ([String: Any]) -> Void) {
         guard let presenter = NativeUI.topViewController() else { return done(request.cancelled) }
         let controller = PeopleSheetController(reply: request.cancelled, done: done)
         let finish: ([String: Any]?) -> Void = { [weak controller] reply in
@@ -243,7 +255,7 @@ enum PeopleSheets {
         }
         let setReply: ([String: Any]) -> Void = { [weak controller] reply in controller?.reply = reply }
         controller.rootView = AnyView(
-            PeopleSheetView(request: request, api: api, appId: appId, appName: appName, setReply: setReply, finish: finish)
+            PeopleSheetView(request: request, api: api, appId: appId, appName: appName, space: space, setReply: setReply, finish: finish)
                 .environment(\.font, .hub(size: 16))
         )
         if let sheet = controller.sheetPresentationController {
@@ -260,6 +272,7 @@ private struct PeopleSheetView: View {
     let api: API
     let appId: String
     let appName: String
+    let space: SpaceRef?
     let setReply: ([String: Any]) -> Void
     let finish: ([String: Any]?) -> Void
 
@@ -295,7 +308,7 @@ private struct PeopleSheetView: View {
     private var title: String {
         switch request {
         case .pick(let title, _, _): title ?? "Choose someone"
-        case .invite: "Add people to \(appName)"
+        case .invite: "Add people to \(space?.name ?? appName)"
         case .connect(let id): person(id).map { $0.connection == "connected" ? "You're connected with \($0.name)" : "Connect with \($0.name)?" } ?? "Connect"
         }
     }
@@ -403,6 +416,19 @@ private struct PeopleSheetView: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
             }
             .buttonStyle(.plain)
+            if let space {
+                Button { Task { await shareLink(ownSpace: true) } } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Share \(appName) itself").font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.primary)
+                        Text("They get their own space to use with their people, and won't see \(space.name).").font(.hub(size: 13)).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(Color.tile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -439,7 +465,7 @@ private struct PeopleSheetView: View {
 
     private func load() async {
         do {
-            let r = try await api.appPeople(appId: appId)
+            let r = try await api.appPeople(appId: appId, spaceId: space?.id)
             if case .connect = request {} else {
                 let inApp = Set(r.people.map(\.id))
                 outside = ((try? await api.connections()) ?? []).filter { !inApp.contains($0.id) }
@@ -457,7 +483,7 @@ private struct PeopleSheetView: View {
             for id in ids {
                 if let p = person(id) { picked.append(["id": p.id, "name": p.name]) }
                 else if let c = outside.first(where: { $0.id == id }) {
-                    try await api.addToApp(appId: appId, accountId: c.id)
+                    try await api.addToApp(appId: appId, accountId: c.id, spaceId: space?.id)
                     picked.append(["id": c.id, "name": c.name])
                 }
             }
@@ -468,17 +494,17 @@ private struct PeopleSheetView: View {
 
     private func add(_ c: Connection) async {
         do {
-            try await api.addToApp(appId: appId, accountId: c.id)
+            try await api.addToApp(appId: appId, accountId: c.id, spaceId: space?.id)
             withAnimation { _ = added.insert(c.id) }
             NativeUI.notification("success", in: nil)
             setReply(["added": added.count])
         } catch { self.error = error.localizedDescription }
     }
 
-    private func shareLink() async {
+    private func shareLink(ownSpace: Bool = false) async {
         do {
-            let url = try await api.createInvite(appId: appId)
-            NativeUI.share(text: "Join me in \(appName)", url: url) { _ in }
+            let url = try await api.createInvite(appId: appId, spaceId: space?.id, ownSpace: ownSpace)
+            NativeUI.share(text: ownSpace ? "Try \(appName)" : "Join me in \(space?.name ?? appName)", url: url) { _ in }
         } catch { self.error = error.localizedDescription }
     }
 

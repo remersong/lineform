@@ -19,6 +19,8 @@ export type InitPayload = {
   theme: Theme;
   safeArea: { top: number; right: number; bottom: number; left: number };
   locale: string;
+  /** The space this session is in, for apps with `"sharing": "spaces"` (ADR-033). Absent otherwise. */
+  space?: { id: string; name: string };
 };
 
 export type ReminderRule = {
@@ -66,6 +68,8 @@ export type AppToShell = {
   "people.invite": undefined;
   /** Ask to connect with someone in this app, after the shell confirms. Reply: `{ status }`. */
   "people.connect": { id: string };
+  /** Reopen the app in another of the person's spaces (shell checks they're in it). Reply `{ ok }`, then the app reloads. */
+  "spaces.open": { id: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
   "photos.pick": { source: "library" | "camera"; multiple?: boolean; maxDimension?: number };
 };

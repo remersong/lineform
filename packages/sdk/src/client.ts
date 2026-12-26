@@ -456,11 +456,27 @@ export function createEuclid(opts: CreateOptions = {}) {
       if (status !== "cancelled") peopleChanged();
       return status;
     },
-    /** Called after the person adds people or connects from this app (useMembers refreshes on it). */
+    /** Called when people join or leave, here or anywhere (useMembers refreshes on it). */
     onChange(listener: () => void) {
       peopleListeners.add(listener);
-      return () => void peopleListeners.delete(listener);
+      // Joins and leaves anywhere (another phone accepting an invite) arrive over the live connection too.
+      const offLive = data.onChange("_people", listener);
+      return () => {
+        peopleListeners.delete(listener);
+        offLive();
+      };
     },
+  };
+
+  // Spaces (ADR-033), for apps with "sharing": "spaces": separate groups, each with its own people and data.
+  type SpaceInfo = { id: string; name: string; role: "owner" | "admin" | "member"; people: number; current: boolean };
+  const spaces = {
+    /** The person's spaces in this app, most recently opened first. */
+    list: async () => (await api<{ spaces: SpaceInfo[] }>("GET", "/v1/spaces", undefined, true)).spaces,
+    /** A new space with just this person in it. Call `open` to switch to it. */
+    create: (name: string) => api<{ id: string; name: string; role: "owner" }>("POST", "/v1/spaces", { name }),
+    /** Reopen the app in that space (the page reloads). */
+    open: async (id: string) => void (await request<{ ok: boolean }>("spaces.open", { id }, 30_000)),
   };
 
   const geo = {
@@ -546,6 +562,10 @@ export function createEuclid(opts: CreateOptions = {}) {
     get surface() {
       return requireInit().surface;
     },
+    /** The space this session is in (apps with "sharing": "spaces"), else null. */
+    get space() {
+      return requireInit().space ?? null;
+    },
     get theme() {
       return requireInit().theme;
     },
@@ -566,6 +586,7 @@ export function createEuclid(opts: CreateOptions = {}) {
     location: geo,
     members,
     people,
+    spaces,
     haptics,
     ui,
     photos,

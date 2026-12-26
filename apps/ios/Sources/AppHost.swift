@@ -168,6 +168,7 @@ final class AppHost: ObservableObject {
             let cached = try await cache.install(appId: app.id, launch: launch, apiUrl: apiUrl, api: session.api)
             bridge = AppBridge(appId: app.id, appName: app.name, role: launch.role, deploymentNumber: cached.number, user: session.me,
                                apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: launch.appToken, expiresAt: launch.appTokenExpiresAt)
+            bridge?.space = launch.space
         } catch is CancellationError {
             return
         } catch let e as APIError where e.isOffline {
@@ -185,6 +186,12 @@ final class AppHost: ObservableObject {
         }
 
         let runningApp = start(app, key: app.id, bridge: bridge, offline: offline, present: present)
+        // Switching spaces: opening that space makes it the one the app opens in next, then the app reopens there.
+        bridge?.onOpenSpace = { [weak self, weak runningApp] spaceId in
+            _ = try await session.api.launch(appId: app.id, spaceId: spaceId)
+            guard let self, let runningApp else { return }
+            await self.reload(runningApp, session: session)
+        }
         log("opened \(app.slug) (version \(runningApp.bridge?.deploymentNumber ?? 0)\(offline ? ", offline" : ""))")
     }
 

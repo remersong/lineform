@@ -63,6 +63,8 @@ export type Deployment = {
 };
 export type Launch = {
   deployment: { id: string; number: number };
+  /** Apps with "sharing": "spaces" (ADR-033): the space this session is in. */
+  space?: { id: string; name: string };
   env: "prod" | "preview";
   role: Role;
   bundle: { baseUrl: string; files: FileEntry[] };
@@ -124,12 +126,12 @@ export const api = {
   updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
-  launch: (appId: string, deploymentId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, deploymentId ? { deploymentId } : {}),
+  launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
   /** Live preview: a preview-data token following a local euclid.json (admins only). */
   devToken: (appId: string, manifest: unknown) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/dev-token`, { manifest }),
-  token: (appId: string, deploymentId?: string) =>
-    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, deploymentId ? { deploymentId } : {}),
+  token: (appId: string, deploymentId?: string, spaceId?: string) =>
+    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, { deploymentId, spaceId }),
   deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),
   deployment: (id: string) => req<Deployment & { buildLog: string | null }>("GET", `/v1/deployments/${id}`),
   source: (id: string) => req<{ files: Record<string, string> }>("GET", `/v1/deployments/${id}/source`),
@@ -157,11 +159,14 @@ export const api = {
   addMember: (appId: string, email: string, role: "admin" | "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role }),
   /** Share an app with one of your connections (no email needed). */
   addConnection: (appId: string, accountId: string, role: "admin" | "member" = "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { accountId, role }),
+  /** "spaces" apps: share one space with a connection. */
+  addToSpace: (appId: string, accountId: string, spaceId: string) => req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role: "member", spaceId }),
   /** The people you know on Lineform (ADR-033), with the apps you share. */
   connections: () => req<{ connections: Connection[] }>("GET", "/v1/connections"),
   removeConnection: (id: string) => req<void>("DELETE", `/v1/connections/${id}`),
   /** Everyone in an app with how you stand with each, and whether you can bring people in (any member may ask). */
-  appPeople: (appId: string) => req<{ people: AppPerson[]; canInvite: boolean }>("GET", `/v1/apps/${appId}/people`),
+  appPeople: (appId: string, spaceId?: string) =>
+    req<{ people: AppPerson[]; canInvite: boolean; space?: { id: string; name: string } }>("GET", `/v1/apps/${appId}/people${spaceId ? `?space=${spaceId}` : ""}`),
   requestConnection: (to: string, appId: string) => req<{ status: "connected" | "requested" }>("POST", "/v1/connections/requests", { to, appId }),
   connectionRequests: () => req<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>("GET", "/v1/connections/requests"),
   acceptConnection: (from: string) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept`),
@@ -169,7 +174,8 @@ export const api = {
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),
-  createInvite: (appId: string, role: "admin" | "member") => req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role }),
+  createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean } = {}) =>
+    req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role, ...where }),
   revokeInvite: (appId: string, inviteId: string) => req<void>("DELETE", `/v1/apps/${appId}/invites/${inviteId}`),
   invite: (token: string) =>
     req<{ app: Pick<App, "id" | "name" | "icon" | "color">; invitedBy: string; role: Role; usable: boolean; reason: string | null; alreadyIn: Role | null }>("GET", `/v1/invites/${token}`),

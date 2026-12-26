@@ -28,6 +28,8 @@ export type Context = {
   user: User | null;
   /** "preview" while a draft is being tried (test data), else "prod". */
   env: "prod" | "preview";
+  /** Apps with "sharing": "spaces" (ADR-033): the caller's space. `data` reads and writes only inside it. Else null. */
+  space: { id: string } | null;
   data: Data;
   /** Path parameters from route() patterns like "GET /posts/:id". */
   params: Record<string, string>;
@@ -70,7 +72,7 @@ export function route(table: Record<string, Handler>): Handler {
 
 // --- Used by the builder's generated entry; not for app code ---
 
-type Binding = Data & { whoami(): Promise<{ appId: string; env: "prod" | "preview" }> };
+type Binding = Data & { whoami(): Promise<{ appId: string; env: "prod" | "preview"; space?: string | null }> };
 
 /**
  * Turns the app's Server into the isolate's fetch handler. Euclid calls it with the kind of call and the verified
@@ -82,7 +84,7 @@ export function serve(server: Server) {
       const kind = request.headers.get("x-euclid-kind");
       const user = request.headers.get("x-euclid-user");
       const scope = await env.EUCLID.whoami();
-      const ctx: Context = { user: user ? (JSON.parse(user) as User) : null, env: scope.env, data: env.EUCLID, params: {} };
+      const ctx: Context = { user: user ? (JSON.parse(user) as User) : null, env: scope.env, space: scope.space ? { id: scope.space } : null, data: env.EUCLID, params: {} };
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });
         if (kind === "hook") return server.hooks ? await server.hooks(request, { ...ctx, user: null }) : new Response("Not found", { status: 404 });

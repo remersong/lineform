@@ -10,6 +10,7 @@ import { cardDataRoutes, dataRoutes, dataViewerRoutes, errorRoutes, exportRoutes
 import { ideaRoutes } from "./ideas";
 import { serverRoutes } from "./server";
 import { liveRoutes } from "./live";
+import { appSpaceRoutes, spaceRoutes } from "./spaces";
 import { connectionRoutes } from "./connections";
 import { myRequestRoutes, requestRoutes } from "./requests";
 import { deploymentRoutes } from "./deployments";
@@ -37,6 +38,8 @@ app.route("/v1/apps", requestRoutes);
 app.route("/v1/requests", myRequestRoutes);
 app.route("/v1/ideas", ideaRoutes);
 app.route("/v1/connections", connectionRoutes);
+app.route("/v1/apps", spaceRoutes);
+app.route("/v1/spaces", appSpaceRoutes);
 app.route("/v1/invites", inviteRoutes);
 app.route("/v1/members", appMemberRoutes);
 app.route("/v1/cards", cardRoutes);

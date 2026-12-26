@@ -11,24 +11,24 @@ import { notifyChange } from "./live";
 import type { Env } from "./env";
 
 /** Fixed per call by the API: which app, env and version the server code is acting for. */
-export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string };
+export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string; space?: string };
 
 /** The server code's only way into Euclid. Each method is an RPC back into the API, scoped by `ctx.props`. */
 export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
   whoami() {
-    return { appId: this.ctx.props.appId, env: this.ctx.props.env };
+    return { appId: this.ctx.props.appId, env: this.ctx.props.env, space: this.ctx.props.space ?? null };
   }
 
   private async data() {
-    const { appId, env, deploymentId } = this.ctx.props;
+    const { appId, env, deploymentId, space } = this.ctx.props;
     const row = await this.env.DB.prepare(
       "select d.manifest, a.owner_id from deployments d join apps a on a.id = d.app_id where d.id = ? and d.app_id = ?",
     )
       .bind(deploymentId, appId)
       .first<{ manifest: string | null; owner_id: string }>();
     if (!row?.manifest) throw new Error("This version has no euclid.json");
-    const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection));
-    return serverData(this.env.DB, { app: appId, env, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
+    const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection, space));
+    return serverData(this.env.DB, { app: appId, env, space, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
   }
 
   async get(collection: string, id: string) {

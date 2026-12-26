@@ -27,7 +27,9 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const [showInfo, setShowInfo] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const preview = !!previewDeploymentId;
-  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app);
+  /** "spaces" apps: the space to open in (undefined: the one opened last). */
+  const [spaceId, setSpaceId] = useState<string | undefined>();
+  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app, launch?.space);
   const peopleRef = useRef(peopleHandlers);
 
   // Names for "Reads data from", for the apps this person can see.
@@ -47,7 +49,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   useEffect(() => {
     let live = true;
     setLoadError(null);
-    Promise.all([api.app(appId), api.launch(appId, previewDeploymentId)]).then(
+    Promise.all([api.app(appId), api.launch(appId, previewDeploymentId, spaceId)]).then(
       ([a, l]) => {
         if (!live) return;
         setApp(a);
@@ -63,7 +65,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
     return () => {
       live = false;
     };
-  }, [appId, previewDeploymentId, reloadKey]);
+  }, [appId, previewDeploymentId, reloadKey, spaceId]);
 
   useEffect(() => {
     if (!app || !launch || !iframe.current) return;
@@ -72,7 +74,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       apiUrl: location.origin,
       token: { token: launch.appToken, expiresAt: launch.appTokenExpiresAt },
       refreshToken: async () => {
-        const fresh = await api.token(app.id, previewDeploymentId);
+        const fresh = await api.token(app.id, previewDeploymentId, launch.space?.id);
         return { token: fresh.appToken, expiresAt: fresh.appTokenExpiresAt };
       },
       user: { id: account.id, displayName: account.displayName, email: account.email },
@@ -83,6 +85,12 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       onStarted: () => setStarted(true),
       onAppError: setAppError,
       people: peopleRef.current,
+      space: launch.space,
+      openSpace: async (id) => {
+        await api.launch(app.id, previewDeploymentId, id); // checks they're in it before reloading
+        setSpaceId(id);
+        reload();
+      },
     });
     // An app that never says hello failed to load or crashed while starting.
     const timer = setTimeout(() => setDidntStart(true), START_TIMEOUT_MS);

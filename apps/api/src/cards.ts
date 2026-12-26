@@ -1,6 +1,6 @@
 // Library cards (ADR-029): one request gives the library every card's data, and each card's page is served from its
 // (immutable) deployment. Signed-in people only; each card's data is read as them, with the app's access rules.
-import { CARD_FILE, type Manifest } from "@euclid/contracts";
+import { CARD_FILE, sharingOf, type Manifest } from "@euclid/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireAccount } from "./auth";
@@ -8,6 +8,7 @@ import { bundleKey } from "./bundles";
 import { readCardData } from "./data";
 import type { AppEnv, Role } from "./env";
 import { invalid, notFound } from "./errors";
+import { spacesOf } from "./spaces";
 
 export const cardRoutes = new Hono<AppEnv>();
 cardRoutes.use("*", requireAccount);
@@ -29,7 +30,9 @@ cardRoutes.get("/", async (c) => {
   const cards = await Promise.all(
     results.map(async (r) => {
       const manifest = JSON.parse(r.manifest) as Manifest;
-      const claims = { sub: me, app: r.app_id, env: "prod" as const, role: r.role, dep: r.deployment_id };
+      // "spaces" apps show the space the person opened last (none yet: an empty card).
+      const space = sharingOf(manifest).groups === "spaces" ? ((await spacesOf(c.env.DB, r.app_id, me))[0] ?? { id: "none", role: "member" as Role }) : null;
+      const claims = { sub: me, app: r.app_id, env: "prod" as const, role: space?.role ?? r.role, dep: r.deployment_id, ...(space && { space: space.id }) };
       return { appId: r.app_id, deploymentId: r.deployment_id, data: await readCardData(c.env.DB, claims, manifest, { date: date.data }) };
     }),
   );

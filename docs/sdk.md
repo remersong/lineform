@@ -35,7 +35,7 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
-  "sharing": "together",                          // ADR-033: "together" (default), "pairs" or "solo"; or
+  "sharing": "together",                          // ADR-033: "together" (default), "pairs", "spaces" or "solo"; or
                                                   // { "connect": "everyone"|"sharer"|"none", "invite": "everyone"|"admins" }
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
@@ -114,7 +114,14 @@ const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cance
                                                                   // the person's connections, who join when picked
 await euclid.people.invite();                 // "Add people": connections to add, or an invite link. → how many joined
 await euclid.people.connect(sam.id);          // asks to connect (the shell confirms). → 'connected'|'requested'|'cancelled'
-euclid.people.onChange(refresh);              // after someone was added or connected from this app (useMembers refreshes)
+euclid.people.onChange(refresh);              // when people join or leave, here or anywhere (useMembers refreshes)
+
+// Spaces ("sharing": "spaces"): separate groups in one app, each with its own people and data. Data, members, live
+// updates and the app's server all act inside the current space; nothing else in the app changes.
+euclid.space;                                 // { id, name } (null in other apps)
+await euclid.spaces.list();                   // [{ id, name, role, people, current }], most recently opened first
+const s = await euclid.spaces.create("Our flat");
+await euclid.spaces.open(s.id);               // the app reloads in that space
 
 // Shell
 euclid.shell.home();                          // return to the library
@@ -184,7 +191,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | Type | Direction | Payload | Notes |
 |---|---|---|---|
 | `hello` | app → shell | `{ sdkVersion }` | SDK sends this on load |
-| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale }` | Sent in reply to `hello` |
+| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale, space? }` | Sent in reply to `hello`. `space: { id, name }` only in "spaces" apps |
 | `token.refresh` | app → shell | none | Reply: `{ token, tokenExpiresAt }` |
 | `theme.changed` | shell → app | `{ theme }` | |
 | `shell.home` | app → shell | none | |
@@ -204,6 +211,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite) |
 | `people.invite` | app → shell | none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. Members can use it when the app's `sharing.invite` is `"everyone"` (the default) |
 | `people.connect` | app → shell | `{ id }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
+| `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that space (it must be one of the person's) |
 | `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 

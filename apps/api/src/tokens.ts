@@ -21,8 +21,11 @@ export async function hashToken(token: string) {
 }
 
 // App tokens: short-lived JWTs scoped to one app, env, user and role (docs/security.md, invariant 1).
-/** `dep` is a deployment id, or DEV_DEPLOYMENT for a live-preview session (manifest from dev_manifests). */
-export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role; dep: string };
+/**
+ * `dep` is a deployment id, or DEV_DEPLOYMENT for a live-preview session (manifest from dev_manifests). `space` is set
+ * only in "spaces" apps (ADR-033): the space this session reads and writes, and `role` is the role in that space.
+ */
+export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role; dep: string; space?: string };
 
 export const DEV_DEPLOYMENT = "dev";
 

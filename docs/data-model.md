@@ -168,6 +168,17 @@ connected everyone already sharing an app (the default mode).
 -- migration 0012: asking to connect, in apps that don't connect everyone
 create table connection_requests (from_id text, to_id text, app_id text, created_at text, primary key (from_id, to_id));
 ```
+```sql
+-- migration 0013: spaces (ADR-033)
+create table spaces (id text primary key, app_id text, name text, created_by text, created_at text);
+create table space_members (space_id text, account_id text, role text, added_at text, opened_at text, primary key (space_id, account_id));
+alter table invites add column space_id text;            -- a link into one space
+-- documents gains space_id ('' outside "spaces" apps); the primary key is now (app_id, env, space_id, collection, id)
+```
+Every data query is scoped by `app_id + env + space_id`, with the space from the app token. `app_members` still
+decides who can open the app; `space_members` decides whose data you're in. `opened_at` picks the space a session
+opens in when none is asked for.
+
 A request needs both people in `app_id`. Asking someone who already asked you connects you; accepting clears both
 directions and any removal.
 

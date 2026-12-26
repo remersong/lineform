@@ -81,6 +81,7 @@ export default {
 ```
 From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
 - `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
+  In `"sharing": "spaces"` apps, `ctx.space` is the caller's space (`{ id }`) and `ctx.data` stays inside it.
 - `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
   Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
@@ -145,7 +146,16 @@ People never sign up inside an app: their Lineform account is the sign-in, and `
 Choose what sharing does with `"sharing"` in euclid.json: `"together"` (default: everyone who joins is in the app and
 connected with everyone in it), `"pairs"` (joining connects you only with whoever shared it) or `"solo"` (a personal
 app that can't be shared). People's connections show on their People page, so sharing your app again is one tap.
-Everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
+
+`"sharing": "spaces"` is for apps many separate groups use, like a grocery list each household keeps: each space has
+its own people and its own data, and the app only ever sees the current one (data, `euclid.members()`, live updates
+and `ctx.data` on the server all stay inside it), so the code is the same as a one-group app. A personal space is made
+the first time someone opens the app. `euclid.space` is `{ id, name }`; offer a switcher with
+`await euclid.spaces.list()` (`[{ id, name, people, current }]`), `await euclid.spaces.create(name)` and
+`await euclid.spaces.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current space, or shares
+the app so the other person gets a space of their own. See `examples/pantry`.
+
+Otherwise everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
 `useMembers()` in components) gives `[{ id, name, role, isYou, connection }]`; `id` matches documents' `ownerId`, so
 you can show who wrote what.
 

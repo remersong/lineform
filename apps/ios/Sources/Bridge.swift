@@ -23,8 +23,12 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
 
     /// "prod", or "preview" for live-preview sessions.
     var env = "prod"
+    /// The space this session is in, for apps with "sharing": "spaces" (ADR-033).
+    var space: SpaceRef?
+    /// Reopens the app in another space (set by AppHost).
+    var onOpenSpace: (String) async throws -> Void = { _ in }
     /// How to get a fresh app token; defaults to the app's own (live preview swaps in its own).
-    lazy var refresh: () async throws -> TokenResponse = { [api, appId] in try await api.refreshToken(appId: appId) }
+    lazy var refresh: () async throws -> TokenResponse = { [weak self, api, appId] in try await api.refreshToken(appId: appId, spaceId: self?.space?.id) }
     var onHome: () -> Void = {}
     var onTitle: (String) -> Void = { _ in }
     var onStarted: () -> Void = {}
@@ -157,7 +161,13 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 }
                 request = .connect(id: person)
             }
-            PeopleSheets.present(request, api: api, appId: appId, appName: appName) { [weak self] result in self?.reply(to: id, result) }
+            PeopleSheets.present(request, api: api, appId: appId, appName: appName, space: space) { [weak self] result in self?.reply(to: id, result) }
+        case "spaces.open":
+            guard let space = payload?["id"] as? String, !space.isEmpty, space.count <= 64 else {
+                return reply(to: id, ["error": ["code": "invalid", "message": "Which space? Pass an id from euclid.spaces.list()"]])
+            }
+            reply(to: id, ["ok": true])
+            Task { do { try await onOpenSpace(space) } catch { onAppError(error.localizedDescription) } }
         case "reminders.list":
             Task {
                 let permission = await Reminders.shared.permission()
@@ -207,7 +217,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             "theme": dark ? "dark" : "light",
             "safeArea": ["top": insets.top, "right": insets.right, "bottom": insets.bottom, "left": insets.left],
             "locale": Locale.current.identifier.replacingOccurrences(of: "_", with: "-"),
-        ]
+        ].merging(space.map { ["space": ["id": $0.id, "name": $0.name]] } ?? [:]) { a, _ in a }
     }
 
     func themeChanged(dark: Bool) {

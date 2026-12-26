@@ -64,13 +64,13 @@ describe("connections (ADR-033)", () => {
 
   it("refuses modes that aren't built yet, with a clear message", async () => {
     const robin = await signIn("robin");
-    const app = (await call("POST", "/v1/apps", { token: robin.token, body: { name: "Spaces" } })).json;
+    const app = (await call("POST", "/v1/apps", { token: robin.token, body: { name: "Choose" } })).json;
     const res = await call("POST", `/v1/apps/${app.id}/deployments`, {
       token: robin.token,
-      body: { files: { "euclid.json": JSON.stringify({ name: "S", collections: {}, sharing: "spaces" }), "src/main.tsx": "" } },
+      body: { files: { "euclid.json": JSON.stringify({ name: "S", collections: {}, sharing: { connect: "sharer", choose: ["joiner"] } }), "src/main.tsx": "" } },
     });
     expect(res.status).toBe(400);
-    expect(JSON.stringify(res.json)).toMatch(/spaces are coming soon/);
+    expect(JSON.stringify(res.json)).toMatch(/choose is coming soon/);
   });
 
   it("pairs: people in the app can ask to connect, and the other accepts", async () => {
@@ -127,5 +127,74 @@ describe("connections (ADR-033)", () => {
     await join(alex, await invite(robin, locked.id));
     expect((await call("POST", `/v1/apps/${locked.id}/invites`, { token: alex.token, body: { role: "member" } })).status).toBe(403);
     expect((await call("GET", `/v1/apps/${locked.id}/people`, { token: alex.token })).json.canInvite).toBe(false);
+  });
+});
+
+describe("spaces (ADR-033)", () => {
+  const launch = async (u: User, appId: string, spaceId?: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: spaceId ? { spaceId } : {} })).json;
+  const titles = async (appToken: string) => ((await call("POST", "/v1/data/chores/query", { token: appToken, body: {} })).json.items as { title: string }[]).map((d) => d.title);
+  const add = (appToken: string, title: string) => call("POST", "/v1/data/chores", { token: appToken, body: { title } });
+
+  it("two households in one app never see each other's data or people", async () => {
+    const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
+    const app = await appWith(robin, "spaces");
+
+    const r = await launch(robin, app.id);
+    expect(r.space.name).toMatch(/'s$/); // a personal space, made on first open
+    expect(r.role).toBe("owner");
+    await add(r.appToken, "Robin's dishes");
+
+    // Alex gets the app with a space of their own (the app is shared, not Robin's data).
+    const own = (await call("POST", `/v1/apps/${app.id}/invites`, { token: robin.token, body: { role: "member", ownSpace: true } })).json;
+    expect((await join(alex, own.url.split("/invite/")[1])).status).toBe(201);
+    const a = await launch(alex, app.id);
+    expect(a.space.id).not.toBe(r.space.id);
+    expect(await titles(a.appToken)).toEqual([]);
+    await add(a.appToken, "Alex's laundry");
+    expect(await titles(r.appToken)).toEqual(["Robin's dishes"]);
+
+    // Sam joins Robin's space: sees Robin's data, and Robin, but not Alex.
+    await join(sam, await invite(robin, app.id));
+    const s = await launch(sam, app.id);
+    expect(s.space.id).toBe(r.space.id);
+    expect(await titles(s.appToken)).toEqual(["Robin's dishes"]);
+    const members = (await call("GET", "/v1/members", { token: s.appToken })).json.members.map((m: { name: string }) => m.name.split("-")[0]).sort();
+    expect(members).toEqual(["robin", "sam"]);
+    expect(await names(sam)).toEqual(["robin"]);
+
+    // A space you're not in doesn't exist for you.
+    expect((await call("POST", `/v1/apps/${app.id}/launch`, { token: alex.token, body: { spaceId: r.space.id } })).status).toBe(404);
+  });
+
+  it("apps can list and make spaces; a session stays in the space it opened", async () => {
+    const robin = await signIn("robin");
+    const app = await appWith(robin, "spaces");
+    const first = await launch(robin, app.id);
+    const made = (await call("POST", "/v1/spaces", { token: first.appToken, body: { name: "Our flat" } })).json;
+    expect(made).toMatchObject({ name: "Our flat", role: "owner" });
+    const list = (await call("GET", "/v1/spaces", { token: first.appToken })).json.spaces;
+    expect(list.map((x: { name: string; current: boolean }) => [x.name, x.current]).sort()).toEqual([["Our flat", false], [first.space.name, true]].sort());
+    const flat = await launch(robin, app.id, made.id);
+    await add(flat.appToken, "Flat chore");
+    expect(await titles(first.appToken)).toEqual([]);
+    // Refreshing keeps the space asked for; without one it's the space opened last.
+    expect((await call("POST", `/v1/apps/${app.id}/token`, { token: robin.token, body: { spaceId: first.space.id } })).json.space.id).toBe(first.space.id);
+    expect((await call("POST", `/v1/apps/${app.id}/token`, { token: robin.token, body: {} })).json.space.id).toBe(first.space.id);
+    // Apps with one group have no spaces.
+    const plain = await appWith(robin);
+    const p = await launch(robin, plain.id);
+    expect(p.space).toBeUndefined();
+    expect((await call("POST", "/v1/spaces", { token: p.appToken, body: { name: "x" } })).status).toBe(403);
+  });
+
+  it("leaving: the last person out takes the space's data with them; an owner leaving hands it on", async () => {
+    const [robin, sam] = [await signIn("robin"), await signIn("sam")];
+    const app = await appWith(robin, "spaces");
+    const r = await launch(robin, app.id);
+    await join(sam, await invite(robin, app.id));
+    expect((await call("DELETE", `/v1/apps/${app.id}/spaces/${r.space.id}/members/me`, { token: robin.token })).status).toBe(204);
+    expect((await call("GET", `/v1/apps/${app.id}/spaces`, { token: sam.token })).json.spaces[0]).toMatchObject({ id: r.space.id, role: "owner", people: 1 });
+    expect((await call("DELETE", `/v1/apps/${app.id}/spaces/${r.space.id}/members/me`, { token: sam.token })).status).toBe(204);
+    expect((await call("GET", `/v1/apps/${app.id}/spaces`, { token: sam.token })).json.spaces).toEqual([]);
   });
 });

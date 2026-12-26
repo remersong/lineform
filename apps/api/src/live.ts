@@ -1,4 +1,4 @@
-// Live data (ADR-032): one hub per app and env that apps connect to over a WebSocket. Every write tells the hub which
+// Live data (ADR-032): one hub per app, env and space that apps connect to over a WebSocket. Every write tells the hub which
 // collection changed; the hub tells everyone connected, and they refetch through the normal access rules. Messages
 // never carry data, so nothing private can leak through them.
 import { DurableObject } from "cloudflare:workers";
@@ -44,13 +44,22 @@ export class LiveHub extends DurableObject<Env> {
   }
 }
 
-const hub = (env: Env, app: string, appEnv: string) => env.LIVE.get(env.LIVE.idFromName(`${app}:${appEnv}`));
+// Apps with one group keep the original hub name; each space in a "spaces" app has its own hub (ADR-033).
+const hub = (env: Env, app: string, appEnv: string, space?: string) => env.LIVE.get(env.LIVE.idFromName(space ? `${app}:${appEnv}:${space}` : `${app}:${appEnv}`));
 
 /** Call after a write; never fails the write. Use with waitUntil. */
-export async function notifyChange(env: Env, app: string, appEnv: string, collection: string) {
+export async function notifyChange(env: Env, app: string, appEnv: string, collection: string, space?: string) {
   try {
-    await hub(env, app, appEnv).notify(collection);
+    await hub(env, app, appEnv, space).notify(collection);
   } catch {}
+}
+
+/**
+ * Someone joined or left: apps refresh their member lists (SDK: euclid.people.onChange, useMembers). "_people" can't
+ * be a collection name, so it never collides with one.
+ */
+export async function notifyPeople(env: Env, app: string, space?: string | null) {
+  await Promise.all(["prod", "preview"].map((e) => notifyChange(env, app, e, "_people", space ?? undefined)));
 }
 
 /** GET /v1/live with `Upgrade: websocket`. The app token comes as the second subprotocol: ["euclid", token]. */
@@ -62,5 +71,5 @@ liveRoutes.get("/", async (c) => {
   const claims = token && looksLikeJwt(token) ? await verifyAppToken(token, c.env.APP_TOKEN_SECRET) : null;
   if (!claims) return c.json({ error: { code: "unauthorized", message: "App token required" } }, 401);
   const exp = JSON.parse(atob(token!.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).exp as number;
-  return hub(c.env, claims.app, claims.env).fetch(new Request(`https://live.internal/?exp=${exp}`, { headers: c.req.raw.headers }));
+  return hub(c.env, claims.app, claims.env, claims.space).fetch(new Request(`https://live.internal/?exp=${exp}`, { headers: c.req.raw.headers }));
 });

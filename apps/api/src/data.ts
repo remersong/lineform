@@ -1,5 +1,6 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
-// Every query is scoped by app_id + env from the verified app token, never from the request.
+// Every query is scoped by app_id + env + space_id from the verified app token, never from the request. space_id is
+// '' in apps with one group; in "spaces" apps it's the space the token was issued for (ADR-033).
 import { fillCardQuery, type AccessMode, type CardQuery, type Manifest } from "@euclid/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
@@ -74,8 +75,8 @@ async function accessMode(db: D1Database, claims: AppTokenClaims, collection: st
 // --- Live data (ADR-032): tell everyone with the app open that a collection changed ---
 
 /** "*" means everything (test data was reset). Runs after the response; never fails a write. */
-function changed(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, app: string, env: string, collection: string) {
-  c.executionCtx.waitUntil(notifyChange(c.env, app, env, collection));
+function changed(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, claims: AppTokenClaims, collection: string) {
+  c.executionCtx.waitUntil(notifyChange(c.env, claims.app, claims.env, collection, claims.space));
 }
 
 // --- Documents ---
@@ -128,8 +129,8 @@ function collectionName(raw: string) {
 
 async function getRow(db: D1Database, claims: AppTokenClaims, collection: string, id: string) {
   return db
-    .prepare("select id, owner_id, data, created_at, updated_at from documents where app_id = ? and env = ? and collection = ? and id = ?")
-    .bind(claims.app, claims.env, collection, id)
+    .prepare("select id, owner_id, data, created_at, updated_at from documents where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?")
+    .bind(claims.app, claims.env, claims.space ?? "", collection, id)
     .first<DocRow>();
 }
 
@@ -147,8 +148,8 @@ async function insertDoc(db: D1Database, claims: AppTokenClaims, collection: str
     .first<{ n: number }>();
   if (count!.n >= MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
   await db
-    .prepare("insert into documents (app_id, env, collection, id, owner_id, data) values (?, ?, ?, ?, ?, ?)")
-    .bind(claims.app, claims.env, collection, id, claims.sub, text)
+    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data) values (?, ?, ?, ?, ?, ?, ?)")
+    .bind(claims.app, claims.env, claims.space ?? "", collection, id, claims.sub, text)
     .run();
   return (await getRow(db, claims, collection, id))!;
 }
@@ -157,9 +158,9 @@ async function replaceData(db: D1Database, claims: AppTokenClaims, collection: s
   await db
     .prepare(
       `update documents set data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       where app_id = ? and env = ? and collection = ? and id = ?`,
+       where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?`,
     )
-    .bind(text, claims.app, claims.env, collection, id)
+    .bind(text, claims.app, claims.env, claims.space ?? "", collection, id)
     .run();
   return (await getRow(db, claims, collection, id))!;
 }
@@ -231,7 +232,7 @@ function decodeCursor(cursor: string | undefined) {
   throw invalid("Invalid cursor");
 }
 
-type Scope = { app: string; env: string };
+type Scope = { app: string; env: string; space?: string };
 
 /** One page of a collection. `ownerId` limits it to that person's documents (private and collect modes). */
 async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.infer<typeof Query>, ownerId?: string) {
@@ -249,11 +250,11 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.i
   const { results } = await db
     .prepare(
       `select id, owner_id, data, created_at, updated_at from documents
-       where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}
+       where app_id = ? and env = ? and space_id = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}
        order by ${sortSql} ${desc ? "desc" : "asc"}, id ${desc ? "desc" : "asc"}
        limit ? offset ?`,
     )
-    .bind(scope.app, scope.env, collection, ...params, limit + 1, offset)
+    .bind(scope.app, scope.env, scope.space ?? "", collection, ...params, limit + 1, offset)
     .all<DocRow>();
   const more = results.length > limit;
   return { items: results.slice(0, limit), ...(more && { nextCursor: encodeCursor(offset + limit) }) };
@@ -263,7 +264,8 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.i
 // An app's backend acts as the app: every document in its app and env, whatever the access mode. Scope (app, env,
 // manifest) is fixed by the API when it loads the isolate; collections must still be declared in euclid.json.
 
-export type ServerDataScope = { app: string; env: "prod" | "preview"; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
+/** `space`: the caller's space in "spaces" apps (server code acts within it), else ''. */
+export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
 
 function serverCollection(scope: ServerDataScope, raw: string) {
   const collection = collectionName(raw);
@@ -280,7 +282,7 @@ async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string)
 }
 
 export function serverData(db: D1Database, scope: ServerDataScope) {
-  const claimsFor = (sub: string) => ({ app: scope.app, env: scope.env, sub }) as AppTokenClaims;
+  const claimsFor = (sub: string) => ({ app: scope.app, env: scope.env, space: scope.space ?? "", sub }) as AppTokenClaims;
   const row = (collection: string, id: string) => getRow(db, claimsFor(scope.owner), collection, id);
   return {
     async get(collection: string, id: string) {
@@ -294,8 +296,8 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     async count(collection: string, where: unknown = {}) {
       const { clauses, params } = buildWhere(Query.shape.where.parse(where));
       const r = await db
-        .prepare(`select count(*) as n from documents where app_id = ? and env = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}`)
-        .bind(scope.app, scope.env, serverCollection(scope, collection), ...params)
+        .prepare(`select count(*) as n from documents where app_id = ? and env = ? and space_id = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}`)
+        .bind(scope.app, scope.env, scope.space ?? "", serverCollection(scope, collection), ...params)
         .first<{ n: number }>();
       return r?.n ?? 0;
     },
@@ -325,7 +327,10 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     },
     async remove(collection: string, id: string) {
       const c = serverCollection(scope, collection);
-      await db.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?").bind(scope.app, scope.env, c, docId(id)).run();
+      await db
+        .prepare("delete from documents where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?")
+        .bind(scope.app, scope.env, scope.space ?? "", c, docId(id))
+        .run();
       scope.onChange?.(c);
     },
   };
@@ -343,8 +348,12 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
     const q: CardQuery = fillCardQuery(raw, { date: vars.date, me: claims.sub });
     if ("members" in q) {
       const { results } = await db
-        .prepare("select m.account_id, a.display_name, a.email from app_members m join accounts a on a.id = m.account_id where m.app_id = ? order by m.added_at")
-        .bind(claims.app)
+        .prepare(
+          claims.space
+            ? "select m.account_id, a.display_name, a.email from space_members m join accounts a on a.id = m.account_id where m.space_id = ? order by m.added_at"
+            : "select m.account_id, a.display_name, a.email from app_members m join accounts a on a.id = m.account_id where m.app_id = ? order by m.added_at",
+        )
+        .bind(claims.space ?? claims.app)
         .all<{ account_id: string; display_name: string | null; email: string }>();
       out[name] = results.map((r) => ({ id: r.account_id, name: r.display_name?.trim() || r.email.split("@")[0]!, isYou: r.account_id === claims.sub }));
       continue;
@@ -406,7 +415,7 @@ dataRoutes.post("/:collection", async (c) => {
   if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
   const text = checkData(await parseJson(c.req.raw, DocData));
   const doc = toDoc(await insertDoc(c.env.DB, claims, collection, ulid(), text));
-  changed(c, claims.app, claims.env, collection);
+  changed(c, claims, collection);
   return c.json(doc, 201);
 });
 
@@ -428,13 +437,13 @@ dataRoutes.put("/:collection/:id", async (c) => {
   if (!existing) {
     if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
     const doc = toDoc(await insertDoc(c.env.DB, claims, collection, id, text));
-    changed(c, claims.app, claims.env, collection);
+    changed(c, claims, collection);
     return c.json(doc, 201);
   }
   if (!canReadAll(mode, claims.role) && existing.owner_id !== claims.sub) throw forbidden("That id belongs to someone else's document");
   if (!canModify(mode, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
   const doc = toDoc(await replaceData(c.env.DB, claims, collection, id, text));
-  changed(c, claims.app, claims.env, collection);
+  changed(c, claims, collection);
   return c.json(doc);
 });
 
@@ -447,7 +456,7 @@ dataRoutes.patch("/:collection/:id", async (c) => {
   const patch = await parseJson(c.req.raw, DocData);
   const merged = { ...JSON.parse(row.data), ...patch };
   const doc = toDoc(await replaceData(c.env.DB, claims, collection, row.id, checkData(merged)));
-  changed(c, claims.app, claims.env, collection);
+  changed(c, claims, collection);
   return c.json(doc);
 });
 
@@ -457,10 +466,10 @@ dataRoutes.delete("/:collection/:id", async (c) => {
   const mode = await accessMode(c.env.DB, claims, collection);
   const row = await visibleRow(c.env.DB, claims, mode, collection, docId(c.req.param("id")));
   if (!canModify(mode, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't delete this document");
-  await c.env.DB.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?")
-    .bind(claims.app, claims.env, collection, row.id)
+  await c.env.DB.prepare("delete from documents where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?")
+    .bind(claims.app, claims.env, claims.space ?? "", collection, row.id)
     .run();
-  changed(c, claims.app, claims.env, collection);
+  changed(c, claims, collection);
   return c.body(null, 204);
 });
 
@@ -578,12 +587,12 @@ dataViewerRoutes.put("/:appId/data/:collection/:id", async (c) => {
   const text = checkData(await parseJson(c.req.raw, DocData));
   await c.env.DB.prepare(
     `insert into documents (app_id, env, collection, id, owner_id, data) values (?, 'preview', ?, ?, ?, ?)
-     on conflict (app_id, env, collection, id) do update set data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+     on conflict (app_id, env, space_id, collection, id) do update set data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
   )
     .bind(appId, collection, id, c.get("account").id, text)
     .run();
   const row = await getRow(c.env.DB, { sub: "", app: appId, env: "preview", role: "owner", dep: "" }, collection, id);
-  changed(c, appId, "preview", collection);
+  changed(c, { app: appId, env: "preview" } as AppTokenClaims, collection);
   return c.json(toDoc(row!));
 });
 
@@ -591,10 +600,10 @@ dataViewerRoutes.delete("/:appId/data/:collection/:id", async (c) => {
   const { appId, env } = await viewerApp(c);
   testDataOnly(env);
   const collection = collectionName(c.req.param("collection"));
-  await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview' and collection = ? and id = ?")
+  await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview' and space_id = '' and collection = ? and id = ?")
     .bind(appId, collection, docId(c.req.param("id")))
     .run();
-  changed(c, appId, "preview", collection);
+  changed(c, { app: appId, env: "preview" } as AppTokenClaims, collection);
   return c.body(null, 204);
 });
 
@@ -603,7 +612,7 @@ dataViewerRoutes.delete("/:appId/data", async (c) => {
   const { appId, env } = await viewerApp(c);
   testDataOnly(env);
   const r = await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview'").bind(appId).run();
-  changed(c, appId, "preview", "*");
+  changed(c, { app: appId, env: "preview" } as AppTokenClaims, "*");
   return c.json({ deleted: r.meta.changes ?? 0 });
 });
 

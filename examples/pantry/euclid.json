@@ -1,0 +1,21 @@
+{
+  "name": "Pantry",
+  "icon": "shopping-basket",
+  "color": "#15803d",
+  "sharing": "spaces",
+  "collections": {
+    "items": {
+      "access": "shared"
+    }
+  },
+  "card": {
+    "data": {
+      "items": {
+        "collection": "items",
+        "where": { "got": false },
+        "orderBy": "-createdAt",
+        "limit": 20
+      }
+    }
+  }
+}

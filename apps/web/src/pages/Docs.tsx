@@ -511,12 +511,15 @@ const people = await euclid.members();`}</Code>
         head={["In euclid.json", "Joining the app…", "For"]}
         rows={[
           [<C>"sharing": "together"</C>, "connects you with everyone in it (the default)", "family lists, a group's polls"],
-          [<C>"sharing": "pairs"</C>, "connects you only with whoever shared it", "clubs, acquaintances"],
+          [<C>"sharing": "pairs"</C>, "connects you only with whoever shared it; people can ask to connect with others", "clubs, acquaintances"],
+          [<C>"sharing": "spaces"</C>, "puts you in someone's space: its own people and data, like one household's list", "groceries, budgets"],
           [<C>"sharing": "solo"</C>, "isn't possible: the app is personal", "journals, trackers"],
         ]}
       />
       <H>Coming next</H>
-      <P><b>Spaces</b>: separate groups inside one app (each household in a grocery app keeps its own list). Letting the person sharing or joining choose who to connect with. A picker apps can open ("assign to…") that tells them only who was picked. And the same toolkit for your app's server, so custom rules (join with a code, ask to join) take a few lines instead of your own sharing system.</P>
+      <P>Letting the person sharing or joining choose who to connect with, and the same sharing toolkit for your app's server, so custom rules (join with a code, ask to join) take a few lines instead of your own sharing system.</P>
+      <H>In your app</H>
+      <P>Never build sharing screens: <C>euclid.people.invite()</C> opens {NAME}'s "Add people", <C>euclid.people.connect(id)</C> asks someone to connect, and <C>euclid.people.pick()</C> chooses someone ("Assign to…"). The app learns only the result. In a spaces app, <C>euclid.space</C> is the current space and <C>euclid.spaces</C> lists, makes and opens them.</P>
     </>
   );
 }

@@ -20,6 +20,7 @@ import { bundleKey, signBundleSegment } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
+import { sessionSpace, type Space } from "./spaces";
 import { APP_TOKEN_TTL_SECONDS, DEV_DEPLOYMENT, signAppToken } from "./tokens";
 
 type DeploymentRow = {
@@ -264,32 +265,38 @@ async function tokenTarget(db: D1Database, app: Awaited<ReturnType<typeof appFor
   return { env, dep };
 }
 
-async function issueAppToken(secret: string, accountId: string, app: { id: string; role: Role }, env: "prod" | "preview", depId: string) {
+/** In "spaces" apps the token is for one space, with the person's role there (ADR-033). */
+async function issueAppToken(secret: string, accountId: string, app: { id: string; role: Role }, env: "prod" | "preview", depId: string, space?: Space | null) {
   const now = Math.floor(Date.now() / 1000);
+  const claims = { sub: accountId, app: app.id, env, role: space?.role ?? app.role, dep: depId, ...(space && { space: space.id }) };
   return {
-    appToken: await signAppToken({ sub: accountId, app: app.id, env, role: app.role, dep: depId }, secret, now),
+    appToken: await signAppToken(claims, secret, now),
     appTokenExpiresAt: new Date((now + APP_TOKEN_TTL_SECONDS) * 1000).toISOString(),
+    ...(space && { space: { id: space.id, name: space.name } }),
   };
 }
+
+const SpaceChoice = z.object({ deploymentId: z.string().optional(), spaceId: z.string().max(64).optional() });
 
 // Opening an app: an app token for this user + app + env, and a signed URL for the bundle.
 deploymentRoutes.post("/apps/:appId/launch", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
-  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
+  const { deploymentId, spaceId } = await parseJson(c.req.raw, SpaceChoice);
   const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
+  const space = await sessionSpace(c.env.DB, app.id, account.id, spaceId);
   const segment = await signBundleSegment(c.env.APP_TOKEN_SECRET, dep.id, account.id);
   const origin = new URL(c.req.url).origin;
   const manifest = dep.manifest ? (JSON.parse(dep.manifest) as Manifest) : null;
   return c.json({
     deployment: { id: dep.id, number: dep.number },
     env,
-    role: app.role,
+    role: space?.role ?? app.role,
     bundle: { baseUrl: `${origin}/b/${segment}/${dep.id}/`, files: forDevices(JSON.parse(dep.files_json!)) },
     // For shells that serve the files themselves (the iPhone hub), and for checking device features.
     csp: appCsp(origin, manifest?.connects),
     capabilities: capabilitiesOf(manifest),
-    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)),
+    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id, space)),
   });
 });
 
@@ -312,7 +319,7 @@ deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
   )
     .bind(app.id, account.id, JSON.stringify(manifest))
     .run();
-  return c.json({ env: "preview", ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT)) });
+  return c.json({ env: "preview", ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT, await sessionSpace(c.env.DB, app.id, account.id))) });
 });
 
 // Live preview on the phone: the desktop app or web editor uploads each local build here while "Show on iPhone" is
@@ -371,7 +378,7 @@ deploymentRoutes.get("/apps/:appId/dev-build/status", async (c) => {
     .first<{ build: number; updated_at: string }>();
   if (!row) throw notFound("No preview build. Turn on Show on iPhone in the desktop app or web editor.");
   // ?token=1 also renews the preview's app token (the phone's answer to the SDK's token.refresh).
-  const token = c.req.query("token") ? await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT) : {};
+  const token = c.req.query("token") ? await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT, await sessionSpace(c.env.DB, app.id, account.id)) : {};
   return c.json({ build: row.build, updatedAt: row.updated_at, ...token });
 });
 
@@ -395,7 +402,7 @@ deploymentRoutes.get("/apps/:appId/dev-build", async (c) => {
     capabilities: capabilitiesOf(manifest ? JSON.parse(manifest.manifest) : null),
     env: "preview",
     role: app.role,
-    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT)),
+    ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT, await sessionSpace(c.env.DB, app.id, account.id))),
   });
 });
 
@@ -475,7 +482,8 @@ deploymentRoutes.delete("/apps/:appId/dev-build", async (c) => {
 deploymentRoutes.post("/apps/:appId/token", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
-  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string().optional() }));
+  const { deploymentId, spaceId } = await parseJson(c.req.raw, SpaceChoice);
   const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
-  return c.json({ env, deployment: { id: dep.id, number: dep.number }, ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id)) });
+  const space = await sessionSpace(c.env.DB, app.id, account.id, spaceId);
+  return c.json({ env, deployment: { id: dep.id, number: dep.number }, ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id, space)) });
 });

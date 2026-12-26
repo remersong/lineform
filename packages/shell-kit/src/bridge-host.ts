@@ -25,6 +25,9 @@ export type BridgeHostOptions = {
   onNotice?: (message: string) => void;
   /** Device features the app declared in euclid.json; undeclared ones are refused. */
   device?: readonly string[];
+  /** The space this session is in ("spaces" apps), and how to reopen the app in another one. */
+  space?: { id: string; name: string };
+  openSpace?: (id: string) => Promise<void>;
   /** The shell's people screens (ADR-033). Without them (previews), apps get "unsupported". */
   people?: {
     pick: (options: { title?: string; multiple?: boolean; include?: "members" | "connections" }) => Promise<PickedPerson[]>;
@@ -62,6 +65,7 @@ export function hostBridge(opts: BridgeHostOptions) {
           theme: currentTheme(),
           safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
           locale: navigator.language,
+          ...(opts.space && { space: opts.space }),
         };
         post({ type: "init", payload: init });
         opts.onStarted?.();
@@ -141,6 +145,18 @@ export function hostBridge(opts: BridgeHostOptions) {
           const opened = window.open(msg.payload.url, "_blank");
           if (opened) opened.opener = null;
           reply(msg.id, { opened: !!opened });
+        }
+        break;
+      case "spaces.open":
+        if (!opts.openSpace) {
+          replyError(msg.id, "unsupported", "Switching spaces isn't available here");
+          break;
+        }
+        try {
+          reply(msg.id, { ok: true });
+          await opts.openSpace(msg.payload.id);
+        } catch (err) {
+          opts.onAppError?.((err as Error).message);
         }
         break;
       case "people.pick":

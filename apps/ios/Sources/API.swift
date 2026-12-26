@@ -87,7 +87,11 @@ struct LaunchResponse: Decodable {
     let capabilities: Capabilities?
     let appToken: String
     let appTokenExpiresAt: String
+    /// Apps with "sharing": "spaces" (ADR-033): the space this session is in.
+    let space: SpaceRef?
 }
+
+struct SpaceRef: Decodable { let id: String; let name: String }
 
 struct TokenResponse: Decodable { let appToken: String; let appTokenExpiresAt: String }
 private struct DevLogin: Decodable { let token: String }
@@ -167,8 +171,12 @@ final class API {
     func deleteApp(id: String) async throws { let _: AnyCodable? = try? await send("DELETE", "/v1/apps/\(id)") }
     /// Quick look at one app (its live version), for deciding whether a running copy is out of date.
     func app(id: String, timeout: TimeInterval = 15) async throws -> AppSummary { try await send("GET", "/v1/apps/\(id)", timeout: timeout) }
-    func launch(appId: String) async throws -> LaunchResponse { try await send("POST", "/v1/apps/\(appId)/launch", body: [:]) }
-    func refreshToken(appId: String) async throws -> TokenResponse { try await send("POST", "/v1/apps/\(appId)/token", body: [:]) }
+    func launch(appId: String, spaceId: String? = nil) async throws -> LaunchResponse {
+        try await send("POST", "/v1/apps/\(appId)/launch", body: spaceId.map { ["spaceId": $0] } ?? [:])
+    }
+    func refreshToken(appId: String, spaceId: String? = nil) async throws -> TokenResponse {
+        try await send("POST", "/v1/apps/\(appId)/token", body: spaceId.map { ["spaceId": $0] } ?? [:])
+    }
 
     /// Saves the icon maker's design (nil goes back to the manifest's icon and color). Owners and admins.
     func setIconDesign(appId: String, design: IconDesign?) async throws -> AppSummary {

@@ -184,6 +184,30 @@ everyone in it; `pairs`: with whoever shared it; `solo`: the app can't be shared
 `GET /v1/members` (app token) now also returns `connection` for each member, from the point of view of the person
 using the app.
 
+## Spaces (ADR-033, built 2026-12-25)
+For apps with `"sharing": "spaces"`: separate groups in one app, each with its own people and data. Everyone in the
+app has at least one space; a personal one ("Robin's") is made the first time they open it.
+
+- `POST /v1/apps/:appId/launch` and `POST /v1/apps/:appId/token` take an optional `spaceId` (must be one of yours,
+  else `404`). Without it: the space opened last. The response adds `space: { id, name }`, `role` is your role in the
+  space, and the app token carries the space: data, members, live updates and the app's server are all scoped to it.
+- Members, people and invites take an optional `spaceId` (default: your current space): `POST /v1/apps/:appId/members`
+  adds someone to the space (and to the app as a member), `GET /v1/apps/:appId/people?space=` lists a space, and
+  `POST /v1/apps/:appId/invites` makes a link into the space. `ownSpace: true` instead makes a link to the app alone:
+  the person gets their own space and doesn't see yours. Inviting needs space owner/admin, or `sharing.invite`
+  `"everyone"`.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/apps/:appId/spaces` | → `{ spaces: [{ id, name, role, people }] }`, most recently opened first |
+| `POST /v1/apps/:appId/spaces` | `{ name }` → `201` the new space, with you as owner. `403` in apps without spaces |
+| `PATCH /v1/apps/:appId/spaces/:spaceId` | `{ name }`: rename (space owner or admin) |
+| `DELETE /v1/apps/:appId/spaces/:spaceId/members/:accountId` | leave (`me`) or remove someone (space owner/admin). The last person out deletes the space and its data; an owner leaving hands ownership to the longest-standing person |
+| `GET /v1/spaces` (app token) | the SDK's `euclid.spaces.list()`: as above, plus `current` |
+| `POST /v1/spaces` (app token) | `{ name }`: `euclid.spaces.create()` |
+
+Apps with spaces can't `exports` collections (other apps read without a space).
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.

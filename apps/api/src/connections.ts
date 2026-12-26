@@ -35,15 +35,20 @@ async function connect(db: D1Database, x: string, y: string, appId: string) {
     .run();
 }
 
-/** After someone joins an app: connect them by the app's mode (everyone in it, only whoever shared it, or nobody). */
-export async function connectOnJoin(db: D1Database, appId: string, joinerId: string, sharerId: string | null) {
+/**
+ * After someone joins an app: connect them by the app's mode (everyone in it, only whoever shared it, or nobody). In
+ * "spaces" apps, "everyone" means everyone in the space they joined.
+ */
+export async function connectOnJoin(db: D1Database, appId: string, joinerId: string, sharerId: string | null, spaceId?: string) {
   const rules = await appSharing(db, appId);
   if (rules.connect === "none") return;
   if (rules.connect === "sharer") {
     if (sharerId) await connect(db, joinerId, sharerId, appId);
     return;
   }
-  const { results } = await db.prepare("select account_id from app_members where app_id = ? and account_id != ?").bind(appId, joinerId).all<{ account_id: string }>();
+  const { results } = spaceId
+    ? await db.prepare("select account_id from space_members where space_id = ? and account_id != ?").bind(spaceId, joinerId).all<{ account_id: string }>()
+    : await db.prepare("select account_id from app_members where app_id = ? and account_id != ?").bind(appId, joinerId).all<{ account_id: string }>();
   for (const m of results) await connect(db, joinerId, m.account_id, appId);
 }
 
