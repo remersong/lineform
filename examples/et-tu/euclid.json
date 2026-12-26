@@ -1,0 +1,28 @@
+{
+  "name": "Et Tu",
+  "icon": "salad",
+  "color": "#2f6b34",
+  "collections": {
+    "wraps": { "access": "shared" },
+    "cheers": { "access": "shared" },
+    "comments": { "access": "shared" },
+    "runs": { "access": "shared" },
+    "joins": { "access": "shared" },
+    "intel": { "access": "shared" },
+    "profiles": { "access": "shared" },
+    "saved": { "access": "private" },
+    "prefs": { "access": "private" }
+  },
+  "connects": ["overpass-api.de", "photon.komoot.io", "api.open-meteo.com", "tile.openstreetmap.org"],
+  "services": {
+    "places": { "url": "https://places.googleapis.com/v1", "key": { "header": "X-Goog-Api-Key" } }
+  },
+  "device": ["location"],
+  "card": {
+    "data": {
+      "latest": { "collection": "wraps", "orderBy": "-at", "limit": 1 },
+      "people": { "members": true },
+      "profiles": { "collection": "profiles", "limit": 20 }
+    }
+  }
+}

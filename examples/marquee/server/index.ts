@@ -2,6 +2,7 @@
 // show is still running and when the next episode airs), and caches what it finds in "info" so the app is fast and
 // OMDb's free daily limit never matters. The OMDb key is the owner's, added by Euclid; it never reaches a phone.
 import { route, type Context, type Server } from "@euclid/server";
+import starter from "./starter.json";
 
 const OMDB = "https://www.omdbapi.com/";
 const TVMAZE = "https://api.tvmaze.com";
@@ -29,6 +30,27 @@ export type Info = {
   nextEpisode: NextEpisode | null;
   fetchedAt: string;
 };
+/** A list someone kept before Marquee, waiting for them. It stays here on the server until they say it's theirs. */
+export type StarterItem = {
+  imdbId: string; // or "own-…" when we couldn't tell which title was meant
+  kind: Kind;
+  title: string;
+  year: string;
+  poster: string | null;
+  imdbRating: string | null;
+  list: "watching" | "upcoming" | "want" | "paused" | "watched";
+  aka?: string;
+  channel?: string;
+  people?: string[];
+  notes?: string;
+  at?: { season?: number; episode?: number };
+  check?: boolean;
+};
+export type Starter = { name: string; people: string[]; items: StarterItem[] };
+/** Who claimed it, and whether all of it has arrived. */
+type Claim = { by: string; done: boolean };
+const claimOf = (ctx: Context) => ctx.data.get<Claim>("info", "starter-claim");
+
 export type Episode = { number: number; title: string; released: string | null };
 
 const value = (v: unknown) => (typeof v === "string" && v && v !== "N/A" ? v : null);
@@ -99,6 +121,28 @@ const fail = (e: unknown, status = 502) => Response.json({ message: e instanceof
 
 export default {
   requests: route({
+    /** Is a list waiting for this person? Only its name and size, until they claim it. */
+    "GET /starter": async (_req, ctx) => {
+      const claim = await claimOf(ctx);
+      const theirs = !!ctx.user && claim?.by === ctx.user.id;
+      if (!ctx.user || (claim && (claim.done || !theirs))) return Response.json(null);
+      return Response.json({ name: starter.name, count: starter.items.length, started: theirs });
+    },
+    /** "That's mine": hands the list over to the first person who says so, and nobody else. */
+    "POST /starter": async (_req, ctx) => {
+      if (!ctx.user) return fail(new Error("Sign in first"), 401);
+      const claim = await claimOf(ctx);
+      if (claim && claim.by !== ctx.user.id) return fail(new Error("Someone else already brought this list in"), 403);
+      if (!claim) await ctx.data.set("info", "starter-claim", { by: ctx.user.id, done: false });
+      return Response.json(starter);
+    },
+    "POST /starter/done": async (_req, ctx) => {
+      const claim = await claimOf(ctx);
+      if (!ctx.user || claim?.by !== ctx.user.id) return fail(new Error("That list isn't yours"), 403);
+      await ctx.data.set("info", "starter-claim", { by: claim.by, done: true });
+      return Response.json({ done: true });
+    },
+
     /** Search by title (or paste an IMDb id like tt7660850). Shows and movies only. */
     "GET /search": async (req) => {
       const q = (new URL(req.url).searchParams.get("q") ?? "").trim();

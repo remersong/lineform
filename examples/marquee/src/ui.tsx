@@ -1,7 +1,8 @@
 // Marquee's own pieces: posters, rating marks, headers. Dark and poster-led: the artwork does the talking.
-import { Ban, Heart, Meh, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { euclid } from "@euclid/sdk";
+import { Ban, Heart, Meh, Search, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ratingLabel, type Rating } from "./data";
+import { ratingOf, RATINGS, type Entry, type Rating } from "./data";
 
 /** A poster at 2:3, or the title on a soft gradient when there isn't one (or it fails to load). */
 export function Poster({ src, title, width, className = "" }: { src: string | null; title: string; width: number; className?: string }) {
@@ -18,7 +19,7 @@ export function Poster({ src, title, width, className = "" }: { src: string | nu
       </div>
     );
   }
-  return <img src={src} alt="" onError={() => setBroken(true)} className={`shrink-0 rounded-[10px] bg-raise object-cover ${className}`} style={style} />;
+  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className={`shrink-0 rounded-[10px] bg-raise object-cover ${className}`} style={style} />;
 }
 
 const RATING_LOOK: Record<Rating, { icon: typeof Heart; color: string }> = {
@@ -30,20 +31,43 @@ const RATING_LOOK: Record<Rating, { icon: typeof Heart; color: string }> = {
 };
 export const ratingColor = (r: Rating) => RATING_LOOK[r].color;
 
-/** "♥ Loved" in the rating's own color. */
-export function RatingMark({ rating, size = 13 }: { rating: Rating; size?: number }) {
+export function RatingIcon({ rating, size = 18 }: { rating: Rating; size?: number }) {
   const { icon: Icon, color } = RATING_LOOK[rating];
+  return <Icon size={size} strokeWidth={2.4} color={color} fill={rating === "loved" ? color : "none"} />;
+}
+
+/** A heart and a 9, in the rating's own color (or the word, for titles that never got a number). */
+export function RatingMark({ e, size = 13 }: { e: Entry; size?: number }) {
+  const rating = ratingOf(e);
+  if (!rating) return null;
   return (
-    <span className="inline-flex items-center gap-1 font-semibold" style={{ color, fontSize: size }}>
-      <Icon size={size} strokeWidth={2.4} fill={rating === "loved" ? color : "none"} />
-      {ratingLabel(rating)}
+    <span aria-label={`You: ${RATINGS[rating]}${e.score ? `, ${e.score} out of 10` : ""}`} className="inline-flex items-center gap-1 font-bold tabular-nums" style={{ color: ratingColor(rating), fontSize: size }}>
+      <RatingIcon rating={rating} size={size} />
+      {e.score && rating !== "gaveup" ? e.score : RATINGS[rating]}
     </span>
   );
 }
 
-export function RatingIcon({ rating, size = 18 }: { rating: Rating; size?: number }) {
-  const { icon: Icon, color } = RATING_LOOK[rating];
-  return <Icon size={size} strokeWidth={2.2} color={color} fill={rating === "loved" ? color : "none"} />;
+export function Imdb({ rating, size = 14 }: { rating?: string | null; size?: number }) {
+  if (!rating) return null;
+  return (
+    <span aria-label={`IMDb ${rating}`} className="inline-flex items-center gap-1 font-semibold tabular-nums text-white/75" style={{ fontSize: size }}>
+      <Star size={size - 2} fill="currentColor" strokeWidth={0} className="-translate-y-px" /> {rating}
+    </span>
+  );
+}
+
+/** A choice you can turn on and off. */
+export function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      aria-pressed={on}
+      onClick={() => (euclid.haptics.selection(), onClick())}
+      className={`h-10 max-w-full shrink-0 truncate rounded-full px-4 text-[15px] font-semibold active:scale-[0.97] ${on ? "bg-gold text-black" : "bg-raise text-ink"}`}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** A large iOS-style title, with search on the right (clear of the hub's corner button on iPhone). */

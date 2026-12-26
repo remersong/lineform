@@ -52,7 +52,7 @@ export function Diary() {
 
   return (
     <Screen>
-      <Header title="Diary" onSearch={openSearch} />
+      <Header title="Diary" onSearch={() => openSearch()} />
       <Scroll style={{ paddingBottom: TAB_BAR_SPACE }}>
         {watches.items && all.length === 0 && <Empty title="Your diary is empty" text="Every time you log a show or a movie, it's kept here by date, so years from now you can look back." />}
 
@@ -84,7 +84,7 @@ export function Diary() {
             </h2>
             <ul className="mx-4 overflow-hidden rounded-[22px] bg-card">
               {list.map((w) => {
-                const rating = byId.get(w.imdbId)?.rating;
+                const entry = byId.get(w.imdbId);
                 const d = parse(w.date);
                 return (
                   <li key={w.id} className="border-b border-white/[0.06] last:border-0">
@@ -101,7 +101,7 @@ export function Diary() {
                             {w.season && w.episode ? `S${w.season} E${w.episode}${w.episodeName ? ` · ${w.episodeName}` : ""}` : w.kind === "movie" ? "Movie" : "Show"}
                           </p>
                         </div>
-                        {rating && <RatingMark rating={rating} size={12} />}
+                        {entry && <RatingMark e={entry} size={14} />}
                       </button>
                     </SwipeRow>
                   </li>

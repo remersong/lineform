@@ -1,14 +1,18 @@
 // Up next: your options tonight. Shows with an episode waiting come first, each with that episode's name and one tap
 // to check it off (TV Time's "To Watch", without the extra taps). Shows you're caught up on wait below, with when
-// the next episode airs. Then a few things from your want-to-watch list.
+// the next episode airs, and come back up by themselves when it does. Shows we don't know your place in are a shelf of
+// posters. Then a few things from your want-to-watch list. "Who's watching?" narrows all of it to what you share.
 import { euclid, type Doc } from "@euclid/sdk";
 import { Screen, Scroll, TAB_BAR_SPACE, useNavigator, useToast } from "@euclid/ui";
-import { CalendarCheck } from "lucide-react";
+import { useState } from "react";
 import { useMarquee } from "../App";
 import {
   airLabel,
   epLabel,
+  isKnown,
+  lastSeenLabel,
   logWatch,
+  peopleOf,
   progressOf,
   setSeen,
   today,
@@ -20,30 +24,44 @@ import {
   type Info,
   type Progress,
 } from "../data";
-import { Bar, Check, Empty, GoldButton, Header, Poster } from "../ui";
+import { Bar, Check, Chip, Empty, GoldButton, Header, Poster } from "../ui";
+import { StarterCard, useStarter } from "./Starter";
 import { TitleScreen } from "./Title";
 
 type Row = { e: Doc<Entry>; info?: Info; episodes?: Episode[]; p: Progress | null };
 
-export function UpNext() {
+/** How many posters fit before "See all" takes over. */
+const SHELF = 9;
+
+export function UpNext({ onSeeAll }: { onSeeAll: () => void }) {
   const { entries, openSearch } = useMarquee();
   const nav = useNavigator();
   const toast = useToast();
-  const all = entries.items ?? [];
-  const watching = all.filter((e) => e.list === "watching");
+  const { waiting: starter, finished } = useStarter();
+  const [who, setWho] = useState<string | null>(null);
+  const list = entries.items ?? [];
+  const going = list.filter((e) => e.list === "watching" || e.list === "upcoming");
+  const people = peopleOf(going);
+  const withWho = who && people.includes(who) ? who : null;
+  const all = withWho ? list.filter((e) => e.people?.includes(withWho)) : list;
+  const watching = going.filter((e) => !withWho || e.people?.includes(withWho));
   const want = all.filter((e) => e.list === "want").sort((a, b) => b.addedAt.localeCompare(a.addedAt));
-  const infos = useInfos(watching.filter((e) => e.kind === "series").map((e) => e.imdbId));
+  // Just a season isn't a place: there's no next episode to offer yet.
+  const placed = (e: Entry) => !!e.trackEpisodes || !!e.at?.episode || Object.values(e.seen ?? {}).some((x) => x.length > 0);
+  const infos = useInfos(going.filter((e) => e.kind === "series" && isKnown(e) && (placed(e) || e.list === "upcoming")).map((e) => e.imdbId));
   const episodes = useEpisodesFor(Object.values(infos).filter((i) => i.kind === "series"));
   const open = (e: Doc<Entry>) => nav.push(<TitleScreen id={e.id} />, { title: e.title });
 
   const rows: Row[] = watching.map((e) => {
     const eps = episodes[e.imdbId];
-    return { e, info: infos[e.imdbId], episodes: eps, p: eps ? progressOf(e, eps) : null };
+    return { e, info: infos[e.imdbId], episodes: eps, p: eps && placed(e) ? progressOf(e, eps) : null };
   });
   const recent = (a: Row, b: Row) => (b.e.lastWatched ?? "").localeCompare(a.e.lastWatched ?? "") || b.e.addedAt.localeCompare(a.e.addedAt);
   // Caught up: tracking and nothing aired left (or, before episodes load, what the list last knew).
-  const caughtUp = (r: Row) => (r.p ? r.p.caughtUp : !!r.e.progress && !r.e.progress.next && r.e.progress.total > 0);
-  const ready = rows.filter((r) => !caughtUp(r)).sort(recent);
+  const caughtUp = (r: Row) => (r.p?.tracking ? r.p.caughtUp : r.e.list === "upcoming" || !!r.e.progress && !r.e.progress.next && r.e.progress.total > 0);
+  // On the go, but with no episode or date yet: nothing to check off until you say where you are.
+  const unplaced = rows.filter((r) => !caughtUp(r) && !placed(r.e) && !r.e.lastWatched).sort(recent);
+  const ready = rows.filter((r) => !caughtUp(r) && !unplaced.includes(r)).sort(recent);
   const waiting = rows.filter(caughtUp).sort((a, b) => (a.p?.upcoming?.airdate ?? "9").localeCompare(b.p?.upcoming?.airdate ?? "9"));
 
   // One tap: the row moves on to the next episode at once; the toast can take it back.
@@ -62,21 +80,39 @@ export function UpNext() {
     toast(`${r.e.title} logged for today`, { action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
 
+  if (starter) {
+    return (
+      <Screen>
+        <Header title="Up next" onSearch={() => openSearch()} />
+        <StarterCard waiting={starter} onDone={finished} />
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <Header title="Up next" onSearch={openSearch} />
+      <Header title="Up next" onSearch={() => openSearch()}>
+        {people.length > 0 && (
+          <div role="group" aria-label="Who's watching?" className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5" style={{ scrollbarWidth: "none" }}>
+            <Chip on={!withWho} onClick={() => setWho(null)}>Everything</Chip>
+            {people.map((p) => (
+              <Chip key={p} on={withWho === p} onClick={() => setWho(withWho === p ? null : p)}>With {p}</Chip>
+            ))}
+          </div>
+        )}
+      </Header>
       <Scroll style={{ paddingBottom: TAB_BAR_SPACE }}>
-        {entries.items && watching.length === 0 && (
+        {entries.items && going.length === 0 && (
           <Empty
             title="Nothing on the go"
             text="Shows you're watching show up here with the next episode ready to check off."
-            action={<div className="mx-auto w-56"><GoldButton onClick={openSearch}>Find a show</GoldButton></div>}
+            action={<div className="mx-auto w-56"><GoldButton onClick={() => openSearch()}>Find a show</GoldButton></div>}
           />
         )}
 
         {ready.length > 0 && (
           <section>
-            {waiting.length > 0 && <h2 className="px-5 pb-2 text-[15px] font-semibold text-muted">Ready to watch</h2>}
+            {(waiting.length > 0 || unplaced.length > 0) && <h2 className="px-5 pb-2 text-[15px] font-semibold text-muted">Ready to watch</h2>}
             <ul className="mx-4 overflow-hidden rounded-[22px] bg-card">
               {ready.map((r) => (
                 <li key={r.e.id} className="border-b border-white/[0.06] last:border-0">
@@ -85,16 +121,10 @@ export function UpNext() {
                     <ReadyText r={r} />
                     {r.p?.next ? (
                       <Check size={42} on={false} label={`Mark ${epLabel(r.p.next)} of ${r.e.title} watched`} onClick={() => check(r)} />
-                    ) : r.e.kind === "series" && !r.episodes ? (
+                    ) : r.e.kind === "series" && isKnown(r.e) && placed(r.e) && !r.episodes && !r.e.at ? (
                       <span className="size-[42px] shrink-0 animate-pulse rounded-full bg-raise" />
                     ) : (
-                      <button
-                        aria-label={`Log ${r.e.title} for today`}
-                        onClick={(x) => (x.stopPropagation(), log(r))}
-                        className="grid size-[42px] shrink-0 place-items-center rounded-full text-gold ring-2 ring-inset ring-gold/40 active:scale-90"
-                      >
-                        <CalendarCheck size={19} strokeWidth={2.3} />
-                      </button>
+                      <Check size={42} on={r.e.lastWatched === today()} label={`${r.e.title}: watched today`} onClick={() => (r.e.lastWatched === today() ? open(r.e) : log(r))} />
                     )}
                   </div>
                 </li>
@@ -124,7 +154,7 @@ export function UpNext() {
                           ) : r.info?.status === "Ended" ? (
                             "Ended · you've seen it all"
                           ) : (
-                            "Waiting for new episodes"
+                            r.e.notes && r.e.list === "upcoming" ? r.e.notes : "Waiting for new episodes"
                           )}
                         </p>
                       </div>
@@ -133,6 +163,27 @@ export function UpNext() {
                 );
               })}
             </ul>
+          </section>
+        )}
+
+        {unplaced.length > 0 && (
+          <section className={ready.length || waiting.length ? "mt-7" : ""}>
+            <h2 className="px-5 text-[19px] font-bold">Where did you leave off?</h2>
+            <p className="px-5 pt-0.5 pb-3 text-[14px] text-muted">Pick the last episode you saw and the next one shows up here.</p>
+            <div className="grid grid-cols-3 items-start gap-x-3 gap-y-4 px-4">
+              {unplaced.slice(0, SHELF).map((r) => (
+                <button key={r.e.id} onClick={() => open(r.e)} className="min-w-0 text-left active:opacity-80">
+                  <Poster src={r.e.poster} title={r.e.title} width={112} className="!h-auto aspect-[2/3] !w-full" />
+                  <p className="mt-1.5 truncate text-[13px] font-medium">{r.e.title}</p>
+                  {lastSeenLabel(r.e) && <p className="text-[11.5px] text-muted">{lastSeenLabel(r.e)}</p>}
+                </button>
+              ))}
+            </div>
+            {unplaced.length > SHELF && (
+              <button onClick={onSeeAll} className="mt-2 h-11 w-full text-[15px] font-semibold text-gold active:opacity-60">
+                See all {watching.length} in your library
+              </button>
+            )}
           </section>
         )}
 
@@ -161,10 +212,13 @@ function ReadyText({ r }: { r: Row }) {
   const total = p ? p.airedCount : e.progress?.total ?? 0;
   const seen = p ? p.seenCount : e.progress?.seen ?? 0;
   const air = info?.nextEpisode ? airLabel(info.nextEpisode.airdate) : null;
-  const label = next ? `${epLabel(next)} · ${next.name}` : (e.progress?.next ?? null);
+  const label = next ? `${epLabel(next)} · ${next.name}` : e.at ? null : (e.progress?.next ?? null);
   return (
     <div className="min-w-0 flex-1">
-      <p className="truncate text-[17px] font-semibold">{e.title}</p>
+      <p className="flex items-baseline gap-2">
+        <span className="truncate text-[17px] font-semibold">{e.title}</span>
+        {e.channel && <span className="shrink-0 text-[12.5px] text-muted">{e.channel}</span>}
+      </p>
       {label ? (
         <>
           <p className="mt-0.5 truncate text-[14px] text-white/80">{label}</p>
@@ -175,7 +229,7 @@ function ReadyText({ r }: { r: Row }) {
         </>
       ) : (
         <p className="mt-0.5 text-[13.5px] text-muted">
-          {e.kind === "movie" ? "Movie" : e.lastWatched ? `Watched ${whenLabel(e.lastWatched)}` : "Not started"}
+          {e.kind === "movie" ? "Movie" : [lastSeenLabel(e), e.lastWatched && `watched ${whenLabel(e.lastWatched)}`].filter(Boolean).join(", ").replace(/^w/, "W") || "Not started"}
           {air && <span className="font-semibold text-gold"> · New {air}</span>}
         </p>
       )}

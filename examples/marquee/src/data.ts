@@ -2,25 +2,30 @@
 // about a title comes through the app's server (server/index.ts), which caches it.
 import { euclid, type Doc } from "@euclid/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Episode as SeasonEpisode, Info, Kind } from "../server/index";
+import type { Episode as SeasonEpisode, Info, Kind, Starter } from "../server/index";
 
 export type { Info, Kind };
-export type List = "want" | "watching" | "watched";
-export type Rating = "loved" | "liked" | "fine" | "disliked" | "gaveup";
+export type List = "watching" | "upcoming" | "want" | "paused" | "watched";
 
-export const LISTS: { id: List; label: string }[] = [
+/**
+ * The three lists you see. "upcoming" and "paused" live inside Watching: a show that's waiting on a new season shows
+ * its date in Up next by itself, and a paused one sits at the end of Watching.
+ */
+export type Shelf = "watching" | "want" | "watched";
+export const LISTS: { id: Shelf; label: string }[] = [
   { id: "watching", label: "Watching" },
   { id: "want", label: "Want to watch" },
   { id: "watched", label: "Watched" },
 ];
-export const RATINGS: { id: Rating; label: string }[] = [
-  { id: "loved", label: "Loved" },
-  { id: "liked", label: "Liked" },
-  { id: "fine", label: "Fine" },
-  { id: "disliked", label: "Didn't like" },
-  { id: "gaveup", label: "Gave up" },
-];
-export const ratingLabel = (r?: Rating | null) => RATINGS.find((x) => x.id === r)?.label ?? null;
+export const shelfOf = (e: { list: List }): Shelf => (e.list === "want" || e.list === "watched" ? e.list : "watching");
+export const listLabel = (l: List) => (l === "paused" ? "Paused" : LISTS.find((x) => x.id === shelfOf({ list: l }))!.label);
+
+/** What a rating says. You give 1 to 10; the reaction comes with it. "gaveup" stands on its own. */
+export type Rating = "loved" | "liked" | "fine" | "disliked" | "gaveup";
+export const RATINGS: Record<Rating, string> = { loved: "Loved it", liked: "Liked it", fine: "Fine", disliked: "Didn't like it", gaveup: "Gave up" };
+export const reaction = (score: number): Rating => (score >= 9 ? "loved" : score >= 7 ? "liked" : score >= 5 ? "fine" : "disliked");
+/** Titles rated before there were numbers have only the word. */
+export const ratingOf = (e: Entry): Rating | null => (e.rating === "gaveup" ? "gaveup" : e.score ? reaction(e.score) : (e.rating ?? null));
 
 /** A title on someone's list. Basic facts are copied in so lists draw without a lookup. */
 export type Entry = {
@@ -30,7 +35,20 @@ export type Entry = {
   year: string;
   poster: string | null;
   list: List;
+  /** Your rating, 1 to 10. */
+  score?: number | null;
   rating?: Rating | null;
+  imdbRating?: string | null;
+  /** Who you're watching it with. */
+  people?: string[];
+  channel?: string | null;
+  notes?: string | null;
+  /** The last episode watched, when that's all that's known (no episodes checked off). */
+  at?: { season?: number; episode?: number } | null;
+  /** What you called it, when that's not its real title; search finds both. */
+  aka?: string | null;
+  /** We guessed which title was meant: worth a look. */
+  check?: boolean;
   /** Episodes seen, by season: { "1": [1, 2, 3], "2": [1] }. Empty or missing: the show tracks dates only. */
   seen?: Record<string, number[]>;
   /** Copied in when episodes change, so lists can show progress without loading episodes. */
@@ -43,9 +61,15 @@ export type Entry = {
   finishedAt?: string | null;
   addedAt: string;
 };
+/** False for titles added by name only: nothing to look up. */
+export const isKnown = (e: { imdbId: string }) => e.imdbId.startsWith("tt");
+
 /** One sitting, for the diary. */
 export type Watch = { imdbId: string; kind: Kind; title: string; poster: string | null; date: string; season?: number; episode?: number; episodeName?: string };
 export type SearchResult = { imdbId: string; title: string; year: string; kind: Kind; poster: string | null };
+
+/** "2024–" reads as "2024 to now"; "2016–2018" as "2016 to 2018". */
+export const years = (y: string) => y.replace(/\s*[–-]$/, " to now").replace(/^(\d{4})[–-](\d{4})$/, "$1 to $2");
 
 // --- Dates (the person's own time zone) ---
 
@@ -145,7 +169,7 @@ export const useWatches = () => useAll<Watch>("watches", "-date");
 // One entry per title per person: the id is the IMDb id plus who it belongs to.
 const entryId = (imdbId: string) => `${imdbId}_${euclid.user.id}`;
 
-export function addTitle(r: SearchResult, list: List) {
+export async function addTitle(r: SearchResult, list: List) {
   const id = entryId(r.imdbId);
   const data: Entry = {
     imdbId: r.imdbId,
@@ -158,7 +182,37 @@ export function addTitle(r: SearchResult, list: List) {
     ...(list === "watched" && { finishedAt: today() }),
   };
   patchLocal("titles", (items) => [{ ...data, id, ownerId: euclid.user.id, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== id)]);
-  return saving("titles", euclid.data.set<Entry>("titles", id, data));
+  await saving("titles", euclid.data.set<Entry>("titles", id, data));
+  // The rating and channel come along a moment later; the title doesn't wait for them.
+  if (!isKnown(r)) return;
+  const info = await titleInfo(r.imdbId).catch(() => null);
+  if (!info) return;
+  const now = await euclid.data.get<Entry>("titles", id);
+  if (now) await updateEntry(now, { imdbRating: info.imdbRating, ...(!now.channel && { channel: channelFor(info.network) }) });
+}
+
+/** Adds something IMDb doesn't have, by name. */
+export const addByName = (title: string, kind: Kind, list: List) =>
+  addTitle({ imdbId: `own-${Date.now().toString(36)}`, title, kind, year: "", poster: null }, list);
+
+/** Titles that became another one this session, so a page that's open on the old id follows along. */
+const became = new Map<string, string>();
+export const currentId = (id: string): string => (became.has(id) ? currentId(became.get(id)!) : id);
+
+/** Points a title at the right show or movie, keeping everything you've noted about it (and its diary). */
+export async function rematch(e: Doc<Entry>, r: SearchResult, watches: Doc<Watch>[]) {
+  if (r.imdbId === e.imdbId) return void (await updateEntry(e, { check: false }));
+  const { id: _i, ownerId: _o, createdAt: _c, updatedAt: _u, ...old } = e;
+  const id = entryId(r.imdbId);
+  became.delete(id);
+  became.set(e.id, id);
+  const data: Entry = { ...old, imdbId: r.imdbId, kind: r.kind, title: r.title, year: r.year, poster: r.poster, check: false, imdbRating: null, seen: {}, progress: null, aka: e.aka ?? (e.title !== r.title ? e.title : null) };
+  patchLocal("titles", (items) => [{ ...data, id, ownerId: e.ownerId, createdAt: stamp(), updatedAt: stamp() } as unknown as AnyDoc, ...items.filter((x) => x.id !== e.id && x.id !== id)]);
+  await saving("titles", euclid.data.set<Entry>("titles", id, data).then(() => euclid.data.remove("titles", e.id)));
+  const moved = watches.filter((w) => w.imdbId === e.imdbId);
+  if (moved.length) await saving("watches", Promise.all(moved.map((w) => euclid.data.update<Watch>("watches", w.id, { imdbId: r.imdbId, kind: r.kind, title: r.title, poster: r.poster }))));
+  const info = await titleInfo(r.imdbId).catch(() => null);
+  if (info) await updateEntry({ ...e, ...data, id }, { imdbRating: info.imdbRating });
 }
 
 export function updateEntry(e: Doc<Entry>, patch: Partial<Entry>) {
@@ -170,7 +224,9 @@ export function moveTo(e: Doc<Entry>, list: List) {
   return updateEntry(e, { list, ...(list === "watched" && !e.finishedAt && { finishedAt: today() }) });
 }
 
-export const rate = (e: Doc<Entry>, rating: Rating | null) => updateEntry(e, { rating, ...(rating === "gaveup" && { list: "watched" as List }) });
+export const rate = (e: Doc<Entry>, score: number | null) => updateEntry(e, { score, rating: null });
+/** Stopping for good: it counts as watched, and keeps any number you gave it. */
+export const giveUp = (e: Doc<Entry>, on: boolean) => updateEntry(e, on ? { rating: "gaveup", list: "watched" } : { rating: null, list: "watching" });
 
 /** Removes a title; returns a function that puts it back exactly as it was (for Undo). */
 export function removeEntry(e: Doc<Entry>) {
@@ -203,7 +259,7 @@ export async function logWatch(e: Doc<Entry>, date: string) {
   const before: Partial<Entry> = { lastWatched: e.lastWatched ?? null, list: e.list, finishedAt: e.finishedAt ?? null };
   const patch: Partial<Entry> = { lastWatched: !e.lastWatched || date > e.lastWatched ? date : e.lastWatched };
   if (e.kind === "movie") Object.assign(patch, { list: "watched", finishedAt: e.finishedAt ?? date });
-  else if (e.list === "want") patch.list = "watching";
+  else if (e.list !== "watched") patch.list = "watching";
   const [watch] = await Promise.all([addWatch({ imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date }), updateEntry(e, patch)]);
   return async () => {
     await Promise.all([removeWatch(watch), updateEntry({ ...e, ...patch }, before)]);
@@ -292,7 +348,21 @@ export function seenSet(e: Entry, episodes: Episode[] | null): Set<string> {
   if (e.trackEpisodes && e.season && e.episode && episodes) {
     return new Set(episodes.filter((x) => x.season < e.season! || (x.season === e.season && x.number < e.episode!)).map((x) => epKey(x.season, x.number)));
   }
+  // Only the last episode is known: everything up to it counts as seen.
+  if (e.at?.season && e.at.episode && episodes) {
+    const { season, episode } = e.at;
+    return new Set(episodes.filter((x) => x.season < season || (x.season === season && x.number <= episode)).map((x) => epKey(x.season, x.number)));
+  }
   return new Set();
+}
+
+/** The last episode watched, in words: "S2 E5", "Season 2", or null. */
+export function lastSeenLabel(e: Entry): string | null {
+  const seasons = Object.entries(e.seen ?? {}).filter(([, list]) => list.length).map(([s, list]) => ({ season: Number(s), number: Math.max(...list) }));
+  if (seasons.length) return epLabel(seasons.sort((a, b) => b.season - a.season)[0]!);
+  if (!e.at) return null;
+  if (e.at.season && e.at.episode) return epLabel({ season: e.at.season, number: e.at.episode });
+  return e.at.season ? `Season ${e.at.season}` : e.at.episode ? `Episode ${e.at.episode}` : null;
 }
 
 export type Progress = {
@@ -330,9 +400,10 @@ export async function setSeen(
   episodes: Episode[],
   changes: Episode[],
   watched: boolean,
-  options: { date?: string; diary?: Episode | null; watches?: Doc<Watch>[] } = {},
+  options: { date?: string; diary?: Episode | null; watches?: Doc<Watch>[]; exact?: boolean } = {},
 ): Promise<() => Promise<void>> {
-  const seen = seenSet(e, episodes);
+  // exact: these are the only ones seen (setting where you're up to, which can also go back).
+  const seen = options.exact ? new Set<string>() : seenSet(e, episodes);
   for (const x of changes) seen[watched ? "add" : "delete"](epKey(x.season, x.number));
   const bySeason: Record<string, number[]> = {};
   for (const k of seen) {
@@ -341,17 +412,18 @@ export async function setSeen(
   }
   for (const list of Object.values(bySeason)) list.sort((a, b) => a - b);
   const date = options.date ?? today();
-  const p = progressOf({ ...e, seen: bySeason, trackEpisodes: false }, episodes);
-  const before: Partial<Entry> = { seen: e.seen ?? {}, progress: e.progress ?? null, lastWatched: e.lastWatched ?? null, list: e.list, trackEpisodes: e.trackEpisodes ?? false };
+  const p = progressOf({ ...e, seen: bySeason, trackEpisodes: false, at: null }, episodes);
+  const before: Partial<Entry> = { seen: e.seen ?? {}, progress: e.progress ?? null, lastWatched: e.lastWatched ?? null, list: e.list, trackEpisodes: e.trackEpisodes ?? false, at: e.at ?? null };
   const patch: Partial<Entry> = {
     seen: bySeason,
     trackEpisodes: false,
+    at: null,
     progress: { seen: p.seenCount, total: p.airedCount, next: p.next ? `${epLabel(p.next)} · ${p.next.name}` : null },
   };
   const ep = options.diary;
   if (watched && ep) {
     patch.lastWatched = !e.lastWatched || date > e.lastWatched ? date : e.lastWatched;
-    if (e.list === "want") patch.list = "watching";
+    if (e.list !== "watched") patch.list = "watching";
   }
   const jobs: Promise<unknown>[] = [updateEntry(e, patch)];
   const logged = watched && ep ? addWatch({ imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date, season: ep.season, episode: ep.number, episodeName: ep.name }) : null;
@@ -370,6 +442,113 @@ export async function setSeen(
   };
 }
 
+/** "I'm on S2 E5": everything up to it is seen, nothing after. Works without an episode list too. Resolves to an Undo. */
+export async function setPosition(e: Doc<Entry>, episodes: Episode[], season: number, episode: number, date: string): Promise<() => Promise<void>> {
+  const at = episodes.findIndex((x) => x.season === season && x.number === episode);
+  if (at >= 0) return setSeen(e, episodes, episodes.slice(0, at + 1), true, { date, diary: episodes[at], exact: true });
+  const before: Partial<Entry> = { at: e.at ?? null, seen: e.seen ?? {}, lastWatched: e.lastWatched ?? null, list: e.list, progress: e.progress ?? null };
+  const patch: Partial<Entry> = { at: { season, episode }, seen: {}, progress: null, lastWatched: !e.lastWatched || date > e.lastWatched ? date : e.lastWatched, ...(e.list !== "watched" && { list: "watching" as List }) };
+  const [watch] = await Promise.all([addWatch({ imdbId: e.imdbId, kind: e.kind, title: e.title, poster: e.poster, date, season, episode }), updateEntry(e, patch)]);
+  return async () => {
+    await Promise.all([removeWatch(watch), updateEntry({ ...e, ...patch }, before)]);
+  };
+}
+
+// --- Friends and channels ---
+
+const CHANNELS = ["Netflix", "HBO", "Apple TV+", "Paramount+", "Prime Video", "Hulu", "DirecTV"];
+const NETWORKS: [RegExp, string][] = [[/netflix/i, "Netflix"], [/hbo|^max$/i, "HBO"], [/apple/i, "Apple TV+"], [/paramount/i, "Paramount+"], [/prime|amazon/i, "Prime Video"], [/hulu/i, "Hulu"], [/peacock/i, "Peacock"], [/showtime/i, "Showtime"], [/starz/i, "Starz"], [/disney/i, "Disney+"]];
+/** The channel a network's name stands for, when it's a service you can open. A broadcaster is left for you to say. */
+const channelFor = (network: string | null) => NETWORKS.find(([re]) => network && re.test(network))?.[1] ?? null;
+
+/** Most used first, then the rest. */
+function byUse(used: string[], rest: string[]) {
+  const n = new Map<string, number>();
+  for (const x of used) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...new Set([...[...n].sort((a, b) => b[1] - a[1]).map(([x]) => x), ...rest])];
+}
+export const peopleOf = (all: Entry[], extra: string[] = []) => byUse(all.flatMap((e) => e.people ?? []), extra);
+export const channelsOf = (all: Entry[], defaults = true) => byUse(all.flatMap((e) => (e.channel ? [e.channel] : [])), defaults ? CHANNELS : []);
+
+// --- How the list is shown (kept per person) ---
+
+export type Sort = "recent" | "added" | "title" | "imdb" | "score";
+export const SORTS: { id: Sort; label: string }[] = [
+  { id: "recent", label: "Recent" },
+  { id: "added", label: "Recently added" },
+  { id: "title", label: "Title, A to Z" },
+  { id: "score", label: "My rating" },
+  { id: "imdb", label: "IMDb rating" },
+];
+export type Prefs = { sort?: Sort; people?: string[] };
+
+const bare = (t: string) => t.replace(/^(the|a|an) /i, "");
+const ORDER: Record<Sort, (a: Doc<Entry>, b: Doc<Entry>) => number> = {
+  recent: (a, b) => (b.lastWatched ?? b.finishedAt ?? "").localeCompare(a.lastWatched ?? a.finishedAt ?? ""),
+  added: () => 0,
+  title: (a, b) => bare(a.title).localeCompare(bare(b.title)),
+  score: (a, b) => (b.score ?? 0) - (a.score ?? 0),
+  imdb: (a, b) => (Number(b.imdbRating) || 0) - (Number(a.imdbRating) || 0),
+};
+/** Ties (and titles with no date or rating) keep the order they were added in, newest first. */
+export const sorted = (list: Doc<Entry>[], by: Sort) => [...list].sort((a, b) => ORDER[by](a, b) || b.addedAt.localeCompare(a.addedAt));
+
+const plain = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f'’.]/g, "").replace(/&/g, "and").toLowerCase();
+/** Your own list, by title (or what you called it), friend, channel or note. Titles that start with it come first. */
+export function find(all: Doc<Entry>[], q: string) {
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const rank = (e: Doc<Entry>) => {
+    const title = plain(`${e.title} ${e.aka ?? ""}`);
+    if (!words.every((w) => `${title} ${plain([e.channel, e.notes, ...(e.people ?? [])].join(" "))}`.includes(w))) return 9;
+    return plain(bare(e.title)).startsWith(words[0]!) || plain(e.title).startsWith(words[0]!) ? 0 : words.every((w) => title.includes(w)) ? 1 : 2;
+  };
+  return all.map((e) => ({ e, r: rank(e) })).filter((x) => x.r < 9).sort((a, b) => a.r - b.r || a.e.title.localeCompare(b.e.title)).map((x) => x.e);
+}
+
+// Ids are shared by everyone in the app, so this one carries whose it is.
+const prefsId = () => `list_${euclid.user.id}`;
+
+export function usePrefs() {
+  const [prefs, setPrefs] = useState<Prefs>({});
+  useEffect(() => {
+    euclid.ready().then(() => euclid.data.get<Prefs>("prefs", prefsId())).then((p) => p && setPrefs(p), () => {});
+  }, []);
+  const change = useCallback((patch: Partial<Prefs>) => {
+    setPrefs((old) => {
+      const next = { ...old, ...patch };
+      void euclid.data.set("prefs", prefsId(), { sort: next.sort ?? "recent", people: next.people ?? [] }).catch(() => {});
+      return next;
+    });
+  }, []);
+  return { prefs, change };
+}
+
+// --- A list kept before Marquee ---
+
+export type Waiting = { name: string; count: number; started: boolean };
+export const starterWaiting = () => server<Waiting | null>("/starter");
+
+/** Brings the waiting list in, a few titles at a time. Safe to run again after an interruption: what's here is kept. */
+export async function bringIn(have: Entry[], onProgress: (done: number) => void) {
+  const { items, people } = await server<Starter>("/starter", { method: "POST", body: {} });
+  const mine = new Set(have.map((e) => e.imdbId));
+  const start = Date.now();
+  // Added times run backwards from now, so the list keeps the order it had.
+  const todo = items.map((x, i) => ({ ...x, addedAt: new Date(start - i * 1000).toISOString() })).filter((x) => !mine.has(x.imdbId));
+  let done = items.length - todo.length;
+  onProgress(done);
+  const worker = async () => {
+    for (let x = todo.shift(); x; x = todo.shift()) {
+      const save = () => euclid.data.set<Entry>("titles", entryId(x!.imdbId), x!);
+      await save().catch(() => new Promise((r) => setTimeout(r, 800)).then(save));
+      onProgress(++done);
+    }
+  };
+  // One save as far as the screens are concerned: they refetch once, at the end.
+  await saving("titles", Promise.all(Array.from({ length: 6 }, worker)));
+  await server("/starter/done", { method: "POST", body: {} });
+  return people;
+}
 
 // --- The server: search and what's known about a title ---
 
@@ -393,12 +572,15 @@ export function useInfos(ids: string[]) {
     let live = true;
     const wanted = key.split(",");
     (async () => {
-      // A few passes: the server refreshes up to three stale titles per call.
-      for (let pass = 0; pass < 4 && live; pass++) {
-        const got = await server<Record<string, Info>>("/titles", { method: "POST", body: { ids: wanted } }).catch(() => ({}) as Record<string, Info>);
-        if (!live) return;
-        setInfos((old) => ({ ...old, ...got }));
-        if (wanted.every((id) => got[id])) return;
+      // 50 at a time; the server looks up a few new ones per call, so keep asking while it makes headway.
+      for (let from = 0; from < wanted.length && live; from += 50) {
+        let missing = wanted.slice(from, from + 50);
+        while (missing.length && live) {
+          const got = await server<Record<string, Info>>("/titles", { method: "POST", body: { ids: missing } }).catch(() => ({}) as Record<string, Info>);
+          if (!live || !Object.keys(got).length) break;
+          setInfos((old) => ({ ...old, ...got }));
+          missing = missing.filter((id) => !got[id]);
+        }
       }
     })();
     return () => {
@@ -413,6 +595,7 @@ export function useInfo(imdbId: string) {
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (!isKnown({ imdbId })) return;
     let live = true;
     titleInfo(imdbId).then((i) => live && setInfo(i), (e: Error) => live && setError(e.message));
     return () => {

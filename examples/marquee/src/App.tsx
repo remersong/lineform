@@ -2,13 +2,17 @@ import { useEuclid } from "@euclid/sdk/react";
 import { Navigator, TabBar, ToastProvider, useNavigator } from "@euclid/ui";
 import { BookOpen, LibraryBig, Tv } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { useEntries, useWatches } from "./data";
+import type { Doc } from "@euclid/sdk";
+import { useEntries, usePrefs, useWatches, type Entry } from "./data";
 import { Diary } from "./screens/Diary";
 import { Library } from "./screens/Library";
 import { SearchSheet } from "./screens/Search";
 import { UpNext } from "./screens/UpNext";
 
-type Marquee = { entries: ReturnType<typeof useEntries>; watches: ReturnType<typeof useWatches>; openSearch: () => void };
+/** What search opens for: anything (maybe already typed), or finding the right one for a title you have. */
+export type Searching = { q?: string; fix?: Doc<Entry> };
+
+type Marquee = { entries: ReturnType<typeof useEntries>; watches: ReturnType<typeof useWatches>; searching: Searching | null; openSearch: (s?: Searching) => void; closeSearch: () => void } & ReturnType<typeof usePrefs>;
 const MarqueeContext = createContext<Marquee | null>(null);
 export const useMarquee = () => useContext(MarqueeContext)!;
 
@@ -32,11 +36,11 @@ export function App() {
 function Provider({ children }: { children: ReactNode }) {
   const entries = useEntries();
   const watches = useWatches();
-  const [searching, setSearching] = useState(false);
+  const prefs = usePrefs();
+  const [searching, setSearching] = useState<Searching | null>(null);
   return (
-    <MarqueeContext.Provider value={{ entries, watches, openSearch: () => setSearching(true) }}>
+    <MarqueeContext.Provider value={{ entries, watches, searching, openSearch: (s = {}) => setSearching(s), closeSearch: () => setSearching(null), ...prefs }}>
       {children}
-      <SearchSheet open={searching} onClose={() => setSearching(false)} />
     </MarqueeContext.Provider>
   );
 }
@@ -48,9 +52,11 @@ function Tabs() {
   const nav = useNavigator();
   return (
     <>
-      {tab === "next" && <UpNext />}
+      {tab === "next" && <UpNext onSeeAll={() => setTab("library")} />}
       {tab === "library" && <Library />}
       {tab === "diary" && <Diary />}
+      {/* Here, inside the navigator, so a result can open its page. */}
+      <SearchSheet />
       {/* Pushed screens cover the tabs; the bar only belongs to the top level. */}
       {!nav.canGoBack && (
         <TabBar

@@ -2,27 +2,38 @@
 // through you are, and every season's episodes with their stills, air dates and summaries. Checking one far ahead
 // offers to mark the ones before it, so starting mid-show is one move.
 import { euclid, type Doc } from "@euclid/sdk";
-import { Screen, Scroll, Segmented, Sheet, useNavigator, useToast } from "@euclid/ui";
+import { Screen, Scroll, Segmented, Sheet, Stepper, useNavigator, useToast } from "@euclid/ui";
 import { CalendarClock, ChevronLeft, Clock, PartyPopper, Star } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import { useMarquee } from "../App";
 import {
   aired,
+  currentId,
   airLabel,
   epKey,
   epLabel,
-  LISTS,
+  isKnown,
+  lastSeenLabel,
   logWatch,
   moveTo,
   progressOf,
   rate,
+  giveUp,
+  LISTS,
+  ratingOf,
   RATINGS,
+  reaction,
+  shelfOf,
+  type Shelf,
   removeEntry,
+  setPosition,
   setSeen,
   today,
+  updateEntry,
   useEpisodes,
   useInfo,
   whenLabel,
+  years,
   type Entry,
   type Episode,
   type Info,
@@ -30,10 +41,11 @@ import {
   type Watch,
 } from "../data";
 import { Bar, Check, GoldButton, Poster, RatingIcon, ratingColor, Ring } from "../ui";
+import { Extras } from "./Details";
 
 export function TitleScreen({ id }: { id: string }) {
   const { entries, watches } = useMarquee();
-  const entry = entries.items?.find((e) => e.id === id);
+  const entry = entries.items?.find((e) => e.id === currentId(id));
   if (!entry) return <Gone />;
   return <Title entry={entry} history={(watches.items ?? []).filter((w) => w.imdbId === entry.imdbId)} />;
 }
@@ -59,16 +71,29 @@ function BackButton({ onClick }: { onClick: () => void }) {
 const fmtDate = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) =>
   new Date(`${d}T12:00`).toLocaleDateString(undefined, opts);
 
+const NO_EPISODES: Episode[] = [];
+
 function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[] }) {
   const nav = useNavigator();
   const toast = useToast();
-  const { watches } = useMarquee();
+  const { watches, openSearch } = useMarquee();
   const { info, error } = useInfo(e.imdbId);
-  const episodes = useEpisodes(info);
+  const known = isKnown(e);
+  const loaded = useEpisodes(info);
+  // Nothing to look up (or the lookup failed): the show still keeps where you're up to, just without episode names.
+  const episodes = loaded ?? (!known || (error && !info) ? NO_EPISODES : null);
   const series = e.kind === "series";
   const p = useMemo(() => progressOf(e, episodes), [e, episodes]);
   const [moreText, setMoreText] = useState(false);
   const [picking, setPicking] = useState<Episode | "log" | null>(null);
+  const [placing, setPlacing] = useState(false);
+  const undoable = (work: Promise<() => Promise<unknown>>, text: string) => {
+    euclid.haptics.notification("success");
+    work.catch((x: Error) => toast(x.message));
+    toast(text, { action: { label: "Undo", onAction: () => void work.then((undo) => undo()) } });
+  };
+  const patch = (p: Partial<Entry>) => run(() => updateEntry(e, p));
+  const imdb = info?.imdbRating ?? e.imdbRating;
 
   const run = async (f: () => Promise<unknown>, done?: string) => {
     try {
@@ -116,8 +141,15 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
     toast(`Removed ${e.title}`, { duration: 6000, action: { label: "Undo", onAction: () => void done.then((undo) => undo()) } });
   };
 
-  const facts = [series ? "TV series" : "Movie", info?.year ?? e.year, series && info?.totalSeasons ? `${info.totalSeasons} season${info.totalSeasons > 1 ? "s" : ""}` : info?.runtime].filter(Boolean);
+  const facts = [series ? "Show" : "Movie", years(info?.year ?? e.year), series && info?.totalSeasons ? `${info.totalSeasons} season${info.totalSeasons > 1 ? "s" : ""}` : info?.runtime].filter(Boolean);
+  const lists = <Segmented<Shelf> label="List" value={shelfOf(e)} onChange={(l) => void run(() => moveTo(e, l))} options={LISTS.map((l) => ({ value: l.id, label: l.label }))} />;
+  const done = e.list === "watched";
+  // Watched without episodes checked off: what you thought is the point, so the episode list waits behind a button.
+  const quiet = done && !p.tracking;
+  const [listed, setListed] = useState(false);
   const finished = series && p.caughtUp && info?.status === "Ended";
+
+  const opinion = <Rating e={e} highlight={!!finished && !ratingOf(e)} onRate={(n) => run(() => rate(e, n))} onGiveUp={(on) => run(() => giveUp(e, on))} />;
 
   return (
     <Screen>
@@ -132,10 +164,10 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
               <Poster src={info?.poster ?? e.poster} title={e.title} width={118} className="shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)]" />
               <div className="min-w-0 pb-1">
                 <h1 className="text-[26px] leading-tight font-bold tracking-tight">{e.title}</h1>
-                <p className="mt-1 text-[14px] text-white/70">{facts.join(" · ")}</p>
-                {info?.imdbRating && (
+                <p className="mt-1 text-[14px] text-white/70">{facts.join(", ")}</p>
+                {imdb && (
                   <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-black/35 px-2 py-1 text-[14px] font-bold backdrop-blur">
-                    <Star size={14} fill="#f5c518" color="#f5c518" /> {info.imdbRating}
+                    <Star size={14} fill="#f5c518" color="#f5c518" /> {imdb}
                     <span className="font-medium text-white/60">IMDb</span>
                   </p>
                 )}
@@ -145,24 +177,51 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
         </div>
 
         <div className="space-y-6 px-5 pb-[max(28px,env(safe-area-inset-bottom))]">
-          {(info?.genre || info?.network) && <p className="text-[14px] text-muted">{[info.genre, info.network, series && info.status === "Ended" ? "Ended" : null].filter(Boolean).join(" · ")}</p>}
+          {(!known || e.check) && (
+            <section className="rounded-[22px] bg-card p-4">
+              <p className="text-[17px] font-bold">{known ? "Is this the right one?" : `Which ${series ? "show" : "movie"} is this?`}</p>
+              <p className="mt-1 text-[15px] leading-snug text-white/70">
+                {known ? `More than one goes by this name${e.year ? `, and this is from ${e.year.slice(0, 4)}` : ""}.` : "It's on your list by name only. Find it to get its picture, rating and episodes."}
+              </p>
+              <div className="mt-3 flex gap-2">
+                {known && <button onClick={() => patch({ check: false })} className="h-12 flex-1 rounded-xl bg-gold text-[16px] font-bold text-black">Yes</button>}
+                <button onClick={() => openSearch({ q: (e.aka ?? e.title).replace(/ \(.*\)$/, ""), fix: e })} className={`h-12 flex-1 rounded-xl text-[16px] font-bold ${known ? "bg-raise" : "bg-gold text-black"}`}>
+                  {known ? "Find another" : "Find it"}
+                </button>
+              </div>
+            </section>
+          )}
+          {(info?.genre || info?.network) && <p className="text-[14px] text-muted">{[info.genre, info.network, series && info.status === "Ended" ? "Ended" : null].filter(Boolean).join(", ")}</p>}
           {info?.plot && (
             <button onClick={() => setMoreText(!moreText)} className={`block text-left text-[15.5px] leading-relaxed text-white/85 ${moreText ? "" : "line-clamp-3"}`}>
               {info.plot}
             </button>
           )}
-          {error && !info && <p className="text-[14px] text-muted">{error}</p>}
+          {error && !info && known && <p className="text-[14px] text-muted">{error}</p>}
 
           {series ? (
             <>
-              <NextUp e={e} p={p} info={info} episodes={episodes} finished={!!finished} onCheck={(ep) => toggle(ep)} onOtherDay={(ep) => setPicking(ep)} onLog={() => setPicking("log")} />
-              <Segmented label="List" value={e.list} onChange={(list) => run(() => moveTo(e, list))} options={LISTS.map((l) => ({ value: l.id, label: l.label }))} />
-              {episodes && episodes.length > 0 && <Episodes e={e} episodes={episodes} p={p} onToggle={toggle} />}
-              {episodes?.length === 0 && <p className="text-[14px] text-muted">No episode list for this show yet.</p>}
+              {!quiet && (
+                <NextUp e={e} p={p} info={info} episodes={episodes} finished={!!finished} onCheck={(ep) => toggle(ep)} onOtherDay={(ep) => setPicking(ep)} onLog={() => setPicking("log")} onPlace={() => setPlacing(true)} />
+              )}
+              {lists}
+              <Extras e={e} />
+              {done && opinion}
+              {quiet && (
+                <div>
+                  <DateLine e={e} onPick={() => setPicking("log")} />
+                  {!listed && !!episodes?.length && (
+                    <button onClick={() => setListed(true)} className="mt-1 h-11 px-1 text-[14px] font-semibold text-gold active:opacity-60">
+                      Show all {episodes.length} episodes
+                    </button>
+                  )}
+                </div>
+              )}
+              {(!quiet || listed) && episodes && episodes.length > 0 && <Episodes e={e} episodes={episodes} p={p} onToggle={toggle} />}
+              {known && episodes?.length === 0 && <p className="text-[14px] text-muted">No episode list for this show yet.</p>}
             </>
           ) : (
             <>
-              <Segmented label="List" value={e.list} onChange={(list) => run(() => moveTo(e, list))} options={LISTS.map((l) => ({ value: l.id, label: l.label }))} />
               <div className="space-y-2">
                 <GoldButton
                   onClick={() => {
@@ -175,10 +234,13 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
                 </GoldButton>
                 <DateLine e={e} onPick={() => setPicking("log")} />
               </div>
+              {lists}
+              <Extras e={e} />
+              {done && opinion}
             </>
           )}
 
-          <Rating e={e} highlight={!!finished && !e.rating} onRate={(r) => run(() => rate(e, r ?? null))} />
+          {!done && opinion}
 
           {history.length > 0 && (
             <section>
@@ -205,6 +267,16 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
           </button>
         </div>
       </Scroll>
+      <Place
+        open={placing}
+        e={e}
+        episodes={episodes ?? NO_EPISODES}
+        onClose={() => setPlacing(false)}
+        onPick={(season, number, date) => {
+          setPlacing(false);
+          undoable(setPosition(e, episodes ?? NO_EPISODES, season, number, date), `Up to ${epLabel({ season, number })}`);
+        }}
+      />
       <PickDay
         open={picking !== null}
         title={picking && picking !== "log" ? `When did you watch ${epLabel(picking)}?` : "When did you watch it?"}
@@ -226,7 +298,7 @@ function Title({ entry: e, history }: { entry: Doc<Entry>; history: Doc<Watch>[]
 function DateLine({ e, onPick }: { e: Entry; onPick: () => void }) {
   return (
     <div className="flex items-center justify-between px-1 text-[14px]">
-      <span className="text-muted">{e.lastWatched ? `Last watched ${whenLabel(e.lastWatched)}` : "Not watched yet"}</span>
+      <span className="text-muted">{e.kind === "series" && lastSeenLabel(e) ? `${lastSeenLabel(e)}. ` : ""}{e.lastWatched ? `Last watched ${whenLabel(e.lastWatched)}` : e.list === "watched" ? "No date noted" : "Not watched yet"}</span>
       <button onClick={onPick} className="font-semibold text-gold">
         Another day
       </button>
@@ -244,8 +316,9 @@ function NextUp(props: {
   onCheck: (ep: Episode) => void;
   onOtherDay: (ep: Episode) => void;
   onLog: () => void;
+  onPlace: () => void;
 }) {
-  const { e, p, info, episodes, finished, onCheck, onOtherDay, onLog } = props;
+  const { e, p, info, episodes, finished, onCheck, onOtherDay, onLog, onPlace } = props;
   const toast = useToast();
   if (!episodes) return <div className="h-[132px] animate-pulse rounded-[22px] bg-card" />;
 
@@ -312,23 +385,68 @@ function NextUp(props: {
   }
 
   // Not tracking episodes yet: tracking is optional; the show keeps last-watched dates either way.
+  const last = lastSeenLabel(e);
   return (
     <section className="rounded-[22px] bg-card p-4">
-      <p className="text-[17px] font-bold">Where are you up to?</p>
-      <p className="mt-1 text-[14px] leading-snug text-muted">Check off the last episode you watched below, and Marquee will always know what's next. Or just log the date.</p>
+      <p className="text-[19px] font-bold">{last ? `Up to ${last}` : "Where are you up to?"}</p>
+      <p className="mt-1 text-[15px] leading-snug text-muted">
+        {e.lastWatched ? `Last watched ${whenLabel(e.lastWatched)}.` : "Pick the last episode you watched and Marquee will know what's next."}
+      </p>
       <div className="mt-3 flex gap-2">
-        {episodes[0] && (
-          <button onClick={() => onCheck(episodes[0]!)} className="h-11 flex-1 rounded-xl bg-gold text-[15px] font-bold text-black">
-            Watched {epLabel(episodes[0])}
-          </button>
-        )}
-        <button onClick={onLog} className="h-11 flex-1 rounded-xl bg-raise text-[15px] font-semibold">
-          <CalendarClock size={16} className="mr-1.5 inline -translate-y-px" />
-          Log a date
+        <button onClick={onPlace} className={`h-12 flex-1 rounded-xl text-[16px] font-bold bg-gold text-black`}>
+          {last ? "Change episode" : "Pick the episode"}
+        </button>
+        <button onClick={onLog} className="h-12 flex-1 rounded-xl bg-raise text-[16px] font-semibold">
+          <CalendarClock size={17} className="mr-1.5 inline -translate-y-px" />
+          Just the date
         </button>
       </div>
-      {e.lastWatched && <p className="mt-3 text-[13px] text-muted">Last watched {whenLabel(e.lastWatched)}</p>}
     </section>
+  );
+}
+
+/** "I'm on season 2, episode 5, last night." Starts from where you are; a season only goes as far as it really does. */
+function Place({ open, ...rest }: { open: boolean; e: Entry; episodes: Episode[]; onClose: () => void; onPick: (season: number, episode: number, date: string) => void }) {
+  return (
+    <Sheet open={open} onClose={rest.onClose} detents={[0.66]} label="Where you're up to">
+      <PlaceForm {...rest} />
+    </Sheet>
+  );
+}
+function PlaceForm({ e, episodes, onPick }: { e: Entry; episodes: Episode[]; onPick: (season: number, episode: number, date: string) => void }) {
+  const out = episodes.filter(aired);
+  const from = lastSeenLabel(e)?.match(/^S(\d+) E(\d+)$/);
+  const [season, setSeason] = useState(Number(from?.[1] ?? e.at?.season ?? 1));
+  const [episode, setEpisode] = useState(Number(from?.[2] ?? e.at?.episode ?? 1));
+  const [date, setDate] = useState(today());
+  const seasons = out.length ? Math.max(...out.map((x) => x.season)) : 60;
+  const last = (s: number) => Math.max(1, ...out.filter((x) => x.season === s).map((x) => x.number));
+  const name = out.find((x) => x.season === season && x.number === episode)?.name;
+  return (
+    <div className="flex h-full flex-col gap-4 px-5 pt-2 pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div>
+        <h2 className="text-[21px] font-bold">Last episode you watched</h2>
+        <p className="mt-0.5 h-6 truncate text-[16px] text-muted">{name ?? ""}</p>
+      </div>
+      <ul className="rounded-[20px] bg-raise px-4 text-[17px]">
+        <li className="flex h-16 items-center border-b border-white/[0.06]">
+          <span className="flex-1">Season</span>
+          <span className="w-12 text-center text-[22px] font-bold tabular-nums">{season}</span>
+          <Stepper label="Season" min={1} max={seasons} value={season} onChange={(s) => (setSeason(s), out.length > 0 && setEpisode(Math.min(episode, last(s))))} />
+        </li>
+        <li className="flex h-16 items-center border-b border-white/[0.06]">
+          <span className="flex-1">Episode</span>
+          <span className="w-12 text-center text-[22px] font-bold tabular-nums">{episode}</span>
+          <Stepper label="Episode" min={1} max={out.length ? last(season) : 200} value={episode} onChange={setEpisode} />
+        </li>
+        <li className="flex h-16 items-center">
+          <span className="flex-1">Date</span>
+          <input aria-label="Date watched" type="date" value={date} max={today()} onChange={(x) => setDate(x.target.value)} className="h-11 bg-transparent text-right text-[17px] font-semibold text-ink outline-none" />
+        </li>
+      </ul>
+      <GoldButton disabled={!date} onClick={() => onPick(season, episode, date)}>Save</GoldButton>
+      <p className="text-center text-[14px] text-muted">Everything before it counts as watched.</p>
+    </div>
   );
 }
 
@@ -444,7 +562,10 @@ function Episodes({ e, episodes, p, onToggle }: { e: Doc<Entry>; episodes: Episo
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => setSeason(start), [start]);
   useEffect(() => {
-    scroller.current?.querySelector(`[data-season="${season}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
+    // Slide the season bar only: scrollIntoView would pull the whole page down to it.
+    const bar = scroller.current;
+    const on = bar?.querySelector<HTMLElement>(`[data-season="${season}"]`);
+    if (bar && on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
   }, [season]);
   const list = episodes.filter((x) => x.season === season);
   const airedHere = list.filter(aired);
@@ -551,31 +672,79 @@ function SeasonAction({ e, season, allSeen, aired: list, episodes }: { e: Doc<En
   );
 }
 
-function Rating({ e, highlight, onRate }: { e: Entry; highlight: boolean; onRate: (r: Entry["rating"]) => void }) {
+/**
+ * What you thought, 1 to 10: slide along it (or tap) and the reaction changes with your finger. Tap the number you
+ * gave to take it back.
+ */
+function Rating({ e, highlight, onRate, onGiveUp }: { e: Entry; highlight: boolean; onRate: (n: number | null) => void; onGiveUp: (on: boolean) => void }) {
+  const [sliding, setSliding] = useState<number | null>(null);
+  const start = useRef<number | null>(null);
+  const value = sliding ?? e.score ?? 0;
+  const gaveUp = e.rating === "gaveup" && sliding === null;
+  const said = sliding !== null ? reaction(sliding) : ratingOf(e);
+  const color = said ? ratingColor(said) : "var(--color-muted)";
+  const at = (ev: Pointer<HTMLDivElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    return Math.min(10, Math.max(1, Math.ceil(((ev.clientX - r.left) / r.width) * 10)));
+  };
+  const move = (n: number) => {
+    if (n === sliding) return;
+    euclid.haptics.selection();
+    setSliding(n);
+  };
   return (
-    <section className={highlight ? "rounded-[22px] bg-card p-3 ring-1 ring-gold/40" : ""}>
-      <h2 className="pb-2.5 text-[15px] font-semibold text-muted">What did you think?</h2>
-      <div className="grid grid-cols-5 gap-2">
-        {RATINGS.map((r) => {
-          const on = e.rating === r.id;
+    <section className={highlight ? "-mx-1 rounded-[22px] bg-card p-3 ring-1 ring-gold/40" : ""}>
+      <div className="flex h-9 items-center justify-between pb-1.5">
+        <h2 className="text-[15px] font-semibold text-muted">What did you think?</h2>
+        {said && (
+          <p key={said} className="flex items-center gap-1.5 text-[16px] font-bold" style={{ color, animation: "check-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1)" }}>
+            <RatingIcon rating={said} size={19} /> {RATINGS[said]}
+          </p>
+        )}
+      </div>
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Your rating"
+        aria-valuemin={1}
+        aria-valuemax={10}
+        aria-valuenow={value || undefined}
+        aria-valuetext={value ? `${value} out of 10` : "Not rated"}
+        onKeyDown={(k) => {
+          const by = k.key === "ArrowRight" ? 1 : k.key === "ArrowLeft" ? -1 : 0;
+          if (by) onRate(Math.min(10, Math.max(1, value + by)));
+        }}
+        onPointerDown={(ev) => {
+          ev.currentTarget.setPointerCapture(ev.pointerId);
+          start.current = at(ev);
+          move(at(ev));
+        }}
+        onPointerMove={(ev) => sliding !== null && move(at(ev))}
+        onPointerUp={(ev) => {
+          const n = at(ev);
+          setSliding(null);
+          onRate(n === e.score && n === start.current ? null : n);
+        }}
+        onPointerCancel={() => setSliding(null)}
+        className="grid grid-cols-10 gap-1 outline-none focus-visible:ring-2 focus-visible:ring-gold"
+        style={{ touchAction: "pan-y" }}
+      >
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+          const on = n <= value && !gaveUp;
           return (
-            <button
-              key={r.id}
-              onClick={() => {
-                euclid.haptics.selection();
-                onRate(on ? null : r.id);
-              }}
-              className="flex flex-col items-center gap-1.5 rounded-2xl py-3 transition active:scale-95"
-              style={{ background: on ? `${ratingColor(r.id)}26` : "var(--color-card)", boxShadow: on ? `inset 0 0 0 1.5px ${ratingColor(r.id)}` : "none" }}
+            <span
+              key={n}
+              className="grid h-12 place-items-center rounded-[10px] text-[16px] font-bold tabular-nums transition duration-150"
+              style={{ background: on ? color : "var(--color-card)", color: on ? "#101014" : "var(--color-muted)", transform: n === sliding ? "translateY(-4px) scale(1.08)" : undefined }}
             >
-              <RatingIcon rating={r.id} />
-              <span className="text-[11.5px] leading-tight font-semibold" style={{ color: on ? ratingColor(r.id) : "var(--color-muted)" }}>
-                {r.label}
-              </span>
-            </button>
+              {n}
+            </span>
           );
         })}
       </div>
+      <button onClick={() => (euclid.haptics.selection(), onGiveUp(!gaveUp))} className="mt-1 -ml-1 h-10 px-1 text-[14px] font-semibold text-muted active:opacity-60">
+        {gaveUp ? "Pick it back up" : "I gave up on it"}
+      </button>
     </section>
   );
 }

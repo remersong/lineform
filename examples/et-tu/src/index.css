@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* The colors are the wrap's: romaine, tortilla, parmesan, tomato, and the blue of an anchovy tin. */
+@theme {
+  --color-romaine: #d3e89b;
+  --color-leaf: #2f6b34;
+  --color-ink: #17351f;
+  --color-soft: #4f6b4c;
+  --color-parm: #ffe07a;
+  --color-tortilla: #f6dcae;
+  --color-crust: #a8672c;
+  --color-tin: #2b50be;
+  --color-tomato: #b93218;
+  --font-fat: "Bagel Fat One", ui-rounded, system-ui, sans-serif;
+  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  background: #d3e89b;
+  color: #17351f;
+  font-family: var(--font-sans);
+  --euclid-screen: #d3e89b;
+  --euclid-sheet: #fffdf6;
+  --euclid-row: #fffdf6;
+  --euclid-accent: #2f6b34;
+  --euclid-thumb: #fffdf6;
+  --euclid-toast-action: #ffe07a;
+}
+body {
+  padding: 0;
+  font-family: var(--font-sans);
+}
+button:focus-visible,
+[role="slider"]:focus-visible,
+:has(> input:focus),
+textarea:focus {
+  outline: 2.5px solid var(--color-leaf);
+  outline-offset: 0;
+}
+
+input {
+  outline: none;
+}
+
+/* The wrap: a squash when it lands, a nibble when it's thinking. Only ever in answer to something. */
+@keyframes land { 0% { transform: translateY(-46px) scale(0.94, 1.08); } 45% { transform: translateY(0) scale(1.12, 0.88); } 70% { transform: scale(0.97, 1.04); } 100% { transform: none; } }
+@keyframes waddle { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg) translateY(-3px); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+@keyframes toss { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

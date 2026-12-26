@@ -13,7 +13,7 @@ export default function Card({ data, size }: CardProps<{ watching: Doc<Entry>[] 
       padding={wide ? 18 : 14}
       footer={
         <p className="truncate text-sm font-medium text-white/80">
-          {shows.length ? (shows.length === 1 ? `Watching ${shows[0]!.title}` : `${shows.length} on the go`) : "Nothing on the go"}
+          {shows.length ? (shows.length === 1 ? `Watching ${shows[0]!.title}` : shows.length > 3 ? `${shows[0]!.title} and more` : `${shows.length} on the go`) : "Nothing on the go"}
         </p>
       }
     >

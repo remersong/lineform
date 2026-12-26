@@ -9,6 +9,9 @@
     "watches": {
       "access": "private"
     },
+    "prefs": {
+      "access": "private"
+    },
     "info": {
       "access": "readonly"
     }
