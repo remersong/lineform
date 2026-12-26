@@ -13,7 +13,7 @@ const quiet = "h-9 rounded-[10px] px-3 text-[13.5px] font-semibold text-muted tr
 const strong = "flex h-9 items-center gap-1.5 rounded-[10px] bg-brand px-3.5 text-[13.5px] font-semibold text-white transition hover:brightness-110 disabled:opacity-50";
 
 export function Profile({ id }: { id: string }) {
-  const { reload, account } = useWorkspace();
+  const { invitations, reload, account } = useWorkspace();
   const mine = useAllApps();
   const [p, setP] = useState<ProfileType | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +36,7 @@ export function Profile({ id }: { id: string }) {
   const leave = (question: string, work: () => Promise<unknown>) => {
     if (confirm(question)) void work().then(() => (reload(), navigate("/people")), (e: Error) => setError(e.message));
   };
+  const invited = (appId: string) => shared.includes(appId) || invitations.outgoing.some((i) => i.to.id === id && i.app.id === appId);
   const theirs = new Set(p?.apps?.filter((a) => a.get === "have").map((a) => a.id));
 
   return (
@@ -89,11 +90,11 @@ export function Profile({ id }: { id: string }) {
                 {mine.filter((a) => isAdmin(a.role) && a.liveDeploymentId && !theirs.has(a.id)).map((a) => (
                   <button
                     key={a.id}
-                    disabled={busy || shared.includes(a.id)}
+                    disabled={busy || invited(a.id)}
                     onClick={() => act(() => api.shareWithFriend(a.id, p.id).then(() => setShared((s) => [...s, a.id])))}
                     className="flex h-10 items-center gap-2 rounded-[12px] bg-surface pr-3.5 pl-1.5 text-[14px] font-semibold transition hover:ring-1 hover:ring-brand disabled:opacity-60"
                   >
-                    <AppIcon app={a} size={28} /> {a.name} {shared.includes(a.id) && <span className="font-medium text-muted">Shared</span>}
+                    <AppIcon app={a} size={28} /> {a.name} {invited(a.id) && <span className="font-medium text-muted">Invited</span>}
                   </button>
                 ))}
                 {!mine.some((a) => isAdmin(a.role) && a.liveDeploymentId && !theirs.has(a.id)) && <p className="text-[14px] text-muted">No other apps of yours to share.</p>}

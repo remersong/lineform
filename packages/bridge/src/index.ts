@@ -62,10 +62,10 @@ export type AppToShell = {
   /** A console line from a preview (live data apps don't send these). No reply. */
   console: { level: "log" | "info" | "warn" | "error"; text: string };
   // People (ADR-033). The shell owns these screens, so the app learns only what the person chose.
-  /** Pick people from this app (and, with `include: "connections"`, the person's other connections, who are added to the
-   * app when picked). Reply: `{ people }`, empty if cancelled. */
+  /** Pick people from this app. With `include: "connections"`, friends outside it can be invited there, but aren't in the
+   * reply until they accept. Reply: `{ people }`, empty if cancelled. */
   "people.pick": { title?: string; multiple?: boolean; include?: "members" | "connections" };
-  /** The shell's "add people" screen for this app: connections to add, or an invite link to share. Reply: `{ added }`. */
+  /** The shell's "add people" screen for this app: friends to invite, or a link to share. Reply: `{ added }`, how many were invited. */
   "people.invite": SheetText | undefined;
   /** Ask to connect with someone in this app, after the shell confirms. Reply: `{ status }`. */
   "people.connect": { id: string } & SheetText;

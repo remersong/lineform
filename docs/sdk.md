@@ -122,10 +122,10 @@ const members = await euclid.members();       // [{ id, name, role, isYou, conne
                                               // The people they can see: in "friends" apps, friends, requests and whoever
                                               // is behind something they can see, plus "findPeople". Suggested: `mutual`
 const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "connections" also offers
-                                                                  // the person's connections, who join when picked.
+                                                                  // friends to invite; they can be picked once they accept.
                                                                   // "friends" apps offer friends only
 await euclid.people.open({ title, message }); // the drop-in people screen: everyone, requests, Connect, Add people
-await euclid.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many joined
+await euclid.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many were invited
 await euclid.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
 // Apps' own screens: act at once, and the shell shows a short notice ("Connected with Sam").
 await euclid.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
@@ -230,8 +230,8 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `people.open` | app → shell | `{ title?, message? }` | Reply `{ changed }`. The drop-in people screen, in the app's color |
 | `people.request`, `people.accept`, `people.decline`, `people.disconnect` | app → shell | `{ id }` | Done at once by the shell (no sheet), which shows a short notice. Replies `{ status }` (request, accept) or `{ ok }` |
-| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite). "friends" apps offer only the person's friends |
-| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. In "friends" apps it has the *Connect us* switch. Any member can use it, unless an older app sets `"invite": "admins"` |
+| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. With `"connections"` it also lists friends outside the app with an Invite button (only if the person may invite); they aren't in the reply. "friends" apps offer only the person's friends |
+| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`, how many were invited. The shell's "add people" screen: friends to invite, or an invite link. In "friends" apps it has the *Connect us* switch. Any member can use it, unless an older app sets `"invite": "admins"` |
 | `people.connect` | app → shell | `{ id, title?, message? }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
 | `people.report` | app → shell | `{ id, item?: { collection, id } }` | Reply: `{ reported, blocked }`. The shell's report-or-block screen |
 | `people.changed` | app → shell | none | No reply. People changed (the SDK heard `"*"` on the live channel); the shell checks for introductions to show |

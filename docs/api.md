@@ -134,9 +134,10 @@ name, or the part of the email before the @; emails aren't returned. SDK: `eucli
 | Method & path | Body → Response |
 |---|---|
 | `GET /v1/apps/:appId/members` | admin+ → `{ members: [{ accountId, email, displayName, role, addedAt }] }` |
-| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'|'member' }` → `{ members }`, or `{ added: true }` when a member (not an admin) adds someone, since the list has email addresses; `404` if there's no account (send an invite), `409` if already in |
+| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'\|'member' }` → `201 { invited: true, members }`: sends an invitation (below); they're in once they accept. `members` (who's in now) is for admins only, since the list has email addresses. `404` if there's no account (send a link), `409` if already in. Inviting again replaces the unanswered one |
+| `GET /v1/apps/:appId/invitations` | admin+ → `{ invitations: [{ id, name, role, space, at }] }`: not answered yet |
 | `PATCH /v1/apps/:appId/members/:accountId` | admin+ `{ role }` → `{ members }` (the owner's role can't change) |
-| `DELETE /v1/apps/:appId/members/:accountId` | admin+, or yourself to leave → `204` (the owner can't be removed) |
+| `DELETE /v1/apps/:appId/members/:accountId` | admin+, or yourself (`me`) to leave → `204` (the owner can't be removed). Also ends their groups, connections and requests in the app. What they added stays, and they can be invited again |
 | `POST /v1/apps/:appId/invites` | admin+ `{ role, expiresInDays? (1–30, default 7), maxUses? }` → `{ id, role, expiresAt, maxUses, url }` (`url` = `<origin>/invite/<token>`, shown once; only its hash is stored) |
 | `GET /v1/apps/:appId/invites` | admin+ → `{ invites }` (usable ones) |
 | `DELETE /v1/apps/:appId/invites/:inviteId` | admin+ → `204` |
@@ -178,7 +179,7 @@ They're for quick sharing and never give access to data; what counts in a "frien
 |---|---|
 | `GET /v1/connections` | Your friends, for hubs from before ADR-036; new code uses `GET /v1/friends`. → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
 | `DELETE /v1/connections/:id` | → `204`. Removes it for both people; nobody leaves an app, and sharing another app later won't reconnect you automatically |
-| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your friends (instead of `email`). In "friends" apps, a member adding someone who already has the app gets the same answer as for anyone else, and the request to connect goes out. In "friends" apps, adding someone also asks them to connect, unless `connectUs: false`. Members (not just admins) may add people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
+| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your friends (instead of `email`). In "friends" apps, a member inviting someone who already has the app gets the same answer as for anyone else, and it reaches them as an invitation to connect. In "friends" apps, accepting also connects you, unless `connectUs: false`. Members (not just admins) may invite people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
 | `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection }], canInvite, connections, connectUs }`. `connections`: whether connecting means something in this app; `connectUs`: whether sharing it connects the two people ("friends" apps). `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
 | `GET /v1/connections/requests` | → `{ incoming: [{ id, name, appId, app, at }], outgoing: [...] }`. `id` is the other person; someone can ask in several apps |
 | `POST /v1/connections/requests` | `{ to, appId }`: ask someone you can find in that app (`404` otherwise, the same whether they aren't there, can't be found or there's a block) → `{ status: "requested" }`, or `"connected"` if they'd already asked you |
@@ -196,7 +197,7 @@ name. Everyone in the app has at least one; a personal one ("Robin's") is made t
   else `404`). Without it: the space opened last. The response adds `space: { id, name }`, `role` is your role in the
   space, and the app token carries the space: data, members, live updates and the app's server are all scoped to it.
 - Members, people and invites take an optional `spaceId` (default: your current space): `POST /v1/apps/:appId/members`
-  adds someone to the space (and to the app as a member), `GET /v1/apps/:appId/people?space=` lists a space, and
+  invites someone to the space (and to the app as a member), `GET /v1/apps/:appId/people?space=` lists a space, and
   `POST /v1/apps/:appId/invites` makes a link into the space. `ownSpace: true` instead makes a link to the app alone:
   the person gets their own space and doesn't see yours. Inviting needs space owner/admin, or `sharing.invite`
   `"everyone"`.
@@ -256,6 +257,9 @@ Friends are for all of Lineform, need both people, and don't open anyone's data 
 | `GET /v1/profiles/:id` | `me` works too. → `{ id, name, picture, friend, canAsk, about, apps }`. `friend`: `you`, `friends`, `requested` (you asked), `incoming`, `none`. `about` and `apps` are null unless you're friends. `apps`: `[{ id, name, icon, color, iconDesign, ownerName, get }]`, where `get` is `have`, `ask`, `asked` or `closed` (they can't share it). `404` for a stranger, a block and an unknown id alike |
 | `GET /v1/me/apps` | your live apps: `{ apps: [{ id, name, …, allowed, shown }] }`. `allowed`: its owner lets it on profiles. `shown`: you show it |
 | `PATCH /v1/me/apps/:appId` | `{ shown }`: your choice for this app, whatever `showApps` says |
+| `GET /v1/invitations` | Invitations to apps (ADR-037) → `{ incoming: [{ id, app, space, role, from, at, alreadyIn, connectUs }], outgoing: [{ id, app, space, to, at }] }`. `alreadyIn`: you have the app, so it's to connect. `connectUs`: accepting can connect you |
+| `POST /v1/invitations/:id` | `{ accept, connectUs? }` → `{ joined, appId?, spaceId? }`. `connectUs: false` joins without connecting. Declining isn't announced. `403` if whoever sent it can't add people any more |
+| `DELETE /v1/invitations/:id` | whoever sent it, or the app's owner and admins → `204` |
 | `GET /v1/friends` | → `{ friends: [{ id, name, picture, at, isNew, apps }], incoming, outgoing, asks: [{ askId, id, name, picture, app }], suggestions: [{ id, name, picture, via }] }`. `apps` are ones you both have, if their profile shows them. `suggestions` are people you've met by sharing an app |
 | `POST /v1/friends/seen` | → `204`. Clears `isNew` |
 | `POST /v1/friends/requests` | `{ to }`, someone whose profile you can see → `{ status: "requested" }`, or `"friends"` if they'd asked you. `403` if they've turned requests off |
@@ -279,7 +283,7 @@ Friends are for all of Lineform, need both people, and don't open anyone's data 
 | `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `other`. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
 | `GET /v1/reports` | open reports from apps you run, except about people who run them: `{ moderator, reports: [{ id, app, person, reason, details, item, aboutMakers, status, at }] }`. Moderators get every report Lineform hasn't closed, with `reportedBy` |
 | `POST /v1/profiles/:id/reports` | `{ reason, details? }` → `{ reported: true }`. About a profile, so only moderators see it: `app` is null, `item` is a copy of the profile, and `remove_item` clears the picture and `about` |
-| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); an admin adding them lets them back in |
+| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); accepting an invitation from the owner or an admin lets them back in |
 
 Moderators are the accounts whose emails are in the `MODERATORS` secret (docs/deploy.md).
 

@@ -233,6 +233,16 @@ create table friend_links (token_hash text primary key, account_id text, expires
 create table app_asks (id text primary key, app_id text, from_id text, to_id text, created_at text, unique (app_id, from_id, to_id));
 -- reports.app_id can be null: the report is about a profile
 ```
+
+```sql
+-- migration 0019: invitations to an app (ADR-037), until answered. space_id is '' outside "groups" apps
+create table app_invitations (id text primary key, app_id text, space_id text, from_id text, to_id text, role text, connect_us integer,
+  created_at text, unique (app_id, space_id, from_id, to_id));
+```
+Accepting, declining, cancelling and blocking delete the row. It's ignored once whoever sent it has left.
+Leaving an app (`leaveApp` in `apps/api/src/invitations.ts`) deletes the person's membership, groups with others in them, and
+connections and requests there, but not their documents.
+
 An app shows on a profile when `apps.on_profiles`, it's live, and `coalesce(app_members.on_profile, accounts.show_apps, 0)`.
 The condition is one SQL fragment (`ON_PROFILE` in `apps/api/src/person.ts`), used by everything that names someone's apps.
 

@@ -24,6 +24,7 @@ struct Me: Decodable {
     /// Whether apps show on your profile; nil until you've chosen (none do).
     let showApps: Bool?
     let friendRequests: Bool?
+    var needsName: Bool { (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var name: String { displayName ?? String(email.prefix { $0 != "@" }) }
 }
 

@@ -18,6 +18,7 @@ const field = "rounded-xl border border-line bg-transparent px-3 py-2 ";
 export function People({ app, onError }: { app: App; onError: (m: string) => void }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [waiting, setWaiting] = useState<{ id: string; name: string; role: string; space: string | null }[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const [link, setLink] = useState<string | null>(null);
@@ -27,7 +28,8 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
 
   const load = useCallback(async () => {
     try {
-      const [m, i, p] = await Promise.all([api.members(app.id), api.invites(app.id), api.appPeople(app.id)]);
+      const [m, i, p, w] = await Promise.all([api.members(app.id), api.invites(app.id), api.appPeople(app.id), api.appInvitations(app.id)]);
+      setWaiting(w.invitations);
       setConnectOnShare(!!p.connectUs);
       setMembers(m.members);
       setInvites(i.invites);
@@ -83,11 +85,20 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
             )}
           </li>
         ))}
+        {waiting.map((w) => (
+          <li key={w.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-muted">
+            <span className="min-w-0 flex-1 truncate">{w.name}</span>
+            <span className="text-sm">Invited{w.space ? ` to ${w.space}` : w.role === "admin" ? " as an admin" : ""}</span>
+            <button aria-label={`Cancel ${w.name}'s invitation`} className={subtleButtonClass} onClick={() => act(() => api.cancelInvitation(w.id))}>
+              Cancel
+            </button>
+          </li>
+        ))}
       </ul>
 
       <div className="space-y-3 rounded-2xl border border-line p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">Add as</span>
+          <span className="text-sm">Invite as</span>
           <select aria-label="Role for new people" value={role} onChange={(e) => setRole(e.target.value as "admin" | "member")} className={`${field} py-1 text-sm`}>
             <option value="member">Member</option>
             <option value="admin">Admin</option>
@@ -106,7 +117,7 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
         <form onSubmit={add} className="flex gap-2">
           <input type="email" placeholder={`Their email (if they're on ${NAME})`} value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} min-w-0 flex-1`} />
           <button className={buttonClass} disabled={!email.trim()}>
-            Add
+            Invite
           </button>
         </form>
         <div className="flex flex-wrap items-center gap-2">

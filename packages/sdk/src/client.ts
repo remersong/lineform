@@ -455,15 +455,15 @@ export function createEuclid(opts: CreateOptions = {}) {
   };
   const people = {
     /**
-     * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "connections"` it also offers the
-     * person's other connections, who join the app when picked. Resolves to [] if cancelled.
+     * A picker over the people in this app ("Assign to…", "Send to…"). With `include: "connections"` it also lists
+     * friends who aren't in the app, to invite; they can be picked once they accept. Resolves to [] if cancelled.
      */
     pick: async (options: { title?: string; multiple?: boolean; include?: "members" | "connections" } = {}): Promise<PickedPerson[]> => {
       const picked = (await request<PeopleReply>("people.pick", options, LONG_WAIT_MS)).people;
       if (picked.length) peopleChanged();
       return picked;
     },
-    /** Lineform's "Add people" screen for this app (your own title and message, if you like). Resolves to how many joined. */
+    /** Lineform's "Add people" screen for this app (your own title and message, if you like). Resolves to how many were invited. */
     invite: async (text?: SheetText): Promise<number> => {
       const added = (await request<InviteReply>("people.invite", text, LONG_WAIT_MS)).added;
       if (added) peopleChanged();

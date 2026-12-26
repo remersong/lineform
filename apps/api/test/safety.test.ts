@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { call, signIn } from "./helpers";
+import { answer, call, signIn } from "./helpers";
 import { accept, add, CARD, link, list, makeApp, open, patch, server, SNAPS, type Json, type User } from "./sharing-helpers";
 
 // Finding people, being introduced, blocking and reporting (ADR-035).
@@ -217,6 +217,8 @@ describe("reporting", () => {
     expect((await call("POST", `/v1/apps/${app}/launch`, { token: eva.token, body: {} })).status).toBe(404);
     expect((await accept(eva, invite)).status).toBe(403);
     expect((await call("POST", `/v1/apps/${app}/members`, { token: joe.token, body: { email: eva.email, role: "member" } })).status).toBe(201);
+    expect((await answer(eva, app)).status).toBe(200);
+    expect((await call("POST", `/v1/apps/${app}/launch`, { token: eva.token, body: {} })).status).toBe(200);
   });
 
   it("you can only report what you can see", async () => {

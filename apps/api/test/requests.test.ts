@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { call, signIn } from "./helpers";
+import { addMember, call, signIn } from "./helpers";
 
 async function setup() {
   const owner = await signIn("owner");
   const friend = await signIn("friend");
   const stranger = await signIn("stranger");
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Meds" } })).json;
-  await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: friend.email, role: "member" } });
+  await addMember(owner, app.id, friend);
   return { owner, friend, stranger, app };
 }
 

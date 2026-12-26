@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { call, signIn } from "./helpers";
+import { answer, call, invitations, signIn } from "./helpers";
 import { accept, add, CARD, del, link, list, makeApp, open, patch, server, SNAPS, type Json, type User } from "./sharing-helpers";
 
 // Sharing kinds, "on", "sent", "edit" and "Connect us" (ADR-034, docs/people.md). You and Joe are connected, Joe
@@ -203,16 +203,22 @@ describe("Connect us", () => {
     expect((await call("GET", `/v1/invites/${evas}`, { token: eva.token })).json.connectUs).toBe(false);
   });
 
-  it("being added directly asks you, rather than connecting you", async () => {
-    const [joe, max] = [await signIn("joe"), await signIn("max")];
+  it("accepting an invitation connects you, unless either of you leaves that off", async () => {
+    const [joe, max, ann, ben] = [await signIn("joe"), await signIn("max"), await signIn("ann"), await signIn("ben")];
     const app = await makeApp(joe, "friends", SNAPS);
-    await call("POST", `/v1/apps/${app}/members`, { token: joe.token, body: { email: max.email, role: "member" } });
     await add(await open(joe, app), "photos", { text: "bike" });
-    const m = await open(max, app);
-    expect(await list(m, "photos")).toEqual([]);
-    expect((await call("GET", "/v1/members/requests", { token: m })).json.incoming).toHaveLength(1);
-    await call("POST", `/v1/connections/requests/${joe.accountId}/accept?app=${app}`, { token: max.token });
-    expect(await list(m, "photos")).toEqual(["bike"]);
+    const ask = (u: User, connectUs = true) => call("POST", `/v1/apps/${app}/members`, { token: joe.token, body: { email: u.email, role: "member", connectUs } });
+    await ask(max);
+    expect((await invitations(max)).incoming).toMatchObject([{ connectUs: true, alreadyIn: false }]);
+    await answer(max, app);
+    expect(await list(await open(max, app), "photos")).toEqual(["bike"]);
+    await ask(ann);
+    await answer(ann, app, true, { connectUs: false });
+    expect(await list(await open(ann, app), "photos")).toEqual([]);
+    await ask(ben, false);
+    expect((await invitations(ben)).incoming).toMatchObject([{ connectUs: false }]);
+    await answer(ben, app);
+    expect(await list(await open(ben, app), "photos")).toEqual([]);
   });
 
   it("requests count in one app only", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { call, fakeBundle, signIn, uploadBundle } from "./helpers";
+import { addMember, answer, call, fakeBundle, signIn, uploadBundle } from "./helpers";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 
@@ -43,7 +43,7 @@ describe("connections (ADR-033)", () => {
   it("pairs: joining connects you only with whoever shared it", async () => {
     const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
     const app = await appWith(robin, "pairs");
-    await call("POST", `/v1/apps/${app.id}/members`, { token: robin.token, body: { email: alex.email, role: "admin" } });
+    await addMember(robin, app.id, alex, "admin");
     await join(sam, await invite(alex, app.id)); // Alex shared it with Sam
     expect(await names(sam)).toEqual(["alex"]);
     expect(await names(robin)).toEqual(["alex"]);
@@ -65,6 +65,7 @@ describe("connections (ADR-033)", () => {
     expect((await call("POST", `/v1/apps/${second.id}/members`, { token: robin.token, body: { accountId: alex.accountId, role: "member" } })).status).toBe(404);
     await befriend(robin, alex);
     expect((await call("POST", `/v1/apps/${second.id}/members`, { token: robin.token, body: { accountId: alex.accountId, role: "member" } })).status).toBe(201);
+    await answer(alex, second.id);
     // Strangers can't be added by id.
     const stranger = await signIn("stranger");
     expect((await call("POST", `/v1/apps/${second.id}/members`, { token: robin.token, body: { accountId: stranger.accountId, role: "member" } })).status).toBe(404);
@@ -175,6 +176,7 @@ describe("connections (ADR-033)", () => {
     expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: alex.token, body: { role: "member" } })).status).toBe(201);
     expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: alex.token, body: { role: "admin" } })).status).toBe(403);
     expect((await call("POST", `/v1/apps/${app.id}/members`, { token: alex.token, body: { email: sam.email, role: "member" } })).status).toBe(201);
+    expect((await answer(sam, app.id)).status).toBe(200);
     const people = (await call("GET", `/v1/apps/${app.id}/people`, { token: alex.token })).json;
     expect(people.canInvite).toBe(true);
     expect(people.people.map((p: { connection: string }) => p.connection).sort()).toEqual(["none", "none", "you"]);

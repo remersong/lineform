@@ -6,6 +6,7 @@ import { api, isAdmin, type App, type Idea } from "../api";
 import { CardGrid } from "../cards";
 import { Notice, Spinner } from "../components";
 import { AppIcon } from "../icon";
+import { Invitations } from "../invitations";
 import { Link } from "../router";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
 import { lastOpened, relativeTime } from "../versions";
@@ -18,15 +19,16 @@ export function openedLabel(app: App) {
 }
 
 export function Home() {
-  const { apps, error, newApp } = useWorkspace();
+  const { apps, error, newApp, invitations } = useWorkspace();
   const all = useAllApps();
   return (
     <Workspace>
       <div className="mx-auto max-w-[1280px] px-5 py-7 sm:px-9">
         <h1 className="text-[28px] font-extrabold tracking-[-0.03em]">Home</h1>
         {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+        <Invitations className="mt-5 max-w-[620px]" />
         {!apps && !error && <Spinner />}
-        {apps && all.length === 0 && (
+        {apps && all.length === 0 && invitations.incoming.length === 0 && (
           <div className="mt-6 flex items-center gap-4 rounded-[20px] bg-tile p-5 ring-1 ring-line">
             <p className="flex-1 font-semibold">No apps yet.</p>
             <button onClick={newApp} className="h-9 rounded-[10px] bg-brand px-4 text-[13.5px] font-semibold text-white">Make one</button>

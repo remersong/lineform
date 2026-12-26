@@ -132,6 +132,21 @@ function PeopleSheet({ app, space, request, setRequest, close }: { app: App; spa
   return <PickSheet app={app} space={space} options={request.options} people={friends && people ? people.filter((p) => p.connection === "connected") : people} friends={friends} outside={canInvite && !friends && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
 }
 
+/** Who already has an unanswered invitation from you here. */
+function useInvited(appId: string, space: SpaceRef) {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => void api.invitations().then((r) => setIds((now) => [...now, ...r.outgoing.filter((i) => i.app.id === appId && i.space === (space?.name ?? null)).map((i) => i.to.id)]), () => {}), [appId, space?.name]);
+  return [ids, (id: string) => setIds((all) => [...all, id])] as const;
+}
+
+function InviteButton({ invited, disabled, onClick }: { invited: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} disabled={invited || disabled} className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold ${invited ? "text-emerald-600" : "bg-[var(--accent)] text-white"}`}>
+      {invited ? <><Check className="size-3.5" /> Invited</> : <><UserPlus className="size-3.5" /> Invite</>}
+    </button>
+  );
+}
+
 function PickSheet(props: {
   app: App;
   space: SpaceRef;
@@ -146,19 +161,15 @@ function PickSheet(props: {
   const [chosen, setChosen] = useState<PickedPerson[]>([]);
   const [error, setError] = useState(props.error);
   const [busy, setBusy] = useState(false);
-  // People from outside the app join it when picked (the person chose them here, in the shell).
-  const finish = async (picked: PickedPerson[]) => {
+  // Friends who aren't in the app are invited here; they can be picked once they've accepted.
+  const [invited, setInvited] = useInvited(app.id, space);
+  const invite = async (c: Connection) => {
     setBusy(true);
-    try {
-      for (const p of picked) if (outside.some((o) => o.id === p.id)) await (space ? api.addToSpace(app.id, p.id, space.id) : api.addConnection(app.id, p.id));
-      done(picked);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+    await (space ? api.addToSpace(app.id, c.id, space.id) : api.addConnection(app.id, c.id)).then(() => setInvited(c.id), (e: Error) => setError(e.message));
+    setBusy(false);
   };
   const tap = (p: PickedPerson) => {
-    if (!options.multiple) return void finish([p]);
+    if (!options.multiple) return done([p]);
     setChosen((c) => (c.some((x) => x.id === p.id) ? c.filter((x) => x.id !== p.id) : [...c, p]));
   };
   const Row = ({ id, name, note }: { id: string; name: string; note?: string }) => {
@@ -186,14 +197,20 @@ function PickSheet(props: {
           {outside.length > 0 && (
             <>
               <p className="px-2.5 pt-4 pb-1 text-[12px] font-semibold text-muted">Friends not in {app.name}</p>
-              {outside.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`Joins ${app.name} when picked`} />)}
+              {outside.map((c) => (
+                <div key={c.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
+                  <Avatar person={c} />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
+                  <InviteButton invited={invited.includes(c.id)} disabled={busy} onClick={() => invite(c)} />
+                </div>
+              ))}
             </>
           )}
         </>
       )}
       {options.multiple && (
-        <button onClick={() => finish(chosen)} disabled={!chosen.length || busy} className="mx-2.5 mt-3 h-11 w-[calc(100%-20px)] rounded-xl bg-[var(--accent)] font-semibold text-white disabled:opacity-40">
-          {busy ? "Adding…" : chosen.length ? `Choose ${chosen.length}` : "Choose"}
+        <button onClick={() => done(chosen)} disabled={!chosen.length} className="mx-2.5 mt-3 h-11 w-[calc(100%-20px)] rounded-xl bg-[var(--accent)] font-semibold text-white disabled:opacity-40">
+          {chosen.length ? `Choose ${chosen.length}` : "Choose"}
         </button>
       )}
     </Frame>
@@ -206,14 +223,16 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
   const [connect, setConnect] = useState<"everyone" | "sharer">("everyone");
   // "friends" apps: whether whoever uses the link is connected with you.
   const [connectUs, setConnectUs] = useState(true);
-  const [added, setAdded] = useState<string[]>([]);
+  const [invited, setInvited] = useInvited(app.id, space);
+  const [count, setCount] = useState(0);
   const [link, setLink] = useState<{ url: string; own: boolean; code?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(loadError);
   const add = async (c: Connection) => {
     try {
       await (space ? api.addToSpace(app.id, c.id, space.id) : api.addConnection(app.id, c.id, "member", connectUs));
-      setAdded((a) => [...a, c.id]);
+      setInvited(c.id);
+      setCount((n) => n + 1);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -231,7 +250,7 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
     }
   };
   return (
-    <Frame title={text?.title ?? `Add people to ${space?.name ?? app.name}`} message={text?.message} accent={appColor(app)} onClose={() => done(added.length)}>
+    <Frame title={text?.title ?? `Add people to ${space?.name ?? app.name}`} message={text?.message} accent={appColor(app)} onClose={() => done(count)}>
       {error && <p className="px-2.5 py-2 text-[13.5px] text-red-600">{error}</p>}
       {!canInvite && !error && <p className="px-2.5 py-2 text-[14px] text-muted">Only the people who make {app.name} can add people. Ask them.</p>}
       {canInvite && (
@@ -246,18 +265,13 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
             </label>
           )}
           {outside.length > 0 && <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">Friends not in {app.name}</p>}
-          {outside.map((c) => {
-            const done = added.includes(c.id);
-            return (
-              <div key={c.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
-                <Avatar person={c} />
-                <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
-                <button onClick={() => add(c)} disabled={done} className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold ${done ? "text-emerald-600" : "bg-[var(--accent)] text-white"}`}>
-                  {done ? <><Check className="size-3.5" /> Added</> : <><UserPlus className="size-3.5" /> Add</>}
-                </button>
-              </div>
-            );
-          })}
+          {outside.map((c) => (
+            <div key={c.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
+              <Avatar person={c} />
+              <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
+              <InviteButton invited={invited.includes(c.id)} onClick={() => add(c)} />
+            </div>
+          ))}
           <div className="mx-2.5 mt-3 rounded-[16px] bg-surface p-3">
             <p className="flex items-center gap-1.5 text-[14px] font-semibold"><Link2 className="size-4" /> Anyone else: send a link</p>
             {sharerChooses && !link && (
@@ -310,7 +324,7 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
           </div>
         </>
       )}
-      <button onClick={() => done(added.length)} className="mx-2.5 mt-3 h-11 w-[calc(100%-20px)] rounded-xl bg-ink font-semibold text-surface">Done</button>
+      <button onClick={() => done(count)} className="mx-2.5 mt-3 h-11 w-[calc(100%-20px)] rounded-xl bg-ink font-semibold text-surface">Done</button>
     </Frame>
   );
 }

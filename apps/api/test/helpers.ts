@@ -57,3 +57,19 @@ export async function uploadBundle(token: string, deploymentId: string, bundle: 
   }
   return call("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { token, body: { files: bundle.filesJson } });
 }
+
+type SignedIn = { token: string; accountId: string; email: string };
+/** Everything waiting for someone's answer. */
+export const invitations = async (u: { token: string }) => (await call("GET", "/v1/invitations", { token: u.token })).json as { incoming: Record<string, any>[]; outgoing: Record<string, any>[] };
+/** Accepts (or declines) their newest invitation to an app. */
+export async function answer(u: { token: string }, appId: string, accept = true, more: Record<string, unknown> = {}) {
+  const i = (await invitations(u)).incoming.find((x) => x.app.id === appId);
+  if (!i) throw new Error("not invited");
+  return call("POST", `/v1/invitations/${i.id}`, { token: u.token, body: { accept, ...more } });
+}
+/** Invites someone by email, and they accept. */
+export async function addMember(by: { token: string }, appId: string, who: SignedIn, role: "admin" | "member" = "member") {
+  const res = await call("POST", `/v1/apps/${appId}/members`, { token: by.token, body: { email: who.email, role } });
+  if (res.status !== 201) throw new Error(`invite failed: ${JSON.stringify(res.json)}`);
+  await answer(who, appId);
+}

@@ -150,8 +150,11 @@ describe("profiles", () => {
     expect(await shell()).not.toContain(eva.accountId); // she hasn't shown her apps
     // Sharing it with her answers the same as if she didn't have it.
     const again = await post(you, `/v1/apps/${app}/members`, { accountId: eva.accountId, role: "member" });
-    expect([again.status, again.json]).toEqual([201, { added: true }]);
-    await del(you, `/v1/connections/requests/${eva.accountId}?app=${app}`);
+    expect([again.status, again.json]).toEqual([201, { invited: true }]);
+    // For her it's an invitation to connect.
+    const waiting = (await get(eva, "/v1/invitations")).json.incoming as Json[];
+    expect(waiting).toMatchObject([{ alreadyIn: true, connectUs: true, from: { id: you.accountId } }]);
+    await post(eva, `/v1/invitations/${waiting[0]!.id}`, { accept: false });
     await patch(eva, "/v1/me", { showApps: true });
     expect(await shell()).toContain(eva.accountId);
     expect(((await call("GET", "/v1/members", { token: await open(you, app) })).json.members as Json[]).map((m) => m.id)).not.toContain(eva.accountId);

@@ -174,6 +174,9 @@ async function sharesApp(db: D1Database, x: string, y: string, appId: string) {
   return results.length === 2;
 }
 
+/** Connects two people who both just chose to, whatever happened between them before. */
+export const connectBoth = (db: D1Database, me: string, other: string, appId: string) => acceptRequest(db, me, other, appId);
+
 /** Accepting is a deliberate choice, so it overrides an earlier removal. */
 async function acceptRequest(db: D1Database, me: string, from: string, appId: string | null) {
   const [a, b] = pair(me, from);

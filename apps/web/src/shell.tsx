@@ -5,7 +5,7 @@ import { NAME } from "./brand";
 import { localDate } from "@euclid/shell-kit/card";
 import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type Friends, type RecordedError, type Report } from "./api";
+import { api, isAdmin, type Account, type App, type AppInvitation, type AppRequest, type Deployment, type Member, type Friends, type RecordedError, type Report, type SentInvitation } from "./api";
 import { NewAppDialog } from "./pages/NewApp";
 import { CommandPalette } from "./palette";
 import { Avatar } from "./components";
@@ -29,6 +29,8 @@ export type WorkspaceData = {
   reports: Report[];
   /** Your friends, and what's waiting on you from people. */
   friends: Friends | null;
+  /** Apps people invited you to, and the invitations you sent. */
+  invitations: { incoming: AppInvitation[]; outgoing: SentInvitation[] };
   setAccount: (a: Account) => void;
   /** The people in each app you manage (for Activity and People on Home). */
   members: Record<string, Member[]>;
@@ -50,6 +52,7 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
   const [requests, setRequests] = useState<AppRequest[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [friends, setFriends] = useState<Friends | null>(null);
+  const [invitations, setInvitations] = useState<WorkspaceData["invitations"]>({ incoming: [], outgoing: [] });
   const [members, setMembers] = useState<WorkspaceData["members"]>({});
   const [cards, setCards] = useState<WorkspaceData["cards"]>({});
   const [building, setBuilding] = useState(false);
@@ -64,6 +67,7 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
         Promise.all(managed.map((x) => api.members(x.id).then((r) => [x.id, r.members] as const, () => [x.id, []] as const))).then((r) => setMembers(Object.fromEntries(r)));
         api.requests().then((r) => setRequests(r.requests), () => {});
         api.friends().then(setFriends, () => {});
+        api.invitations().then(setInvitations, () => {});
         api.reports().then((r) => setReports(r.reports), () => {});
         api.cards(localDate()).then(
           async ({ cards: list }) => {
@@ -77,9 +81,15 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
     );
   }, []);
   useEffect(reload, [reload]);
+  // An invitation may have come while this was in another tab.
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && void api.invitations().then(setInvitations, () => {});
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   return (
-    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, setAccount, members, cards, reload, newApp: () => setBuilding(true) }}>
+    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, invitations, setAccount, members, cards, reload, newApp: () => setBuilding(true) }}>
       {children}
       <CommandPalette />
       {building && <NewAppDialog onClose={() => setBuilding(false)} />}
@@ -139,8 +149,8 @@ function MarkTile({ size }: { size: number }) {
  * you), then the page on a soft panel. On phones the nav folds into a bar at the top. */
 export function Workspace({ children }: { children: ReactNode }) {
   const path = usePath();
-  const { account, newApp, reports, friends } = useWorkspace();
-  const fromPeople = friends ? friends.incoming.length + friends.asks.length + friends.friends.filter((f) => f.isNew).length : 0;
+  const { account, newApp, reports, friends, invitations } = useWorkspace();
+  const fromPeople = invitations.incoming.length + (friends ? friends.incoming.length + friends.asks.length + friends.friends.filter((f) => f.isNew).length : 0);
   const needYou = useRequestsForYou().length + reports.length;
   const recent = useRecentApps(4);
   const you = { id: account.id, name: account.displayName ?? account.email, picture: account.picture };

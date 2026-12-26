@@ -66,6 +66,8 @@ struct RootView: View {
                 if let app = host.reopening { LaunchSplash(design: app.design) } else { HubLoading() }
             case .signedOut:
                 SignInView()
+            case .signedIn where session.me?.needsName == true:
+                YourNameView()
             case .signedIn:
                 LibraryView()
                     .environment(\.zoomNamespace, zoom)

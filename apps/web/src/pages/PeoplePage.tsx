@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { api, type ConnectionRequest, type Friends, type Introduction, type JoinRequest, type Person } from "../api";
 import { AppIcon, Avatar, Notice, Spinner } from "../components";
+import { Invitations } from "../invitations";
 import { Frame } from "../people-sheet";
 import { Link, navigate } from "../router";
 import { useWorkspace, Workspace } from "../shell";
@@ -35,7 +36,7 @@ function Row({ person, note, children }: { person: Pick<Person, "id" | "name"> &
 }
 
 export function People() {
-  const { account, setAccount, friends: known, reload } = useWorkspace();
+  const { account, setAccount, friends: known, invitations, reload } = useWorkspace();
   const [people, setPeople] = useState<Friends | null>(known);
   const [connecting, setConnecting] = useState<ConnectionRequest[]>([]);
   const [outgoing, setOutgoing] = useState<ConnectionRequest[]>([]);
@@ -84,6 +85,7 @@ export function People() {
           </div>
         )}
 
+        <Invitations />
         {!!people?.incoming.length && (
           <Section title="Friend requests">
             {people.incoming.map((r) => (
@@ -166,8 +168,13 @@ export function People() {
             ))}
           </Section>
         )}
-        {(!!people?.outgoing.length || outgoing.length > 0) && (
+        {(!!people?.outgoing.length || outgoing.length > 0 || invitations.outgoing.length > 0) && (
           <Section title="Waiting on them">
+            {invitations.outgoing.map((i) => (
+              <Row key={i.id} person={i.to} note={`Invited to ${i.space ? `${i.space} in ${i.app.name}` : i.app.name}`}>
+                <button onClick={() => run(api.cancelInvitation(i.id))} className={quiet}>Cancel</button>
+              </Row>
+            ))}
             {people?.outgoing.map((r) => (
               <Row key={r.id} person={r} note="Friend request">
                 <button onClick={() => run(api.dropFriendRequest(r.id))} className={quiet}>Cancel</button>

@@ -205,6 +205,7 @@ the app's owner and admins, on their Requests page.
 **People screens,** from least work to most control:
 - **Lineform's screen:** `euclid.people.open()` shows the people they can see, requests to answer (in "friends" apps) and Add people.
   `euclid.people.invite()` opens just Add people. Every app that's shared should have a button for one of these.
+  People invited there are in the app once they accept, so don't expect them in `euclid.members()` right away.
 - **In your words:** they take `{ title, message }` and use your app's color:
   `euclid.people.open({ title: "Your circle", message: "Connect to see each other's picks." })`.
 - **Your own screen:** `const people = useMembers()` (or `await euclid.members()`) gives

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { App } from "../api";
 import { CardGrid } from "../cards";
 import { Notice, Spinner } from "../components";
+import { Invitations } from "../invitations";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
 import { openedLabel } from "./Home";
 
@@ -35,6 +36,7 @@ export function Apps() {
           </button>
         </header>
         {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+        <Invitations className="mt-6 max-w-[620px]" />
         {!apps && !error && <Spinner />}
         {sections.map(([label, list]) =>
           list.length ? (

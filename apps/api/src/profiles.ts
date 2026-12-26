@@ -135,6 +135,8 @@ export async function standing(db: D1Database, me: string, other: string): Promi
   if (status !== "none") return status;
   const [a, b] = me < other ? [me, other] : [other, me];
   if (await db.prepare("select 1 from connections where a = ? and b = ?").bind(a, b).first()) return "none";
+  // Someone who invited you to an app: you can see who they are before answering.
+  if (await db.prepare("select 1 from app_invitations where from_id = ? and to_id = ?").bind(other, me).first()) return "none";
   return (await findableInAnApp(db, me, other)) ? "none" : null;
 }
 

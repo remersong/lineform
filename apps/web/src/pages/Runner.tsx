@@ -1,5 +1,5 @@
 import { NAME } from "../brand";
-import { ChevronLeft, Code2, Info, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
+import { ChevronLeft, Code2, Info, RotateCw, LogOut, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
 import { hostBridge } from "@euclid/shell-kit";
@@ -50,6 +50,11 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
     if (!showInfo) return;
     api.apps().then((a) => setNames(Object.fromEntries([...a.owned, ...a.shared].map((x) => [x.id, x.name]))), () => {});
   }, [showInfo]);
+
+  const leave = () => {
+    if (!app || !confirm(`Remove ${app.name} from your apps? What you added stays in it, and someone in it can invite you again.`)) return;
+    api.leaveApp(app.id).then(() => location.assign("/"), (e: Error) => showNotice(e.message));
+  };
 
   const reload = useCallback(() => {
     setLaunch(null);
@@ -204,6 +209,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
                 {!preview && <MenuRow icon={<Users className="size-[17px]" />} label="People" onClick={() => { setShowInfo(false); void peopleRef.current.open(); }} />}
                 {isAdmin(app.role) && <MenuRow icon={<Code2 className="size-[17px]" />} label="Edit code" to={`/apps/${app.id}/code`} />}
                 {isAdmin(app.role) && <MenuRow icon={<SlidersHorizontal className="size-[17px]" />} label="App page" to={`/apps/${app.id}/manage`} />}
+                {app.role !== "owner" && <MenuRow icon={<LogOut className="size-[17px]" />} label="Remove from my apps" onClick={leave} />}
               </div>
               {launch && (
                 <div className="space-y-2 border-t border-line px-5 py-4">

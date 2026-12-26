@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { call, signIn } from "./helpers";
+import { addMember, call, signIn } from "./helpers";
 
 describe("ideas", () => {
   it("keeps each person's ideas private to them", async () => {
@@ -22,7 +22,7 @@ describe("ideas", () => {
     const owner = await signIn("maker");
     const friend = await signIn("pal");
     const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Chores" } })).json;
-    await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: friend.email, role: "member" } });
+    await addMember(owner, app.id, friend);
     const shared = (await call("GET", "/v1/apps", { token: friend.token })).json.shared;
     expect(shared[0].ownerName).toBe(owner.email.split("@")[0]);
   });

@@ -4,12 +4,12 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { sharingOf } from "@euclid/contracts";
 import { isBlocked } from "./blocks";
-import { appSharing, assertCanShare, connectOnJoin, liveManifest, requestConnection } from "./connections";
+import { appSharing, assertCanShare, liveManifest } from "./connections";
+import { appInvitations, leaveApp, sendInvitation } from "./invitations";
 import { peopleFor } from "./people";
 import { areFriends } from "./friends";
 import { answerJoinRequest, createInvite, findInvite, inviteView, joinRequests, joinWithInvite, type JoinResult } from "./invites";
-import { notifyPeople } from "./live";
-import { addToSpace, requireSpace, sessionSpace, spaceRole, type Space } from "./spaces";
+import { requireSpace, sessionSpace, spaceRole, type Space } from "./spaces";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { manifestFor, requireAppToken, type DataEnv } from "./data";
@@ -45,7 +45,7 @@ memberRoutes.get("/:appId/members", async (c) => {
   return c.json({ members: await listMembers(c.env.DB, app.id) });
 });
 
-// Adding someone who already has an account. Otherwise, send them an invite link.
+// Inviting someone who already has an account. Otherwise, send them an invite link.
 memberRoutes.post("/:appId/members", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   const me = c.get("account").id;
@@ -72,25 +72,23 @@ memberRoutes.post("/:appId/members", async (c) => {
   if (await isBlocked(c.env.DB, me, account.id)) throw notFound("They can't be added directly. Send them an invite link instead.");
   // Someone removed over a report comes back only if the app's owner or an admin adds them.
   if (app.role === "member" && (await c.env.DB.prepare("select 1 from app_bans where app_id = ? and account_id = ?").bind(app.id, account.id).first())) throw forbidden("They were removed from this app");
-  await c.env.DB.prepare("delete from app_bans where app_id = ? and account_id = ?").bind(app.id, account.id).run();
-  const friends = rules.see === "connections";
+  // They're in once they accept (invitations.ts). In a "friends" app a member can't see who else has it, so inviting
+  // someone who does looks the same: it becomes an invitation to connect.
   if (space) {
     if (await spaceRole(c.env.DB, space.id, account.id)) throw new ApiError(409, "conflict", `They're already in ${space.name}`);
-    await addToSpace(c.env.DB, app.id, space.id, account.id, role);
-    await connectOnJoin(c.env.DB, app.id, account.id, me, space.id);
-    c.executionCtx.waitUntil(notifyPeople(c.env, app.id, space.id));
-    return c.json(app.role === "member" ? { added: true } : { members: await listMembers(c.env.DB, app.id) }, 201); // the list has emails
+  } else if (rules.see !== "connections" || app.role !== "member" || account.id === me) {
+    const existing = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, account.id).first<{ role: string }>();
+    if (existing) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
   }
-  const existing = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, account.id).first<{ role: string }>();
-  // In a "friends" app a member can't see who else has it, so they get the same answer either way, and the same request goes out.
-  const quiet = friends && app.role === "member";
-  if (existing && !quiet) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
-  if (!existing) await c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(app.id, account.id, role).run();
-  // Added without being asked, so in a friends app they get a request to connect rather than a connection.
-  if (!existing) await connectOnJoin(c.env.DB, app.id, account.id, me, undefined, { connectUs: false });
-  if (friends && body.connectUs !== false) await requestConnection(c.env.DB, me, account.id, app.id);
-  c.executionCtx.waitUntil(notifyPeople(c.env, app.id));
-  return c.json(app.role === "member" ? { added: true } : { members: await listMembers(c.env.DB, app.id) }, 201); // the list has emails
+  await sendInvitation(c.env.DB, { appId: app.id, spaceId: space?.id, from: me, to: account.id, role, connectUs: body.connectUs !== false });
+  return c.json({ invited: true, ...(app.role !== "member" && { members: await listMembers(c.env.DB, app.id) }) }, 201); // the list has emails
+});
+
+/** Invitations nobody has answered yet. */
+memberRoutes.get("/:appId/invitations", requireAccount, async (c) => {
+  const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
+  requireAdmin(app);
+  return c.json({ invitations: await appInvitations(c.env.DB, app.id) });
 });
 
 memberRoutes.patch("/:appId/members/:accountId", async (c) => {
@@ -108,13 +106,12 @@ memberRoutes.patch("/:appId/members/:accountId", async (c) => {
 memberRoutes.delete("/:appId/members/:accountId", async (c) => {
   const me = c.get("account").id;
   const app = await appForMember(c.env.DB, c.req.param("appId"), me);
-  const targetId = c.req.param("accountId");
+  const targetId = c.req.param("accountId") === "me" ? me : c.req.param("accountId");
   if (targetId !== me) requireAdmin(app);
   const target = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, targetId).first<{ role: string }>();
   if (!target) throw notFound("Not in this app");
   if (target.role === "owner") throw forbidden("The owner can't leave or be removed. Delete the app instead.");
-  await c.env.DB.prepare("delete from app_members where app_id = ? and account_id = ?").bind(app.id, targetId).run();
-  c.executionCtx.waitUntil(notifyPeople(c.env, app.id));
+  await leaveApp(c.env, c.executionCtx, app.id, targetId);
   return c.body(null, 204);
 });
 

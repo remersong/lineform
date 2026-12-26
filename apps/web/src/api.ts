@@ -48,6 +48,9 @@ export type Friends = {
   asks: (Person & { askId: string; app: { id: string; name: string } })[];
   suggestions: (Person & { via: string | null })[];
 };
+/** Someone inviting you to an app (or, if you have it, to connect in it). `connectUs`: accepting can also connect you. */
+export type AppInvitation = { id: string; app: ProfileIcon; space: string | null; role: "admin" | "member"; from: Person; at: string; alreadyIn: boolean; connectUs: boolean };
+export type SentInvitation = { id: string; app: ProfileIcon; space: string | null; to: Person; at: string };
 /** `about` and `apps` are null unless you're friends. */
 export type Profile = Person & {
   friend: FriendStatus;
@@ -189,6 +192,13 @@ export const api = {
   answerAsk: (id: string, share: boolean) => req<{ shared: boolean }>("POST", `/v1/friends/asks/${id}`, { share }),
   /** In "groups" apps this shares the app's current group, like adding someone from its page. */
   shareWithFriend: (appId: string, accountId: string) => req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role: "member" }),
+  invitations: () => req<{ incoming: AppInvitation[]; outgoing: SentInvitation[] }>("GET", "/v1/invitations"),
+  answerInvitation: (id: string, accept: boolean, connectUs = true) => req<{ joined: boolean }>("POST", `/v1/invitations/${id}`, { accept, connectUs }),
+  cancelInvitation: (id: string) => req<void>("DELETE", `/v1/invitations/${id}`),
+  /** An app's unanswered invitations, for its owner and admins. */
+  appInvitations: (appId: string) => req<{ invitations: { id: string; name: string; role: "admin" | "member"; space: string | null; at: string }[] }>("GET", `/v1/apps/${appId}/invitations`),
+  /** Leaves an app: it goes from your apps, and someone in it can invite you again. */
+  leaveApp: (appId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/me`),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
   createApp: (name: string) => req<App>("POST", "/v1/apps", { name }),
   /** The template a new app starts from, with the CLAUDE.md guide. */
@@ -244,10 +254,11 @@ export const api = {
     req<{ seq: number; lines: { seq: number; level: ConsoleLevel; text: string; at: string }[] }>("GET", `/v1/apps/${appId}/dev-build/console?after=${after}`),
   errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
   members: (appId: string) => req<{ members: Member[] }>("GET", `/v1/apps/${appId}/members`),
-  addMember: (appId: string, email: string, role: "admin" | "member", connectUs = true) => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role, connectUs }),
+  /** These three invite: the person is in once they accept. */
+  addMember: (appId: string, email: string, role: "admin" | "member", connectUs = true) => req<unknown>("POST", `/v1/apps/${appId}/members`, { email, role, connectUs }),
   /** Share an app with one of your connections (no email needed). */
   addConnection: (appId: string, accountId: string, role: "admin" | "member" = "member", connectUs = true) =>
-    req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { accountId, role, connectUs }),
+    req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role, connectUs }),
   /** "groups" apps: share one group with a connection. */
   addToSpace: (appId: string, accountId: string, spaceId: string) => req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role: "member", spaceId }),
   /** The people you know on Lineform (ADR-033), with the apps you share. */

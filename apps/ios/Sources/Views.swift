@@ -71,6 +71,46 @@ struct SignInView: View {
     }
 }
 
+/// Asked once, of anyone without a name: otherwise people would see part of their email address.
+struct YourNameView: View {
+    @EnvironmentObject private var session: Session
+    @State private var name = ""
+    @State private var error: String?
+    @State private var busy = false
+    @FocusState private var typing: Bool
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            LogoDrawing().frame(width: 72, height: 72)
+            Text("What should people call you?").font(.hub(size: 24, weight: .heavy)).kerning(-0.5).multilineTextAlignment(.center)
+            TextField("Your name", text: $name)
+                .textFieldStyle(SignInFieldStyle()).textContentType(.name).textInputAutocapitalization(.words).autocorrectionDisabled()
+                .focused($typing).submitLabel(.done).onSubmit(save)
+                .onChange(of: name) { _, t in if t.count > 80 { name = String(t.prefix(80)) } }
+            Button(action: save) { Text("Continue") }
+                .buttonStyle(BrandButton())
+                .disabled(busy || trimmed.isEmpty)
+            if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).multilineTextAlignment(.center) }
+            Spacer()
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+        .background(Color.library.ignoresSafeArea())
+        .onAppear { typing = true }
+    }
+
+    private func save() {
+        guard !busy, !trimmed.isEmpty else { return }
+        busy = true
+        Task {
+            do { session.set(try await session.api.updateMe(["displayName": trimmed])) } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
 /// A text field on the sign-in screen.
 private struct SignInFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {

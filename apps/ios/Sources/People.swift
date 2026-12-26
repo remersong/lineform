@@ -73,7 +73,7 @@ extension API {
     }
     /// Stop being connected in one app; the Lineform connection stays.
     func disconnect(_ id: String, inApp appId: String) async throws { try await sendNoContent("DELETE", "/v1/connections/\(id)/apps/\(appId)") }
-    /// Shares an app with someone you know, as a member. In "groups" apps, `spaceId` shares that group (and the app, if
+    /// Invites someone you know to an app, as a member; they're in once they accept. In "groups" apps, `spaceId` shares that group (and the app, if
     /// they aren't in it). In "friends" apps, `connectUs` also asks them to connect.
     func addToApp(appId: String, accountId: String, spaceId: String? = nil, connectUs: Bool = true) async throws {
         var body: [String: Any] = ["accountId": accountId, "role": "member", "connectUs": connectUs]
@@ -352,6 +352,8 @@ private struct PeopleSheetView: View {
     @State private var adding = false
     @State private var chosen: [String] = []
     @State private var added: Set<String> = []
+    /// Friends with an unanswered invitation from you here.
+    @State private var invited: Set<String> = []
     @State private var busy = false
     @State private var error: String?
 
@@ -427,7 +429,7 @@ private struct PeopleSheetView: View {
         .accessibilityLabel("Report or block \(p.name)")
     }
 
-    // Pick: people in the app, then (if asked for and allowed) your connections, who join when picked.
+    // Pick: people in the app, then (if asked for and allowed) friends to invite.
     @ViewBuilder private func pickList(multiple: Bool, connections: Bool) -> some View {
         if let people {
             // "friends" apps: only friends can be picked, since only they can be sent things.
@@ -443,11 +445,26 @@ private struct PeopleSheetView: View {
                 SettingsGroup("Friends not in \(appName)") {
                     ForEach(Array(outside.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { Divider() }
-                        pickRow(id: c.id, name: c.name, note: "Joins \(appName) when picked", multiple: multiple)
+                        inviteRow(c)
                     }
                 }
             }
         } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+    }
+
+    /// A friend who isn't in the app: they can be picked, or see it, once they've accepted.
+    private func inviteRow(_ c: Connection) -> some View {
+        HStack(spacing: 12) {
+            PersonAvatar(id: c.id, name: c.name, size: 36)
+            Text(c.name).font(.hub(size: 16, weight: .semibold))
+            Spacer(minLength: 0)
+            if added.contains(c.id) || invited.contains(c.id) {
+                Text("Invited").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+            } else {
+                pill("Invite", strong: true, color: accent) { Task { await add(c) } }
+            }
+        }
+        .padding(.vertical, 10)
     }
 
     private func pickRow(id: String, name: String, note: String?, multiple: Bool) -> some View {
@@ -457,7 +474,7 @@ private struct PeopleSheetView: View {
                 NativeUI.selection(in: nil)
                 if on { chosen.removeAll { $0 == id } } else { chosen.append(id) }
             } else {
-                Task { await pick([id]) }
+                pick([id])
             }
         } label: {
             HStack(spacing: 12) {
@@ -503,17 +520,7 @@ private struct PeopleSheetView: View {
                 SettingsGroup("Friends not in \(appName)") {
                     ForEach(Array(outside.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { Divider() }
-                        HStack(spacing: 12) {
-                            PersonAvatar(id: c.id, name: c.name, size: 36)
-                            Text(c.name).font(.hub(size: 16, weight: .semibold))
-                            Spacer(minLength: 0)
-                            if added.contains(c.id) {
-                                Text("Added").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary)
-                            } else {
-                                pill("Add", strong: true, color: accent) { Task { await add(c) } }
-                            }
-                        }
-                        .padding(.vertical, 10)
+                        inviteRow(c)
                     }
                 }
             }
@@ -694,7 +701,7 @@ private struct PeopleSheetView: View {
     // MARK: Actions
 
     private func finishTapped() {
-        if case .pick(_, true, _) = request, !chosen.isEmpty { Task { await pick(chosen) } } else { finish(nil) }
+        if case .pick(_, true, _) = request, !chosen.isEmpty { pick(chosen) } else { finish(nil) }
     }
 
     private func load() async {
@@ -705,6 +712,8 @@ private struct PeopleSheetView: View {
             default:
                 let inApp = Set(r.people.map(\.id))
                 outside = ((try? await api.connections()) ?? []).filter { !inApp.contains($0.id) }
+                let sent = ((try? await api.invitations())?.outgoing ?? []).filter { $0.app.id == appId && $0.space == space?.name }
+                invited = Set(sent.map(\.to.id))
             }
             canInvite = r.canInvite
             connecting = r.connections ?? true
@@ -713,21 +722,9 @@ private struct PeopleSheetView: View {
         } catch { self.error = error.localizedDescription }
     }
 
-    private func pick(_ ids: [String]) async {
-        busy = true
-        defer { busy = false }
-        do {
-            var picked: [[String: String]] = []
-            for id in ids {
-                if let p = person(id) { picked.append(["id": p.id, "name": p.name]) }
-                else if let c = outside.first(where: { $0.id == id }) {
-                    try await api.addToApp(appId: appId, accountId: c.id, spaceId: space?.id)
-                    picked.append(["id": c.id, "name": c.name])
-                }
-            }
-            NativeUI.notification("success", in: nil)
-            finish(["people": picked])
-        } catch { self.error = error.localizedDescription }
+    private func pick(_ ids: [String]) {
+        NativeUI.notification("success", in: nil)
+        finish(["people": ids.compactMap(person).map { ["id": $0.id, "name": $0.name] }])
     }
 
     private func add(_ c: Connection) async {
@@ -735,7 +732,7 @@ private struct PeopleSheetView: View {
             try await api.addToApp(appId: appId, accountId: c.id, spaceId: space?.id, connectUs: connectUs)
             withAnimation { _ = added.insert(c.id) }
             NativeUI.notification("success", in: nil)
-            setReply(["added": added.count])
+            if case .pick = request {} else { setReply(["added": added.count]) }
         } catch { self.error = error.localizedDescription }
     }
 

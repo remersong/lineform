@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { call, signIn } from "./helpers";
+import { addMember, answer, call, signIn } from "./helpers";
 
 async function setup() {
   const owner = await signIn("owner");
@@ -15,7 +15,9 @@ describe("members", () => {
     expect((await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: "nobody@example.com", role: "member" } })).status).toBe(404);
     const added = await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: friend.email.toUpperCase(), role: "member" } });
     expect(added.status).toBe(201);
-    expect(added.json.members.map((m: { role: string }) => m.role)).toEqual(["owner", "member"]);
+    expect(added.json).toMatchObject({ invited: true, members: [{ role: "owner" }] }); // not in until they accept
+    expect((await call("GET", "/v1/apps", { token: friend.token })).json.shared).toEqual([]);
+    expect((await answer(friend, app.id)).json).toEqual({ joined: true, appId: app.id });
     expect((await call("GET", "/v1/apps", { token: friend.token })).json.shared.map((a: { id: string }) => a.id)).toEqual([app.id]);
     expect((await call("GET", `/v1/apps/${app.id}/members`, { token: friend.token })).status).toBe(403);
 
@@ -67,7 +69,7 @@ describe("members for apps (app token)", () => {
     const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "euclid.json": JSON.stringify({ name: "Household", collections: {} }), "src/main.tsx": "" } } })).json;
     await uploadBundle(owner.token, dep.id, await fakeBundle());
     await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
-    await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: friend.email, role: "member" } });
+    await addMember(owner, app.id, friend);
     const token = (await call("POST", `/v1/apps/${app.id}/launch`, { token: friend.token, body: {} })).json.appToken;
     const r = await call("GET", "/v1/members", { token });
     expect(r.json.members.map((m: { role: string; isYou: boolean }) => [m.role, m.isYou])).toEqual([["owner", false], ["member", true]]);

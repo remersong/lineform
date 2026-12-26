@@ -113,6 +113,9 @@ struct LibraryView: View {
     @State private var pagesOpen = false
     @State private var requests: [AppRequest]?
     @State private var fromPeople = 0
+    /// Apps people have invited you to.
+    @State private var invitations: [AppInvitation] = []
+    @State private var leaving: AppSummary?
     @State private var refreshing = false
     @State private var refreshes = 0
     struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
@@ -148,9 +151,10 @@ struct LibraryView: View {
                     notices
                     switch page {
                     case .requests: RequestsPage(apps: all, requests: requests, reload: loadRequests)
-                    case .people: PeoplePage(apps: all, refresh: refreshes, waiting: $fromPeople)
+                    case .people: PeoplePage(apps: all, refresh: refreshes, waiting: $fromPeople, invitations: invitations, answered: { await load() })
                     case .ideas: IdeasPage(refresh: refreshes)
                     case .library: if let apps {
+                        InvitationList(invitations: invitations) { await load() }.padding(.bottom, invitations.isEmpty ? 0 : 26)
                         let previews = all.filter { Self.recentPreview($0.devBuild) }
                         if !previews.isEmpty { previewStrip(previews) }
                         gallery(apps)
@@ -238,6 +242,9 @@ struct LibraryView: View {
             } onDelete: {
                 settingsFor = nil
                 Task { try? await Task.sleep(for: .milliseconds(450)); deleting = app }
+            } onLeave: {
+                settingsFor = nil
+                Task { try? await Task.sleep(for: .milliseconds(450)); leaving = app }
             }
         }
         .fullScreenCover(isPresented: $showFavorites) { FavoritesView(apps: all.filter { $0.liveDeploymentId != nil }) }
@@ -268,6 +275,22 @@ struct LibraryView: View {
         } message: { _ in
             Text("This deletes the app, every version and all of its data, for everyone. It can't be undone.")
         }
+        .alert("Remove \(leaving?.name ?? "") from your apps?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), presenting: leaving) { app in
+            Button("Remove", role: .destructive) {
+                Task {
+                    do {
+                        try await session.api.leaveApp(app.id)
+                        if let running = host.running[app.id] { host.close(running) }
+                        await Reminders.shared.removeAll(appId: app.id)
+                        snapshots.remove(app.id)
+                        await load()
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("What you added stays in it. Someone in it can invite you again.")
+        }
     }
 
     // MARK: Pieces
@@ -275,7 +298,7 @@ struct LibraryView: View {
     private var header: some View {
         let library = all
         return HubHeader(
-            page: $page, open: $pagesOpen, waiting: waiting, fromPeople: fromPeople, me: session.me,
+            page: $page, open: $pagesOpen, waiting: waiting, fromPeople: fromPeople + invitations.count, me: session.me,
             favorites: state.favorites.compactMap { id in library.first { $0.id == id } },
             pull: max(0, -scrolled), refreshing: refreshing,
             onOpenApp: { app in Task { await host.open(app, session: session) } },
@@ -289,6 +312,7 @@ struct LibraryView: View {
     }
 
     private func loadRequests() async {
+        if let mine = try? await session.api.invitations() { withAnimation { invitations = mine.incoming } }
         if let fresh = try? await session.api.requests() { requests = fresh }
         if page != .people, let people = try? await session.api.friends() { fromPeople = people.waiting }
     }
@@ -317,7 +341,7 @@ struct LibraryView: View {
         let own = recent(apps.owned).filter { $0.id != hero?.id }
         let shared = recent(apps.shared).filter { $0.id != hero?.id }
 
-        if all.isEmpty {
+        if all.isEmpty && invitations.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 LogoDrawing().frame(width: 72, height: 72).padding(.bottom, 10)
                 Text("No apps yet").font(.hub(.title3).bold())

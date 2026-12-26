@@ -102,10 +102,20 @@ Both are on every person in Lineform's people screen, in every app.
   remove the person (links won't let them back in) or dismiss it. Lineform sees every report too, and is the only one to see
   a report about the people running the app.
 
+## Being invited to an app
+
+Inviting someone by email, or picking a friend, sends an invitation. They see it on Home, Apps and People (the library on
+iPhone) with who sent it, and get the app once they accept. In a `friends` app they can accept without connecting. Opening a
+link or typing a code is already a yes, and so is asking a friend for an app.
+
+Anyone can remove an app from their apps, except its owner, who can only delete it. That ends their groups and connections in
+it; what they added stays. After declining or leaving, they can be invited again.
+
 ## Friends and profiles
 
 Friends are for all of Lineform, with or without an app in common. You add someone with your link or QR code, or by asking a
 person you share an app with, and both of you agree. There's no search. People you've shared an app with are suggested.
+Anyone without a name is asked for one when they sign in. There are no usernames.
 
 **Being friends shows nobody your data.** In a `friends` app you still connect there, but a friend who shows the app on their
 profile is listed in Lineform's people screen, so asking takes one tap. Apps don't learn who your friends are.
@@ -358,7 +368,7 @@ Versions already live keep working, and so does new source with the old names. T
 | `community`, `pairs`, `solo`, the `sharing` object, `choose` | Still read, with a warning. Not in the guides |
 | Joining a `together` app connected everyone in it on Lineform | Only with whoever shared it |
 | Joining a `circles` app always connected you with the sharer | *Connect us*, which either person can turn off |
-| Adding someone to a `circles` app directly connected you | It sends them a request |
+| Adding someone to a `circles` app directly connected you | It sends an invitation, and accepting connects you unless either of you turns that off |
 | App admins could change a friend's `shared` items | They can't, in `friends` apps |
 | A request to connect counted everywhere | It counts in the app it was made in |
 | `euclid.space(s)`, `ctx.space(s)` | `euclid.group(s)`, `ctx.group(s)`. The old names still work, and the database, HTTP API and bridge keep theirs |

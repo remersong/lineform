@@ -55,9 +55,10 @@ blockRoutes.post("/", async (c) => {
       `select 1 where exists (select 1 from app_members m join app_members o on o.app_id = m.app_id where m.account_id = ? and o.account_id = ?)
          or exists (select 1 from connections where a = ? and b = ?)
          or exists (select 1 from friend_requests where from_id = ? and to_id = ?)
+         or exists (select 1 from app_invitations where from_id = ? and to_id = ?)
          or exists (select 1 from connection_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?))`,
     )
-    .bind(me, personId, a, b, personId, me, me, personId, personId, me)
+    .bind(me, personId, a, b, personId, me, personId, me, me, personId, personId, me)
     .first();
   if (!known) throw notFound("Nobody you know here");
   await db.batch([
@@ -67,6 +68,7 @@ blockRoutes.post("/", async (c) => {
     db.prepare("delete from connection_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(me, personId, personId, me),
     db.prepare("delete from friend_requests where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(me, personId, personId, me),
     db.prepare("delete from app_asks where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(me, personId, personId, me),
+    db.prepare("delete from app_invitations where (from_id = ? and to_id = ?) or (from_id = ? and to_id = ?)").bind(me, personId, personId, me),
     db.prepare("delete from introductions where (account_id = ? and other_id = ?) or (account_id = ? and other_id = ?)").bind(me, personId, personId, me),
     // Unblocking doesn't bring the connection back, and sharing an app later won't either: one of you has to ask.
     db.prepare("insert or ignore into connection_removals (account_id, other_id) values (?, ?)").bind(me, personId),

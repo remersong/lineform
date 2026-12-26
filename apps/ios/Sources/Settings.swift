@@ -57,6 +57,7 @@ struct AppSettingsView: View {
     let app: AppSummary
     let onEditIcon: () -> Void
     let onDelete: () -> Void
+    let onLeave: () -> Void
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
     @EnvironmentObject private var state: HubState
@@ -139,25 +140,25 @@ struct AppSettingsView: View {
 
                     SettingsGroup("Connections") { ConnectionRows(app: app, names: [:]) }
 
-                    SettingsGroup("More") {
-                        if canEdit, let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-                            MenuRow(glyph: "external-link", label: "App page on the web", first: true) { UIApplication.shared.open(url) }
-                        }
-                        if let running = host.running[app.id] {
-                            MenuRow(glyph: "rotate-cw", label: "Restart app", first: !canEdit) {
-                                host.close(running)
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    if canEdit || host.running[app.id] != nil {
+                        SettingsGroup("More") {
+                            if canEdit, let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
+                                MenuRow(glyph: "external-link", label: "App page on the web", first: true) { UIApplication.shared.open(url) }
+                            }
+                            if let running = host.running[app.id] {
+                                MenuRow(glyph: "rotate-cw", label: "Restart app", first: !canEdit) {
+                                    host.close(running)
+                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                }
                             }
                         }
                     }
 
                     if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
 
-                    if app.role == "owner" {
-                        Button(action: onDelete) {
-                            Text("Delete \(app.name)").font(.hub(size: 16, weight: .semibold)).foregroundStyle(.red)
-                                .frame(maxWidth: .infinity).frame(height: 48)
-                        }
+                    Button(action: app.role == "owner" ? onDelete : onLeave) {
+                        Text(app.role == "owner" ? "Delete \(app.name)" : "Remove from my apps").font(.hub(size: 16, weight: .semibold)).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity).frame(height: 48)
                     }
                 }
                 .padding(.horizontal, 20)

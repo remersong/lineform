@@ -14,6 +14,7 @@ import { People } from "./pages/PeoplePage";
 import { FriendLink, Profile } from "./pages/Profile";
 import { Requests } from "./pages/Requests";
 import { Drafts, Problems } from "./pages/Workbench";
+import { YourName } from "./pages/YourName";
 import { Workspace, WorkspaceProvider } from "./shell";
 import { match, navigate, usePath } from "./router";
 
@@ -43,6 +44,7 @@ export function App() {
   }
   if (account === undefined) return <Spinner />;
   if (account === null) return <Login onSignedIn={loadAccount} />;
+  if (!account.displayName?.trim()) return <YourName onSaved={setAccount} />;
 
   return (
     <WorkspaceProvider account={account} setAccount={setAccount}>

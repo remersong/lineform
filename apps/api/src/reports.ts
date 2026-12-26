@@ -9,10 +9,10 @@ import { requireAccount } from "./auth";
 import { itemForReport, removeReportedItem } from "./data";
 import type { Account, AppEnv, Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
-import { notifyPeople } from "./live";
+import { leaveApp } from "./invitations";
 import { NAME, pictureUrl, removePicture } from "./person";
 import { NO_PROFILE, standing } from "./profiles";
-import { leaveSpace, requireSpace, sessionSpace } from "./spaces";
+import { requireSpace, sessionSpace } from "./spaces";
 import { liveManifest } from "./connections";
 
 const MAX_OPEN_PER_PERSON = 50;
@@ -139,14 +139,8 @@ reportRoutes.post("/:id", async (c) => {
     if (!r.app_id) throw invalid("This report isn't about an app");
     const role = (await db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(r.app_id, r.person_id).first<{ role: Role }>())?.role;
     if (role === "owner") throw forbidden("They own the app, so they can't be removed from it");
-    await db.batch([
-      db.prepare("delete from app_members where app_id = ? and account_id = ?").bind(r.app_id, r.person_id),
-      db.prepare("delete from app_connections where app_id = ? and (a = ? or b = ?)").bind(r.app_id, r.person_id, r.person_id),
-      db.prepare("insert or ignore into app_bans (app_id, account_id) values (?, ?)").bind(r.app_id, r.person_id),
-    ]);
-    const groups = await db.prepare("select s.id from spaces s join space_members m on m.space_id = s.id where s.app_id = ? and m.account_id = ?").bind(r.app_id, r.person_id).all<{ id: string }>();
-    for (const g of groups.results) await leaveSpace(db, r.app_id, g.id, r.person_id);
-    for (const space of [null, ...groups.results.map((g) => g.id)]) c.executionCtx.waitUntil(notifyPeople(c.env, r.app_id, space));
+    await db.prepare("insert or ignore into app_bans (app_id, account_id) values (?, ?)").bind(r.app_id, r.person_id).run();
+    await leaveApp(c.env, c.executionCtx, r.app_id, r.person_id);
   }
   const status = { remove_item: "item_removed", remove_person: "person_removed", dismiss: "dismissed" }[action];
   // An app's own answer leaves it on Lineform's list. A moderator closes it there, and dismissing it there leaves it to the app.

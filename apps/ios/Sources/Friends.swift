@@ -45,11 +45,23 @@ struct Friends: Decodable {
     var waiting: Int { incoming.count + asks.count + friends.filter(\.isNew).count }
 }
 
+/// Someone inviting you to an app (ADR-037), or if you have it, to connect in it. `connectUs`: accepting can connect you.
+struct AppInvitation: Decodable, Identifiable {
+    let id: String; let app: ProfileApp; let space: String?; let role: String; let from: Person; let alreadyIn: Bool; let connectUs: Bool
+}
+struct SentInvitation: Decodable, Identifiable { let id: String; let app: ProfileApp; let space: String?; let to: Person }
+struct Invitations: Decodable { let incoming: [AppInvitation]; let outgoing: [SentInvitation] }
+
 /// `friend`: "you", "friends", "requested", "incoming" or "none". `about` and `apps` are nil unless you're friends.
 struct Profile: Decodable, Identifiable { let id: String; let name: String; let picture: String?; let friend: String; let canAsk: Bool; let about: String?; let apps: [ProfileApp]? }
 struct FriendLinkOwner: Decodable { let id: String; let name: String; let picture: String?; let friend: String }
 
 extension API {
+    func invitations() async throws -> Invitations { try await send("GET", "/v1/invitations") }
+    func answer(_ i: AppInvitation, accept: Bool, connectUs: Bool) async throws { let _: AnyCodable = try await send("POST", "/v1/invitations/\(i.id)", body: ["accept": accept, "connectUs": connectUs]) }
+    func cancelInvitation(_ id: String) async throws { try await sendNoContent("DELETE", "/v1/invitations/\(id)") }
+    /// The app goes from your library; someone in it can invite you again.
+    func leaveApp(_ appId: String) async throws { try await sendNoContent("DELETE", "/v1/apps/\(appId)/members/me") }
     func friends() async throws -> Friends { try await send("GET", "/v1/friends") }
     func seenFriends() async throws { try await sendNoContent("POST", "/v1/friends/seen") }
     func requestFriend(_ id: String) async throws { let _: AnyCodable = try await send("POST", "/v1/friends/requests", body: ["to": id]) }
@@ -96,6 +108,72 @@ private func wide(_ label: String, strong: Bool = true, _ act: @escaping () -> V
     .buttonStyle(.plain)
 }
 
+/// Apps people have invited you to, at the top of the library and the People page until you answer.
+struct InvitationList: View {
+    @EnvironmentObject private var session: Session
+    let invitations: [AppInvitation]
+    let answered: () async -> Void
+    /// The ones where you turned connecting off.
+    @State private var apart: Set<String> = []
+    @State private var busy: String?
+    @State private var error: String?
+
+    var body: some View {
+        if !invitations.isEmpty || error != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
+                if !invitations.isEmpty {
+                    SettingsGroup("Invitations") {
+                        ForEach(Array(invitations.enumerated()), id: \.element.id) { i, invitation in
+                            if i > 0 { Divider() }
+                            row(invitation)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ i: AppInvitation) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            IconView(design: i.app.design, size: 48, depth: false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(i.app.name).font(.hub(size: 16, weight: .semibold))
+                Text("\(i.from.name) \(i.alreadyIn ? "wants to connect" : i.space.map { "invited you to \($0)" } ?? (i.role == "admin" ? "invited you to help run it" : "invited you"))")
+                    .font(.hub(size: 14)).foregroundStyle(.secondary)
+                if i.connectUs && !i.alreadyIn {
+                    HStack {
+                        Text("See each other's things in it").font(.hub(size: 14))
+                        Spacer(minLength: 8)
+                        HubToggle(isOn: Binding(get: { !apart.contains(i.id) }, set: { on in if on { apart.remove(i.id) } else { apart.insert(i.id) } }))
+                    }
+                    .padding(.top, 8)
+                }
+                HStack(spacing: 8) {
+                    pill(i.alreadyIn ? "Connect" : "Accept", strong: true) { answer(i, true) }
+                    pill("Decline", strong: false) { answer(i, false) }
+                }
+                .disabled(busy != nil).opacity(busy == i.id ? 0.5 : 1).padding(.top, 8)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 14)
+    }
+
+    private func answer(_ i: AppInvitation, _ accept: Bool) {
+        busy = i.id
+        Task {
+            do {
+                try await session.api.answer(i, accept: accept, connectUs: !apart.contains(i.id))
+                NativeUI.notification("success", in: nil)
+                error = nil
+            } catch { self.error = error.localizedDescription }
+            await answered()
+            busy = nil
+        }
+    }
+}
+
 // MARK: - The People page
 
 struct PeoplePage: View {
@@ -104,6 +182,10 @@ struct PeoplePage: View {
     let refresh: Int
     /// The count beside "People" in the hub's list of pages.
     @Binding var waiting: Int
+    let invitations: [AppInvitation]
+    /// Gets the library and invitations again, after answering one.
+    let answered: () async -> Void
+    @State private var invited: [SentInvitation] = []
     @State private var people: Friends?
     @State private var connecting: [ConnectionRequest] = []
     @State private var outgoing: [ConnectionRequest] = []
@@ -124,6 +206,7 @@ struct PeoplePage: View {
                 wide("Your profile", strong: false) { if let me = session.me { opened = Person(id: me.id, name: me.name, picture: me.picture) } }
             }
             if session.me != nil, session.me?.showApps == nil, people != nil { showAppsCard }
+            InvitationList(invitations: invitations) { await answered(); await load() }
             if let people {
                 section("Friend requests", people.incoming) { r in
                     row(r.id, r.name, r.picture, note: nil) {
@@ -167,6 +250,9 @@ struct PeoplePage: View {
                 }
                 section("Waiting on them", people.outgoing) { r in
                     line(r.id, r.name, r.picture, note: "Friend request") { pill("Cancel", strong: false) { act { try await session.api.dropFriendRequest(r.id) } } }
+                }
+                section("Invited to an app", invited) { i in
+                    line(i.to.id, i.to.name, i.to.picture, note: i.space.map { "\($0) in \(i.app.name)" } ?? i.app.name) { pill("Cancel", strong: false) { act { try await session.api.cancelInvitation(i.id) } } }
                 }
                 section("Waiting to connect", outgoing) { r in
                     line(r.personId, r.name, nil, note: r.app) { pill("Cancel", strong: false) { act { try await session.api.dropConnectionRequest(r.personId, inApp: r.appId) } } }
@@ -287,9 +373,11 @@ struct PeoplePage: View {
             async let joining = session.api.joinRequests()
             async let met = session.api.introductions()
             async let hidden = session.api.blockedPeople()
+            async let sent = session.api.invitations()
             let (f, r) = try await (friends, requests)
             (joins, introduced, blocked) = try await (joining, met, hidden)
-            withAnimation { people = f; connecting = r.incoming; outgoing = r.outgoing }
+            let mine = try await sent.outgoing
+            withAnimation { invited = mine; people = f; connecting = r.incoming; outgoing = r.outgoing }
             waiting = f.incoming.count + f.asks.count // being here is seeing the new friends
             error = nil
         } catch is CancellationError {} catch { self.error = error.localizedDescription }
@@ -317,7 +405,8 @@ struct ProfilePage: View {
     @State private var p: Profile?
     @State private var error: String?
     @State private var sharing = false
-    @State private var shared: Set<String> = []
+    /// Apps they have an unanswered invitation to, from you.
+    @State private var invited: Set<String> = []
     @State private var removing = false
     @State private var blocking = false
     @State private var reporting = false
@@ -382,8 +471,8 @@ struct ProfilePage: View {
                     ForEach(Array(mine.enumerated()), id: \.element.id) { i, a in
                         if i > 0 { Divider() }
                         appRow(a.design, a.name, nil) {
-                            if shared.contains(a.id) { Text("Shared").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary) } else {
-                                pill("Share", strong: true) { act { try await session.api.addToApp(appId: a.id, accountId: p.id); shared.insert(a.id) } }
+                            if invited.contains(a.id) { Text("Invited").font(.hub(size: 14, weight: .semibold)).foregroundStyle(.secondary) } else {
+                                pill("Share", strong: true) { act { try await session.api.addToApp(appId: a.id, accountId: p.id); invited.insert(a.id) } }
                             }
                         }
                     }
@@ -452,7 +541,7 @@ struct ProfilePage: View {
     }
 
     private func load() async {
-        do { p = try await session.api.profile(personId); error = nil } catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do { p = try await session.api.profile(personId); error = nil; invited = Set(((try? await session.api.invitations())?.outgoing ?? []).filter { $0.to.id == personId }.map(\.app.id)) } catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
     private func act(_ work: @escaping () async throws -> Void) {
         Task {

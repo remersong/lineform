@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { hostAllowed } from "../src/server-runtime";
-import { BASE, call, fakeBundle, MANIFEST, raw, signIn, uploadBundle } from "./helpers";
+import { BASE, MANIFEST, addMember, call, fakeBundle, raw, signIn, uploadBundle } from "./helpers";
 
 // A backend as the builder would produce it (serve() from @euclid/server does this dispatch in real apps).
 const SERVER = `export default {
@@ -38,7 +38,7 @@ async function world(withServer = true, manifest = MANIFEST, code = SERVER) {
   }
   expect((await uploadBundle(owner.token, dep.id, bundle)).status).toBe(200);
   await call("POST", `/v1/apps/${app.id}/promote`, { token: owner.token, body: { deploymentId: dep.id } });
-  for (const u of [alice, bob]) await call("POST", `/v1/apps/${app.id}/members`, { token: owner.token, body: { email: u.email, role: "member" } });
+  for (const u of [alice, bob]) await addMember(owner, app.id, u);
   const launch = async (u: { token: string }) => (await call("POST", `/v1/apps/${app.id}/launch`, { token: u.token, body: {} })).json;
   return { owner, alice, bob, app, launch };
 }

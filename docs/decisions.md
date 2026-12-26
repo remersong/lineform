@@ -493,3 +493,16 @@ Pictures are kept in D1, at most 200 KB each: R2 needs billing turned on (ADR-01
 **Consequences.** Everyone already on someone's People page became a friend. Ending a friendship leaves apps alone; blocking is what
 ends everything. Profile reports have no app, so only Lineform's moderators get them. Apps get people's pictures with their
 names.
+
+### ADR-037: Invitations are accepted
+**Context.** Adding someone by email or as a friend put the app in their library without asking. Leaving an app left them in its
+groups, which then refused to add them back.
+**Decision.** Adding someone sends an invitation, and they're in once they accept. A yes already given still counts: opening a
+link, typing a code, or asking a friend for an app. An app's own server can still put people who have the app into groups.
+Accepting checks again that whoever sent it may add people. In `friends` apps it also connects the two, unless either turned
+that off; this replaces the separate request to connect.
+*Leaving* undoes what joining did, except what the person added. Nothing about having left or declined stops another invitation.
+Someone removed over a report still needs one from the owner or an admin.
+**Consequences.** `people.pick` with `include: "connections"` invites friends from outside the app instead of returning them,
+since they aren't in it yet. `people.invite` resolves to how many were invited. Hubs from before this can send invitations but not
+show them, so those people answer on the web. There are no push notifications.

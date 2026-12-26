@@ -22,6 +22,7 @@ import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
 import { blockRoutes } from "./blocks";
 import { appReportRoutes, profileReportRoutes, reportRoutes } from "./reports";
 import { friendRoutes } from "./friends";
+import { invitationRoutes } from "./invitations";
 import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
 import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
@@ -66,6 +67,7 @@ app.route("/v1/pictures", pictureRoutes);
 app.route("/v1/profiles", profileRoutes);
 app.route("/v1/profiles", profileReportRoutes);
 app.route("/v1/friends", friendRoutes);
+app.route("/v1/invitations", invitationRoutes);
 
 // The template a new app starts from, plus the guide Claude reads (CLAUDE.md): for "Download the template" on the web.
 app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "CLAUDE.md": AGENT_GUIDE } }));
