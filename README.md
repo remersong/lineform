@@ -13,6 +13,7 @@ built by a person or by an AI agent (Claude Code, or Claude.ai through an MCP co
 | [docs/product.md](docs/product.md) | Vision, principles, users, scope, non-goals |
 | [docs/architecture.md](docs/architecture.md) | System overview, components, request flows, build pipeline, hosting |
 | [docs/ios.md](docs/ios.md) | App Store constraints and the iOS hub design |
+| [docs/app-store.md](docs/app-store.md) | Checklist for getting the iPhone hub through App Review |
 | [docs/data-model.md](docs/data-model.md) | Database schema (written for Postgres, mapped to D1) and the document model |
 | [docs/sdk.md](docs/sdk.md) | App manifest, `@euclid/sdk`, bridge protocol |
 | [docs/api.md](docs/api.md) | HTTP API contracts |
