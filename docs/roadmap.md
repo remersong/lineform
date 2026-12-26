@@ -33,6 +33,9 @@ the relevant ADR if needed.
 3½. ~~**Integrations** (ADR-025)~~: done 2026-12-24 (declared hosts, key-safe service proxy, app-to-app reads with
 grants, location on web and iPhone; example `examples/liquor-finder`), 4. **Sharing** (G2/G3), 5. Meds and Feedback,
 6. ~~going online~~ (deployed 2026-12-24; Google sign-in built, needs your OAuth client), 7. ~~M2 (MCP)~~ (built 2026-12-24).
+Added 2026-12-25: 8. **App backends** (ADR-031, `docs/backends.md`): ~~B0–B2~~ (requests from the app, built), then
+live preview for servers, B3 webhooks and secrets, B4 schedules, B5 `aggregate`/`batch`, B6 data ownership.
+9. ~~**Live data**~~ (ADR-032, built 2026-12-25).
 
 | # | Ticket | Acceptance |
 |---|---|---|

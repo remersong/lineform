@@ -13,13 +13,15 @@ The server stores and serves files but never builds or runs app code.
 └────────┼───────────────────────────────────┘   └────────┼───────────────────┘   └──────┬──────┘
          │ SDK fetch with app token                        │                              │
          ▼                                                 ▼                              ▼
-┌──────────────────────── apps/api (Hono, Cloudflare Workers, free plan) ───────────────────────┐
-│ /v1/auth  /v1/apps  /v1/deployments  /v1/data  /v1/errors  /b/* bundles  /mcp  + web shell     │
-└───────┬───────────────────────────────────────────┬───────────────────────────────────────────┘
-        │ SQL                                        │
-        ▼                                            ▼
-  D1 (SQLite): accounts, apps, members,         Workers KV: source snapshots, built bundle files
-  deployments, documents (JSON), sessions
+┌──────────────────────── apps/api (Hono, Cloudflare Workers Paid) ─────────────────────────────┐
+│ /v1/auth  /v1/apps  /v1/deployments  /v1/data  /v1/server  /v1/live  /b/* bundles  /mcp  + shell │
+└───────┬──────────────────────┬────────────────────────┬──────────────────────┬────────────────┘
+        │ SQL                   │ Worker Loader          │ Durable Objects      │
+        ▼                       ▼                        ▼                      ▼
+  D1 (SQLite): accounts,   each app's server/      LiveHub per app+env:    Workers KV: source
+  apps, members,           in its own isolate      WebSockets, "this       snapshots, built
+  deployments, documents   (ADR-031)               collection changed"     bundle files
+                                                   (ADR-032)
 ```
 
 ## Components
@@ -32,7 +34,9 @@ The server stores and serves files but never builds or runs app code.
 | **Builder** (`packages/builder`) | Source → static bundle. Platform-agnostic, the same code from spike S2. Runs in the CLI with native esbuild and in the web shell with esbuild-wasm. Never on the server in this phase |
 | **D1** | Accounts, sessions, apps, memberships, deployments, documents (JSON text) |
 | **Workers KV** | Immutable source snapshots and built bundle files |
-| **SDK** | Everything a mini app touches: auth context, data, navigation, error reporting |
+| **SDK** | Everything a mini app touches: auth context, data (live, ADR-032), its own server, navigation, error reporting |
+| **App backends** (ADR-031) | An app's optional `server/index.ts`, built on the device into `server/index.js` (never served to devices) and run by the API in its own isolate with the Worker Loader: no bindings but an app-scoped Euclid object, outbound fetch only to declared hosts. `docs/backends.md` |
+| **Live hub** (ADR-032) | A Durable Object per app and env holding everyone's WebSocket; every write tells it which collection changed and it tells everyone, who refetch through the normal rules |
 
 ## Key flows
 
@@ -107,13 +111,16 @@ The server stores and serves files but never builds or runs app code.
 - Later: a build server (Workers Paid, or a home machine pulling jobs) can run the same builder package, so
   Claude.ai deploys get built without opening the web shell.
 
-## Hosting (ADR-016)
-| Service | Use | Free-plan limits that matter |
+## Hosting (ADR-016, Workers Paid since 2026-12-25 for ADR-031/032)
+| Service | Use | Limits that matter |
 |---|---|---|
-| Workers | API, MCP, bundle serving, web shell assets | 100k requests/day, 10 ms CPU per request (fine: the API does no builds) |
+| Workers (Paid, $5/month) | API, MCP, bundle serving, web shell assets | 10M requests and 30M CPU-ms a month included; we cap each request at 100 ms CPU |
+| Worker Loader (Dynamic Workers) | Apps' server code, one isolate per version and env | 1,000 loaded a month included; 50 ms CPU and 20 subrequests per call (our limits) |
+| Durable Objects | Live hubs (ADR-032) | Hibernating WebSockets: idle connections cost nothing; billed per write notified |
 | D1 | All relational data and documents | 5 GB, 5M rows read and 100k rows written per day |
 | Workers KV | Source snapshots, bundle files | 1 GB, 100k reads and 1k writes per day (a deploy is about 5 writes) |
 | `*.workers.dev` | URLs | No custom domain yet. Every base URL comes from config (`EUCLID_API_URL`, etc.) |
 
-Not used in this phase: R2 (needs billing enabled), Supabase (free projects pause when idle), Queues and
-Hyperdrive. Limits are from Cloudflare's published free plan. Re-check them before relying on them for test users.
+Not used yet: R2 (now possible on the paid plan; planned for file uploads), Supabase (free projects pause when idle),
+Queues and Hyperdrive. D1 and KV limits above are the free plan's; the paid plan raises them (D1: 25B reads and 50M
+writes a month, 10 GB per database). Re-check Cloudflare's published numbers before relying on them.

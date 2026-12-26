@@ -10,15 +10,20 @@ import { Link, navigate } from "../router";
 import { useWorkspace, Workspace } from "../shell";
 
 const PAGES = [
-  { id: "start", title: "Getting started", body: Start },
-  { id: "files", title: "An app's files", body: Files },
-  { id: "data", title: "Data", body: Data },
-  { id: "backend", title: "Backend", body: Backend },
-  { id: "people", title: "People and sharing", body: People },
-  { id: "outside", title: "Other sites and services", body: Outside },
-  { id: "cards", title: "Library cards", body: Cards },
-  { id: "reminders", title: "Reminders", body: Reminders },
-  { id: "kit", title: "UI kit", body: Kit },
+  { group: "Basics", id: "start", title: "Getting started", body: Start },
+  { group: "Basics", id: "files", title: "An app's files", body: Files },
+  { group: "Basics", id: "versions", title: "Versions and testing", body: Versions },
+  { group: "Building", id: "data", title: "Data", body: Data },
+  { group: "Building", id: "live", title: "Live updates", body: Live },
+  { group: "Building", id: "backend", title: "Backend", body: Backend },
+  { group: "Building", id: "people", title: "People and sharing", body: People },
+  { group: "Building", id: "outside", title: "Other sites and services", body: Outside },
+  { group: "Building", id: "native", title: "Native features", body: Native },
+  { group: "Building", id: "cards", title: "Library cards", body: Cards },
+  { group: "Building", id: "reminders", title: "Reminders", body: Reminders },
+  { group: "Building", id: "kit", title: "UI kit", body: Kit },
+  { group: "Reference", id: "limits", title: "Limits", body: Limits },
+  { group: "Reference", id: "help", title: "When something's wrong", body: Help },
 ] as const;
 
 export function Docs({ page }: { page?: string }) {
@@ -33,11 +38,13 @@ export function Docs({ page }: { page?: string }) {
     <Workspace>
       <div className="mx-auto flex max-w-[1180px] gap-10 px-5 py-7 sm:px-9">
         <nav className="sticky top-7 hidden w-[190px] shrink-0 self-start lg:block">
-          <p className="px-2.5 pb-2 text-[12px] font-semibold text-muted">Docs</p>
-          {PAGES.map((p) => (
-            <Link key={p.id} to={`/docs/${p.id}`} className={`block rounded-[9px] px-2.5 py-1.5 text-[14px] transition ${p.id === current.id ? "bg-tile font-semibold ring-1 ring-line" : "text-ink/75 hover:text-ink"}`}>
-              {p.title}
-            </Link>
+          {PAGES.map((p, i) => (
+            <div key={p.id}>
+              {p.group !== PAGES[i - 1]?.group && <p className={`px-2.5 pb-1.5 text-[12px] font-semibold text-muted ${i ? "pt-5" : ""}`}>{p.group}</p>}
+              <Link to={`/docs/${p.id}`} className={`block rounded-[9px] px-2.5 py-1.5 text-[14px] transition ${p.id === current.id ? "bg-tile font-semibold ring-1 ring-line" : "text-ink/75 hover:text-ink"}`}>
+                {p.title}
+              </Link>
+            </div>
           ))}
         </nav>
         <article className="min-w-0 flex-1">
@@ -65,6 +72,8 @@ export function Docs({ page }: { page?: string }) {
 const H = ({ children }: { children: ReactNode }) => <h2 className="mt-9 mb-2 text-[20px] font-bold tracking-tight">{children}</h2>;
 const P = ({ children }: { children: ReactNode }) => <p className="my-3">{children}</p>;
 const C = ({ children }: { children: ReactNode }) => <code className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 font-mono text-[0.86em]">{children}</code>;
+const A = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="font-semibold text-brand hover:underline">{children}</Link>;
+const List = ({ items }: { items: ReactNode[] }) => <ul className="my-3 list-disc space-y-1.5 pl-5 marker:text-muted">{items.map((it, i) => <li key={i}>{it}</li>)}</ul>;
 
 function Code({ children, lang }: { children: string; lang?: string }) {
   const [copied, setCopied] = useState(false);
@@ -116,11 +125,16 @@ function Start() {
         <C>CLAUDE.md</C> so Claude Code knows the rules. Change it, then drop the folder or zip back into New app. It becomes version 1, which {NAME} builds and you make live from the app page.
       </P>
       <P>If you use the terminal, the CLI does the same and keeps a folder in sync:</P>
-      <Code lang="terminal">{`euclid create "Gym Tracker"
+      <Code lang="terminal">{`euclid login
+euclid create "Gym Tracker"
 cd gym-tracker
-euclid push        # save your changes as a new version`}</Code>
-      <H>Versions</H>
-      <P>Every save is a new version. New versions are drafts: try them (with test data) before making one live. If a live version breaks, go back to the previous one from the app page.</P>
+euclid deploy --promote     # build here, upload, and make it live
+euclid deploy               # or upload as a draft to try first`}</Code>
+      <P>The desktop app does all of this with buttons, plus a live preview as you edit.</P>
+      <H>Change one in the browser</H>
+      <P>Open an app's page from <A to="/apps">Apps</A> and choose <b>Edit code</b>. The editor shows a live preview as you type and saves a draft when you're ready.</P>
+      <H>See a complete example</H>
+      <P>Ballot, the polling app, uses most of what's here: a backend that counts private votes, live updates, the UI kit and a library card. Its code is in the repo at <C>examples/ballot</C>.</P>
     </>
   );
 }
@@ -153,6 +167,24 @@ server/index.ts  the app's backend (optional)`}</Code>
   );
 }
 
+function Versions() {
+  return (
+    <>
+      <P>Every save is a new version, numbered 1, 2, 3. Versions never change once saved, so you can always go back.</P>
+      <H>Drafts</H>
+      <P>A new version starts as a draft. Nobody sees it until you make it live. Open it to try it first: drafts use <b>test data</b>, kept apart from the real data, so trying a version can't break anything people rely on. The app page shows each version, who saved it (you, Claude, the CLI) and its note.</P>
+      <H>Making it live</H>
+      <P>On the app page, <b>Use this version</b> makes a draft live for everyone. If it breaks, <b>Go back to the previous version</b> puts the old one back in one tap; the broken version stays in the list.</P>
+      <H>Test data</H>
+      <P>The app page has a data viewer: look at real data (read only) or test data, which you can edit or reset. Your app's server runs against test data while you try a draft, too.</P>
+      <H>Problems</H>
+      <P>Errors people hit are recorded with the version and how many people it affected, and shown on the app page and in Activity on <A to="/">Home</A>. Claude can read them too, to fix them.</P>
+      <H>Requests</H>
+      <P>Anyone in an app can ask for a change on <A to="/requests">Requests</A>. The people who make the app see them there and mark them done.</P>
+    </>
+  );
+}
+
 function Data() {
   return (
     <>
@@ -179,13 +211,7 @@ export const useWorkouts = () =>
 export const logWorkout = (w: Workout) => euclid.data.insert("workouts", w);
 export const fixReps = (id: string, reps: number) => euclid.data.update("workouts", id, { reps });
 export const deleteWorkout = (id: string) => euclid.data.remove("workouts", id);`}</Code>
-      <P><C>useQuery</C> is live: it updates when the collection changes on anyone's device, without refreshing. Every document comes back with <C>id</C>, <C>ownerId</C>, <C>createdAt</C> and <C>updatedAt</C>.</P>
-      <H>Live updates</H>
-      <P>For data you read another way, like through your app's server, refetch when collections change anywhere:</P>
-      <Code lang="tsx">{`import { useLive } from "@euclid/sdk/react";
-
-useLive(["polls", "votes"], refresh);`}</Code>
-      <P>Euclid only says which collection changed, never what's in it, so live updates follow the same access rules as everything else.</P>
+      <P><C>useQuery</C> is live: it updates when the collection changes on anyone's device, without refreshing (see <A to="/docs/live">Live updates</A>). Every document comes back with <C>id</C>, <C>ownerId</C> (who wrote it), <C>createdAt</C> and <C>updatedAt</C>.</P>
       <H>Queries</H>
       <Code lang="ts">{`const page = await euclid.data.query("workouts", {
   where: { machine: "Leg Press", weight: { gte: 150 } },  // eq, ne, gt, gte, lt, lte, in
@@ -196,7 +222,38 @@ useLive(["polls", "votes"], refresh);`}</Code>
       <P>Use <C>set</C> to create or replace a document with an id you choose, like one per day:</P>
       <Code lang="ts">{`await euclid.data.set("doses", "2026-12-25", { takenAt: new Date().toISOString() });`}</Code>
       <H>Good to know</H>
-      <P>Documents are up to 64 KB and have no fixed shape: old documents keep their old fields when you change your types, so handle missing fields. Don't use <C>localStorage</C> for app data; it doesn't sync. Drafts use separate test data, so trying a version never touches real data.</P>
+      <List
+        items={[
+          <>Documents are up to 64 KB. Field names <C>id</C>, <C>ownerId</C>, <C>createdAt</C>, <C>updatedAt</C> and anything starting with <C>_</C> are taken.</>,
+          <>Documents have no fixed shape and outlive versions: when you change your types, old documents keep their old fields. Handle missing fields.</>,
+          <>Every collection you use must be listed in <C>euclid.json</C>, or reads and writes fail with <C>unknown_collection</C>.</>,
+          <>Don't keep app data in <C>localStorage</C>: it doesn't sync, and on the web it isn't kept at all.</>,
+          <>For logic across everyone's data (totals, rules, one-per-person), use a <A to="/docs/backend">backend</A>.</>,
+        ]}
+      />
+    </>
+  );
+}
+
+function Live() {
+  return (
+    <>
+      <P>When anyone changes data, every device with the app open updates within a moment, without refreshing. You don't have to do anything for data read with <C>useQuery</C>.</P>
+      <H>Data read another way</H>
+      <P>If your app reads through its server (or keeps its own copy), refetch when collections change anywhere:</P>
+      <Code lang="tsx">{`import { useLive } from "@euclid/sdk/react";
+
+useLive(["polls", "votes"], refresh);   // refresh when either collection changes`}</Code>
+      <P>Outside React: <C>{"const off = euclid.data.onChange(\"polls\", refresh)"}</C>, and call <C>off()</C> to stop.</P>
+      <H>How it works</H>
+      <List
+        items={[
+          <>While an app is open it keeps one connection to {NAME}. Every write, from the app, someone else's phone, the web or the app's server, sends a note saying which collection changed.</>,
+          <>The note never includes the data. Each device refetches under the normal access rules, so live updates can't show anyone a private document.</>,
+          <>When the app goes to the background the connection closes; when it comes back it reconnects and refetches, so nothing is missed.</>,
+          <>Changes that arrive together (a server writing several documents) cause one refetch, not many.</>,
+        ]}
+      />
     </>
   );
 }
@@ -225,7 +282,7 @@ export default {
 const top = await res.json();`}</Code>
       <H>What the server gets</H>
       <Table
-        head={["", ""]}
+        head={["", "What it is"]}
         rows={[
           [<C>ctx.user</C>, `who called: id, name and role, checked by ${NAME}`],
           [<C>ctx.data</C>, "get, query, count, insert, set, update, remove: every document in the app, whatever the access mode"],
@@ -233,8 +290,39 @@ const top = await res.json();`}</Code>
           [<C>fetch</C>, <>sites listed in <C>connects</C>, and <C>services</C> with their keys</>],
         ]}
       />
-      <H>Good to know</H>
-      <P>The server acts as the app, so it can see and change everything: check <C>ctx.user</C> before doing something for someone. Pass <C>{"{ as: ctx.user.id }"}</C> when saving so the document belongs to that person. Drafts run their server against test data. Each request gets about 50 ms of computing (waiting on data doesn't count). Webhooks and scheduled jobs are coming next.</P>
+      <H>Sending data both ways</H>
+      <Code lang="src/data.ts">{`export async function checkIn(gym: string) {
+  const res = await euclid.server.fetch("/check-in", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gym }),
+  });
+  if (!res.ok) throw new Error((await res.json()).message ?? "Couldn't check in");
+  return res.json();
+}`}</Code>
+      <P>Return errors as JSON with a status, like <C>{"Response.json({ message: \"Pick one\" }, { status: 400 })"}</C>, and show the message in the app. Paths can have parameters: <C>"POST /polls/:id/vote"</C> puts the id in <C>ctx.params.id</C>.</P>
+      <H>Patterns</H>
+      <List
+        items={[
+          <><b>One per person:</b> save with an id made from the thing and the person, like <C>{"ctx.data.set(\"votes\", `${pollId}_${ctx.user.id}`, …)"}</C>. Saving again replaces it.</>,
+          <><b>Private data, shared totals:</b> keep entries in a <C>private</C> collection; the server counts them all and returns only the totals. This is how Ballot keeps votes secret.</>,
+          <><b>Rules before saving:</b> check the input and the caller, then write with <C>{"{ as: ctx.user.id }"}</C>. Writes from the app itself can't be stopped by the server, so for strict rules have the app write only through the server.</>,
+          <><b>Cleaning up:</b> when something is deleted, the server can delete what belongs to it, even other people's private documents.</>,
+        ]}
+      />
+      <H>Rules to remember</H>
+      <List
+        items={[
+          <>The server acts as the app: it can see and change every document. Check <C>ctx.user</C> and their role before doing something for someone.</>,
+          <>Pass <C>{"{ as: ctx.user.id }"}</C> when saving so the document belongs to that person. Without it, it belongs to the app's owner.</>,
+          <>Collections must still be listed in <C>euclid.json</C>. <C>fetch</C> works only for hosts in <C>connects</C>.</>,
+          <>Imports: <C>@euclid/server</C>, <C>zod</C> and <C>date-fns</C>. No React, SDK or browser APIs.</>,
+          <>Each request gets about 50 ms of computing and 20 outside calls (waiting on data doesn't count), and a body up to 1 MB.</>,
+          <>Drafts run their server against test data. The editor's live preview doesn't run the server yet: save a draft and try it.</>,
+          <>Everything the server writes reaches everyone's screen live.</>,
+          <>Webhooks, scheduled jobs and secrets are coming next.</>,
+        ]}
+      />
     </>
   );
 }
@@ -283,6 +371,37 @@ const { latitude, longitude } = await euclid.location.get();`}</Code>
   );
 }
 
+function Native() {
+  return (
+    <>
+      <P>On iPhone these are the real system features; on the web {NAME} does the closest thing.</P>
+      <H>Haptics</H>
+      <Code lang="ts">{`euclid.haptics.impact("light");          // something physical: marking done, snapping into place
+euclid.haptics.notification("success");  // an outcome: success, warning, error
+euclid.haptics.selection();              // changing a choice`}</Code>
+      <P>Use them sparingly. The <A to="/docs/kit">UI kit</A>'s controls already include them.</P>
+      <H>Dialogs</H>
+      <Code lang="ts">{`const answer = await euclid.ui.dialog({
+  title: "Delete this poll?",
+  message: "Its votes are deleted too.",
+  buttons: [
+    { id: "cancel", label: "Cancel", style: "cancel" },
+    { id: "delete", label: "Delete", style: "destructive" },
+  ],
+});
+if (answer === "delete") …`}</Code>
+      <P><C>alert</C> and <C>confirm</C> are blocked; use this. Add <C>kind: "sheet"</C> for an action sheet.</P>
+      <H>Sharing</H>
+      <Code lang="ts">{`await euclid.ui.share({ text: "Vote on dinner", url: "https://…" });`}</Code>
+      <H>Photos</H>
+      <Code lang="ts">{`const [photo] = await euclid.photos.pick({ camera: true });   // a File, resized on iPhone`}</Code>
+      <P>Call it from a tap. Storing photos is coming with file uploads; for now show them or send them to a service.</P>
+      <H>The corner button</H>
+      <P>On iPhone, {NAME} shows your app's icon in the top-right corner (tap for the menu, hold to switch apps). Keep it clear with <C>padding-top: max(24px, var(--euclid-capsule-height, 0px))</C>, or pad your top row with <C>var(--euclid-capsule-width, 0px)</C>. The kit's <C>Navigator</C> handles it for you.</P>
+    </>
+  );
+}
+
 function Cards() {
   return (
     <>
@@ -318,6 +437,53 @@ function Reminders() {
   doneWhen: { collection: "doses", id: "{date}" },
   action: { label: "Taken", set: { collection: "doses", id: "{date}", data: { takenAt: "{now}" } } },
 });`}</Code>
+    </>
+  );
+}
+
+function Limits() {
+  return (
+    <>
+      <P>These are per app unless they say otherwise. They're generous for personal and group apps and will change as {NAME} grows.</P>
+      <Table
+        head={["What", "Limit"]}
+        rows={[
+          ["A document", "64 KB"],
+          ["Documents", "10,000 per app (real data and test data counted separately)"],
+          ["One query", "up to 100 documents; page with nextCursor for more"],
+          ["Library card data", "5 queries, up to 20 documents each"],
+          ["App source", "2 MB"],
+          ["Built app", "10 MB, 100 files, 5 MB per file"],
+          ["Server request", "about 50 ms of computing, 20 outside calls, 1 MB body"],
+          ["Sites an app connects to", "20"],
+          ["Open requests", "100"],
+          ["Your ideas", "500"],
+          ["Phone preview build", "8 MB"],
+        ]}
+      />
+    </>
+  );
+}
+
+function Help() {
+  return (
+    <>
+      <Table
+        head={["You see", "What to do"]}
+        rows={[
+          [<C>unknown_collection</C>, <>Add the collection to <C>"collections"</C> in <C>euclid.json</C> and save a new version.</>],
+          [<>A site is blocked</>, <>Add its hostname to <C>"connects"</C>. For APIs with a key, use <C>"services"</C> instead.</>],
+          [<C>missing_key</C>, <>The app uses a service whose key isn't set: add it on the app page under Connections.</>],
+          [<C>no_server</C>, <>This version has no <C>server/index.ts</C>, or you're in the editor's live preview, which doesn't run servers yet. Save a draft and try it.</>],
+          [<>The server answers 500</>, <>Your server code threw an error. The response's <C>x-euclid-error</C> header has the message; check what the handler does with that input.</>],
+          [<C>server_failed</C>, <>The server ran past its limits (about 50 ms of computing, 20 outside calls) or couldn't load. Do less per request, or split the work.</>],
+          [<>"This app didn't start"</>, <>Keep <C>import "@euclid/sdk"</C> in <C>src/main.tsx</C>. Otherwise it's a bug in that version: go back to the previous one from the app page.</>],
+          [<>A build error</>, <>The message has the file and line. Only the allowed imports work (<A to="/docs/files">An app's files</A>).</>],
+          [<>The page scrolls and the console warns</>, <>A screen doesn't fit. Put the long part in a <C>Scroll</C> (<A to="/docs/kit">UI kit</A>).</>],
+          [<>Data you changed doesn't show</>, <>Drafts use test data and live versions use real data. Check which one you're looking at.</>],
+          [<C>quota_exceeded</C>, <>The app reached a limit (<A to="/docs/limits">Limits</A>).</>],
+        ]}
+      />
     </>
   );
 }
@@ -368,7 +534,7 @@ function Kit() {
         <C>@euclid/ui</C> has the pieces that make an app feel native on iPhone: real gestures and springs, haptics on the phone, and light and dark built in. Everything here is running; try it. Import what you need:
       </P>
       <Code lang="tsx">{`import { Screen, Scroll, Navigator, Sheet, SwipeRow, TabBar, Segmented, Toggle, Stepper, ToastProvider, useToast, PullToRefresh } from "@euclid/ui";`}</Code>
-      <P>Color comes from <C>--euclid-accent</C>; set it in your CSS to match your app.</P>
+      <P>Theme it from your CSS: <C>--euclid-accent</C> (buttons, selection), <C>--euclid-screen</C> and <C>--euclid-sheet</C> (backgrounds), <C>--euclid-row</C>, <C>--euclid-switch</C> and <C>--euclid-thumb</C>.</P>
       <div className="space-y-12 pt-4 xl:w-[860px]">
         {KIT.map((k) => (
           <section key={k.id} id={k.id} className="flex flex-col gap-6 sm:flex-row sm:items-start">

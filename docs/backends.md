@@ -2,6 +2,7 @@
 
 Status: accepted 2026-12-25 (ADR-031). B0–B2 built 2026-12-25 (requests from the app); webhooks, secrets, schedules,
 `aggregate`/`batch` and the ownership rules are next.
+Every write a server makes reaches everyone's screen live (ADR-032). Ballot (`examples/ballot`) is the worked example.
 
 ## What a maker writes
 An optional `server/index.ts` next to `src/`. It exports handlers; each gets a `ctx` with the app's data and the
@@ -69,7 +70,7 @@ const res = await euclid.server.fetch("/leaderboard");
   too, and keeps keys out of code entirely).
 - `fetch`: works for hosts in `connects`; everything else is refused. `services` calls go through as today.
 - `ctx.env`: `"prod"` or `"preview"`. Drafts' servers run against test data.
-- `console.log`: shows in the app page's console and the editor; uncaught errors become the app's recorded problems.
+- `console.log` (planned, not built yet): shows in the app page's console and the editor; uncaught errors become the app's recorded problems.
 
 ## How it runs
 ```
@@ -113,6 +114,8 @@ wrote, in every app.
 | B6 | Data ownership: member self-export, delete on leave, account deletion | Each rule has a test |
 
 ## Open
+- Server logs and errors: `console.log` output and uncaught errors aren't shown anywhere yet (a thrown error comes back
+  as a 500 with `x-euclid-error`). Next: send them to the app page's console and Problems.
 - Live preview: the web editor and desktop preview don't run `server/` yet (`/v1/server` answers 409 for
   live-preview tokens). Next: send the preview build's server with each rebuild and run it against test data.
 - Whether apps (not just servers) get `aggregate`. Probably yes later, since it respects the same access rules.
