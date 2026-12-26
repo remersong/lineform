@@ -1,6 +1,6 @@
 // Where the landing page's download links go until there's something to download: /download/iphone and /download/mac.
 import { NAME } from "../brand";
-import { CORNER, EndMark, LINE, MARK } from "./landing-line";
+import { EndMark, MARK } from "./landing-line";
 
 const PAGES = {
   iphone: {
@@ -22,12 +22,12 @@ export default function Download() {
     <main className="h-full overflow-x-hidden overflow-y-auto bg-white text-[18px] leading-[1.55] text-[#17181b] [color-scheme:light]">
       <div className="mx-auto grid min-h-full w-full max-w-[1100px] gap-x-24 px-5 pb-16 sm:px-8 lg:grid-cols-[auto_1fr]">
         {/* The line hasn't reached the logo yet. */}
-        <div aria-hidden className="relative h-[330px] lg:h-[560px]" style={{ width: MARK }}>
-          <span className="absolute top-0 bg-[#ecedef]" style={{ left: CORNER - LINE / 2, width: LINE, bottom: MARK - CORNER }} />
-          <span className="absolute top-0 h-[36%] rounded-b-full bg-[linear-gradient(#fdc20c,#f3863c,#e93e3a)]" style={{ left: CORNER - LINE / 2, width: LINE }} />
-          <span className="absolute bottom-0 left-0"><EndMark label="" /></span>
+        <div aria-hidden className={`relative h-[230px] lg:h-[560px] ${MARK}`}>
+          <span className="absolute top-0 bottom-[110px] left-0 w-2.5 bg-[#ecedef] lg:bottom-[175px] lg:w-4" />
+          <span className="absolute top-0 left-0 h-[36%] w-2.5 rounded-b-full bg-[linear-gradient(#fdc20c,#f3863c,#e93e3a)] lg:w-4" />
+          <span className="absolute inset-x-0 bottom-0"><EndMark label="" /></span>
         </div>
-        <div className="pt-12 lg:pt-28">
+        <div className="pt-9 lg:pt-28">
           <h1 className="max-w-[14ch] text-[clamp(40px,6vw,76px)] leading-[1] font-semibold tracking-[-0.045em] text-balance">{NAME} for {page.device} is coming soon.</h1>
           <h2 className="mt-10 text-[22px] font-semibold">What it will add</h2>
           <ul className="mt-2 space-y-1.5">{page.adds.map((a) => <li key={a}>{a}</li>)}</ul>

@@ -37,7 +37,7 @@ export function Docs({ page }: { page?: string }) {
   useEffect(() => {
     document.querySelector("main")?.scrollTo(0, 0);
   }, [current.id]);
-  // Before signing in there's no workspace: App.tsx puts its own frame around this.
+  // Before signing in there's no workspace: Site.tsx puts its own frame around this.
   const Frame = useWorkspace() ? Workspace : Fragment;
   return (
     <Frame>

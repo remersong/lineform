@@ -18,7 +18,7 @@ const Face = ({ who, size = 34 }: { who: number; size?: number }) => (
 );
 
 const Phone = ({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) => (
-  <div className={`relative flex w-[290px] flex-col overflow-hidden rounded-[44px] border-[7px] bg-white ${className}`} style={{ borderColor: INK, ...style }}>
+  <div className={`relative flex w-[290px] max-w-full flex-col overflow-hidden rounded-[44px] border-[7px] bg-white ${className}`} style={{ borderColor: INK, ...style }}>
     <span className="absolute top-2.5 left-1/2 z-30 h-[22px] w-[80px] -translate-x-1/2 rounded-full" style={{ background: INK }} />
     {children}
   </div>
@@ -64,8 +64,8 @@ export function VersionsDemo() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-x-16 gap-y-10 lg:grid-cols-[1fr_290px]">
-        <div aria-live="polite" className="lg:pt-6">
+      <div className="mt-6 grid grid-cols-1 gap-x-16 gap-y-4 lg:grid-cols-[1fr_290px]">
+        <div aria-live="polite" className="max-lg:min-h-[345px] max-[23.75rem]:min-h-[485px] lg:pt-6">
           <p className="text-[30px] leading-tight font-semibold tracking-[-0.03em]">Version {seen + 1}{isDraft ? ", a draft" : seen === live ? ", live" : ""}</p>
           <p className="mt-1 text-[19px] text-black/75">{v.says}</p>
           <div className="mt-5 flex min-h-11 flex-wrap gap-2.5">
@@ -81,7 +81,7 @@ export function VersionsDemo() {
           </p>
           <p className="mt-6 max-w-[42ch] text-[16px] text-black/70">What someone told their AI to get it: “{v.asked}.”</p>
         </div>
-        <Phone className="h-[440px]">
+        <Phone className="h-[390px] lg:h-[440px]">
           {isDraft && <p className="flex items-end gap-2 bg-[#ffe9a8] px-5 pt-10 pb-2.5 text-[13.5px] leading-snug font-medium"><Play className="mb-0.5 size-3.5 shrink-0" /> Trying version 4 with test data</p>}
           <Chores key={seen} version={seen} className={isDraft ? "pt-5" : "pt-14"} />
         </Phone>
@@ -193,7 +193,7 @@ export function HubDemo({ children }: { children: ReactNode }) {
   const mark = app.design.mark.kind === "glyph" ? app.design.mark.name : "";
 
   return (
-    <div className="grid items-center gap-x-20 gap-y-10 lg:grid-cols-[1fr_320px] lg:pr-14">
+    <div className="grid grid-cols-1 items-center gap-x-20 gap-y-8 lg:grid-cols-[1fr_320px] lg:pr-14">
       <style>{"@keyframes hub-open{from{clip-path:circle(18px at var(--x) var(--y))}to{clip-path:circle(150% at var(--x) var(--y))}}@keyframes hub-dial{from{transform:scale(.1);opacity:0}}"}</style>
       <div className="contents lg:block">
         <div className="lg:mb-12">{children}</div>
@@ -223,7 +223,7 @@ export function HubDemo({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <Phone className="!w-[320px] !rounded-[50px] max-lg:order-2" style={{ height: H + 14 }}>
+      <Phone className="!w-[320px] !max-w-none !rounded-[50px] max-lg:order-2 max-[380px]:-ml-5" style={{ height: H + 14 }}>
         <div ref={screen} className="absolute inset-0 touch-pan-y overflow-hidden select-none">
           <Library apps={apps} covered={open !== null} onOpen={go} />
           {open !== null && (
@@ -360,8 +360,8 @@ export function ShareDemo() {
   return (
     <div className="relative grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-[290px_1fr_290px] lg:gap-x-0">
       <style>{"@keyframes share-pulse{from{left:0;opacity:1}90%{opacity:1}to{left:100%;opacity:0}}"}</style>
-      <div aria-hidden className="absolute top-[250px] right-1/4 left-1/4 h-4 bg-[#faa52a] lg:hidden" />
-      <div className="relative"><p className="mb-3 text-[18px] font-semibold">Your phone</p><Phone className="h-[440px] max-lg:w-full max-lg:max-w-[290px]">{board(0)}</Phone></div>
+      <div aria-hidden className="absolute top-[230px] right-1/4 left-1/4 h-4 bg-[#faa52a] lg:hidden" />
+      <div className="relative"><p className="mb-3 text-[18px] font-semibold">Your phone</p><Phone className="h-[400px] max-lg:w-full max-lg:max-w-[290px] lg:h-[440px]">{board(0)}</Phone></div>
       <div className="relative flex min-h-[90px] flex-col max-lg:order-last max-lg:col-span-2">
         {/* What travels along the line between the phones. */}
         {pulse.n > 0 && <span key={pulse.n} aria-hidden className="absolute top-1/2 z-10 size-8 -translate-1/2 rounded-full border-[6px] border-[#17181b] bg-white opacity-0 motion-safe:animate-[share-pulse_.6s_ease-in-out] max-lg:hidden" style={{ animationDirection: pulse.back ? "reverse" : "normal" }} />}
@@ -375,7 +375,7 @@ export function ShareDemo() {
       </div>
       <div className="relative">
         <p className="mb-3 text-[18px] font-semibold">Joe's phone</p>
-        <Phone className="h-[440px] max-lg:w-full max-lg:max-w-[290px]">
+        <Phone className="h-[400px] max-lg:w-full max-lg:max-w-[290px] lg:h-[440px]">
           {stage === "joined" ? board(1) : stage === "sent" ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-5 px-3 text-center sm:px-6">
               <DesignIcon design={TURNS} size={84} />
