@@ -36,8 +36,9 @@ Pick a name that is one word, only letters, and not part of another word used in
    README, and the iPhone app in the Simulator.
 4. **The live site's address:**
    - Add `https://<new address>/v1/auth/google/callback` to the Google sign-in client, next to the old one.
-   - Rename the Worker in the Cloudflare dashboard, which keeps its secrets. A deploy under a new name instead makes a second, empty
-     Worker, and `SECRETS_KEY` can't be read back out of the first one.
+   - Rename the Worker in the Cloudflare dashboard; its address follows. We haven't confirmed that a rename keeps the secrets, so try it
+     on a throwaway Worker with a secret first: `SECRETS_KEY` can't be read back out, and losing it loses the service keys apps have
+     stored. Don't deploy under a new name instead: that makes a second, empty Worker.
    - Change its name and `MCP_RESOURCE` in `wrangler.jsonc`, and deploy.
    - Put a small Worker at the old address that forwards everything to the new one.
 5. **Convert the apps,** right after that deploy: `rename-apps.ts` in `packages/cli/scripts` (how to run it is at the top). Without
