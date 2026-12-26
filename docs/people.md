@@ -1,6 +1,6 @@
 # People, connections and sharing (design, ADR-033)
 
-Status: proposed 2026-12-25, for review before building.
+Status: accepted 2026-12-25 (ADR-033). Building P1 first.
 
 ## The idea
 Your Lineform account is your identity in every app: apps never have sign-up, passwords or their own accounts.
@@ -55,9 +55,23 @@ euclid.space;                                  // { id, name }: the space this s
 await euclid.spaces.list();                    // spaces you're in
 await euclid.spaces.create("Our flat");        // and switch to it
 ```
-On the server: `ctx.user`, `ctx.space`, `ctx.members()`. For an app's own rules (join with a code, approve requests),
-the server can add someone to a space or connect two people: `ctx.spaces.add(userId)`, `ctx.people.connect(a, b)`.
-That's the way around the presets: Lineform accounts underneath, the app's rules on top.
+## On the server: the same accounts, the same building blocks
+An app's server works with the same Lineform accounts and the same sharing; there's no second identity system. Its
+requests carry the verified `ctx.user` and `ctx.space`, and it can do everything the platform does, so an app with
+unusual rules composes them from these instead of building sharing:
+```ts
+ctx.user; ctx.space;                                   // who's asking, in which space
+await ctx.members();                                   // people in this space, with roles
+await ctx.spaces.create({ name, owner: ctx.user.id }); // a new space
+await ctx.spaces.add(spaceId, userId, "member");       // add, change role, remove
+await ctx.spaces.remove(spaceId, userId);
+await ctx.invites.create({ spaceId, role, expires, uses, needsApproval });  // links with your rules
+await ctx.invites.approve(requestId);                  // for "ask to join" flows
+await ctx.people.connect(a, b);                        // or leave connections to the mode
+```
+Examples it covers without custom tables: join with a code (an invite with a short code), "ask to join" with
+approval, a team space per project, moving someone between spaces, an admin-only member list. All of it shows up in
+the shell's own UI (People pages, share sheets), so people always see who's in what.
 
 ## Data and security
 - Documents gain a `space_id`. In single-group apps it's the app's one space, so nothing changes for existing apps.
@@ -79,4 +93,4 @@ That's the way around the presets: Lineform accounts underneath, the app's rules
 | P2 | `euclid.people.pick` and `invite` through the shell (web dialog, native sheet on iPhone) | Ballot can "ask Sam" from a picker without its own sharing code |
 | P3 | Spaces: `space_id` on documents, space in tokens, SDK and server `ctx.space`, space switcher | Two households in one grocery app never see each other's lists |
 | P4 | `choose` options in the share sheet and on joining | The sharer picks "just me"; the joiner confirms connections |
-| P5 | Server escape hatches (`ctx.spaces.add`, `ctx.people.connect`) | An app lets people join with a code |
+| P5 | Server sharing API (`ctx.spaces`, `ctx.invites` with codes and approval, `ctx.people`) | An app lets people join with a code, and another with "ask to join", without its own tables |
