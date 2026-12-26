@@ -61,6 +61,18 @@ const toDeployment = (r: DeploymentRow) => ({
 
 const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
 
+/** Deletes versions' code and builds from storage. Best effort, after their rows are gone and nothing can reach them. */
+export async function forgetFiles(kv: KVNamespace, deploymentIds: string[]) {
+  const inTens = async <T>(items: T[], work: (item: T) => Promise<unknown>) => {
+    for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map((x) => work(x).catch((e: Error) => console.error("forgetFiles", e.message))));
+  };
+  await inTens(deploymentIds, (id) => kv.delete(sourceKey(id)));
+  await inTens(deploymentIds, async (id) => {
+    const { keys } = await kv.list({ prefix: bundleKey(id, "") });
+    await inTens(keys, (k) => kv.delete(k.name));
+  });
+}
+
 async function readSource(kv: KVNamespace, deploymentId: string) {
   return (await kv.get<Record<string, string>>(sourceKey(deploymentId), "json")) ?? {};
 }
@@ -232,10 +244,13 @@ deploymentRoutes.get("/apps/:appId/export", async (c) => {
   const live = app.live_deployment_id
     ? await c.env.DB.prepare("select id, number from deployments where id = ?").bind(app.live_deployment_id).first<{ id: string; number: number }>()
     : null;
+  // Work that isn't live yet belongs in a copy too.
+  const newest = await c.env.DB.prepare("select id, number from deployments where app_id = ? order by number desc").bind(app.id).first<{ id: string; number: number }>();
   const body = {
     exportedAt: new Date().toISOString(),
     app: { id: app.id, name: app.name, slug: app.slug },
     liveVersion: live ? { number: live.number, source: await readSource(c.env.FILES, live.id) } : null,
+    ...(newest && newest.id !== live?.id && { newestVersion: { number: newest.number, source: await readSource(c.env.FILES, newest.id) } }),
     data: await exportDocuments(c.env.DB, app.id),
   };
   return c.json(body, 200, { "Content-Disposition": `attachment; filename="${app.slug}-export.json"` });

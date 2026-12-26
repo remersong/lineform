@@ -4,11 +4,13 @@
 import { sharingOf } from "@euclid/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
-import { requireAccount } from "./auth";
+import { deleteCookie } from "hono/cookie";
+import { deleteAccount } from "./account";
+import { requireAccount, SESSION_COOKIE } from "./auth";
 import { isBlocked } from "./blocks";
 import { liveManifest } from "./connections";
 import type { Account, AppEnv, Role } from "./env";
-import { invalid, notFound, parseJson } from "./errors";
+import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { friendStatus, type FriendStatus } from "./friends";
 import { peopleFor } from "./people";
 import { NAME, ON_PROFILE, pictureUrl, removePicture } from "./person";
@@ -64,6 +66,16 @@ meRoutes.put("/picture", async (c) => {
     c.env.DB.prepare("update accounts set picture = ? where id = ?").bind(key, account.id),
   ]);
   return c.json(toMe({ ...account, picture: key }, c.req.url));
+});
+
+/** For good (account.ts). Asks for your email, and for a real sign-in rather than a CLI token. */
+meRoutes.delete("/", async (c) => {
+  if (c.get("via") === "cli") throw forbidden("Delete your account on the web or in the iPhone app");
+  const { email } = await parseJson(c.req.raw, z.object({ email: z.string().max(320) }));
+  if (email.trim().toLowerCase() !== c.get("account").email.toLowerCase()) throw invalid("That isn't the email you're signed in with");
+  await deleteAccount(c.env, c.executionCtx, c.get("account").id);
+  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  return c.body(null, 204);
 });
 
 meRoutes.delete("/picture", async (c) => {

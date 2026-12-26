@@ -33,7 +33,7 @@ allows only the shell origins in config.
 | `PUT /v1/me/picture` | the image itself as the body: JPEG, PNG or WebP, up to 200 KB (shells send a 320 px square) → `Me`. `DELETE` removes it |
 | `GET /v1/pictures/:key` | no sign-in: the image. The key is random and changes with every new picture |
 | `POST /v1/tokens` | `{ label }` → `{ token }` (CLI PAT; shown once) |
-| `DELETE /v1/me` | → `204` (M4; cascades everything the account owns) |
+| `DELETE /v1/me` | `{ email }`, your own, to confirm → `204`. Not with a CLI token. Deletes the account for good: your apps for everyone in them, your profile, friends and sign-ins, and what you added in other apps, with anything on it. Groups you owned pass to someone else in them. Offer `GET /v1/apps/:appId/export` for each app first |
 
 ## Apps
 | Method & path | Body → Response |
@@ -48,7 +48,7 @@ allows only the shell origins in config.
 | `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after euclid.json changes |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
-| `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, data: { collection: Doc[] } }`, prod documents only |
+| `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, newestVersion?, data: { collection: Doc[] } }`, prod documents only. `newestVersion` (same shape) is there when the newest version isn't the live one |
 
 `launch` without `deploymentId` uses the live deployment and `env=prod`. With `deploymentId`, it needs admin+
 and gives `env=preview`.

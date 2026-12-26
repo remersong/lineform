@@ -19,6 +19,19 @@ export async function downloadTemplate() {
   saveZip(files, "my-app", "euclid-template.zip");
 }
 
+/** Every app's code (live, and newer work that isn't) and all its data, in one zip: a copy to keep before deleting. */
+export async function downloadApps(apps: App[]) {
+  const files: Record<string, string> = {};
+  for (const app of apps) {
+    const { liveVersion, newestVersion, data } = await api.exportApp(app.id);
+    const put = (dir: string, source: Record<string, string>) => Object.entries(source).forEach(([p, text]) => (files[`${app.slug}/${dir}/${p}`] = text));
+    if (liveVersion) put("live", liveVersion.source);
+    if (newestVersion) put("newest", newestVersion.source);
+    files[`${app.slug}/data.json`] = JSON.stringify(data, null, 2);
+  }
+  saveZip(files, "my-apps", "my-apps.zip");
+}
+
 function saveZip(files: Record<string, string>, folder: string, name: string) {
   const zip = zipSync(Object.fromEntries(Object.entries(files).map(([p, text]) => [`${folder}/${p}`, strToU8(text)])));
   const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));

@@ -97,6 +97,14 @@ enum NativeUI {
         presenter.present(sheet, animated: true)
     }
 
+    /// Files to save or send, in one share sheet.
+    static func share(files: [URL], done: @escaping (Bool) -> Void) {
+        guard let presenter = topViewController() else { return done(false) }
+        let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, completed, _, _ in done(completed) }
+        presenter.present(sheet, animated: true)
+    }
+
     /// The view controller on top (the running app is itself presented full screen over the library).
     static func topViewController() -> UIViewController? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first

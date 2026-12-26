@@ -158,6 +158,18 @@ final class API {
         return r.token
     }
     func me() async throws -> Me { try await send("GET", "/v1/me") }
+    func deleteAccount(email: String) async throws { let _: Empty = try await send("DELETE", "/v1/me", body: ["email": email]) }
+    /// An app's code and data as a file to keep.
+    func exportApp(_ app: AppSummary) async throws -> URL {
+        var req = URLRequest(url: baseURL.appendingPathComponent("/v1/apps/\(app.id)/export"))
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let data: Data, res: URLResponse
+        do { (data, res) = try await URLSession.shared.data(for: req) } catch { throw Self.transportError(error) }
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(status: 500, code: "export", message: "Couldn't get a copy of \(app.name)") }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(app.slug).json")
+        try data.write(to: file)
+        return file
+    }
     func logout() async { let _: Empty? = try? await send("POST", "/v1/auth/logout") }
 
     // MARK: Apps

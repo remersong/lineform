@@ -171,6 +171,7 @@ export const api = {
   logout: () => req<void>("POST", "/v1/auth/logout"),
   me: () => req<Account>("GET", "/v1/me"),
   updateMe: (patch: Partial<Pick<Account, "displayName" | "about" | "friendRequests"> & { showApps: boolean }>) => req<Account>("PATCH", "/v1/me", patch),
+  deleteAccount: (email: string) => req<void>("DELETE", "/v1/me", { email }),
   setPicture: (picture: Blob) => req<Account>("PUT", "/v1/me/picture", undefined, picture),
   removePicture: () => req<Account>("DELETE", "/v1/me/picture"),
   profileApps: () => req<{ apps: ProfileChoice[] }>("GET", "/v1/me/apps"),
@@ -223,6 +224,8 @@ export const api = {
   },
   updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null; onProfiles?: boolean }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
+  exportApp: (id: string) =>
+    req<{ liveVersion: { source: Record<string, string> } | null; newestVersion?: { number: number; source: Record<string, string> }; data: unknown }>("GET", `/v1/apps/${id}/export`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
   /** Live preview: a preview-data token following a local euclid.json (admins only). */

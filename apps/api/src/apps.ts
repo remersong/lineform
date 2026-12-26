@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AppEnv, Role } from "./env";
 import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { requireAccount } from "./auth";
+import { forgetFiles } from "./deployments";
 
 export const ADMIN_ROLES: Role[] = ["owner", "admin"];
 
@@ -192,6 +193,8 @@ appRoutes.patch("/:appId", async (c) => {
 appRoutes.delete("/:appId", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   if (app.role !== "owner") throw forbidden("Only the owner can delete an app");
+  const { results } = await c.env.DB.prepare("select id from deployments where app_id = ?").bind(app.id).all<{ id: string }>();
   await c.env.DB.prepare("delete from apps where id = ?").bind(app.id).run();
+  c.executionCtx.waitUntil(forgetFiles(c.env.FILES, results.map((r) => r.id)));
   return c.body(null, 204);
 });

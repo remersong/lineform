@@ -67,6 +67,11 @@ final class Session: ObservableObject {
 
     func signOut() async {
         await api.logout()
+        forget()
+    }
+
+    /// Signed out on this phone, without asking the server (the account is gone).
+    func forget() {
         Keychain.delete()
         api.token = nil
         me = nil

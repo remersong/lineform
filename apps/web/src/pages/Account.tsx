@@ -1,6 +1,7 @@
-import { Bot, LogOut, Terminal } from "lucide-react";
+import { Bot, Download, LogOut, Terminal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ProfileChoice } from "../api";
+import { downloadApps } from "../code-transfer";
 import { AppIcon, Avatar, buttonClass, Notice, Page, subtleButtonClass, Switch } from "../components";
 import { Link } from "../router";
 import { useWorkspace } from "../shell";
@@ -76,11 +77,80 @@ export function Account({ onSignedOut }: { onSignedOut: () => void }) {
         <button className={subtleButtonClass} onClick={signOut}>
           <LogOut className="size-4" /> Sign out
         </button>
+        <DeleteAccount onDeleted={onSignedOut} />
         <a href="/third-party-notices.txt" className="block text-xs text-muted underline">
           Open-source notices
         </a>
       </div>
     </Page>
+  );
+}
+
+/** Deleting takes your apps with it, for everyone in them, so it offers a copy and asks for your email. */
+function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+  const { account, apps, members } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState<"copy" | "delete" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mine = apps?.owned ?? [];
+  const run = (what: "copy" | "delete", work: Promise<unknown>, then: () => void) => {
+    setBusy(what);
+    setError(null);
+    void work.then(then, (e: Error) => setError(e.message)).finally(() => setBusy(null));
+  };
+  if (!open)
+    return (
+      <button className={`${subtleButtonClass} text-red-700 dark:text-red-400`} disabled={!apps} onClick={() => setOpen(true)}>
+        <Trash2 className="size-4" /> Delete account
+      </button>
+    );
+  return (
+    <section className="space-y-4 rounded-2xl border border-red-200 p-5 dark:border-red-900">
+      <h2 className="text-lg font-bold">Delete your account?</h2>
+      {mine.length > 0 && (
+        <>
+          <p className="text-sm">{mine.length === 1 ? "This app is" : `These ${mine.length} apps are`} deleted for everyone, with all the data in {mine.length === 1 ? "it" : "them"}:</p>
+          <ul className="divide-y divide-line rounded-xl bg-tile ring-1 ring-line">
+            {mine.map((a) => {
+              const others = (members[a.id]?.length ?? 1) - 1;
+              return (
+                <li key={a.id} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
+                  <AppIcon app={a} size={28} />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{a.name}</span>
+                  {others > 0 && <span className="text-muted">{others === 1 ? "1 other person uses it" : `${others} other people use it`}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-sm">Save a copy first if you might want {mine.length === 1 ? "it" : "them"} again. We don't keep one.</p>
+          <button className={buttonClass} disabled={!!busy} onClick={() => run("copy", downloadApps(mine), () => setSaved(true))}>
+            <Download className="size-4" /> {busy === "copy" ? "Getting your apps…" : saved ? "Downloaded" : "Download my apps and data"}
+          </button>
+        </>
+      )}
+      <p className="text-sm">Your profile, friends, and what you added in other people's apps are deleted too. This can't be undone.</p>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run("delete", api.deleteAccount(typed), onDeleted);
+        }}
+      >
+        <label className="block space-y-1">
+          <span className="text-sm">Type <b className="select-text">{account.email}</b> to confirm</span>
+          <input value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} className="w-full rounded-xl border border-line bg-surface px-3 py-2" />
+        </label>
+        <div className="flex gap-2">
+          <button className="rounded-xl bg-red-600 px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={!!busy || typed.trim().toLowerCase() !== account.email.toLowerCase()}>
+            {busy === "delete" ? "Deleting…" : "Delete account"}
+          </button>
+          <button type="button" className={subtleButtonClass} onClick={() => (setOpen(false), setTyped(""))}>Cancel</button>
+        </div>
+      </form>
+      {error && <Notice tone="error">{error}</Notice>}
+    </section>
   );
 }
 

@@ -111,6 +111,100 @@ struct YourNameView: View {
     }
 }
 
+/// Deleting takes your apps with it, for everyone in them, so it offers a copy and asks for your email.
+struct DeleteAccountPage: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var host: AppHost
+    @Environment(\.dismiss) private var dismiss
+    @State private var mine: [AppSummary]?
+    @State private var typed = ""
+    @State private var busy = false
+    @State private var saved = false
+    @State private var error: String?
+
+    private var email: String { session.me?.email ?? "" }
+    private var confirmed: Bool { !email.isEmpty && typed.trimmingCharacters(in: .whitespaces).lowercased() == email.lowercased() }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageBar { dismiss() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Delete your account?").font(.hub(size: 26, weight: .heavy)).kerning(-0.5)
+                    if let mine {
+                        if !mine.isEmpty {
+                            Text("Your apps are deleted for everyone who uses them, with all their data.").font(.hub(size: 16))
+                            SettingsGroup("Your apps") {
+                                ForEach(Array(mine.enumerated()), id: \.element.id) { i, a in
+                                    if i > 0 { Divider() }
+                                    HStack(spacing: 12) {
+                                        IconView(design: a.design, size: 34, depth: false)
+                                        Text(a.name).font(.hub(size: 16, weight: .semibold))
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(height: 54)
+                                }
+                            }
+                            Text("Save a copy first if you might want them again. We don't keep one.").font(.hub(size: 16))
+                            Button { save(mine) } label: { Text(busy ? "One moment…" : saved ? "Saved" : "Save my apps and data") }
+                                .buttonStyle(BrandButton()).disabled(busy)
+                        }
+                        Text("Your profile, friends, and what you added in other people's apps are deleted too. This can't be undone.").font(.hub(size: 16))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Type \(email) to confirm").font(.hub(size: 14)).foregroundStyle(.secondary)
+                            TextField("Your email", text: $typed)
+                                .textFieldStyle(SignInFieldStyle()).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        }
+                        Button(action: delete) {
+                            Text("Delete account").font(.hub(size: 17, weight: .semibold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 50)
+                                .background(Color.red, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain).disabled(!confirmed || busy).opacity(confirmed && !busy ? 1 : 0.35)
+                    } else if error == nil {
+                        LogoDrawing(loops: true).frame(width: 64, height: 64).frame(maxWidth: .infinity).padding(.top, 90)
+                    }
+                    if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.bottom, 30)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background(Color.library.ignoresSafeArea())
+        .hubPage()
+        // From the server, not the saved library: this has to be the whole list.
+        .task { do { mine = try await session.api.apps().owned } catch { self.error = error.localizedDescription } }
+    }
+
+    private func save(_ apps: [AppSummary]) {
+        busy = true
+        error = nil
+        Task {
+            do {
+                var files: [URL] = []
+                for a in apps { files.append(try await session.api.exportApp(a)) }
+                NativeUI.share(files: files) { if $0 { saved = true } }
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func delete() {
+        busy = true
+        error = nil
+        Task {
+            do {
+                try await session.api.deleteAccount(email: typed)
+                for a in mine ?? [] { await Reminders.shared.removeAll(appId: a.id) }
+                host.closeAll()
+                session.forget()
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
 /// A text field on the sign-in screen.
 private struct SignInFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
@@ -302,6 +396,7 @@ struct AccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var inviteLink = ""
     @State private var hexField = ""
+    @State private var deleting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -356,6 +451,11 @@ struct AccountView: View {
                             .frame(maxWidth: .infinity).frame(height: 48)
                     }
 
+                    Button { deleting = true } label: {
+                        Text("Delete account").font(.hub(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Make and change apps with the desktop app, the web editor, or the CLI.")
                         if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
@@ -372,6 +472,7 @@ struct AccountView: View {
         .background(Color.library.ignoresSafeArea())
         .hubPage()
         .onAppear { hexField = brand.hex }
+        .fullScreenCover(isPresented: $deleting) { DeleteAccountPage() }
     }
 
     /// Try a brand color: paste a hex code or pick one; star the ones you like to come back to them.
