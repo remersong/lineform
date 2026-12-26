@@ -82,7 +82,7 @@ final class Session: ObservableObject {
 enum Keychain {
     private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "dev.euclid.hub",
+        kSecAttrService as String: "dev.lineform.hub",
         kSecAttrAccount as String: "session",
     ]
 

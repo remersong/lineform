@@ -86,5 +86,5 @@ takes it from `apps/web/src/brand.ts` and the iPhone app from `Brand.name`.
 
 "Euclid" was the working name and stays only where installed apps, hubs, tools or accounts depend on it: `euclid.json`, the
 `@euclid/*` packages, the `euclid` object and command, the `euclid://` scheme, `EUCLID_*` variables, `--euclid-*` CSS
-variables, the Worker and its address, and the iPhone bundle id. Don't put either name in database columns, token claims
+variables, and the Worker and its address. The iPhone bundle id is `dev.lineform.hub`. Don't put either name in database columns, token claims
 or bridge message types.

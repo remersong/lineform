@@ -6,7 +6,7 @@
 # Screenshots go to SHOTS (default ./shots).
 set -euo pipefail
 cd "$(dirname "$0")"
-BUNDLE_ID=dev.euclid.hub
+BUNDLE_ID=dev.lineform.hub
 SHOTS=${SHOTS:-shots}
 mkdir -p "$SHOTS"
 

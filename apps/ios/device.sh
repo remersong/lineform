@@ -15,7 +15,7 @@ cd "$(dirname "$0")"
 TEAM=${TEAM:-$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null | sed -n 's/.*teamID = \([A-Z0-9]*\);/\1/p' | head -1)}
 [ -n "$TEAM" ] || { echo "No Apple ID team in Xcode. Add your Apple ID in Xcode → Settings → Accounts, or set TEAM=..."; exit 1; }
 # Free teams need an app id nobody else has registered, so it includes the team.
-BUNDLE_ID=${BUNDLE_ID:-dev.euclid.hub.$(echo "$TEAM" | tr 'A-Z' 'a-z')}
+BUNDLE_ID=${BUNDLE_ID:-dev.lineform.hub.$(echo "$TEAM" | tr 'A-Z' 'a-z')}
 API=${API:-http://$(ipconfig getifaddr en0 || ipconfig getifaddr en1):8787}
 # Dev sign-in only exists on a local server; for the live one you sign in with Google on the phone.
 case "$API" in https://*) EMAIL=${EMAIL-} ;; *) EMAIL=${EMAIL-rob@example.com} ;; esac

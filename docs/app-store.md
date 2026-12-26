@@ -18,7 +18,8 @@ The answers could change the design, so get them before building most of the lis
 
 ### Account and legal
 - [ ] Join the Apple Developer Program; decide whether to enroll as a person or a company
-- [ ] Settle the name, bundle ID and domain
+- [x] Bundle ID: `dev.lineform.hub`. It can't change after the first upload
+- [ ] Settle the name and domain
 - [ ] Publish a privacy policy, terms, content rules and a support contact (1.2, 5.1.1)
 
 ### Mini app rules
