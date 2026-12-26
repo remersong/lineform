@@ -2,6 +2,7 @@
 // can change anything), member (uses the app; access modes decide what they see). docs/api.md
 import { Hono } from "hono";
 import { z } from "zod";
+import { areConnected, assertCanShare, connectOnJoin } from "./connections";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { requireAppToken, type DataEnv } from "./data";
@@ -43,12 +44,29 @@ memberRoutes.get("/:appId/members", async (c) => {
 memberRoutes.post("/:appId/members", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
-  const { email, role } = await parseJson(c.req.raw, z.object({ email: z.email().transform((e) => e.toLowerCase()), role: Role }));
-  const account = await c.env.DB.prepare("select id from accounts where lower(email) = ?").bind(email).first<{ id: string }>();
-  if (!account) throw notFound("No Euclid account with that email yet. Send them an invite link instead.");
+  const me = c.get("account").id;
+  // By email, or by one of your connections (sharing with someone you know is one tap).
+  const body = await parseJson(
+    c.req.raw,
+    z.union([
+      z.object({ email: z.email().transform((e) => e.toLowerCase()), role: Role }),
+      z.object({ accountId: z.string().min(1), role: Role }),
+    ]),
+  );
+  const role = body.role;
+  await assertCanShare(c.env.DB, app.id, role);
+  let account: { id: string } | null;
+  if ("accountId" in body) {
+    if (!(await areConnected(c.env.DB, me, body.accountId))) throw notFound("Not one of your connections");
+    account = { id: body.accountId };
+  } else {
+    account = await c.env.DB.prepare("select id from accounts where lower(email) = ?").bind(body.email).first<{ id: string }>();
+    if (!account) throw notFound("No account with that email yet. Send them an invite link instead.");
+  }
   const existing = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, account.id).first<{ role: string }>();
   if (existing) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
   await c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(app.id, account.id, role).run();
+  await connectOnJoin(c.env.DB, app.id, account.id, me);
   return c.json({ members: await listMembers(c.env.DB, app.id) }, 201);
 });
 
@@ -143,13 +161,13 @@ async function findInvite(db: D1Database, token: string) {
   if (!token.startsWith(INVITE_PREFIX)) throw notFound("That invite link isn't valid");
   const invite = await db
     .prepare(
-      `select i.id, i.app_id, i.role, i.expires_at, i.max_uses, i.uses, a.name, a.icon, a.color, o.display_name as owner_name, o.email as owner_email
+      `select i.id, i.app_id, i.role, i.created_by, i.expires_at, i.max_uses, i.uses, a.name, a.icon, a.color, o.display_name as owner_name, o.email as owner_email
        from invites i join apps a on a.id = i.app_id
        join app_members m on m.app_id = a.id and m.role = 'owner' join accounts o on o.id = m.account_id
        where i.token_hash = ?`,
     )
     .bind(await hashToken(token))
-    .first<{ id: string; app_id: string; role: string; expires_at: string; max_uses: number | null; uses: number; name: string; icon: string | null; color: string | null; owner_name: string | null; owner_email: string }>();
+    .first<{ id: string; app_id: string; role: string; created_by: string; expires_at: string; max_uses: number | null; uses: number; name: string; icon: string | null; color: string | null; owner_name: string | null; owner_email: string }>();
   if (!invite) throw notFound("That invite link isn't valid, or it was revoked");
   const expired = invite.expires_at < new Date().toISOString();
   const used = invite.max_uses !== null && invite.uses >= invite.max_uses;
@@ -175,10 +193,12 @@ inviteRoutes.post("/:token/accept", async (c) => {
   const member = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(invite.app_id, accountId).first<{ role: string }>();
   if (member) return c.json({ appId: invite.app_id, role: member.role, alreadyIn: true }); // never lowers a role
   if (!usable) throw invalid(why!);
+  await assertCanShare(c.env.DB, invite.app_id, invite.role);
   await c.env.DB.batch([
     c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(invite.app_id, accountId, invite.role),
     c.env.DB.prepare("update invites set uses = uses + 1 where id = ?").bind(invite.id),
   ]);
+  await connectOnJoin(c.env.DB, invite.app_id, accountId, invite.created_by);
   return c.json({ appId: invite.app_id, role: invite.role, alreadyIn: false }, 201);
 });
 

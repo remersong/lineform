@@ -1,0 +1,119 @@
+// People: your connections (ADR-033): the people you know on Lineform, from sharing apps. Share any app you help make
+// with one of them in a tap; remove a connection without anyone leaving an app.
+import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, isAdmin, type Connection } from "../api";
+import { Notice, Spinner } from "../components";
+import { AppIcon } from "../icon";
+import { useAllApps, useWorkspace, Workspace } from "../shell";
+
+const hue = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const since = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+export function People() {
+  const { reload } = useWorkspace();
+  const apps = useAllApps();
+  const [people, setPeople] = useState<Connection[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = () => api.connections().then((r) => setPeople(r.connections), (e: Error) => setError(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+
+  const share = async (person: Connection, appId: string) => {
+    setBusy(appId);
+    try {
+      await api.addConnection(appId, person.id);
+      await load();
+      reload();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const remove = async (person: Connection) => {
+    if (!confirm(`Remove ${person.name} from your connections? They stay in any apps you share.`)) return;
+    setPeople((list) => list?.filter((p) => p.id !== person.id) ?? null);
+    await api.removeConnection(person.id).catch((e: Error) => (setError(e.message), load()));
+  };
+
+  return (
+    <Workspace>
+      <div className="mx-auto max-w-[860px] space-y-5 px-5 py-7 sm:px-9">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-[-0.03em]">People</h1>
+          <p className="mt-1 text-[14px] text-muted">You're connected with the people you share apps with. Share another app with them here.</p>
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        {!people && !error && <Spinner />}
+        {people?.length === 0 && (
+          <div className="rounded-[20px] bg-tile p-6 text-center ring-1 ring-line">
+            <p className="font-semibold">No connections yet</p>
+            <p className="mt-1 text-[14px] text-muted">Share an app from its page, and the people who join show up here.</p>
+          </div>
+        )}
+        {!!people?.length && (
+          <ul className="overflow-hidden rounded-[20px] bg-tile ring-1 ring-line">
+            {people.map((person) => {
+              const shared = new Set(person.apps.map((a) => a.id));
+              const canShare = apps.filter((a) => isAdmin(a.role) && !shared.has(a.id));
+              return (
+                <li key={person.id} className="border-t border-line first:border-0">
+                  <div className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full text-[15px] font-bold text-white" style={{ background: `hsl(${hue(person.id)} 55% 50%)` }}>
+                      {person.name.charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold">{person.name}</p>
+                      <p className="text-[12.5px] text-muted">
+                        {person.via ? `Connected through ${person.via}` : "Connected"} · {since(person.since)}
+                      </p>
+                    </div>
+                    <div className="flex -space-x-1.5">
+                      {person.apps.slice(0, 5).map((a) => (
+                        <span key={a.id} title={a.name} className="rounded-[8px] ring-2 ring-tile">
+                          <AppIcon app={a} size={26} />
+                        </span>
+                      ))}
+                    </div>
+                    {canShare.length > 0 && (
+                      <button onClick={() => setOpen(open === person.id ? null : person.id)} className="h-9 rounded-[10px] bg-brand px-3.5 text-[13.5px] font-semibold text-white">
+                        Share an app
+                      </button>
+                    )}
+                    <button onClick={() => remove(person)} className="h-9 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted hover:text-ink">
+                      Remove
+                    </button>
+                  </div>
+                  {open === person.id && (
+                    <div className="flex flex-wrap gap-2 border-t border-line bg-surface px-5 py-3">
+                      {canShare.map((a) => (
+                        <button
+                          key={a.id}
+                          onClick={() => share(person, a.id)}
+                          disabled={!!busy}
+                          className="flex h-10 items-center gap-2 rounded-[12px] bg-tile pr-3.5 pl-1.5 text-[14px] font-semibold ring-1 ring-line transition hover:ring-brand disabled:opacity-50"
+                        >
+                          <AppIcon app={a} size={28} />
+                          {a.name}
+                          {busy === a.id && <span className="size-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent" />}
+                        </button>
+                      ))}
+                      <p className="flex w-full items-center gap-1.5 pt-1 text-[12.5px] text-muted">
+                        <Check className="size-3.5" /> They join as a member; change their role on the app's page.
+                      </p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Workspace>
+  );
+}

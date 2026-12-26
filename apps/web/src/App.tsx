@@ -10,6 +10,7 @@ import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
+import { People } from "./pages/PeoplePage";
 import { Requests } from "./pages/Requests";
 import { Drafts, Problems } from "./pages/Workbench";
 import { Workspace, WorkspaceProvider } from "./shell";
@@ -86,6 +87,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   if ((m = match("/docs/:page", path))) return <Docs page={m.page} />;
   // /studio is the Requests page's old address.
   if (path === "/requests" || path === "/studio") return <Requests />;
+  if (path === "/people") return <People />;
   if (path === "/drafts") return <Drafts />;
   if (path === "/problems") return <Problems />;
   return <Home />;

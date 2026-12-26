@@ -3,7 +3,7 @@
 // The apps, their cards, drafts, errors, people and requests load once here and are shared by the pages.
 import { NAME } from "./brand";
 import { localDate } from "@euclid/shell-kit/card";
-import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search } from "lucide-react";
+import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type RecordedError } from "./api";
 import { NewAppDialog } from "./pages/NewApp";
@@ -138,6 +138,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     { to: "/", label: "Home", icon: House, on: path === "/" },
     { to: "/apps", label: "Apps", icon: LayoutGrid, on: path === "/apps" },
     { to: "/requests", label: "Requests", icon: MessageCircle, on: path === "/requests", count: needYou },
+    { to: "/people", label: "People", icon: Users, on: path === "/people" },
     { to: "/docs", label: "Docs", icon: BookOpen, on: path.startsWith("/docs") },
   ];
 

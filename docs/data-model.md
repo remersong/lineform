@@ -156,6 +156,14 @@ create table ideas (id text primary key, account_id text references accounts(id)
   text text, created_at text);                                              -- 1–1000 characters; private to the account
 ```
 
+### Connections (D1 migration 0011, ADR-033)
+```sql
+create table connections (a text, b text, app_id text, created_at text, primary key (a, b), check (a < b));
+create table connection_removals (account_id text, other_id text, created_at text, primary key (account_id, other_id));
+```
+One row per pair, with the app it formed in. A removal stops automatic reconnection for that pair. The migration
+connected everyone already sharing an app (the default mode).
+
 ## Rules
 - The app owner always has an `app_members` row with role `owner`. For org-owned apps, org owners and admins
   get admin rights at query time. Org members get no app access unless an `app_members` row grants it.

@@ -85,6 +85,7 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
+export type Connection = { id: string; name: string; since: string; via: string | null; apps: { id: string; name: string; icon: string | null; color: string | null }[] };
 export type Idea = { id: string; text: string; createdAt: string };
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
@@ -152,6 +153,11 @@ export const api = {
   errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
   members: (appId: string) => req<{ members: Member[] }>("GET", `/v1/apps/${appId}/members`),
   addMember: (appId: string, email: string, role: "admin" | "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role }),
+  /** Share an app with one of your connections (no email needed). */
+  addConnection: (appId: string, accountId: string, role: "admin" | "member" = "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { accountId, role }),
+  /** The people you know on Lineform (ADR-033), with the apps you share. */
+  connections: () => req<{ connections: Connection[] }>("GET", "/v1/connections"),
+  removeConnection: (id: string) => req<void>("DELETE", `/v1/connections/${id}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),

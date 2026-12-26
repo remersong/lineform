@@ -166,6 +166,16 @@ anything writes to that collection in the token's app and env (the data API, the
 (keepalive). The connection closes (`4001`) once its token has expired. `401` without a valid token, `426` without
 an upgrade.
 
+## Connections (account auth; ADR-033, built 2026-12-25)
+People you know on Lineform, formed when someone joins an app according to its `"sharing"` mode (`together`: with
+everyone in it; `pairs`: with whoever shared it; `solo`: the app can't be shared with members). Names only, never emails.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/connections` | → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
+| `DELETE /v1/connections/:id` | → `204`. Removes it for both people; nobody leaves an app, and sharing another app later won't reconnect you automatically |
+| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your connections (instead of `email`); `403` for `solo` apps |
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.

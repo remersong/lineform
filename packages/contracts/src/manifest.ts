@@ -31,6 +31,29 @@ const ServiceKey = z.union([
   z.object({ query: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/) }).strict(),
 ]);
 
+// Sharing (ADR-033, docs/people.md): what joining an app does. Presets cover most apps; the object fine-tunes.
+export const SHARING_PRESETS = ["together", "pairs", "spaces", "solo"] as const;
+const SharingObject = z
+  .object({
+    groups: z.enum(["one", "spaces"]).optional(),
+    connect: z.enum(["everyone", "sharer", "none"]).optional(),
+    choose: z.array(z.enum(["sharer", "joiner"])).max(2).optional(),
+  })
+  .strict();
+export const Sharing = z.union([z.enum(SHARING_PRESETS), SharingObject]);
+export type Sharing = z.infer<typeof Sharing>;
+export type SharingRules = { groups: "one" | "spaces" | "none"; connect: "everyone" | "sharer" | "none"; choose: ("sharer" | "joiner")[] };
+
+/** A manifest's sharing as plain rules. No manifest (or no "sharing") means "together". */
+export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules {
+  const s = m?.sharing ?? "together";
+  if (s === "together") return { groups: "one", connect: "everyone", choose: [] };
+  if (s === "pairs") return { groups: "one", connect: "sharer", choose: [] };
+  if (s === "spaces") return { groups: "spaces", connect: "everyone", choose: [] };
+  if (s === "solo") return { groups: "none", connect: "none", choose: [] };
+  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", choose: s.choose ?? [] };
+}
+
 export const Manifest = z
   .object({
     name: z.string().min(1).max(40),
@@ -57,9 +80,15 @@ export const Manifest = z
     device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
     /** The library card (ADR-029): the data src/card.tsx reads. */
     card: CardSpec.optional(),
+    /** What sharing the app does (ADR-033): "together" (default), "pairs", "solo", or fine-tuned. */
+    sharing: Sharing.optional(),
   })
   .strict()
   .superRefine((m, ctx) => {
+    const rules = sharingOf(m);
+    // Being built in order (docs/people.md); say so rather than accept something that doesn't work yet.
+    if (rules.groups === "spaces") ctx.addIssue({ code: "custom", path: ["sharing"], message: 'sharing: spaces are coming soon; use "together" or "pairs" for now' });
+    if (rules.choose.length) ctx.addIssue({ code: "custom", path: ["sharing", "choose"], message: "sharing.choose is coming soon; leave it out for now" });
     for (const [name, q] of Object.entries(m.card?.data ?? {})) {
       if ("collection" in q && !m.collections[q.collection]) ctx.addIssue({ code: "custom", path: ["card", "data", name], message: `card.data.${name}: "${"collection" in q ? q.collection : ""}" isn't one of your collections` });
     }

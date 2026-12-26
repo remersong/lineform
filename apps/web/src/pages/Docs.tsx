@@ -504,8 +504,19 @@ const people = await euclid.members();`}</Code>
           ["Member", "use it, and ask for changes"],
         ]}
       />
+      <H>Connections</H>
+      <P>Sharing connects people. Everyone sees their connections on their People page and can share any app with them in a tap, or remove one (nobody leaves an app). Apps never get a list of anyone's connections.</P>
+      <H>What sharing does, per app</H>
+      <Table
+        head={["In euclid.json", "Joining the app…", "For"]}
+        rows={[
+          [<C>"sharing": "together"</C>, "connects you with everyone in it (the default)", "family lists, a group's polls"],
+          [<C>"sharing": "pairs"</C>, "connects you only with whoever shared it", "clubs, acquaintances"],
+          [<C>"sharing": "solo"</C>, "isn't possible: the app is personal", "journals, trackers"],
+        ]}
+      />
       <H>Coming next</H>
-      <P><b>Connections</b>: the people you know on {NAME}, remembered across apps, so sharing with them is one tap. And <b>sharing modes</b> you choose per app: everyone connected, only the person who invited you, or separate spaces (each household in a grocery app keeps its own list), with an option to let the person sharing or joining decide. Apps will be able to open a picker ("assign to…") and learn only who was picked.</P>
+      <P><b>Spaces</b>: separate groups inside one app (each household in a grocery app keeps its own list). Letting the person sharing or joining choose who to connect with. A picker apps can open ("assign to…") that tells them only who was picked. And the same toolkit for your app's server, so custom rules (join with a code, ask to join) take a few lines instead of your own sharing system.</P>
     </>
   );
 }

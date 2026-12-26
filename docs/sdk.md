@@ -35,6 +35,7 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
+  "sharing": "together",                          // ADR-033: "together" (default), "pairs" or "solo"
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]

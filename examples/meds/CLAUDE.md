@@ -139,6 +139,10 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
   a code).
 
 ## People (shared apps)
+People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there.
+Choose what sharing does with `"sharing"` in euclid.json: `"together"` (default: everyone who joins is in the app and
+connected with everyone in it), `"pairs"` (joining connects you only with whoever shared it) or `"solo"` (a personal
+app that can't be shared). People's connections show on their People page, so sharing your app again is one tap.
 Everyone invited to an app is in it together (the app is the group). `const people = await euclid.members()` (or
 `useMembers()` in components) gives `[{ id, name, role, isYou }]`; `id` matches documents' `ownerId`, so you can show
 who wrote what. To let people address each other, store the other person's `id` in a `shared` document (e.g.
