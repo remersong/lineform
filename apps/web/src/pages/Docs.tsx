@@ -19,6 +19,7 @@ const PAGES = [
   { group: "Concepts", id: "cards", title: "Library cards", body: Cards },
   { group: "Concepts", id: "live", title: "Live updates", body: Live },
   { group: "Concepts", id: "backend", title: "Backend", body: Backend },
+  { group: "Features", id: "sharing", title: "Sharing and people", body: Sharing },
   { group: "Features", id: "outside", title: "Other sites and services", body: Outside },
   { group: "Features", id: "native", title: "Native features", body: Native },
   { group: "Features", id: "reminders", title: "Reminders", body: Reminders },
@@ -506,23 +507,131 @@ const people = await euclid.members();`}</Code>
       />
       <H>Connections</H>
       <P>Sharing connects people. Everyone sees their connections on their People page and can share any app with them in a tap, or remove one (nobody leaves an app). Apps never get a list of anyone's connections.</P>
-      <H>What sharing does, per app</H>
+      <P>How an app shares (one group or many, who sees whose data, who connects with whom) and how people add and connect inside it is on <A to="/docs/sharing">Sharing and people</A>.</P>
+    </>
+  );
+}
+
+type Mode = "together" | "community" | "circles" | "spaces" | "solo";
+const MODES: { id: Mode; label: string; for: string; text: string }[] = [
+  { id: "together", label: "together", for: "A family list, a group's polls", text: "One small group. Everyone sees everything, and everyone who joins is connected with everyone in it. The default." },
+  { id: "community", label: "community", for: "An open, growing community", text: "Everyone with the app sees everything. Joining connects you only with whoever shared it, so People pages don't fill with strangers." },
+  { id: "circles", label: "circles", for: "A closed community", text: "You see your own data and that of people you're connected with in this app. Connecting inside the app is how you see more." },
+  { id: "spaces", label: "spaces", for: "Each household's list", text: "Separate groups in one app, each with its own people and data. A personal space is made the first time someone opens it." },
+  { id: "solo", label: "solo", for: "Journals, trackers", text: "Personal. It can't be shared." },
+];
+const DEMO = [
+  { id: "you", name: "You", color: "#c2410c" },
+  { id: "sam", name: "Sam", color: "#0d9488", note: "shared it with you" },
+  { id: "alex", name: "Alex", color: "#7c3aed" },
+  { id: "dana", name: "Dana", color: "#2563eb" },
+];
+/** For the picker: whether you see each person's posts, and whether you're connected. */
+function demoRules(mode: Mode, id: string) {
+  if (id === "you") return { sees: true, connected: false, space: "Your space" };
+  const sees = mode === "together" || mode === "community" || (mode === "circles" && id === "sam") || (mode === "spaces" && id === "sam");
+  const connected = mode === "together" || ((mode === "community" || mode === "circles" || mode === "spaces") && id === "sam");
+  return { sees, connected, space: id === "sam" ? "Your space" : "Their space" };
+}
+
+function Sharing() {
+  const [mode, setMode] = useState<Mode>("circles");
+  const m = MODES.find((x) => x.id === mode)!;
+  const people = mode === "solo" ? DEMO.slice(0, 1) : DEMO;
+  return (
+    <>
+      <P>Every app built on {NAME} uses {NAME} accounts, and {NAME} keeps who's in the app and who's connected with whom. You choose how the app shares, with one line, and pick how much of the people screens you draw. There are no tables, invite systems or sign-ups to build.</P>
+      <H>1. Choose how the app shares</H>
+      <P>One line in <C>euclid.json</C>. Your code is the same in every mode: read and write with the SDK as usual, and {NAME} decides what each person sees.</P>
+      <Figure caption="Pick a mode: whose posts you see, and who you're connected with">
+        <div className="space-y-4">
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {MODES.map((x) => (
+              <button key={x.id} onClick={() => setMode(x.id)} className={`h-8 rounded-full px-3 font-mono text-[13px] font-semibold ${mode === x.id ? "bg-ink text-surface" : "bg-tile ring-1 ring-line"}`}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <div className={mode === "spaces" ? "grid grid-cols-2 gap-3" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
+            {(mode === "spaces" ? ["Your space", "Their space"] : [null]).map((box) => (
+              <div key={box ?? "all"} className={box ? "rounded-2xl p-2 ring-1 ring-dashed ring-line" : "contents"}>
+                {box && <p className="px-1 pb-1.5 text-[11.5px] font-semibold text-muted">{box}</p>}
+                <div className={box ? "grid gap-2" : "contents"}>
+                  {people
+                    .filter((p) => !box || demoRules(mode, p.id).space === box)
+                    .map((p) => {
+                      const r = demoRules(mode, p.id);
+                      return (
+                        <div key={p.id} className={`rounded-2xl bg-tile p-3 ring-1 ring-line transition ${r.sees ? "" : "opacity-45"}`}>
+                          <div className="flex items-center gap-2">
+                            <span className="grid size-8 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: p.color }}>{p.name[0]}</span>
+                            <div className="min-w-0">
+                              <p className="text-[14px] font-bold">{p.name}</p>
+                              {p.note && <p className="truncate text-[11px] text-muted">{p.note}</p>}
+                            </div>
+                          </div>
+                          <p className="mt-2 text-[12px] font-medium">{p.id === "you" ? "Your posts" : r.sees ? "You see their posts" : "You don't see theirs"}</p>
+                          {p.id !== "you" && <p className={`text-[12px] ${r.connected ? "font-semibold text-brand" : "text-muted"}`}>{r.connected ? "Connected" : mode === "circles" ? "Connect to see theirs" : "Not connected"}</p>}
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-2xl bg-tile p-3 ring-1 ring-line">
+            <p className="text-[14px]"><b>{m.for}.</b> {m.text}</p>
+            <p className="mt-1.5 font-mono text-[12.5px] text-muted">"sharing": "{m.id}"</p>
+          </div>
+        </div>
+      </Figure>
+      <P><C>private</C>, <C>collect</C> and <C>readonly</C> collections work the same in every mode; the mode decides who sees <C>shared</C> ones. Connections in a circles app count per app: being connected through another app doesn't show anyone your posts here.</P>
+      <H>2. Let people add and connect inside the app</H>
+      <P><C>useMembers()</C> gives everyone in the app with how you stand with each, and refreshes by itself when people join, leave or connect. Then pick how much of the screen you draw.</P>
       <Table
-        head={["In euclid.json", "What people see", "For"]}
+        head={["You want", "Call", "You draw"]}
         rows={[
-          [<C>"sharing": "together"</C>, "everyone sees everything, and everyone's connected (the default)", "family lists, a group's polls"],
-          [<C>"sharing": "community"</C>, "everyone sees everything; you're connected with whoever shared it", "open, growing communities"],
-          [<C>"sharing": "circles"</C>, "you see your own data and your connections' in the app; connect inside the app to see more", "closed communities"],
-          [<C>"sharing": "spaces"</C>, "puts you in someone's space: its own people and data, like one household's list", "groceries, budgets"],
-          [<C>"sharing": "solo"</C>, "isn't possible: the app is personal", "journals, trackers"],
+          [`${NAME}'s screen`, <C>euclid.people.open()</C>, "nothing"],
+          ["It in your words", <C>{`open({ title, message })`}</C>, "nothing (it uses your app's color)"],
+          ["Your own screen", <C>request · accept · decline · disconnect</C>, "the whole list"],
         ]}
       />
-      <H>Fine-tuning</H>
-      <P>Fine-tune it with an object, like <C>{`{ "connect": "everyone", "choose": ["sharer", "joiner"] }`}</C>: with <C>choose</C>, {NAME} asks instead of deciding. The person sharing picks "everyone here" or "just me", and the person joining ticks who else to connect with.</P>
+      <Code lang="tsx">{`// Lineform's people screen: everyone, requests to answer, Connect, Add people
+euclid.people.open({ title: "Your circle", message: "Connect to see each other's picks." });
+
+// Or your own: draw it from useMembers(), and Lineform does the connecting
+const people = useMembers();   // [{ id, name, role, isYou, connection }]
+{people?.map((p) =>
+  p.connection === "incoming" ? <button onClick={() => euclid.people.accept(p.id)}>Accept</button>
+  : p.connection === "none"   ? <button onClick={() => euclid.people.request(p.id)}>Connect</button>
+  : null)}`}</Code>
+      <P><C>connection</C> is <C>"connected"</C>, <C>"requested"</C> (you asked), <C>"incoming"</C> (they asked), <C>"none"</C> or <C>"you"</C>. The calls act at once, and {NAME} shows a short notice like "Connected with Sam", so nothing happens without people knowing. <C>disconnect(id)</C> stops it in this app only. <C>euclid.people.requests()</C> lists requests made in the app.</P>
+      <P>Two more, both {NAME}'s screens: <C>euclid.people.invite()</C> is "Add people" on its own (their connections, or a link and code), and <C>euclid.people.pick({`{ title: "Assign to" }`})</C> chooses someone and tells the app only who.</P>
+      <H>Invites</H>
+      <P>Links work for anyone with an account. Each also comes with a short code like <C>ABCD-2345</C> that people type on their People page. Any member can invite unless the app says <C>{`"invite": "admins"`}</C>.</P>
+      <P>To let people decide, fine-tune with an object: <C>{`"sharing": { "connect": "everyone", "choose": ["sharer", "joiner"] }`}</C>. The person sharing picks "everyone here" or "just me", and the person joining ticks who else to connect with.</P>
+      <H>Spaces</H>
+      <Code lang="ts">{`euclid.space;                                // { id, name }: the space this session is in
+await euclid.spaces.list();                  // [{ id, name, people, current }]
+const s = await euclid.spaces.create("Our flat");
+await euclid.spaces.open(s.id);              // the app reloads there`}</Code>
+      <P>Data, members, live updates and your server all stay inside the current space. In a spaces app, "Add people" can invite someone into your space, or give them the app with a space of their own.</P>
       <H>Your own rules, on the server</H>
-      <P>The app's server gets the same building blocks {NAME} uses: <C>ctx.spaces</C> (a space per project), <C>ctx.invites.create({`{ code: true, needsApproval: true }`})</C> (join with a code, ask to join, then <C>approve</C>), and <C>ctx.people.connect</C>. People still only join through invites they accept, and everything shows on their People pages.</P>
-      <H>In your app</H>
-      <P>Pick how much you draw. <C>euclid.people.open()</C> is {NAME}'s whole people screen in one call. Pass <C>{`{ title, message }`}</C> to put it in your words (it uses your app's color). Or draw your own from <C>useMembers()</C> and call <C>euclid.people.request(id)</C>, <C>accept</C>, <C>decline</C> and <C>disconnect</C>: they act at once, and {NAME} shows a short notice. <C>euclid.people.pick()</C> chooses someone ("Assign to…"). Connections and requests are always {NAME}'s, so there's nothing to store. In a spaces app, <C>euclid.space</C> is the current space and <C>euclid.spaces</C> lists, makes and opens them.</P>
+      <P>When the presets aren't quite it, the app's server has the same building blocks {NAME} uses. People still only join through invites they accept, and everything shows on their People pages.</P>
+      <Code lang="ts">{`"POST /join-code": async (req, ctx) =>
+  Response.json(await ctx.invites.create({ code: true, needsApproval: true })),   // join with a code, ask to join
+"POST /let-in/:id": async (req, ctx) => { await ctx.invites.approve(ctx.params.id!); return new Response(null) },
+"POST /projects": async (req, ctx) => Response.json(await ctx.spaces.create("Kitchen remodel")),  // a space per project`}</Code>
+      <P>Also <C>ctx.members()</C>, <C>ctx.spaces.add/remove/rename</C>, <C>ctx.people.connect(a, b)</C> and <C>ctx.people.connections(id)</C>. Your server sees all data whatever the mode, so if it hands out circles data, filter it with <C>ctx.people.connections(ctx.user.id)</C>.</P>
+      <H>Try it</H>
+      <Table
+        head={["Example", "Shows"]}
+        rows={[
+          ["Ballot", "together, with its own people screen (request and accept)"],
+          ["Picks", `circles, with ${NAME}'s people screen in its own words`],
+          ["Pantry", "spaces: a list per household, a switcher, and the drop-in people screen"],
+        ]}
+      />
     </>
   );
 }

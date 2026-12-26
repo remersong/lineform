@@ -1,0 +1,20 @@
+{
+  "name": "Picks",
+  "icon": "sparkle",
+  "color": "#c2410c",
+  "sharing": "circles",
+  "collections": {
+    "picks": {
+      "access": "shared"
+    }
+  },
+  "card": {
+    "data": {
+      "picks": {
+        "collection": "picks",
+        "orderBy": "-createdAt",
+        "limit": 3
+      }
+    }
+  }
+}
