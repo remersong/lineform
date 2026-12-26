@@ -1,5 +1,5 @@
 import { NAME } from "./brand";
-import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
 import { Account } from "./pages/Account";
@@ -22,11 +22,42 @@ import { Link, match, navigate, usePath } from "./router";
 // The editor pulls in Monaco (several MB), so it loads only when opened.
 const CodeEditor = lazy(() => import("./pages/CodeEditor"));
 // The site's front, for people who haven't signed in. Loads apart from the shell.
-const Landing = lazy(() => import("./pages/Landing"));
+const landing = () => import("./pages/Landing");
+const Landing = lazy(landing);
 const Download = lazy(() => import("./pages/Download"));
 
 /** Pages anyone can open, signed in or not. */
 const isDownload = (path: string) => path === "/download/iphone" || path === "/download/mac";
+
+/** Whether someone was signed in here last time, so a visitor gets the landing page at once instead of after asking the server. */
+const SIGNED_IN = "lineform.signed-in";
+const remembered = () => {
+  try {
+    return localStorage.getItem(SIGNED_IN) === "1";
+  } catch {
+    return false;
+  }
+};
+const remember = (yes: boolean) => {
+  try {
+    if (yes) localStorage.setItem(SIGNED_IN, "1");
+    else localStorage.removeItem(SIGNED_IN);
+  } catch {}
+};
+const visitor = !remembered();
+if (visitor && location.pathname === "/") void landing(); // start fetching it before the first render
+
+/** While the site finds out who's here: the logo drawing itself, which index.html has up already, so it carries on without a jump. */
+function Starting() {
+  useLayoutEffect(() => {
+    const logo = document.getElementById("starting");
+    if (logo) logo.hidden = false;
+    return () => {
+      if (logo) logo.hidden = true;
+    };
+  }, []);
+  return null;
+}
 
 export function App() {
   const path = usePath();
@@ -41,9 +72,12 @@ export function App() {
   }, []);
 
   useEffect(loadAccount, [loadAccount]);
+  useEffect(() => {
+    if (account !== undefined) remember(account !== null);
+  }, [account]);
 
-  if (isDownload(path) || path === "/landing" || (path === "/" && account === null))
-    return <Suspense fallback={<Spinner />}>{isDownload(path) ? <Download /> : <Landing />}</Suspense>;
+  if (isDownload(path) || path === "/landing" || (path === "/" && (account === null || (account === undefined && visitor))))
+    return <Suspense fallback={<Starting />}>{isDownload(path) ? <Download /> : <Landing />}</Suspense>;
   if (error) {
     return (
       <div className="mx-auto max-w-md p-6">
@@ -51,7 +85,7 @@ export function App() {
       </div>
     );
   }
-  if (account === undefined) return <Spinner />;
+  if (account === undefined) return <Starting />;
   if (account === null && path === "/start")
     return (
       <div className="h-full overflow-y-auto bg-canvas">

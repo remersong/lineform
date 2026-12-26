@@ -10,8 +10,22 @@
     <link rel="alternate" type="text/markdown" href="/start.md" title="For AI tools: how to make an app here" />
   </head>
   <body>
+    <!-- The logo drawing itself while the site starts. Here and not in React, so it's up before any code has loaded; App.tsx (Starting) hides it. -->
+    <style>
+      #starting { position: fixed; inset: 0; display: grid; place-items: center; animation: s-in 0.2s 0.1s ease-out backwards; }
+      #starting[hidden] { display: none; }
+      #starting svg { width: 76px; }
+      .s-track { stroke: rgb(127 127 127 / 0.16); }
+      .s-line { stroke-dasharray: 1 2; animation: s-draw 1.7s ease-in-out infinite backwards; }
+      @keyframes s-in { from { opacity: 0; } }
+      @keyframes s-draw { 0% { stroke-dashoffset: 1.01; } 42%, 62% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1.01; } }
+      @media (prefers-reduced-motion: reduce) { .s-line { animation: none; } }
+    </style>
+    <div id="starting" role="status" aria-label="Loading">
+      <svg viewBox="-3 -3 298 293" aria-hidden="true"><defs><linearGradient id="s-a" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="170" y2="110"><stop offset="0" stop-color="#ffe02e"/><stop offset=".3" stop-color="#fdc20c"/><stop offset=".68" stop-color="#f3863c"/><stop offset="1" stop-color="#e93e3a"/></linearGradient><linearGradient id="s-c" gradientUnits="userSpaceOnUse" x1="120" y1="60" x2="270" y2="190"><stop offset="0" stop-color="#ffe02e"/><stop offset=".3" stop-color="#fdc20c"/><stop offset=".68" stop-color="#f3863c"/><stop offset="1" stop-color="#e93e3a"/></linearGradient><clipPath id="s-k0"><rect x="-20" y="-20" width="332" height="163.5"/></clipPath><clipPath id="s-k1"><rect x="-20" y="143.5" width="332" height="163.5"/></clipPath><mask id="s-kh" maskUnits="userSpaceOnUse" x="-20" y="-20" width="332" height="327"><rect x="-20" y="-20" width="332" height="327" fill="#fff"/><path d="M10 10H190A90 90 0 0 1 10 10Z" fill="#000" stroke="#000" stroke-width="40" /><path d="M10 10H190A90 90 0 0 1 10 10Z" fill="#000" stroke="#000" stroke-width="40" transform="rotate(180 146 143.5)"/></mask><mask id="s-kp" maskUnits="userSpaceOnUse" x="-20" y="-20" width="332" height="327"><rect x="-20" y="-20" width="332" height="327" fill="#fff"/><g clip-path="url(#s-k0)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" fill="none" stroke="#000" stroke-width="40" transform="rotate(180 146 143.5)"/></g></mask><mask id="s-kq" maskUnits="userSpaceOnUse" x="-20" y="-20" width="332" height="327"><rect x="-20" y="-20" width="332" height="327" fill="#fff"/><g clip-path="url(#s-k1)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" fill="none" stroke="#000" stroke-width="40" /></g></mask></defs><g fill="none" stroke-width="26"><g mask="url(#s-kh)"><g mask="url(#s-kp)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" class="s-track"/></g><g mask="url(#s-kq)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" transform="rotate(180 146 143.5)" class="s-track"/></g></g><path d="M10 10H190A90 90 0 0 1 10 10Z" class="s-track"/><path d="M10 10H190A90 90 0 0 1 10 10Z" transform="rotate(180 146 143.5)" class="s-track"/></g><g fill="none" stroke-width="26"><g mask="url(#s-kh)"><g mask="url(#s-kp)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" class="s-line" style="animation-delay:0.16s" pathLength="1" stroke="url(#s-c)"/></g><g mask="url(#s-kq)"><path d="M102 108a90 90 0 1 0 180 0a90 90 0 1 0 -180 0Z" transform="rotate(180 146 143.5)" class="s-line" style="animation-delay:0.16s" pathLength="1" stroke="url(#s-c)"/></g></g><path d="M10 10H190A90 90 0 0 1 10 10Z" class="s-line" style="animation-delay:0.00s" pathLength="1" stroke="url(#s-a)"/><path d="M10 10H190A90 90 0 0 1 10 10Z" transform="rotate(180 146 143.5)" class="s-line" style="animation-delay:0.32s" pathLength="1" stroke="url(#s-a)"/></g></svg>
+    </div>
     <div id="root"></div>
-    <noscript>This site needs JavaScript. AI tools: how to make an app here is at /start.md</noscript>
+    <noscript><style>#starting { display: none; }</style>This site needs JavaScript. AI tools: how to make an app here is at /start.md</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
