@@ -1,13 +1,14 @@
 // The website's frame (the Workspace): a slim left nav (search with ⌘K, Home, Apps, Requests, recent apps, New app,
-// Account) beside the page. Kin to the iPhone hub (the brand color, Onest, the Euclid tile) but laid out as a site.
+// Account) beside the page. Kin to the iPhone hub (the brand color, Onest) but laid out as a site.
 // The apps, their cards, drafts, errors, people and requests load once here and are shared by the pages.
+import { NAME } from "./brand";
 import { localDate } from "@euclid/shell-kit/card";
 import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type RecordedError } from "./api";
 import { NewAppDialog } from "./pages/NewApp";
 import { CommandPalette } from "./palette";
-import { AppIcon, tilePath } from "./icon";
+import { AppIcon } from "./icon";
 import { Link, usePath } from "./router";
 import { lastOpened } from "./versions";
 
@@ -113,28 +114,15 @@ export function useProblemCount() {
 
 export function Mark({ size = 28 }: { size?: number }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="Euclid home">
+    <Link to="/" className="flex items-center gap-2.5" aria-label={`${NAME} home`}>
       <MarkTile size={size} />
-      <span className="text-[16px] font-extrabold tracking-[-0.02em]">Euclid</span>
+      <span className="text-[16px] font-extrabold tracking-[-0.02em]">{NAME}</span>
     </Link>
   );
 }
 
-function MarkTile({ size: s }: { size: number }) {
-  return (
-      <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden>
-        <path d={tilePath(s)} fill="var(--brand)" />
-        <g stroke="rgba(255,255,255,0.22)" strokeWidth={1}>
-          <line x1={0} y1={s / 4} x2={s} y2={s / 4} />
-          <line x1={0} y1={(s * 3) / 4} x2={s} y2={(s * 3) / 4} />
-          <line x1={s / 4} y1={0} x2={s / 4} y2={s} />
-          <line x1={(s * 3) / 4} y1={0} x2={(s * 3) / 4} y2={s} />
-        </g>
-        <text x={s / 2} y={s * 0.68} textAnchor="middle" fill="#fff" style={{ font: `800 ${s * 0.5}px Onest, sans-serif` }}>
-          E
-        </text>
-      </svg>
-  );
+function MarkTile({ size }: { size: number }) {
+  return <img src="/logo.svg" width={size} height={size} alt="" />;
 }
 
 /** The site's frame: a slim nav on the page's own background (search, Home, Apps, Requests, your recent apps, New app,
@@ -198,7 +186,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       </aside>
 
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-menu px-3 md:hidden">
-        <Link to="/" aria-label="Euclid home" className="mr-1">
+        <Link to="/" aria-label={`${NAME} home`} className="mr-1">
           <MarkTile size={26} />
         </Link>
         {places.map((p) => (

@@ -5,6 +5,7 @@
 import type { Manifest } from "@euclid/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { serverData } from "./data";
+import { notifyChange } from "./live";
 import type { Env } from "./env";
 
 /** Fixed per call by the API: which app, env and version the server code is acting for. */
@@ -24,7 +25,8 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
       .bind(deploymentId, appId)
       .first<{ manifest: string | null; owner_id: string }>();
     if (!row?.manifest) throw new Error("This version has no euclid.json");
-    return serverData(this.env.DB, { app: appId, env, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id });
+    const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection));
+    return serverData(this.env.DB, { app: appId, env, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
   }
 
   async get(collection: string, id: string) {

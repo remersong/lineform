@@ -5,15 +5,24 @@ import SwiftUI
 @MainActor
 final class BrandColor: ObservableObject {
     static let shared = BrandColor()
-    static let defaultHex = "#bd4e0d"
+    /// The vermilion end of the logo's gradient, as bright as it goes with white text still easy to read on it.
+    nonisolated static let defaultHex = "#d4431b"
     private let defaults = UserDefaults.standard
 
     @Published var hex: String { didSet { defaults.set(hex, forKey: "hub.brand") } }
     @Published private(set) var saved: [String] { didSet { defaults.set(saved, forKey: "hub.brandSaved") } }
 
     private init() {
+        var kept = defaults.stringArray(forKey: "hub.brandSaved") ?? []
+        // The new logo came with a new color. A color picked before it moves to the saved ones, once, so it isn't lost.
+        if !defaults.bool(forKey: "hub.brandForLogo") {
+            if let old = defaults.string(forKey: "hub.brand"), !kept.contains(old.lowercased()) { kept.insert(old.lowercased(), at: 0) }
+            defaults.removeObject(forKey: "hub.brand")
+            defaults.set(kept, forKey: "hub.brandSaved")
+            defaults.set(true, forKey: "hub.brandForLogo")
+        }
         hex = defaults.string(forKey: "hub.brand") ?? Self.defaultHex
-        saved = defaults.stringArray(forKey: "hub.brandSaved") ?? []
+        saved = kept
     }
 
     /// The current color, readable from anywhere (the static colors below).

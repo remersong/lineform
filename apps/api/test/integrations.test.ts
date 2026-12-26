@@ -31,7 +31,7 @@ describe("declared connections", () => {
       device: ["location"],
     });
     const csp = (await raw("GET", launch.bundle.baseUrl)).headers.get("Content-Security-Policy")!;
-    expect(csp).toMatch(/connect-src https:\/\/api\.test https:\/\/nominatim\.openstreetmap\.org https:\/\/\*\.tile\.openstreetmap\.org/);
+    expect(csp).toMatch(/connect-src https:\/\/api\.test wss:\/\/api\.test https:\/\/nominatim\.openstreetmap\.org https:\/\/\*\.tile\.openstreetmap\.org/);
     expect(csp).toMatch(/img-src 'self' data: blob: https:\/\/nominatim/);
     expect(csp.startsWith(launch.csp)).toBe(true);
     expect(launch.capabilities).toEqual({

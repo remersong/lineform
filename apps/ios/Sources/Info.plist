@@ -9,7 +9,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Euclid</string>
+	<string>Lineform</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -41,17 +41,22 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Apps you open in Euclid can take photos when you ask them to.</string>
+	<string>Apps you open in Lineform can take photos when you ask them to.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Euclid connects to a development server on your local network.</string>
+	<string>Lineform connects to a development server on your local network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Apps you open in Euclid can use your location while you're using them, like finding what's nearby.</string>
+	<string>Apps you open in Lineform can use your location while you're using them, like finding what's nearby.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

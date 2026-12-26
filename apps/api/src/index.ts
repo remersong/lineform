@@ -9,6 +9,7 @@ import { cardRoutes } from "./cards";
 import { cardDataRoutes, dataRoutes, dataViewerRoutes, errorRoutes, exportRoutes } from "./data";
 import { ideaRoutes } from "./ideas";
 import { serverRoutes } from "./server";
+import { liveRoutes } from "./live";
 import { myRequestRoutes, requestRoutes } from "./requests";
 import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
@@ -42,6 +43,7 @@ app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);
 app.route("/v1/server", serverRoutes);
+app.route("/v1/live", liveRoutes);
 app.route("/v1/errors", errorRoutes);
 app.route("/v1/exports", exportRoutes);
 app.route("/v1/services", serviceRoutes);
@@ -98,3 +100,4 @@ export default new OAuthProvider<McpEnv>({
 
 // The server-code runtime's entrypoints (ADR-031); the Worker Loader reaches them through ctx.exports.
 export { EuclidBinding, Outbound } from "./server-runtime";
+export { LiveHub } from "./live";

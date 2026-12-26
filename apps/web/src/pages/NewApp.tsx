@@ -1,6 +1,7 @@
 // Making a new app: with Claude (Euclid as a connector), or on your computer: download the template, change it with
 // Claude Code or any editor, then upload the folder or zip here. The upload becomes the app's version 1, a draft that the
 // app page builds, lets you try and makes live.
+import { NAME } from "../brand";
 import { validateSource } from "@euclid/contracts";
 import { Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +83,7 @@ export function NewAppDialog({ onClose }: { onClose: () => void }) {
 
         <section className={step}>
           <p className="font-bold">With Claude</p>
-          <p className="mt-0.5 text-[13.5px] text-muted">Add Euclid as a connector, then describe the app.</p>
+          <p className="mt-0.5 text-[13.5px] text-muted">Add {NAME} as a connector, then describe the app.</p>
           <button
             onClick={() => navigator.clipboard.writeText(mcp).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1400)))}
             className="mt-2.5 block w-full rounded-[12px] bg-surface px-3 py-2.5 text-left font-mono text-[13px] break-all transition hover:ring-1 hover:ring-line"

@@ -1,10 +1,10 @@
 import { CardLayout, type CardProps, type Doc } from "@euclid/card";
 
-type Poll = { question: string; options: string[]; closed?: boolean };
+type Poll = { question: string; options: string[]; closed?: boolean; closesAt?: string | null };
 
 // The newest open question, and how many are open. (Vote counts live on the server, so the card doesn't show them.)
-export default function Card({ data, size }: CardProps<{ polls: Doc<Poll>[] | null }>) {
-  const open = (data.polls ?? []).filter((p) => !p.closed);
+export default function Card({ data, size, now }: CardProps<{ polls: Doc<Poll>[] | null }>) {
+  const open = (data.polls ?? []).filter((p) => !p.closed && !(p.closesAt && Date.parse(p.closesAt) <= now.getTime()));
   const latest = open[0];
   return (
     <CardLayout

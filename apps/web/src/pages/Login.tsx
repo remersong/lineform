@@ -1,3 +1,4 @@
+import { NAME } from "../brand";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { buttonClass, Notice } from "../components";
@@ -30,7 +31,8 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
     <main className="grid min-h-full place-items-center px-6">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight">Euclid</h1>
+          <img src="/logo.svg" width={72} height={72} alt="" className="mx-auto mb-4" />
+          <h1 className="text-3xl font-semibold tracking-tight">{NAME}</h1>
           <p className="text-muted">Your apps, without the infrastructure.</p>
         </div>
         {methods?.google && (

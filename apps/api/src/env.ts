@@ -5,6 +5,8 @@ export interface Env {
   ASSETS: Fetcher;
   /** Loads apps' server code into their own isolates (ADR-031, Workers Paid). */
   LOADER: WorkerLoader;
+  /** Live data hubs, one per app and env (ADR-032). */
+  LIVE: DurableObjectNamespace<import("./live").LiveHub>;
   DEV_AUTH: string;
   APP_TOKEN_SECRET: string;
   /** Encrypts owners' service keys (app_secrets). Separate from APP_TOKEN_SECRET so rotating one doesn't lose the other. */

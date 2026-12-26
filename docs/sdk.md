@@ -108,8 +108,13 @@ const res = await euclid.server.fetch("/leaderboard");      // or { method: "POS
 euclid.shell.home();                          // return to the library
 euclid.shell.setTitle("Leg day");             // used by app switcher
 
+// Live data (ADR-032): called when a collection changes anywhere (this app, someone else, the app's server)
+const off = euclid.data.onChange("polls", refresh);
+
 // React helpers (sub-path import)
-import { useQuery, useMutation } from "@euclid/sdk/react";
+import { useQuery, useLive } from "@euclid/sdk/react";
+// useQuery updates live by itself; useLive is for data read another way, like through the app's server
+useLive(["polls", "votes"], refresh);
 ```
 - Errors are thrown as `EuclidError { code, message, status }`. Codes match the API error codes.
 - The SDK keeps an in-memory cache keyed by query, used by `useQuery` for instant re-renders. Persistent

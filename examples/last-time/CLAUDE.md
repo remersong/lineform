@@ -194,8 +194,11 @@ const page = await euclid.data.query("items", {
   limit: 50,                                             // max 100; page.nextCursor for more
 });
 
-// In components: re-runs automatically after this app writes to the collection.
+// In components: live. Re-runs whenever the collection changes, here or on anyone else's device.
 const { data, loading, error } = useQuery<{ text: string }>("items", { orderBy: "-createdAt" });
+
+// Data read another way (through the app's server): refetch when collections change anywhere.
+useLive(["polls", "votes"], refresh);                    // from "@euclid/sdk/react"; or euclid.data.onChange(name, fn)
 ```
 - Documents are JSON objects up to 64 KB. Field names `id`, `ownerId`, `createdAt`, `updatedAt` and anything
   starting with `_` are reserved.

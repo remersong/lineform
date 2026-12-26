@@ -10,6 +10,9 @@
   ],
   // App backends (ADR-031): each app's server code runs in its own isolate.
   "worker_loaders": [{ "binding": "LOADER" }],
+  // Live data (ADR-032): one hub per app and env.
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }] },
+  "migrations": [{ "tag": "v1-live", "new_sqlite_classes": ["LiveHub"] }],
   "kv_namespaces": [
     { "binding": "FILES", "id": "local-files" },
     { "binding": "OAUTH_KV", "id": "local-oauth" }
@@ -43,6 +46,7 @@
         { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
       ],
       "worker_loaders": [{ "binding": "LOADER" }],
+      "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }] },
       "kv_namespaces": [
         { "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" },
         { "binding": "OAUTH_KV", "id": "5322bde6dfa847f6a345756c41bd2b87" }

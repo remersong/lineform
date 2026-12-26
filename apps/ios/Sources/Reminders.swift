@@ -132,7 +132,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
             _ = try? await center.requestAuthorization(options: quiet ? [.alert, .sound, .provisional] : [.alert, .sound, .badge])
         }
         guard await permission() == "granted" else {
-            throw APIError(status: 403, code: "permission_denied", message: "Notifications are off for Euclid. Turn them on in Settings.")
+            throw APIError(status: 403, code: "permission_denied", message: "Notifications are off for \(Brand.name). Turn them on in Settings.")
         }
         if let i = items.firstIndex(where: { $0.appId == appId && $0.rule.id == rule.id }) {
             items[i].rule = rule
@@ -221,7 +221,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
         // Don't fail silently: if the hub isn't opened for the whole window, say so after the last reminder.
         if let last = kept.last {
             let content = UNMutableNotificationContent()
-            content.title = "Open Euclid to keep reminders going"
+            content.title = "Open \(Brand.name) to keep reminders going"
             content.body = "Reminders are scheduled a week at a time."
             let trigger = UNCalendarNotificationTrigger(dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: last.date.addingTimeInterval(60)), repeats: false)
             try? await center.add(UNNotificationRequest(identifier: "euclid:keep-going:0:0", content: content, trigger: trigger))

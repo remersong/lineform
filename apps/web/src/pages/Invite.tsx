@@ -1,3 +1,4 @@
+import { NAME } from "../brand";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { AppIcon, buttonClass, Notice, Page, Spinner } from "../components";
@@ -51,7 +52,7 @@ export function Invite({ token }: { token: string }) {
                 {busy ? "Joining…" : `Join ${info.app.name}`}
               </button>
               <a href={`euclid://invite/${token}`} className="block text-sm text-muted underline">
-                Open in the Euclid iPhone app
+                Open in the {NAME} iPhone app
               </a>
             </div>
           ) : (

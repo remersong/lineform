@@ -16,7 +16,8 @@ struct SignInView: View {
         VStack(spacing: 24) {
             Spacer()
             VStack(spacing: 6) {
-                Text("Euclid").font(.hub(.largeTitle).bold())
+                LogoDrawing().frame(width: 104, height: 104).padding(.bottom, 18)
+                Text(Brand.name).font(.hub(size: 38, weight: .heavy)).kerning(-1.2)
                 Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
             }
             if methods?.google == true {
@@ -27,9 +28,9 @@ struct SignInView: View {
                         do { try await session.signInWithGoogle(server: server) } catch is CancellationError {} catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {} catch { self.error = error.localizedDescription }
                     }
                 } label: {
-                    Text("Continue with Google").frame(maxWidth: .infinity).padding(.vertical, 4)
+                    Text("Continue with Google")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(BrandButton())
                 .disabled(busy)
             }
             if methods?.dev != false {
@@ -39,7 +40,7 @@ struct SignInView: View {
                 TextField("Server", text: $server)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(SignInFieldStyle())
             Button {
                 Task {
                     busy = true
@@ -47,25 +48,35 @@ struct SignInView: View {
                     do { try await session.signIn(email: email, server: server) } catch { self.error = error.localizedDescription }
                 }
             } label: {
-                Text(busy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity).padding(.vertical, 4)
+                Text(busy ? "Signing in…" : "Sign in")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(BrandButton())
             .disabled(busy || email.isEmpty)
             Text("Development sign-in, for a local server.").font(.hub(.caption)).foregroundStyle(.tertiary)
             } else {
                 TextField("Server", text: $server)
-                    .textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textFieldStyle(SignInFieldStyle()).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer()
         }
         .padding(28)
+        .background(Color.library.ignoresSafeArea())
         .onAppear { server = session.serverURL }
         // Which buttons to show depends on the server (Google in production, dev sign-in locally).
         .task(id: server) {
             try? await Task.sleep(for: .milliseconds(400))
             methods = try? await (URL(string: server).map { API(baseURL: $0, token: nil) })?.methods()
         }
+    }
+}
+
+/// A text field on the sign-in screen.
+private struct SignInFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.font(.hub(size: 16)).padding(.horizontal, 16).frame(height: 50)
+            .background(Color.tile, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 }
 
@@ -145,7 +156,7 @@ struct RunnerView: View {
                             Text("Version \(version) is ready. Tap to update.")
                         }
                         .font(.hub(.footnote).weight(.medium)).padding(12).frame(maxWidth: .infinity)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                        .background(Color.brand, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
                 }
@@ -269,7 +280,7 @@ struct AccountView: View {
 
                     SettingsGroup("Opening") {
                         HStack {
-                            Text("Open the last app when Euclid starts").font(.hub(size: 16, weight: .medium))
+                            Text("Open the last app when \(Brand.name) starts").font(.hub(size: 16, weight: .medium))
                             Spacer()
                             HubToggle(isOn: $state.reopenLast)
                         }
@@ -305,9 +316,9 @@ struct AccountView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Make and change apps with the Euclid desktop app, the web editor, or the CLI.")
+                        Text("Make and change apps with the desktop app, the web editor, or the CLI.")
                         if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
-                            Link("Open-source notices", destination: url).foregroundStyle(Color.brand)
+                            Link("Open-source notices", destination: url).foregroundStyle(Color.brandText)
                         }
                     }
                     .font(.hub(size: 13)).foregroundStyle(.secondary)
@@ -327,10 +338,10 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 // A sample of the library's header in the color.
-                Text("Library").font(.hub(size: 17, weight: .heavy)).foregroundStyle(.white)
-                    .frame(width: 96, height: 44)
-                    .background(Color.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                TextField("#bd4e0d", text: $hexField)
+                LogoMark(paint: .solid(.white), line: 30).frame(width: 24, height: 24)
+                    .frame(width: 72, height: 44)
+                    .background(LinearGradient(colors: [.brand, .brandWarm], startPoint: .bottomLeading, endPoint: .topTrailing), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                TextField(BrandColor.defaultHex, text: $hexField)
                     .font(.hub(size: 17, weight: .medium)).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onChange(of: hexField) { _, text in if let h = BrandColor.normalize(text), h != brand.hex { brand.hex = h } }
                 ColorPicker("Pick a color", selection: Binding(get: { Color(hex: brand.hex) ?? .orange }, set: { c in
@@ -342,7 +353,7 @@ struct AccountView: View {
                     brand.toggleSaved(brand.hex)
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
-                    GlyphView(name: "star", size: 18, color: brand.isSaved(brand.hex) ? .white : .brand)
+                    GlyphView(name: "star", size: 18, color: brand.isSaved(brand.hex) ? .white : .brandText)
                         .frame(width: 36, height: 36)
                         .background(brand.isSaved(brand.hex) ? Color.brand : Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }

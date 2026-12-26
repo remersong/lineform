@@ -158,6 +158,14 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 |---|---|
 | `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-euclid-kind: request` and `x-euclid-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-euclid-*` headers are dropped. Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
 
+## Live data (app token; ADR-032, built 2026-12-25)
+`GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: euclid, <app token>` (browsers can't set headers
+on WebSockets). Answers `101` with protocol `euclid`, then sends `{"type":"change","collection":"<name>"}` whenever
+anything writes to that collection in the token's app and env (the data API, the app's server, the data viewer), or
+`"*"` when test data is reset. Never document contents: refetch through the data API. Send `ping` to get `pong`
+(keepalive). The connection closes (`4001`) once its token has expired. `401` without a valid token, `426` without
+an upgrade.
+
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account
 and not tied to an app.

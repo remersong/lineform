@@ -22,8 +22,11 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: Euclid
-        UILaunchScreen: {}
+        CFBundleDisplayName: Lineform
+        # The logo on the hub's light background; HubLoading draws the same thing until the library is ready.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
         # The hub sets the status bar's style itself: light over the library's brand header, the system's in apps.
         UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -38,10 +41,10 @@ targets:
         # Reminders top up their week of notifications in the background (docs/ios.md).
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [euclid.reminders.refresh]
-        NSCameraUsageDescription: Apps you open in Euclid can take photos when you ask them to.
+        NSCameraUsageDescription: Apps you open in Lineform can take photos when you ask them to.
         # During development the phone talks to the API on your Mac over Wi-Fi.
-        NSLocalNetworkUsageDescription: Euclid connects to a development server on your local network.
-        NSLocationWhenInUseUsageDescription: Apps you open in Euclid can use your location while you're using them, like finding what's nearby.
+        NSLocalNetworkUsageDescription: Lineform connects to a development server on your local network.
+        NSLocationWhenInUseUsageDescription: Apps you open in Lineform can use your location while you're using them, like finding what's nearby.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.euclid.hub

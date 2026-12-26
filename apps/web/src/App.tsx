@@ -1,3 +1,4 @@
+import { NAME } from "./brand";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Account as AccountType } from "./api";
 import { Notice, Spinner } from "./components";
@@ -34,7 +35,7 @@ export function App() {
   if (error) {
     return (
       <div className="mx-auto max-w-md p-6">
-        <Notice tone="error">Couldn't reach Euclid: {error}</Notice>
+        <Notice tone="error">Couldn't reach {NAME}: {error}</Notice>
       </div>
     );
   }

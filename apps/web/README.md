@@ -26,11 +26,12 @@ While it's open, Problems follow its builds.
 
 ## Look and layout
 A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`, trying blue) as
-an accent on neutral surfaces (light and dark), and the Euclid tile. `src/shell.tsx` is the frame: a slim left nav on
-the page's own background (search with ⌘K, **Home**, **Apps**, **Requests**, recently opened apps, New app, Account)
-beside the page on a soft panel; on phones it folds into a bar at the top. It also loads what every page shares (apps,
-their cards, versions, errors, people, open requests) and hosts the ⌘K palette (`src/palette.tsx`). Apps open
-full-window, like a native app, never inside the site.
+an accent on neutral surfaces (light and dark), and the logo (`public/logo.svg`). The name people see is `NAME` in
+`src/brand.ts`. `src/shell.tsx` is the frame: a slim left nav on the page's own background (search with ⌘K, **Home**,
+**Apps**, **Requests**, recently opened apps, New app, Account) beside the page on a soft panel; on phones it folds
+into a bar at the top. It also loads what every page shares (apps, their cards, versions, errors, people, open
+requests) and hosts the ⌘K palette (`src/palette.tsx`). Apps open full-window, like a native app, never inside the
+site.
 
 - **Home** (`/`, `src/pages/Home.tsx`): your most recently opened apps as their live cards (ADR-029, `src/cards.tsx`
   scales them to fill the columns), then Ideas (your own private list, `/v1/ideas`), Requests, Activity (versions to

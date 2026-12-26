@@ -229,7 +229,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private func request() {
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization() // continues in locationManagerDidChangeAuthorization
-        case .denied, .restricted: finish(.failure(Failure(code: "permission_denied", message: "Location is off for Euclid. Turn it on in Settings.")))
+        case .denied, .restricted: finish(.failure(Failure(code: "permission_denied", message: "Location is off for \(Brand.name). Turn it on in Settings.")))
         default: manager.requestLocation()
         }
     }

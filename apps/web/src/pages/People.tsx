@@ -1,3 +1,4 @@
+import { NAME } from "../brand";
 import { Copy, Link2, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type App, type Invite, type Member } from "../api";
@@ -90,7 +91,7 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
           <span className="text-xs text-muted">{ROLE_HELP[role]}</span>
         </div>
         <form onSubmit={add} className="flex gap-2">
-          <input type="email" placeholder="Their email (if they're on Euclid)" value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} min-w-0 flex-1`} />
+          <input type="email" placeholder={`Their email (if they're on ${NAME})`} value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} min-w-0 flex-1`} />
           <button className={buttonClass} disabled={!email.trim()}>
             Add
           </button>

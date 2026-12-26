@@ -33,6 +33,7 @@ struct EuclidApp: App {
         WindowGroup {
             RootView()
                 .font(.hub(.body))
+                .tint(.brandText)
                 .environmentObject(session)
                 .environmentObject(host)
                 .environmentObject(reminders)
@@ -58,7 +59,7 @@ struct RootView: View {
         Group {
             switch session.state {
             case .loading:
-                if let app = host.reopening { LaunchSplash(design: app.design) } else { ProgressView() }
+                if let app = host.reopening { LaunchSplash(design: app.design) } else { HubLoading() }
             case .signedOut:
                 SignInView()
             case .signedIn:

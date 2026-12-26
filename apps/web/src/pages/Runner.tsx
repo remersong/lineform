@@ -1,3 +1,4 @@
+import { NAME } from "../brand";
 import { ChevronLeft, Code2, Info, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
@@ -92,9 +93,9 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   }, [started]);
 
   useEffect(() => {
-    document.title = title ?? app?.name ?? "Euclid";
+    document.title = title ?? app?.name ?? NAME;
     return () => {
-      document.title = "Euclid";
+      document.title = NAME;
     };
   }, [title, app]);
 

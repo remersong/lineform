@@ -19,7 +19,7 @@ export function useEuclid() {
 }
 
 /**
- * Runs a query once Euclid is ready, and again whenever this app writes to the collection.
+ * Runs a query once Euclid is ready, and again whenever the collection changes, here or anywhere else (live, ADR-032).
  * Pass `null` as the query to skip it.
  */
 export function useQuery<T = Record<string, unknown>>(collection: string, query: Query | null = {}) {
@@ -50,7 +50,7 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
     // lock-screen action).
     const onShow = () => document.visibilityState === "visible" && run();
     document.addEventListener("visibilitychange", onShow);
-    const unsubscribe = euclid.data.subscribe(collection, run);
+    const unsubscribe = euclid.data.onChange(collection, run);
     return () => {
       document.removeEventListener("visibilitychange", onShow);
       unsubscribe();
@@ -74,3 +74,18 @@ export function useMembers() {
   }, [ready]);
   return members;
 }
+
+/**
+ * Calls `onChange` whenever any of these collections changes, here or anywhere else (live, ADR-032). For data read
+ * another way, like through the app's server: `useLive(["polls", "votes"], refresh)`.
+ */
+export function useLive(collections: string[], onChange: () => void) {
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  const key = collections.join("\0");
+  useEffect(() => {
+    const offs = key.split("\0").map((c) => euclid.data.onChange(c, () => latest.current()));
+    return () => offs.forEach((off) => off());
+  }, [key]);
+}
+

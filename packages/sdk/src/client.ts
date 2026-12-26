@@ -189,6 +189,86 @@ export function createEuclid(opts: CreateOptions = {}) {
   const enc = encodeURIComponent;
   const changed = (collection: string) => collectionListeners.get(collection)?.forEach((l) => l());
 
+  // --- Live data (ADR-032) ---
+  // One WebSocket per running app, opened while anything is subscribed. The hub only says which collection changed;
+  // listeners refetch through the normal API. After a reconnect every listener refetches, so nothing is missed.
+  let socket: WebSocket | null = null;
+  let retries = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const changedRemotely = new Set<string>();
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+
+  // Changes arrive in bursts (a server writing several documents); refetch once per burst.
+  function remoteChange(collection: string) {
+    changedRemotely.add(collection);
+    flushTimer ??= setTimeout(() => {
+      flushTimer = null;
+      const list = changedRemotely.has("*") ? [...collectionListeners.keys()] : [...changedRemotely];
+      changedRemotely.clear();
+      list.forEach(changed);
+    }, 60);
+  }
+
+  async function connectLive() {
+    if (socket || !init || collectionListeners.size === 0 || hidden() || typeof WebSocket === "undefined") return;
+    const url = init.apiUrl.replace(/^http/, "ws") + "/v1/live";
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url, ["euclid", await authToken()]);
+    } catch {
+      return reconnectLater();
+    }
+    if (socket) return ws.close(); // another call connected while the token refreshed
+    socket = ws;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    ws.onopen = () => {
+      if (retries > 0) remoteChange("*"); // back after a drop: catch up
+      retries = 0;
+      ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 30_000);
+    };
+    ws.onmessage = (e) => {
+      if (e.data === "pong") return;
+      try {
+        const m = JSON.parse(String(e.data)) as { type?: string; collection?: string };
+        if (m.type === "change" && m.collection) remoteChange(m.collection);
+      } catch {}
+    };
+    ws.onclose = () => {
+      clearInterval(ping);
+      if (socket === ws) socket = null;
+      reconnectLater();
+    };
+  }
+
+  function reconnectLater() {
+    if (retryTimer || collectionListeners.size === 0 || hidden()) return;
+    const delay = Math.min(30_000, 1000 * 2 ** retries++);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void connectLive();
+    }, delay);
+  }
+
+  function disconnectLive() {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    const ws = socket;
+    socket = null;
+    ws?.close();
+  }
+
+  if (typeof document !== "undefined") {
+    // Phones drop sockets in the background anyway; reconnect (and catch up) when the app is back.
+    document.addEventListener("visibilitychange", () => {
+      if (hidden()) disconnectLive();
+      else {
+        retries = Math.max(retries, 1);
+        void connectLive();
+      }
+    });
+  }
+
   const data = {
     async insert<T extends Record<string, unknown>>(collection: string, doc: T) {
       const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, doc);
@@ -217,14 +297,24 @@ export function createEuclid(opts: CreateOptions = {}) {
     query<T = Record<string, unknown>>(collection: string, query: Query = {}) {
       return api<Page<T>>("POST", `/v1/data/${enc(collection)}/query`, query, true);
     },
-    /** Called whenever this client writes to the collection. Returns an unsubscribe function. */
-    subscribe(collection: string, listener: () => void) {
+    /**
+     * Called whenever the collection changes: written by this app, someone else, another device or the app's server.
+     * Refetch in the listener. Returns an unsubscribe function. `useQuery` does this for you.
+     */
+    onChange(collection: string, listener: () => void) {
       const set = collectionListeners.get(collection) ?? new Set();
       set.add(listener);
       collectionListeners.set(collection, set);
+      readyPromise.then(connectLive, () => {});
       return () => {
         set.delete(listener);
+        if (!set.size) collectionListeners.delete(collection);
+        if (!collectionListeners.size) disconnectLive();
       };
+    },
+    /** The old name for onChange. */
+    subscribe(collection: string, listener: () => void) {
+      return data.onChange(collection, listener);
     },
   };
 

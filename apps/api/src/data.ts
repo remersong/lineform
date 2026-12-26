@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAccount } from "./auth";
 import type { AppEnv, Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
+import { notifyChange } from "./live";
 import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
 
 export type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
@@ -68,6 +69,13 @@ async function accessMode(db: D1Database, claims: AppTokenClaims, collection: st
           .first<{ mode: AccessMode | null }>();
   if (!row?.mode) throw new ApiError(400, "unknown_collection", `Collection "${collection}" is not declared in euclid.json`);
   return row.mode;
+}
+
+// --- Live data (ADR-032): tell everyone with the app open that a collection changed ---
+
+/** "*" means everything (test data was reset). Runs after the response; never fails a write. */
+function changed(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, app: string, env: string, collection: string) {
+  c.executionCtx.waitUntil(notifyChange(c.env, app, env, collection));
 }
 
 // --- Documents ---
@@ -255,7 +263,7 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, q: z.i
 // An app's backend acts as the app: every document in its app and env, whatever the access mode. Scope (app, env,
 // manifest) is fixed by the API when it loads the isolate; collections must still be declared in euclid.json.
 
-export type ServerDataScope = { app: string; env: "prod" | "preview"; manifest: Manifest; owner: string };
+export type ServerDataScope = { app: string; env: "prod" | "preview"; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
 
 function serverCollection(scope: ServerDataScope, raw: string) {
   const collection = collectionName(raw);
@@ -293,22 +301,32 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     },
     async insert(collection: string, doc: unknown, options: { as?: string } = {}) {
       const text = checkData(DocData.parse(doc));
-      return toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), serverCollection(scope, collection), ulid(), text));
+      const c = serverCollection(scope, collection);
+      const out = toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), c, ulid(), text));
+      scope.onChange?.(c);
+      return out;
     },
     async set(collection: string, id: string, doc: unknown, options: { as?: string } = {}) {
       const c = serverCollection(scope, collection);
       const text = checkData(DocData.parse(doc));
-      if (await row(c, docId(id))) return toDoc(await replaceData(db, claimsFor(scope.owner), c, id, text));
-      return toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), c, id, text));
+      const out = (await row(c, docId(id)))
+        ? toDoc(await replaceData(db, claimsFor(scope.owner), c, id, text))
+        : toDoc(await insertDoc(db, claimsFor(await serverAuthor(db, scope, options.as)), c, id, text));
+      scope.onChange?.(c);
+      return out;
     },
     async update(collection: string, id: string, patch: unknown) {
       const c = serverCollection(scope, collection);
       const existing = await row(c, docId(id));
       if (!existing) throw notFound("No such document");
-      return toDoc(await replaceData(db, claimsFor(scope.owner), c, id, checkData({ ...JSON.parse(existing.data), ...DocData.parse(patch) })));
+      const out = toDoc(await replaceData(db, claimsFor(scope.owner), c, id, checkData({ ...JSON.parse(existing.data), ...DocData.parse(patch) })));
+      scope.onChange?.(c);
+      return out;
     },
     async remove(collection: string, id: string) {
-      await db.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?").bind(scope.app, scope.env, serverCollection(scope, collection), docId(id)).run();
+      const c = serverCollection(scope, collection);
+      await db.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?").bind(scope.app, scope.env, c, docId(id)).run();
+      scope.onChange?.(c);
     },
   };
 }
@@ -387,7 +405,9 @@ dataRoutes.post("/:collection", async (c) => {
   const mode = await accessMode(c.env.DB, claims, collection);
   if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
   const text = checkData(await parseJson(c.req.raw, DocData));
-  return c.json(toDoc(await insertDoc(c.env.DB, claims, collection, ulid(), text)), 201);
+  const doc = toDoc(await insertDoc(c.env.DB, claims, collection, ulid(), text));
+  changed(c, claims.app, claims.env, collection);
+  return c.json(doc, 201);
 });
 
 dataRoutes.get("/:collection/:id", async (c) => {
@@ -407,11 +427,15 @@ dataRoutes.put("/:collection/:id", async (c) => {
   const existing = await getRow(c.env.DB, claims, collection, id);
   if (!existing) {
     if (!canCreate(mode, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
-    return c.json(toDoc(await insertDoc(c.env.DB, claims, collection, id, text)), 201);
+    const doc = toDoc(await insertDoc(c.env.DB, claims, collection, id, text));
+    changed(c, claims.app, claims.env, collection);
+    return c.json(doc, 201);
   }
   if (!canReadAll(mode, claims.role) && existing.owner_id !== claims.sub) throw forbidden("That id belongs to someone else's document");
   if (!canModify(mode, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
-  return c.json(toDoc(await replaceData(c.env.DB, claims, collection, id, text)));
+  const doc = toDoc(await replaceData(c.env.DB, claims, collection, id, text));
+  changed(c, claims.app, claims.env, collection);
+  return c.json(doc);
 });
 
 dataRoutes.patch("/:collection/:id", async (c) => {
@@ -422,7 +446,9 @@ dataRoutes.patch("/:collection/:id", async (c) => {
   if (!canModify(mode, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't change this document");
   const patch = await parseJson(c.req.raw, DocData);
   const merged = { ...JSON.parse(row.data), ...patch };
-  return c.json(toDoc(await replaceData(c.env.DB, claims, collection, row.id, checkData(merged))));
+  const doc = toDoc(await replaceData(c.env.DB, claims, collection, row.id, checkData(merged)));
+  changed(c, claims.app, claims.env, collection);
+  return c.json(doc);
 });
 
 dataRoutes.delete("/:collection/:id", async (c) => {
@@ -434,6 +460,7 @@ dataRoutes.delete("/:collection/:id", async (c) => {
   await c.env.DB.prepare("delete from documents where app_id = ? and env = ? and collection = ? and id = ?")
     .bind(claims.app, claims.env, collection, row.id)
     .run();
+  changed(c, claims.app, claims.env, collection);
   return c.body(null, 204);
 });
 
@@ -556,15 +583,18 @@ dataViewerRoutes.put("/:appId/data/:collection/:id", async (c) => {
     .bind(appId, collection, id, c.get("account").id, text)
     .run();
   const row = await getRow(c.env.DB, { sub: "", app: appId, env: "preview", role: "owner", dep: "" }, collection, id);
+  changed(c, appId, "preview", collection);
   return c.json(toDoc(row!));
 });
 
 dataViewerRoutes.delete("/:appId/data/:collection/:id", async (c) => {
   const { appId, env } = await viewerApp(c);
   testDataOnly(env);
+  const collection = collectionName(c.req.param("collection"));
   await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview' and collection = ? and id = ?")
-    .bind(appId, collectionName(c.req.param("collection")), docId(c.req.param("id")))
+    .bind(appId, collection, docId(c.req.param("id")))
     .run();
+  changed(c, appId, "preview", collection);
   return c.body(null, 204);
 });
 
@@ -573,6 +603,7 @@ dataViewerRoutes.delete("/:appId/data", async (c) => {
   const { appId, env } = await viewerApp(c);
   testDataOnly(env);
   const r = await c.env.DB.prepare("delete from documents where app_id = ? and env = 'preview'").bind(appId).run();
+  changed(c, appId, "preview", "*");
   return c.json({ deleted: r.meta.changes ?? 0 });
 });
 

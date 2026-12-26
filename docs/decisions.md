@@ -34,6 +34,7 @@
 | 030 | Designed icons: a stored spec on the app, drawn by each shell on the fixed Euclid tile (rounded, bottom-right corner cut): a mark (Lucide glyph, letters in one of 8 bundled typefaces, smoothed drawing or photo), a layout (centered or bleed), a background fill (solid, gradient, dark, light), a mark color and a pattern (grid, circle, compass, vesica, none). Default: the app's first letter on a color seeded by its id, with the grid | Accepted (v3, 2026-12-24) |
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Accepted (2026-12-25) |
+| 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -409,4 +410,20 @@ services, and scheduled jobs. Running many people's server code safely needs one
 the isolate, the scoped Euclid object, outbound filtering and per-app limits. Builds and the bundle checks don't
 change. Lifting the 10 ms CPU limit also lets the server do work that had to happen on devices, though builds stay on
 devices for now. Local, on-device storage for an app's data is a later option (roadmap "Later").
+
+### ADR-032: Live data
+**Context.** Shared apps (Ballot, Nudge, family lists) should update on every screen when anyone changes something,
+without refreshing. Robert asked for it after trying Ballot on two devices.
+**Decision.** One hub per app and env: a Durable Object (`LiveHub`) holding the WebSockets of everyone who has the app
+open, using hibernation so idle connections cost nothing. The SDK opens one connection per running app (the app token
+rides in the WebSocket subprotocol, since browsers can't set headers), reconnects with backoff and when the app comes
+back to the foreground, and then tells every listener to refetch, so nothing is missed while disconnected. Every write
+(the data API, an app's server, the data viewer) tells the hub which collection changed. Messages carry only the
+collection name, never data: each device refetches through the normal access rules, so live updates can't leak a
+private document. `useQuery` subscribes to its collection automatically; `euclid.data.onChange` and `useLive` are for
+apps that read through their server. Polling was considered and rejected: laggy, and its cost grows with every open app.
+**Consequences.** Every existing app gets live updates without changes once the hub (iPhone) and SDK are updated.
+A connection outlives its token by at most the token's lifetime: the hub drops connections whose token has expired, and
+the SDK reconnects with a fresh one. Costs are per change (a Durable Object request per write and one message per
+connected device), included in Workers Paid at this scale.
 

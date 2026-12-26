@@ -1,3 +1,4 @@
+import { NAME } from "./brand";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Capabilities } from "@euclid/contracts";
@@ -65,10 +66,10 @@ const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.leng
  * people know. `appName` turns app ids into names where the viewer can see them.
  */
 export function CapabilityList({ capabilities: c, appName }: { capabilities: Capabilities; appName?: (id: string) => string | undefined }) {
-  if (!hasCapabilities(c)) return <p className="text-sm text-muted">Doesn't connect to anything outside Euclid.</p>;
+  if (!hasCapabilities(c)) return <p className="text-sm text-muted">Doesn't connect to anything outside {NAME}.</p>;
   const rows: [string, string][] = [];
   if (c.connects.length) rows.push(["Connects to", c.connects.map((h) => h.replace(/^\*\./, "")).join(", ")]);
-  if (c.services.length) rows.push(["Through Euclid", c.services.join(", ")]);
+  if (c.services.length) rows.push([`Through ${NAME}`, c.services.join(", ")]);
   if (c.reads.length) rows.push(["Reads data from", c.reads.map((id) => appName?.(id) ?? `another app (${id.slice(0, 8)})`).join(", ")]);
   if (c.device.includes("location")) rows.push(["Uses", "your location"]);
   return (

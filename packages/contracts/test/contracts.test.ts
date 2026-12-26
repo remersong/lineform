@@ -109,8 +109,8 @@ describe("integrations in the manifest", () => {
   });
 
   it("puts declared hosts in the CSP", () => {
-    expect(appCsp("https://api.test", ["api.mapbox.com"])).toContain("connect-src https://api.test https://api.mapbox.com");
-    expect(appCsp("https://api.test")).toContain("connect-src https://api.test;");
+    expect(appCsp("https://api.test", ["api.mapbox.com"])).toContain("connect-src https://api.test wss://api.test https://api.mapbox.com");
+    expect(appCsp("https://api.test")).toContain("connect-src https://api.test wss://api.test;");
     expect(appCsp("https://api.test", [], "inline")).toContain("script-src 'unsafe-inline'");
   });
 });

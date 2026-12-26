@@ -1,3 +1,4 @@
+import { NAME } from "../brand";
 import { Code, Download, Hammer, KeyRound, Play, RotateCcw, Rocket, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
@@ -254,7 +255,7 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
           {saved ? "Saved" : "Save"}
         </button>
       </form>
-      <p className="text-xs text-muted">Design the icon in the Euclid app on your iPhone: tap the app's icon in the library.</p>
+      <p className="text-xs text-muted">Design the icon in the {NAME} app on your iPhone: tap the app's icon in the library.</p>
     </section>
   );
 }
@@ -320,7 +321,7 @@ function Connections({ app, newest, onError }: { app: App; newest: Deployment | 
         <div className="space-y-2">
           <h3 className="text-xs font-medium tracking-wide text-muted uppercase">Keys</h3>
           <p className="text-sm text-muted">
-            Calls to these services go through Euclid, which adds your key. It never reaches anyone's device, and nobody can read it back,
+            Calls to these services go through {NAME}, which adds your key. It never reaches anyone's device, and nobody can read it back,
             including you.
           </p>
           <ul className="divide-y divide-line rounded-2xl border border-line">

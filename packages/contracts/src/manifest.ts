@@ -108,13 +108,15 @@ export const capabilitiesOf = (m: Partial<Manifest> | null | undefined): Capabil
 export function appCsp(apiOrigin: string, connects: readonly string[] = [], self: "'self'" | "inline" = "'self'") {
   const hosts = connects.map((h) => `https://${h}`).join(" ");
   const own = self === "inline" ? "" : "'self' ";
+  // Live data (ADR-032) is a WebSocket to the API, which CSP treats as its own scheme.
+  const live = apiOrigin.replace(/^http/, "ws");
   return [
     "default-src 'none'",
     self === "inline" ? "script-src 'unsafe-inline'" : "script-src 'self'",
     `style-src ${own}'unsafe-inline'`,
     `img-src ${own}data: blob:${hosts && ` ${hosts}`}`,
     `font-src ${own}data:`,
-    `connect-src ${apiOrigin}${hosts && ` ${hosts}`}`,
+    `connect-src ${apiOrigin} ${live}${hosts && ` ${hosts}`}`,
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",

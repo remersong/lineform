@@ -1,5 +1,6 @@
 // Docs: how to make Euclid apps, for people (Claude reads the same rules from the template's CLAUDE.md). Guides as pages
 // with their own list on the left; the UI kit page runs every component live in a phone-sized frame.
+import { NAME } from "../brand";
 import { previewDocument } from "@euclid/shell-kit";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -102,14 +103,14 @@ function Start() {
   const { newApp } = useWorkspace();
   return (
     <>
-      <P>A Euclid app is a small React app, with an optional backend. Euclid runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
+      <P>A {NAME} app is a small React app, with an optional backend. {NAME} runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
       <H>Make one with Claude</H>
-      <P>Add Euclid to Claude as a connector, then describe the app. Claude builds it, saves it as a new version and can make it live and share it.</P>
+      <P>Add {NAME} to Claude as a connector, then describe the app. Claude builds it, saves it as a new version and can make it live and share it.</P>
       <Code>{`${location.origin}/mcp`}</Code>
       <H>Make one on your computer</H>
       <P>
         <button onClick={newApp} className="font-semibold text-brand hover:underline">New app</button> → <b>Download the template</b>. It's a working app with data already wired up, plus a
-        <C>CLAUDE.md</C> so Claude Code knows the rules. Change it, then drop the folder or zip back into New app. It becomes version 1, which Euclid builds and you make live from the app page.
+        <C>CLAUDE.md</C> so Claude Code knows the rules. Change it, then drop the folder or zip back into New app. It becomes version 1, which {NAME} builds and you make live from the app page.
       </P>
       <P>If you use the terminal, the CLI does the same and keeps a folder in sync:</P>
       <Code lang="terminal">{`euclid create "Gym Tracker"
@@ -142,7 +143,7 @@ server/index.ts  the app's backend (optional)`}</Code>
     "machines": { "access": "readonly" }
   }
 }`}</Code>
-      <P><C>icon</C> is a Lucide icon name. Design a fancier icon in the Euclid app on iPhone: tap the app's icon in the library.</P>
+      <P><C>icon</C> is a Lucide icon name. Design a fancier icon in the {NAME} app on iPhone: tap the app's icon in the library.</P>
       <H>Screens fit the phone</H>
       <P>Apps don't scroll as a page. Build each screen with <C>Screen</C>, and put only the long part (a feed, a history) in a <C>Scroll</C>. See the <Link to="/docs/kit" className="font-semibold text-brand">UI kit</Link>.</P>
     </>
@@ -152,7 +153,7 @@ server/index.ts  the app's backend (optional)`}</Code>
 function Data() {
   return (
     <>
-      <P>Data lives in collections of JSON documents. Declare each one in <C>euclid.json</C> with who can see it; Euclid stores it and enforces the rule on every request.</P>
+      <P>Data lives in collections of JSON documents. Declare each one in <C>euclid.json</C> with who can see it; {NAME} stores it and enforces the rule on every request.</P>
       <Table
         head={["Access", "Who reads", "Who writes", "For"]}
         rows={[
@@ -175,7 +176,13 @@ export const useWorkouts = () =>
 export const logWorkout = (w: Workout) => euclid.data.insert("workouts", w);
 export const fixReps = (id: string, reps: number) => euclid.data.update("workouts", id, { reps });
 export const deleteWorkout = (id: string) => euclid.data.remove("workouts", id);`}</Code>
-      <P><C>useQuery</C> re-renders when the collection changes. Every document comes back with <C>id</C>, <C>ownerId</C>, <C>createdAt</C> and <C>updatedAt</C>.</P>
+      <P><C>useQuery</C> is live: it updates when the collection changes on anyone's device, without refreshing. Every document comes back with <C>id</C>, <C>ownerId</C>, <C>createdAt</C> and <C>updatedAt</C>.</P>
+      <H>Live updates</H>
+      <P>For data you read another way, like through your app's server, refetch when collections change anywhere:</P>
+      <Code lang="tsx">{`import { useLive } from "@euclid/sdk/react";
+
+useLive(["polls", "votes"], refresh);`}</Code>
+      <P>Euclid only says which collection changed, never what's in it, so live updates follow the same access rules as everything else.</P>
       <H>Queries</H>
       <Code lang="ts">{`const page = await euclid.data.query("workouts", {
   where: { machine: "Leg Press", weight: { gte: 150 } },  // eq, ne, gt, gte, lt, lte, in
@@ -194,7 +201,7 @@ export const deleteWorkout = (id: string) => euclid.data.remove("workouts", id);
 function Backend() {
   return (
     <>
-      <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. Euclid runs it in its own sandbox, never on people's phones. The template's server counts every note, which no phone can do because notes are private.</P>
+      <P>Put code that should run on a server in <C>server/index.ts</C>: totals or rules across everyone's data, checks before saving, work with keys. {NAME} runs it in its own sandbox, never on people's phones. The template's server counts every note, which no phone can do because notes are private.</P>
       <Code lang="server/index.ts">{`import { route, type Server } from "@euclid/server";
 
 export default {
@@ -217,7 +224,7 @@ const top = await res.json();`}</Code>
       <Table
         head={["", ""]}
         rows={[
-          [<C>ctx.user</C>, "who called: id, name and role, checked by Euclid"],
+          [<C>ctx.user</C>, `who called: id, name and role, checked by ${NAME}`],
           [<C>ctx.data</C>, "get, query, count, insert, set, update, remove: every document in the app, whatever the access mode"],
           [<C>ctx.params</C>, <>the <C>:name</C> parts of the path</>],
           [<C>fetch</C>, <>sites listed in <C>connects</C>, and <C>services</C> with their keys</>],
@@ -259,7 +266,7 @@ function Outside() {
       <Code lang="euclid.json">{`"connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"]`}</Code>
       <P>Then use <C>fetch</C> as usual.</P>
       <H>Services with a key</H>
-      <P>Declare the service, then add the key on the app page. Euclid keeps the key and adds it to each request, so it never reaches the app or anyone's phone.</P>
+      <P>Declare the service, then add the key on the app page. {NAME} keeps the key and adds it to each request, so it never reaches the app or anyone's phone.</P>
       <Code lang="euclid.json">{`"services": {
   "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
 }`}</Code>

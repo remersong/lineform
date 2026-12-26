@@ -44,7 +44,7 @@ struct PageBar: View {
         HStack {
             if let title { Text(title).font(.hub(size: 17, weight: .bold)) }
             Spacer()
-            Button("Done", action: done).font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.brand)
+            Button("Done", action: done).font(.hub(size: 16, weight: .semibold)).foregroundStyle(Color.brandText)
         }
         .padding(.horizontal, 20)
         .frame(height: 52)
@@ -152,7 +152,7 @@ struct AppSettingsView: View {
         defer { sharing = false }
         do {
             let link = try await session.api.createInvite(appId: app.id)
-            NativeUI.share(text: "Join \(app.name) on Euclid", url: link) { _ in }
+            NativeUI.share(text: "Join \(app.name) on \(Brand.name)", url: link) { _ in }
         } catch {
             self.error = error.localizedDescription
         }
@@ -197,10 +197,10 @@ struct FavoritesView: View {
                 UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 HStack(spacing: 5) {
-                    GlyphView(name: on ? "star" : "plus", size: 14, color: on ? .white : .brand)
+                    GlyphView(name: on ? "star" : "plus", size: 14, color: on ? .white : .brandText)
                     Text(on ? "Added" : "Add").font(.hub(size: 14, weight: .semibold))
                 }
-                .foregroundStyle(on ? Color.white : Color.brand)
+                .foregroundStyle(on ? Color.white : Color.brandText)
                 .padding(.horizontal, 12).frame(height: 32)
                 .background(on ? Color.brand : Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
@@ -361,12 +361,12 @@ struct ConnectionRows: View {
         let c = app.capabilities ?? Capabilities(connects: [], services: [], reads: [], device: [])
         let rows: [(String, String)] = [
             c.connects.isEmpty ? nil : ("Connects to", c.connects.map { $0.replacingOccurrences(of: "*.", with: "") }.joined(separator: ", ")),
-            c.services.isEmpty ? nil : ("Through Euclid", c.services.joined(separator: ", ")),
+            c.services.isEmpty ? nil : ("Through \(Brand.name)", c.services.joined(separator: ", ")),
             c.reads.isEmpty ? nil : ("Reads data from", c.reads.map { names[$0] ?? "another app" }.joined(separator: ", ")),
             c.device.contains("location") ? ("Uses", "your location") : nil,
         ].compactMap { $0 }
         if rows.isEmpty {
-            Text("Doesn't connect to anything outside Euclid.").font(.hub(size: 15)).foregroundStyle(.secondary)
+            Text("Doesn't connect to anything outside \(Brand.name).").font(.hub(size: 15)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
         } else {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in

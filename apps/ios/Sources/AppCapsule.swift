@@ -136,10 +136,10 @@ struct AppPanel: View {
                 host.presented = nil
             } label: {
                 HStack(spacing: 3) {
-                    GlyphView(name: "chevron-left", size: 16, color: .white)
+                    LogoMark(paint: .solid(.white), line: 32).frame(width: 18, height: 18).padding(.trailing, 3)
                     Text("Library").font(.hub(size: 15, weight: .bold)).foregroundStyle(.white)
                 }
-                .padding(.leading, 8).padding(.trailing, 13)
+                .padding(.leading, 11).padding(.trailing, 13)
                 .frame(height: 36)
                 .background(Color.brand, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .shadow(color: Color.brand.opacity(0.35), radius: 6, y: 3)
@@ -191,7 +191,7 @@ struct AppPanel: View {
         do {
             let link = try await session.api.createInvite(appId: app.summary.id)
             close()
-            NativeUI.share(text: "Join \(app.summary.name) on Euclid", url: link) { _ in }
+            NativeUI.share(text: "Join \(app.summary.name) on \(Brand.name)", url: link) { _ in }
         } catch {
             app.lastError = error.localizedDescription
         }

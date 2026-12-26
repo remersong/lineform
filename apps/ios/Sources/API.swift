@@ -244,6 +244,6 @@ final class API {
     /// hub fall back to saved copies).
     private static func transportError(_ error: Error) -> Error {
         if error is CancellationError || (error as? URLError)?.code == .cancelled { return CancellationError() }
-        return APIError(status: 0, code: "offline", message: "Can't reach Euclid. Check your connection.")
+        return APIError(status: 0, code: "offline", message: "Can't reach \(Brand.name). Check your connection.")
     }
 }

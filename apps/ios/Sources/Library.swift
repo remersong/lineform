@@ -5,8 +5,20 @@ import SwiftUI
 // with you arrive wrapped until you unwrap them.
 
 extension Color {
-    /// The hub's brand color: #bd4e0d unless you're trying another in Account (BrandColor).
-    static var brand: Color { Color(hex: BrandColor.current) ?? Color(red: 0xbd / 255, green: 0x4e / 255, blue: 0x0d / 255) }
+    /// The hub's brand color: the logo's vermilion unless you're trying another in Account (BrandColor).
+    static var brand: Color { Color(hex: BrandColor.current) ?? Color(red: 0xd4 / 255, green: 0x43 / 255, blue: 0x1b / 255) }
+    /// The brand color turned toward yellow and brighter, as the logo's gradient does: the light in the header.
+    static var brandWarm: Color { Color(uiColor: warm(UIColor(brand), 1)) }
+    /// The brand color for words on the hub's surfaces: a step warmer in dark mode, where the plain one is too dark.
+    static var brandText: Color {
+        let base = UIColor(brand)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? warm(base, 0.45) : base })
+    }
+    private static func warm(_ c: UIColor, _ amount: CGFloat) -> UIColor {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return UIColor(hue: (h + 0.065 * amount).truncatingRemainder(dividingBy: 1), saturation: s, brightness: min(1, b + 0.2 * amount), alpha: a)
+    }
     // The hub's surfaces are never plain white or gray: each is a little of the brand color, mixed into white (light
     // mode) or near-black (dark mode).
     /// The main background (the library sheet, settings pages).
@@ -17,7 +29,7 @@ extension Color {
     static var menu: Color { brandTint(light: 0.025, dark: 0.09) }
 
     private static func brandTint(light: Double, dark: Double) -> Color {
-        let n = Int(BrandColor.current.dropFirst(), radix: 16) ?? 0xbd4e0d
+        let n = Int(BrandColor.current.dropFirst(), radix: 16) ?? 0xd4431b
         let brand = (r: Double((n >> 16) & 255), g: Double((n >> 8) & 255), b: Double(n & 255))
         return Color(uiColor: UIColor { t in
             let (base, k) = t.userInterfaceStyle == .dark ? (17.0, dark) : (255.0, light)
@@ -66,7 +78,7 @@ struct LibraryView: View {
     /// How hidden content is right under the clock: faint at first, solid once you've scrolled on.
     private var edgeHidden: Double { min(1, 0.6 * docking + 0.4 * settled) }
     /// The brand color, blended toward the library's as the sheet docks.
-    private var topColor: some View { ZStack { Color.brand; Color.library.opacity(docking) } }
+    private var topColor: some View { ZStack { BrandField(); Color.library.opacity(docking) } }
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var host: AppHost
@@ -122,7 +134,8 @@ struct LibraryView: View {
                         if !previews.isEmpty { previewStrip(previews) }
                         gallery(apps)
                     } else if error == nil {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                        LogoDrawing(loops: true).frame(width: 64, height: 64).frame(maxWidth: .infinity).padding(.top, 90)
+                            .accessibilityElement().accessibilityLabel("Loading your apps")
                     }
                 }
                 .padding(.horizontal, 20)
@@ -255,7 +268,9 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var titleRow: some View {
-            Text("Library").font(.hub(size: 30, weight: .heavy)).kerning(-0.8).foregroundStyle(.white)
+            LogoMark(paint: .solid(.white), line: 30).frame(width: 32, height: 32).padding(.trailing, 3)
+            Text(Brand.name).font(.hub(size: 28, weight: .heavy)).kerning(-0.8).foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { showAccount = true } label: {
                 Text(String((session.me?.displayName ?? session.me?.email ?? "?").prefix(1)).uppercased())
@@ -293,6 +308,7 @@ struct LibraryView: View {
 
         if all.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
+                LogoDrawing().frame(width: 72, height: 72).padding(.bottom, 10)
                 Text("No apps yet").font(.hub(.title3).bold())
                 Text("Make one with the desktop app, the web editor, or `euclid create`. Apps people share with you show up here too.")
                     .font(.hub(.subheadline)).foregroundStyle(.secondary)
