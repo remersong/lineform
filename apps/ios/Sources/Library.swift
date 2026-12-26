@@ -112,6 +112,7 @@ struct LibraryView: View {
     @State private var page = HubPageID.library
     @State private var pagesOpen = false
     @State private var requests: [AppRequest]?
+    @State private var fromPeople = 0
     @State private var refreshing = false
     @State private var refreshes = 0
     struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
@@ -147,7 +148,7 @@ struct LibraryView: View {
                     notices
                     switch page {
                     case .requests: RequestsPage(apps: all, requests: requests, reload: loadRequests)
-                    case .people: PeoplePage(apps: all, refresh: refreshes)
+                    case .people: PeoplePage(apps: all, refresh: refreshes, waiting: $fromPeople)
                     case .ideas: IdeasPage(refresh: refreshes)
                     case .library: if let apps {
                         let previews = all.filter { Self.recentPreview($0.devBuild) }
@@ -274,8 +275,7 @@ struct LibraryView: View {
     private var header: some View {
         let library = all
         return HubHeader(
-            page: $page, open: $pagesOpen, waiting: waiting,
-            initial: String((session.me?.displayName ?? session.me?.email ?? "?").prefix(1)).uppercased(),
+            page: $page, open: $pagesOpen, waiting: waiting, fromPeople: fromPeople, me: session.me,
             favorites: state.favorites.compactMap { id in library.first { $0.id == id } },
             pull: max(0, -scrolled), refreshing: refreshing,
             onOpenApp: { app in Task { await host.open(app, session: session) } },
@@ -290,6 +290,7 @@ struct LibraryView: View {
 
     private func loadRequests() async {
         if let fresh = try? await session.api.requests() { requests = fresh }
+        if page != .people, let people = try? await session.api.friends() { fromPeople = people.waiting }
     }
 
     private var statusStyle: UIStatusBarStyle { headerGone ? (colorScheme == .dark ? .lightContent : .darkContent) : .lightContent }
@@ -430,7 +431,7 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, pages, page:<name>, bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, profile:<person id>, pages, page:<name>, bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
@@ -440,6 +441,7 @@ struct LibraryView: View {
             if parts[0] == "settings", let app { settingsFor = app }
             if parts[0] == "account" { showAccount = true }
             if parts[0] == "pages" { pagesOpen = true }
+            if parts[0] == "profile", parts.count > 1 { ProfilePage.open(parts[1]) }
             if parts[0] == "page", parts.count > 1 { page = HubPageID.allCases.first { $0.rawValue.lowercased() == parts[1] } ?? .library }
             if parts[0] == "favorites" {
                 if parts.count > 1, parts[1] == "seed" { state.setFavorites(all.filter { $0.liveDeploymentId != nil }.prefix(3).map(\.id)) }

@@ -29,11 +29,17 @@ collection (`notes`) and a `shared` one (`board`, with who wrote each note); ren
   }
 }
 ```
-Collection names: lowercase letters, digits and `_`, starting with a letter. Access modes:
-- `private`: each user sees only their own documents.
-- `shared`: all members read everything; members change their own; admins change anything.
-- `collect`: members create and see their own; admins see and change everything (forms, submissions).
-- `readonly`: everyone reads; only admins write.
+Collection names: lowercase letters, digits and `_`, starting with a letter. Each says who sees its items:
+- `"access": "private"`: only the person who added it.
+- `"access": "shared"`: everyone in the app (or their group, or their friends: see People and sharing).
+- `"access": "sent"`: the person who added it and the people they send it to.
+- `"on": "<collection>"` instead of `access`: whoever can see the item it's on, like a comment on a photo.
+- `"access": "collect"`: people add and see their own; admins see and change everything (forms, submissions).
+- `"access": "readonly"`: everyone reads; only admins write.
+
+People change only what they added (admins can change anything `shared`, except in "friends" apps). Add
+`"edit": "anyone"` to a `shared`, `sent` or `on` collection to let anyone who sees an item change it, like ticking off
+someone else's chore.
 
 ## Talking to the outside world (no permission prompts; people see the list in the app's info)
 - **Public APIs without a secret key** (OpenStreetMap, open weather/transit data): list the hostnames in
@@ -81,15 +87,17 @@ export default {
 ```
 From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "POST", body: JSON.stringify(…) }`).
 - `ctx.user` is who called (`{ id, name, role }`), verified by Euclid. `ctx.params` holds `:name` parts of the path.
-  In `"sharing": "spaces"` apps, `ctx.space` is the caller's space (`{ id }`) and `ctx.data` stays inside it.
-- **Custom sharing rules without your own tables:** `ctx.members()`; `ctx.spaces.list/create/add/remove/rename`
-  (a space per project, moving people between spaces); `ctx.invites.create({ code: true, needsApproval: true })`
+  In `"sharing": "groups"` apps, `ctx.group` is the caller's group (`{ id }`) and `ctx.data` stays inside it.
+- **Your own sharing rules:** `ctx.members()`; `ctx.groups.list/create/add/remove/rename`
+  (a group per project, moving people between groups); `ctx.invites.create({ code: true, needsApproval: true })`
   (join with a code people type on their People page, "ask to join"), then `ctx.invites.requests()` and
-  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` and `ctx.people.connections(id)`. People only join through invites they accept, and it all
-  shows in Lineform's own People pages.
+  `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` (Lineform tells them both), `ctx.people.connections(id)`
+  and `ctx.people.blocked(id)` (who to keep apart from someone; don't tell them). People only join through invites they
+  accept, and it all shows in Lineform's own People pages.
 - `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
-  Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
+  When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
+  may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
   app's owner. Collections must still be declared in euclid.json.
 - `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
   `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Euclid adds the owner's key on the way out, so the key never
@@ -148,52 +156,79 @@ From the app: `const res = await euclid.server.fetch("/tally")` (or `{ method: "
 
 ## People and sharing
 People never sign up inside an app: their Lineform account is the sign-in, and `euclid.user` is always there. Lineform
-keeps who's in the app and who's connected with whom; you never build tables, invites or accounts for it.
+keeps who's in the app, their groups and who's connected with whom, and shows the invite and people screens. It checks
+every read and write, so queries return only what the person may see: don't filter for permission in the app.
 
-**1. Pick what kind of app it is** with `"sharing"` in euclid.json:
+**`"sharing"` in euclid.json says who `shared` means:**
 
-| `"sharing"` | Who sees `shared` collections | Joining connects you with | For |
-|---|---|---|---|
-| `"together"` (default) | everyone in the app | everyone in it | a family list, a group's polls |
-| `"community"` | everyone in the app | whoever shared it with you | an open, growing community |
-| `"circles"` | you, and people you're connected with **in this app** | whoever shared it with you | a closed community: people connect inside the app to see each other's posts |
-| `"spaces"` | everyone in the same space; each space has its own people and data | everyone in the space | many separate groups, like each household's grocery list |
-| `"solo"` | just you (it can't be shared) | nobody | journals, trackers |
+| `"sharing"` | `shared` items are seen by | For |
+|---|---|---|
+| `"everyone"` (default) | everyone who has the app | polls, a club, a feed for five friends |
+| `"groups"` | the people in your group; each group has its own people and data | a household, a team, a trip |
+| `"friends"` | you and the people you're connected with **in this app** | social apps, messaging |
 
-The code is the same in every mode: read and write with the SDK as usual, and Lineform decides what each person
-sees. `private`, `collect` and `readonly` collections work the same everywhere. Fine-tune with an object instead:
-`{ "groups": "one" | "spaces", "see": "everyone" | "connections", "connect": "everyone" | "sharer" | "none",
-"invite": "everyone" | "admins", "choose": ["sharer", "joiner"] }`. With `choose`, Lineform asks instead of deciding:
-the person sharing picks "everyone here" or "just me", and the person joining ticks who else to connect with.
+An app that's just for one person needs no setting: make its collections `private`.
 
-**2. Let people add and connect inside the app.** `const people = useMembers()` (or `await euclid.members()`) gives
-`[{ id, name, role, isYou, connection }]`, where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
-`"incoming"` (they asked) or `"none"`, and `id` matches documents' `ownerId`. It refreshes by itself when people join,
-leave or connect. Then pick how much of the screen you draw:
-- **Lineform's screen, one call:** `euclid.people.open()` shows everyone in the app, requests to answer, Connect
-  buttons and Add people. `euclid.people.invite()` opens just "Add people" (connections to add, or a link/code).
-- **Lineform's screens in your words:** all of these take `{ title, message }`, and use your app's color:
-  `euclid.people.open({ title: "Your club", message: "Connect to see each other's picks." })`. Also
-  `euclid.people.connect(id, { title, message })` (asks after a confirmation) and
-  `const [who] = await euclid.people.pick({ title: "Assign to" })` (choose someone; `[]` if cancelled;
-  `include: "connections"` also offers the person's Lineform connections, who join when picked).
-- **Your own screen, no Lineform UI:** draw the list from `useMembers()` and call `await euclid.people.request(id)`
-  (→ `"requested"`, or `"connected"` if they'd asked you), `accept(id)`, `decline(id)` and `disconnect(id)` (in this app
-  only). They act at once; Lineform shows a short notice like "Connected with Sam" so nothing happens unseen.
-  `await euclid.people.requests()` gives `{ incoming, outgoing }` made in this app.
+**Comments and replies** go in a collection with `"on"`. Whoever sees the item sees everything on it, and deleting it
+deletes them. It can chain (likes on comments on photos):
+```ts
+// "photos": { "access": "shared" }, "comments": { "on": "photos" }
+await euclid.data.insert("comments", { text }, { on: photo.id });
+const { data: comments } = useQuery("comments", { where: { on: photo.id } });   // each has .on
+```
+**Messages** use `"sent"`, with the messages themselves on the chat:
+```ts
+// "chats": { "access": "sent" }, "messages": { "on": "chats" }
+const people = await euclid.people.pick({ title: "New chat", multiple: true });   // [] if cancelled
+const chat = await euclid.data.insert("chats", { title }, { to: people.map((p) => p.id) });   // .to lists them
+await euclid.data.insert("messages", { text }, { on: chat.id });
+```
+You can send to friends (in a "friends" app), your group, or anyone in an "everyone" app; others are refused with a 403.
+The author changes who it's sent to with `update("chats", chat.id, {}, { to: [...] })`. Anyone else can only take
+themselves off, by passing the list without them.
 
-Any member can add people unless `"invite": "admins"`. In `shared` collections people change only their own
-documents, so record replies or reactions as new documents rather than editing someone else's. To let people address
-each other, store the other person's `id` in a document (e.g. `{ to: id, text }`).
+**Getting connected** ("friends" apps only): sharing the app connects the two people unless either turns that off, an
+invite link or QR code connects people who already have it, and people can ask each other inside the app. Connections
+don't pass along: if you share with Joe and Joe shares with Eva, you and Eva aren't connected.
 
-**Spaces:** a personal space is made the first time someone opens the app, and the app only ever sees the current
-space (data, members, live updates, `ctx.data`). `euclid.space` is `{ id, name }`; offer a switcher with
-`await euclid.spaces.list()` (`[{ id, name, people, current }]`), `await euclid.spaces.create(name)` and
-`await euclid.spaces.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current space, or
-shares the app so the other person gets a space of their own. See `examples/pantry`.
+**Finding people** ("friends" apps): `useMembers()` and Lineform's screens show only the person's friends and requests,
+and whoever is behind something they can see (a comment on a friend's photo). Don't expect the whole app. Add
+`"findPeople": "suggestions"` to euclid.json for friends of friends too (those have `mutual`, how many friends in common),
+or `"everyone"` for the full list. Only turn these on if the person you're building for asks for it. An "everyone" app can
+hide its list with `"findPeople": "none"`.
 
-**On your server**, `ctx.data` sees every document whatever the mode, so a server that hands out circles data should
-filter it with `await ctx.people.connections(ctx.user.id)` (who they're connected with in this app).
+**Blocking and reporting** are built in: Lineform's people screen has both on every person, and queries already leave out
+people who blocked each other (except in what a group shares). In apps where people see posts or messages from others, put
+Report in the item's menu: `await euclid.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to
+the app's owner and admins, on their Requests page.
+
+**People screens,** from least work to most control:
+- **Lineform's screen:** `euclid.people.open()` shows the people they can see, requests to answer (in "friends" apps) and Add people.
+  `euclid.people.invite()` opens just Add people. Every app that's shared should have a button for one of these.
+- **In your words:** they take `{ title, message }` and use your app's color:
+  `euclid.people.open({ title: "Your circle", message: "Connect to see each other's picks." })`.
+- **Your own screen:** `const people = useMembers()` (or `await euclid.members()`) gives
+  `[{ id, name, role, isYou, connection }]`, where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
+  `"incoming"` (they asked) or `"none"`, and `id` matches documents' `ownerId`. It refreshes by itself. Call
+  `await euclid.people.request(id)`, `accept(id)`, `decline(id)` and `disconnect(id)`; Lineform shows a short notice.
+- **Pictures:** each person has `picture` (also `euclid.user.picture`): an address for an `<img>`, or null or missing. Always
+  fall back to their initial: `p.picture ? <img src={p.picture} alt="" className="size-9 rounded-full object-cover" /> :
+  <span className="grid size-9 place-items-center rounded-full bg-black/10 font-semibold">{p.name[0]}</span>`.
+- **Lineform friends** are separate from connections in your app, and your app isn't told about them.
+- **Choosing someone** ("Assign to", "Send to"): `const [who] = await euclid.people.pick({ title: "Assign to" })`.
+
+**Groups:** the first time someone opens the app they get a group of their own, and the app only ever sees the current
+group (data, members, live updates, `ctx.data`). `euclid.group` is `{ id, name }`; offer a switcher with
+`await euclid.groups.list()` (`[{ id, name, people, current }]`), `await euclid.groups.create(name)` and
+`await euclid.groups.open(id)` (reloads the app there). `euclid.people.invite()` invites to the current group, or shares
+the app so the other person gets a group of their own. See `examples/pantry`.
+
+**When these don't fit** (each post picks its own audience, public and private accounts), keep the data `private` and let
+the app's server decide who gets what, using `ctx.people.connections(id)` if you want Lineform's connections, or your own
+collections if you don't. Leave out `ctx.people.blocked(id)`, which such rules have to do themselves.
+
+Older apps may use `"together"`, `"spaces"`, `"circles"`, `euclid.space(s)` and `ctx.space(s)`: the old names of
+`"everyone"`, `"groups"`, `"friends"`, `euclid.group(s)` and `ctx.group(s)`.
 
 ## Reminders (iPhone)
 Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;

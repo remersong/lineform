@@ -18,7 +18,14 @@ struct Capabilities: Codable, Hashable {
     let device: [String]
 }
 
-struct Me: Decodable { let id: String; let email: String; let displayName: String? }
+struct Me: Decodable {
+    let id: String; let email: String; let displayName: String?
+    let about: String?; let picture: String?
+    /// Whether apps show on your profile; nil until you've chosen (none do).
+    let showApps: Bool?
+    let friendRequests: Bool?
+    var name: String { displayName ?? String(email.prefix { $0 != "@" }) }
+}
 
 struct AppSummary: Codable, Identifiable, Hashable {
     let id: String
@@ -87,7 +94,7 @@ struct LaunchResponse: Decodable {
     let capabilities: Capabilities?
     let appToken: String
     let appTokenExpiresAt: String
-    /// Apps with "sharing": "spaces" (ADR-033): the space this session is in.
+    /// Apps with "sharing": "groups" (ADR-034): the group this session is in.
     let space: SpaceRef?
 }
 
@@ -110,7 +117,7 @@ final class API {
         self.token = token
     }
 
-    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, bearer: String? = nil, timeout: TimeInterval = 15) async throws -> T {
+    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, raw: Data? = nil, bearer: String? = nil, timeout: TimeInterval = 15) async throws -> T {
         // appendingPathComponent would escape a query string's "?".
         let url = path.contains("?") ? URL(string: baseURL.absoluteString.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + path)! : baseURL.appendingPathComponent(path)
         var req = URLRequest(url: url)
@@ -121,6 +128,7 @@ final class API {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        if let raw { req.httpBody = raw }
         let (data, res): (Data, URLResponse)
         do {
             (data, res) = try await URLSession.shared.data(for: req)
@@ -163,9 +171,9 @@ final class API {
     }
 
     /// Joins an app with an invite link's token. `pending`: the invite needs approval, so this asked to join instead.
-    func acceptInvite(token: String) async throws -> (appId: String, pending: Bool) {
+    func acceptInvite(token: String, connectUs: Bool = true) async throws -> (appId: String, pending: Bool) {
         struct Accepted: Decodable { let appId: String; let pending: Bool? }
-        let r: Accepted = try await send("POST", "/v1/invites/\(token)/accept", body: [:])
+        let r: Accepted = try await send("POST", "/v1/invites/\(token)/accept", body: ["connectUs": connectUs])
         return (r.appId, r.pending ?? false)
     }
     func deleteApp(id: String) async throws { let _: AnyCodable? = try? await send("DELETE", "/v1/apps/\(id)") }

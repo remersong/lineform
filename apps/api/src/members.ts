@@ -2,13 +2,17 @@
 // can change anything), member (uses the app; access modes decide what they see). docs/api.md
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { appSharing, areConnected, assertCanShare, connectionStatuses, connectOnJoin } from "./connections";
+import { sharingOf } from "@euclid/contracts";
+import { isBlocked } from "./blocks";
+import { appSharing, assertCanShare, connectOnJoin, liveManifest, requestConnection } from "./connections";
+import { peopleFor } from "./people";
+import { areFriends } from "./friends";
 import { answerJoinRequest, createInvite, findInvite, inviteView, joinRequests, joinWithInvite, type JoinResult } from "./invites";
 import { notifyPeople } from "./live";
 import { addToSpace, requireSpace, sessionSpace, spaceRole, type Space } from "./spaces";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
-import { requireAppToken, type DataEnv } from "./data";
+import { manifestFor, requireAppToken, type DataEnv } from "./data";
 import { cors } from "hono/cors";
 import type { AppEnv } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
@@ -45,38 +49,48 @@ memberRoutes.get("/:appId/members", async (c) => {
 memberRoutes.post("/:appId/members", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   const me = c.get("account").id;
-  // By email, or by one of your connections (sharing with someone you know is one tap).
+  // By email, or one of your friends in a tap.
   const body = await parseJson(
     c.req.raw,
     z.union([
-      z.object({ email: z.email().transform((e) => e.toLowerCase()), role: Role, spaceId: z.string().max(64).optional() }),
-      z.object({ accountId: z.string().min(1), role: Role, spaceId: z.string().max(64).optional() }),
+      z.object({ email: z.email().transform((e) => e.toLowerCase()), role: Role, spaceId: z.string().max(64).optional(), connectUs: z.boolean().optional() }),
+      z.object({ accountId: z.string().min(1), role: Role, spaceId: z.string().max(64).optional(), connectUs: z.boolean().optional() }),
     ]),
   );
   const role = body.role;
-  const space = (await appSharing(c.env.DB, app.id)).groups === "spaces" ? await spaceForRequest(c.env.DB, app.id, me, body.spaceId) : null;
+  const rules = await appSharing(c.env.DB, app.id);
+  const space = rules.groups === "spaces" ? await spaceForRequest(c.env.DB, app.id, me, body.spaceId) : null;
   await requireCanInvite(c.env.DB, app, role, space);
   let account: { id: string } | null;
   if ("accountId" in body) {
-    if (!(await areConnected(c.env.DB, me, body.accountId))) throw notFound("Not one of your connections");
+    if (!(await areFriends(c.env.DB, me, body.accountId))) throw notFound("Not one of your friends");
     account = { id: body.accountId };
   } else {
     account = await c.env.DB.prepare("select id from accounts where lower(email) = ?").bind(body.email).first<{ id: string }>();
     if (!account) throw notFound("No account with that email yet. Send them an invite link instead.");
   }
+  if (await isBlocked(c.env.DB, me, account.id)) throw notFound("They can't be added directly. Send them an invite link instead.");
+  // Someone removed over a report comes back only if the app's owner or an admin adds them.
+  if (app.role === "member" && (await c.env.DB.prepare("select 1 from app_bans where app_id = ? and account_id = ?").bind(app.id, account.id).first())) throw forbidden("They were removed from this app");
+  await c.env.DB.prepare("delete from app_bans where app_id = ? and account_id = ?").bind(app.id, account.id).run();
+  const friends = rules.see === "connections";
   if (space) {
     if (await spaceRole(c.env.DB, space.id, account.id)) throw new ApiError(409, "conflict", `They're already in ${space.name}`);
     await addToSpace(c.env.DB, app.id, space.id, account.id, role);
     await connectOnJoin(c.env.DB, app.id, account.id, me, space.id);
     c.executionCtx.waitUntil(notifyPeople(c.env, app.id, space.id));
-    return c.json({ members: await listMembers(c.env.DB, app.id) }, 201);
+    return c.json(app.role === "member" ? { added: true } : { members: await listMembers(c.env.DB, app.id) }, 201); // the list has emails
   }
   const existing = await c.env.DB.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, account.id).first<{ role: string }>();
-  if (existing) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
-  await c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(app.id, account.id, role).run();
-  await connectOnJoin(c.env.DB, app.id, account.id, me);
+  // In a "friends" app a member can't see who else has it, so they get the same answer either way, and the same request goes out.
+  const quiet = friends && app.role === "member";
+  if (existing && !quiet) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
+  if (!existing) await c.env.DB.prepare("insert into app_members (app_id, account_id, role) values (?, ?, ?)").bind(app.id, account.id, role).run();
+  // Added without being asked, so in a friends app they get a request to connect rather than a connection.
+  if (!existing) await connectOnJoin(c.env.DB, app.id, account.id, me, undefined, { connectUs: false });
+  if (friends && body.connectUs !== false) await requestConnection(c.env.DB, me, account.id, app.id);
   c.executionCtx.waitUntil(notifyPeople(c.env, app.id));
-  return c.json({ members: await listMembers(c.env.DB, app.id) }, 201);
+  return c.json(app.role === "member" ? { added: true } : { members: await listMembers(c.env.DB, app.id) }, 201); // the list has emails
 });
 
 memberRoutes.patch("/:appId/members/:accountId", async (c) => {
@@ -108,46 +122,28 @@ memberRoutes.delete("/:appId/members/:accountId", async (c) => {
  * Bringing people in: owners and admins can add anyone in any role; other members can add members when the app lets
  * everyone invite ("sharing" → invite, the default). Solo apps can't be shared with members at all.
  */
-async function requireCanInvite(db: D1Database, app: { id: string; role: string }, role: "admin" | "member", space?: Space | null) {
+export async function requireCanInvite(db: D1Database, app: { id: string; role: string }, role: "admin" | "member", space?: Space | null) {
   await assertCanShare(db, app.id, role);
   const mine = space ? space.role : app.role;
   if (mine === "owner" || mine === "admin") return;
   if (role !== "member" || (await appSharing(db, app.id)).invite !== "everyone") throw forbidden("Only the app's owners and admins can add people");
 }
 
-/** Everyone in the app, or in one space of a "spaces" app. */
-async function peopleIn(db: D1Database, appId: string, me: string, spaceId?: string) {
-  const { results } = await db
-    .prepare(
-      spaceId
-        ? `select m.account_id, a.display_name, a.email, m.role from space_members m join accounts a on a.id = m.account_id
-           where m.space_id = ? order by m.added_at`
-        : `select m.account_id, a.display_name, a.email, m.role from app_members m join accounts a on a.id = m.account_id
-           where m.app_id = ? order by m.added_at`,
-    )
-    .bind(spaceId ?? appId)
-    .all<{ account_id: string; display_name: string | null; email: string; role: string }>();
-  const status = await connectionStatuses(db, me, results.map((r) => r.account_id), appId);
-  return results.map((r) => ({
-    id: r.account_id,
-    name: r.display_name?.trim() || r.email.split("@")[0]!,
-    role: r.role,
-    isYou: r.account_id === me,
-    connection: status[r.account_id]!,
-  }));
-}
-
-/** Everyone in the app, with how you stand with each (for any member: no emails). Used by the shell's people screens. */
+/** The people someone can see in the app (people.ts), with how they stand with each: no emails. Used by the shell's people screens. */
 memberRoutes.get("/:appId/people", async (c) => {
   const me = c.get("account").id;
   const app = await appForMember(c.env.DB, c.req.param("appId"), me);
-  const rules = await appSharing(c.env.DB, app.id);
+  const manifest = await liveManifest(c.env.DB, app.id);
+  const rules = sharingOf(manifest);
   // "spaces" apps: the space asked for (?space=), else the one the person is in now.
   const space = rules.groups === "spaces" ? await spaceForRequest(c.env.DB, app.id, me, c.req.query("space")) : null;
   const role = space ? space.role : app.role;
   return c.json({
-    people: await peopleIn(c.env.DB, app.id, me, space?.id),
+    people: await peopleFor(c.env.DB, { app: app.id, env: "prod", sub: me, role, space: space?.id }, rules, manifest, { friends: true, requestUrl: c.req.url }),
     canInvite: rules.groups !== "none" && (role === "owner" || role === "admin" || rules.invite === "everyone"),
+    /** Whether connecting means something in this app: its people screen offers it, and its invites have "Connect us". */
+    connections: rules.inApp,
+    connectUs: rules.see === "connections",
     /** With "choose": ["sharer"], invites can say whether joining connects with everyone or just the sharer. */
     sharerChooses: rules.choose.includes("sharer") && rules.connect !== "none",
     ...(space && { space: { id: space.id, name: space.name } }),
@@ -182,7 +178,8 @@ appMemberRoutes.get("/requests", async (c) => {
 appMemberRoutes.get("/", async (c) => {
   const claims = c.get("claims");
   // connection: how the person using the app stands with each member ("connected", "requested", …).
-  return c.json({ members: await peopleIn(c.env.DB, claims.app, claims.sub, claims.space) });
+  const manifest = await manifestFor(c.env.DB, claims);
+  return c.json({ members: await peopleFor(c.env.DB, claims, sharingOf(manifest), manifest, { requestUrl: c.req.url }) });
 });
 
 // --- Invite links (invites.ts) ---
@@ -202,6 +199,7 @@ memberRoutes.post("/:appId/invites", async (c) => {
       spaceId: z.string().max(64).optional(),
       ownSpace: z.boolean().optional(),
       connect: z.enum(["everyone", "sharer"]).optional(),
+      connectUs: z.boolean().optional(),
       code: z.boolean().optional(),
       needsApproval: z.boolean().optional(),
     }),
@@ -241,7 +239,7 @@ async function requestScope(db: D1Database, app: Awaited<ReturnType<typeof appFo
   if (spaceId && (app.role === "owner" || app.role === "admin")) return spaceId; // app owners and admins can answer any
   if (spaceId) {
     const space = await requireSpace(db, app.id, spaceId, me);
-    if (space.role === "member") throw forbidden("Only the space's owner and admins can let people in");
+    if (space.role === "member") throw forbidden("Only the group's owner and admins can let people in");
     return space.id;
   }
   requireAdmin(app);
@@ -269,7 +267,7 @@ memberRoutes.post("/:appId/join-requests/:requestId", async (c) => {
 export const inviteRoutes = new Hono<AppEnv>();
 inviteRoutes.use("*", requireAccount);
 
-const Accept = z.object({ connectWith: z.array(z.string().max(64)).max(100).optional() });
+const Accept = z.object({ connectUs: z.boolean().optional(), connectWith: z.array(z.string().max(64)).max(100).optional() });
 /** The body is optional (older shells send none). */
 async function joinBody(raw: Request): Promise<z.infer<typeof Accept>> {
   const text = await raw.text();
@@ -281,28 +279,28 @@ async function joinBody(raw: Request): Promise<z.infer<typeof Accept>> {
     throw invalid("The body must be JSON");
   }
   const parsed = Accept.safeParse(json);
-  if (!parsed.success) throw invalid("connectWith must be a list of account ids");
+  if (!parsed.success) throw invalid("connectUs must be true or false, and connectWith a list of account ids");
   return parsed.data;
 }
 
 inviteRoutes.get("/code/:code", async (c) => c.json(await inviteView(c.env.DB, await findInvite(c.env.DB, { code: c.req.param("code") }), c.get("account").id)));
 inviteRoutes.post("/code/:code/accept", async (c) => {
-  const { connectWith } = await joinBody(c.req.raw);
-  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { code: c.req.param("code") }), c.get("account").id, connectWith);
+  const choice = await joinBody(c.req.raw);
+  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { code: c.req.param("code") }), c.get("account").id, choice);
   return joined(c, r);
 });
 
 inviteRoutes.get("/:token", async (c) => c.json(await inviteView(c.env.DB, await findInvite(c.env.DB, { token: c.req.param("token") }), c.get("account").id)));
 inviteRoutes.post("/:token/accept", async (c) => {
-  const { connectWith } = await joinBody(c.req.raw);
-  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { token: c.req.param("token") }), c.get("account").id, connectWith);
+  const choice = await joinBody(c.req.raw);
+  const r = await joinWithInvite(c.env, c.executionCtx, await findInvite(c.env.DB, { token: c.req.param("token") }), c.get("account").id, choice);
   return joined(c, r);
 });
 
 /** The old shape (appId, role, alreadyIn), plus spaceId and pending for invites that need approval. */
 function joined(c: Context<AppEnv>, r: JoinResult) {
   if (r.status === "pending") return c.json({ appId: r.appId, pending: true, requestId: r.requestId }, 202);
-  return c.json({ appId: r.appId, role: r.role, alreadyIn: r.status === "already", ...(r.spaceId && { spaceId: r.spaceId }) }, r.status === "joined" ? 201 : 200);
+  return c.json({ appId: r.appId, role: r.role, alreadyIn: r.status === "already", ...(r.spaceId && { spaceId: r.spaceId }), ...(r.status === "already" && r.connected && { connected: true }) }, r.status === "joined" ? 201 : 200);
 }
 
 /** Requests to join any app (or space) you can let people into, for the People pages (mounted at /v1/join-requests). */

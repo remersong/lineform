@@ -5,6 +5,7 @@ import type {
   ConnectReply,
   InviteReply,
   PeopleReply,
+  ReportReply,
   PickedPerson,
   SheetText,
   ShareReply,
@@ -42,14 +43,20 @@ type Scalar = string | number | boolean | null;
 export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
 export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
 export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
-/** Someone in this app. `id` matches documents' `ownerId`. */
-/** Someone in this app. `connection` is how the person using the app stands with them (ADR-033). */
+/** Where a new item goes: `on` the item it belongs to ("on" collections), or `to` people by id ("sent" collections). */
+export type Placement = { on?: string; to?: string[] };
+const withPlacement = (doc: Record<string, unknown>, p?: Placement) => ({ ...doc, ...(p?.on !== undefined && { _on: p.on }), ...(p?.to !== undefined && { _to: p.to }) });
+/** Someone in this app. `id` matches documents' `ownerId`; `connection` is how the person using the app stands with them. */
 export type Member = {
   id: string;
   name: string;
   role: "owner" | "admin" | "member";
   isYou: boolean;
   connection: "you" | "connected" | "requested" | "incoming" | "none";
+  /** The address of their picture, for an <img>, or null: show their initial instead. */
+  picture?: string | null;
+  /** Someone suggested ("findPeople": "suggestions"): how many friends in this app you have in common. */
+  mutual?: number;
 };
 
 export type CreateOptions = {
@@ -244,7 +251,9 @@ export function createEuclid(opts: CreateOptions = {}) {
       if (e.data === "pong") return;
       try {
         const m = JSON.parse(String(e.data)) as { type?: string; collection?: string };
-        if (m.type === "change" && m.collection) remoteChange(m.collection);
+        if (m.type !== "change" || !m.collection) return;
+        if (m.collection === "*") void send("people.changed"); // the shell may have something to tell the person
+        remoteChange(m.collection);
       } catch {}
     };
     ws.onclose = () => {
@@ -283,8 +292,9 @@ export function createEuclid(opts: CreateOptions = {}) {
   }
 
   const data = {
-    async insert<T extends Record<string, unknown>>(collection: string, doc: T) {
-      const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, doc);
+    /** `insert("comments", { text }, { on: photo.id })`, `insert("chats", { title }, { to: [sam.id] })` */
+    async insert<T extends Record<string, unknown>>(collection: string, doc: T, place?: Placement) {
+      const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, withPlacement(doc, place));
       changed(collection);
       return out;
     },
@@ -292,14 +302,14 @@ export function createEuclid(opts: CreateOptions = {}) {
       return api<Doc<T>>("GET", `/v1/data/${enc(collection)}/${enc(id)}`, undefined, true);
     },
     /** Create or replace a document with an id you choose (e.g. one per date). */
-    async set<T extends Record<string, unknown>>(collection: string, id: string, doc: T) {
-      const out = await api<Doc<T>>("PUT", `/v1/data/${enc(collection)}/${enc(id)}`, doc, true);
+    async set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, place?: Placement) {
+      const out = await api<Doc<T>>("PUT", `/v1/data/${enc(collection)}/${enc(id)}`, withPlacement(doc, place), true);
       changed(collection);
       return out;
     },
-    /** Shallow-merge fields into a document. */
-    async update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>) {
-      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, patch);
+    /** Shallow-merge fields into a document. `{ to }` replaces who it's sent to; people it was sent to can only take themselves off. */
+    async update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, place?: Pick<Placement, "to">) {
+      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, withPlacement(patch, place));
       changed(collection);
       return out;
     },
@@ -429,7 +439,10 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
-  /** Everyone in this app (names and roles), so shared apps can show who did what. */
+  /**
+   * The people this person can see here (names and roles), so apps can show who did what. In "friends" apps that's their
+   * friends and requests, and whoever is behind something they can see, unless "findPeople" in euclid.json says more.
+   */
   const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
 
   // People (ADR-033): the shell's own screens, so apps never build sharing and learn only what the person chose.
@@ -476,8 +489,17 @@ export function createEuclid(opts: CreateOptions = {}) {
     request: (id: string) => act<{ status: "connected" | "requested" }>("people.request", id).then((r) => r.status),
     accept: (id: string) => act("people.accept", id).then(() => undefined),
     decline: (id: string) => act("people.decline", id).then(() => undefined),
-    /** Stop being connected in this app (in a circles app, you stop seeing each other's shared data). */
+    /** Stop being connected in this app (in a friends app, you stop seeing each other's shared data). */
     disconnect: (id: string) => act("people.disconnect", id).then(() => undefined),
+    /**
+     * Lineform's screen for reporting or blocking someone, with the item it's about if there is one:
+     * `euclid.people.report(post.ownerId, { collection: "posts", id: post.id })`. Reports go to whoever runs the app.
+     */
+    report: async (id: string, item?: { collection: string; id: string }): Promise<ReportReply> => {
+      const r = await request<ReportReply>("people.report", { id, ...(item && { item }) }, LONG_WAIT_MS);
+      if (r.blocked) peopleChanged();
+      return r;
+    },
     /** Called when people join or leave, here or anywhere (useMembers refreshes on it). */
     onChange(listener: () => void) {
       peopleListeners.add(listener);
@@ -490,14 +512,15 @@ export function createEuclid(opts: CreateOptions = {}) {
     },
   };
 
-  // Spaces (ADR-033), for apps with "sharing": "spaces": separate groups, each with its own people and data.
+  // Groups (ADR-034), for apps with "sharing": "groups", each with its own people and data. The API and bridge call
+  // them spaces, their first name.
   type SpaceInfo = { id: string; name: string; role: "owner" | "admin" | "member"; people: number; current: boolean };
-  const spaces = {
-    /** The person's spaces in this app, most recently opened first. */
+  const groups = {
+    /** The person's groups in this app, most recently opened first. */
     list: async () => (await api<{ spaces: SpaceInfo[] }>("GET", "/v1/spaces", undefined, true)).spaces,
-    /** A new space with just this person in it. Call `open` to switch to it. */
+    /** A new group with just this person in it. Call `open` to switch to it. */
     create: (name: string) => api<{ id: string; name: string; role: "owner" }>("POST", "/v1/spaces", { name }),
-    /** Reopen the app in that space (the page reloads). */
+    /** Reopen the app in that group (the page reloads). */
     open: async (id: string) => void (await request<{ ok: boolean }>("spaces.open", { id }, 30_000)),
   };
 
@@ -584,7 +607,11 @@ export function createEuclid(opts: CreateOptions = {}) {
     get surface() {
       return requireInit().surface;
     },
-    /** The space this session is in (apps with "sharing": "spaces"), else null. */
+    /** The group this session is in (apps with "sharing": "groups"), else null. */
+    get group() {
+      return requireInit().space ?? null;
+    },
+    /** The old name for `group`. */
     get space() {
       return requireInit().space ?? null;
     },
@@ -608,7 +635,9 @@ export function createEuclid(opts: CreateOptions = {}) {
     location: geo,
     members,
     people,
-    spaces,
+    groups,
+    /** The old name for `groups`. */
+    spaces: groups,
     haptics,
     ui,
     photos,

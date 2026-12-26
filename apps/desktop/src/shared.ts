@@ -11,7 +11,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: ErrorInfo }
 
 /** An app on the account that you can change, and where it lives on this Mac (if anywhere). */
 export type LibraryApp = { id: string; name: string; slug: string; role: string; dir: string | null; missing: boolean };
-export type Account = { id: string; email: string; displayName: string | null; apiUrl: string };
+export type Account = { id: string; email: string; displayName: string | null; picture?: string | null; apiUrl: string };
 
 /** A live-preview rebuild, pushed after every save while the preview is open. */
 export type PreviewBuilt =

@@ -2,18 +2,19 @@ import { NAME } from "../brand";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type InviteInfo, type InviteRef } from "../api";
-import { AppIcon, buttonClass, Notice, Page, Spinner } from "../components";
+import { AppIcon, buttonClass, Notice, Page, Spinner, Switch } from "../components";
 import { navigate } from "../router";
 
 /**
- * /invite/<token> or /join/<code>: who invited you to what, and Join. If the app lets joiners choose (ADR-033), pick who
- * else to connect with; if the invite needs approval, joining asks instead. (Signed-out visitors sign in first.)
+ * /invite/<token> or /join/<code>: who invited you to what, and Join. In a friends app, "Connect us"
+ * says whether you'll be connected with them, and it works for people who already have the app too. If the invite needs approval, joining asks instead. (Signed-out visitors sign in first.)
  */
 export function Invite({ by }: { by: InviteRef }) {
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
+  const [connectUs, setConnectUs] = useState(true);
   const [connectWith, setConnectWith] = useState<string[]>([]);
   const key = "token" in by ? by.token : by.code;
 
@@ -30,7 +31,7 @@ export function Invite({ by }: { by: InviteRef }) {
   async function accept() {
     setBusy(true);
     try {
-      const r = await api.acceptInvite(by, info?.connectChoices ? connectWith : undefined);
+      const r = await api.acceptInvite(by, { ...(info?.connectUs && { connectUs }), ...(info?.connectChoices && { connectWith }) });
       if (r.pending) {
         setAsked(true);
         setBusy(false);
@@ -63,6 +64,16 @@ export function Invite({ by }: { by: InviteRef }) {
           </div>
           {asked ? (
             <Notice>You've asked to join. You'll find {info.app.name} in your apps once someone lets you in.</Notice>
+          ) : info.alreadyIn && info.connectUs && info.usable ? (
+            <div className="space-y-3">
+              <p className="text-[14.5px]">You already have {info.app.name}. Connect to see each other's things in it?</p>
+              <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
+                Connect with {info.invitedBy}
+              </button>
+              <button className="text-sm text-muted underline" onClick={() => navigate(`/apps/${info.app.id}`, { replace: true })}>
+                Just open it
+              </button>
+            </div>
           ) : info.alreadyIn ? (
             <button className={buttonClass} onClick={() => navigate(`/apps/${info.app.id}`, { replace: true })}>
               You're already in. Open it
@@ -82,6 +93,15 @@ export function Invite({ by }: { by: InviteRef }) {
                     );
                   })}
                 </div>
+              )}
+              {info.connectUs && (
+                <label className="flex items-center gap-3 rounded-2xl bg-tile p-3.5 text-left ring-1 ring-line">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">Connect with {info.invitedBy}</span>
+                    <span className="block text-[13px] text-muted">{connectUs ? `You'll see each other's things in ${info.app.name}.` : "You can still ask to connect later, in the app."}</span>
+                  </span>
+                  <Switch checked={connectUs} onChange={setConnectUs} label={`Connect with ${info.invitedBy}`} />
+                </label>
               )}
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
                 {busy ? "Joining…" : info.needsApproval ? `Ask to join ${info.app.name}` : `Join ${info.app.name}`}

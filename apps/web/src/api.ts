@@ -26,7 +26,36 @@ async function req<T>(method: string, path: string, body?: unknown, raw?: BodyIn
 }
 
 export type Role = "owner" | "admin" | "member";
-export type Account = { id: string; email: string; displayName: string | null };
+export type Account = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  about: string | null;
+  /** The address of your picture. */
+  picture: string | null;
+  /** Whether apps show on your profile unless you say otherwise for one. Null: you haven't chosen, so none do. */
+  showApps: boolean | null;
+  friendRequests: boolean;
+};
+export type Person = { id: string; name: string; picture: string | null };
+export type FriendStatus = "you" | "friends" | "requested" | "incoming" | "none";
+type ProfileIcon = { id: string; name: string; icon: string | null; color: string | null; iconDesign?: unknown };
+export type Friends = {
+  friends: (Person & { at: string; isNew: boolean; apps: ProfileIcon[] })[];
+  incoming: Person[];
+  outgoing: Person[];
+  /** Friends asking you for an app on your profile. */
+  asks: (Person & { askId: string; app: { id: string; name: string } })[];
+  suggestions: (Person & { via: string | null })[];
+};
+/** `about` and `apps` are null unless you're friends. */
+export type Profile = Person & {
+  friend: FriendStatus;
+  canAsk: boolean;
+  about: string | null;
+  apps: (ProfileIcon & { ownerName: string | null; get: "have" | "ask" | "asked" | "closed" })[] | null;
+};
+export type ProfileChoice = ProfileIcon & { ownerName: string | null; allowed: boolean; shown: boolean };
 export type App = {
   id: string;
   slug: string;
@@ -35,6 +64,8 @@ export type App = {
   color: string | null;
   role: Role;
   liveDeploymentId: string | null;
+  /** Whether it may appear on people's profiles. */
+  onProfiles: boolean;
   liveDeploymentNumber: number | null;
   /** What the live version connects to (shown to everyone who uses it). */
   capabilities: Capabilities;
@@ -63,7 +94,7 @@ export type Deployment = {
 };
 export type Launch = {
   deployment: { id: string; number: number };
-  /** Apps with "sharing": "spaces" (ADR-033): the space this session is in. */
+  /** Apps with "sharing": "groups" (ADR-034): the group this session is in. */
   space?: { id: string; name: string };
   env: "prod" | "preview";
   role: Role;
@@ -87,8 +118,26 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
-export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none" };
-export type ConnectionRequest = { id: string; name: string; app: string | null; at: string };
+export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; picture?: string | null };
+/** An app's server connected you with someone, and you haven't seen it yet. */
+export type Introduction = { appId: string; app: string; id: string; name: string; at: string };
+export type ReportReason = "harassment" | "inappropriate" | "spam" | "other";
+export type Report = {
+  id: string;
+  /** Null when it's about someone's profile. */
+  app: { id: string; name: string } | null;
+  person: { id: string; name: string };
+  reason: ReportReason;
+  details: string | null;
+  /** The item as it was when it was reported. */
+  item: { collection: string; id: string; data: Record<string, unknown> } | null;
+  aboutMakers: boolean;
+  status: "open" | "item_removed" | "person_removed" | "dismissed";
+  at: string;
+  /** Only for Lineform's moderators. */
+  reportedBy?: string | null;
+};
+export type ConnectionRequest = { id: string; name: string; appId?: string | null; app: string | null; at: string };
 export type InviteRef = { token: string } | { code: string };
 const inviteBase = (by: InviteRef) => ("token" in by ? `/v1/invites/${by.token}` : `/v1/invites/code/${encodeURIComponent(by.code)}`);
 export type InviteInfo = {
@@ -100,6 +149,8 @@ export type InviteInfo = {
   reason: string | null;
   alreadyIn: Role | null;
   needsApproval: boolean;
+  /** "friends" apps: using it connects you with invitedBy, unless you turn that off. */
+  connectUs?: boolean;
   /** People the joiner may choose to connect with; null when it isn't theirs to choose. */
   connectChoices: { id: string; name: string }[] | null;
 };
@@ -116,6 +167,28 @@ export const api = {
   devLogin: (email: string) => req<unknown>("POST", "/v1/auth/dev-login", { email, surface: "web" }),
   logout: () => req<void>("POST", "/v1/auth/logout"),
   me: () => req<Account>("GET", "/v1/me"),
+  updateMe: (patch: Partial<Pick<Account, "displayName" | "about" | "friendRequests"> & { showApps: boolean }>) => req<Account>("PATCH", "/v1/me", patch),
+  setPicture: (picture: Blob) => req<Account>("PUT", "/v1/me/picture", undefined, picture),
+  removePicture: () => req<Account>("DELETE", "/v1/me/picture"),
+  profileApps: () => req<{ apps: ProfileChoice[] }>("GET", "/v1/me/apps"),
+  showOnProfile: (appId: string, shown: boolean) => req<{ shown: boolean }>("PATCH", `/v1/me/apps/${appId}`, { shown }),
+  profile: (id: string) => req<Profile>("GET", `/v1/profiles/${id}`),
+  reportProfile: (id: string, body: { reason: ReportReason; details?: string }) => req<{ reported: true }>("POST", `/v1/profiles/${id}/reports`, body),
+  friends: () => req<Friends>("GET", "/v1/friends"),
+  seenFriends: () => req<void>("POST", "/v1/friends/seen"),
+  requestFriend: (to: string) => req<{ status: FriendStatus }>("POST", "/v1/friends/requests", { to }),
+  acceptFriend: (from: string) => req<{ status: FriendStatus }>("POST", `/v1/friends/requests/${from}/accept`),
+  dropFriendRequest: (other: string) => req<void>("DELETE", `/v1/friends/requests/${other}`),
+  removeFriend: (id: string) => req<void>("DELETE", `/v1/friends/${id}`),
+  dropSuggestion: (id: string) => req<void>("DELETE", `/v1/friends/suggestions/${id}`),
+  makeFriendLink: () => req<{ url: string; expiresAt: string }>("POST", "/v1/friends/link"),
+  dropFriendLinks: () => req<void>("DELETE", "/v1/friends/links"),
+  friendLink: (token: string) => req<Person & { friend: FriendStatus }>("GET", `/v1/friends/link/${encodeURIComponent(token)}`),
+  useFriendLink: (token: string) => req<{ id: string }>("POST", `/v1/friends/link/${encodeURIComponent(token)}`),
+  askForApp: (personId: string, appId: string) => req<{ status: string }>("POST", "/v1/friends/asks", { personId, appId }),
+  answerAsk: (id: string, share: boolean) => req<{ shared: boolean }>("POST", `/v1/friends/asks/${id}`, { share }),
+  /** In "groups" apps this shares the app's current group, like adding someone from its page. */
+  shareWithFriend: (appId: string, accountId: string) => req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role: "member" }),
   apps: () => req<{ owned: App[]; shared: App[] }>("GET", "/v1/apps"),
   createApp: (name: string) => req<App>("POST", "/v1/apps", { name }),
   /** The template a new app starts from, with the CLAUDE.md guide. */
@@ -138,7 +211,7 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, "http_error", `HTTP ${res.status}`);
     return res.text();
   },
-  updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
+  updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null; onProfiles?: boolean }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
@@ -171,34 +244,45 @@ export const api = {
     req<{ seq: number; lines: { seq: number; level: ConsoleLevel; text: string; at: string }[] }>("GET", `/v1/apps/${appId}/dev-build/console?after=${after}`),
   errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
   members: (appId: string) => req<{ members: Member[] }>("GET", `/v1/apps/${appId}/members`),
-  addMember: (appId: string, email: string, role: "admin" | "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role }),
+  addMember: (appId: string, email: string, role: "admin" | "member", connectUs = true) => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { email, role, connectUs }),
   /** Share an app with one of your connections (no email needed). */
-  addConnection: (appId: string, accountId: string, role: "admin" | "member" = "member") => req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { accountId, role }),
-  /** "spaces" apps: share one space with a connection. */
+  addConnection: (appId: string, accountId: string, role: "admin" | "member" = "member", connectUs = true) =>
+    req<{ members: Member[] }>("POST", `/v1/apps/${appId}/members`, { accountId, role, connectUs }),
+  /** "groups" apps: share one group with a connection. */
   addToSpace: (appId: string, accountId: string, spaceId: string) => req<unknown>("POST", `/v1/apps/${appId}/members`, { accountId, role: "member", spaceId }),
   /** The people you know on Lineform (ADR-033), with the apps you share. */
   connections: () => req<{ connections: Connection[] }>("GET", "/v1/connections"),
   removeConnection: (id: string) => req<void>("DELETE", `/v1/connections/${id}`),
   /** Everyone in an app with how you stand with each, and whether you can bring people in (any member may ask). */
   appPeople: (appId: string, spaceId?: string) =>
-    req<{ people: AppPerson[]; canInvite: boolean; sharerChooses?: boolean; space?: { id: string; name: string } }>("GET", `/v1/apps/${appId}/people${spaceId ? `?space=${spaceId}` : ""}`),
+    req<{ people: AppPerson[]; canInvite: boolean; connections?: boolean; connectUs?: boolean; sharerChooses?: boolean; space?: { id: string; name: string } }>("GET", `/v1/apps/${appId}/people${spaceId ? `?space=${spaceId}` : ""}`),
   requestConnection: (to: string, appId: string) => req<{ status: "connected" | "requested" }>("POST", "/v1/connections/requests", { to, appId }),
   connectionRequests: () => req<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }>("GET", "/v1/connections/requests"),
-  acceptConnection: (from: string) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept`),
-  dropConnectionRequest: (other: string) => req<void>("DELETE", `/v1/connections/requests/${other}`),
+  acceptConnection: (from: string, appId?: string | null) => req<{ status: "connected" }>("POST", `/v1/connections/requests/${from}/accept${appId ? `?app=${appId}` : ""}`),
+  dropConnectionRequest: (other: string, appId?: string | null) => req<void>("DELETE", `/v1/connections/requests/${other}${appId ? `?app=${appId}` : ""}`),
+  introductions: () => req<{ introductions: Introduction[] }>("GET", "/v1/connections/introductions"),
+  seenIntroduction: (i: Introduction) => req<void>("DELETE", `/v1/connections/introductions/${i.appId}/${i.id}`),
+  blocked: () => req<{ blocked: { id: string; name: string; at: string }[] }>("GET", "/v1/blocks"),
+  block: (personId: string) => req<{ blocked: true }>("POST", "/v1/blocks", { personId }),
+  unblock: (personId: string) => req<void>("DELETE", `/v1/blocks/${personId}`),
+  report: (appId: string, body: { personId: string; reason: ReportReason; details?: string; item?: { collection: string; id: string }; spaceId?: string }) =>
+    req<{ reported: true }>("POST", `/v1/apps/${appId}/reports`, body),
+  /** Reports waiting on you: from apps you run, or for a moderator, all of Lineform's. */
+  reports: () => req<{ moderator: boolean; reports: Report[] }>("GET", "/v1/reports"),
+  answerReport: (id: string, action: "remove_item" | "remove_person" | "dismiss") => req<{ status: string }>("POST", `/v1/reports/${id}`, { action }),
   /** Stop being connected in one app (the Lineform connection stays). */
   disconnectIn: (other: string, appId: string) => req<void>("DELETE", `/v1/connections/${other}/apps/${appId}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),
   removeMember: (appId: string, accountId: string) => req<void>("DELETE", `/v1/apps/${appId}/members/${accountId}`),
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),
-  createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean; connect?: "everyone" | "sharer"; code?: boolean; needsApproval?: boolean } = {}) =>
+  createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean; connectUs?: boolean; connect?: "everyone" | "sharer"; code?: boolean; needsApproval?: boolean } = {}) =>
     req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role, ...where }),
   revokeInvite: (appId: string, inviteId: string) => req<void>("DELETE", `/v1/apps/${appId}/invites/${inviteId}`),
   /** An invite by link token, or by typed code. */
   invite: (by: InviteRef) => req<InviteInfo>("GET", inviteBase(by)),
-  acceptInvite: (by: InviteRef, connectWith?: string[]) =>
-    req<{ appId: string; role?: Role; alreadyIn?: boolean; pending?: boolean }>("POST", `${inviteBase(by)}/accept`, connectWith ? { connectWith } : undefined),
-  /** Requests to join apps or spaces you can let people into. */
+  acceptInvite: (by: InviteRef, choice: { connectUs?: boolean; connectWith?: string[] } = {}) =>
+    req<{ appId: string; role?: Role; alreadyIn?: boolean; pending?: boolean }>("POST", `${inviteBase(by)}/accept`, choice),
+  /** Requests to join apps or groups you can let people into. */
   joinRequests: () => req<{ requests: JoinRequest[] }>("GET", "/v1/join-requests"),
   answerJoinRequest: (appId: string, id: string, approve: boolean) => req<unknown>("POST", `/v1/apps/${appId}/join-requests/${id}`, { approve }),
   tokens: () => req<{ tokens: { id: string; kind: "cli" | "mcp"; label: string | null; lastUsedAt: string | null; createdAt: string }[] }>("GET", "/v1/tokens"),

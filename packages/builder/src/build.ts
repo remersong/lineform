@@ -1,6 +1,6 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, SERVER_FILE, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
+import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, validateSource, type FileEntry, type Manifest } from "@euclid/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { CARD_FILE } from "@euclid/contracts";
@@ -87,7 +87,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
+  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...manifestWarnings(checked.manifest), ...result.warnings.map(formatMessage), ...nativeFeelWarnings(sources)] };
 }
 
 /**

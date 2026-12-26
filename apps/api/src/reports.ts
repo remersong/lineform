@@ -1,0 +1,158 @@
+// Reports (ADR-035): about someone in an app, and optionally one item of theirs. They go to the app's owner and admins,
+// who can remove the item or the person, and always to Lineform's moderators. One about the people who run the app goes
+// to the moderators only. The app's makers aren't told who reported.
+import { sharingOf } from "@euclid/contracts";
+import { Hono } from "hono";
+import { z } from "zod";
+import { appForMember } from "./apps";
+import { requireAccount } from "./auth";
+import { itemForReport, removeReportedItem } from "./data";
+import type { Account, AppEnv, Env, Role } from "./env";
+import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
+import { notifyPeople } from "./live";
+import { NAME, pictureUrl, removePicture } from "./person";
+import { NO_PROFILE, standing } from "./profiles";
+import { leaveSpace, requireSpace, sessionSpace } from "./spaces";
+import { liveManifest } from "./connections";
+
+const MAX_OPEN_PER_PERSON = 50;
+const Reason = z.enum(["harassment", "inappropriate", "spam", "other"]);
+const Details = z.string().trim().max(1000).optional();
+
+async function assertNotFlooding(db: D1Database, me: string) {
+  const open = await db.prepare("select count(*) as n from reports where reporter_id = ? and platform_open = 1").bind(me).first<{ n: number }>();
+  if (open!.n >= MAX_OPEN_PER_PERSON) throw new ApiError(429, "quota_exceeded", "You've sent a lot of reports. They'll be looked at first");
+}
+
+/** Reporting a profile (ADR-036): no app is involved, so only Lineform's moderators see it. */
+export const profileReportRoutes = new Hono<AppEnv>();
+profileReportRoutes.post("/:id/reports", requireAccount, async (c) => {
+  const me = c.get("account").id;
+  const db = c.env.DB;
+  const id = c.req.param("id");
+  const body = await parseJson(c.req.raw, z.object({ reason: Reason, details: Details }));
+  if (id === me) throw invalid("That's you");
+  if (!(await standing(db, me, id))) throw notFound(NO_PROFILE);
+  await assertNotFlooding(db, me);
+  const p = (await db.prepare(`select ${NAME("accounts")} as name, about, picture from accounts where id = ?`).bind(id).first<{ name: string; about: string | null; picture: string | null }>())!;
+  const copy = JSON.stringify({ name: p.name, ...(p.about && { about: p.about }), ...(p.picture && { picture: pictureUrl(c.req.url, p.picture) }) });
+  await db
+    .prepare("insert into reports (id, reporter_id, person_id, reason, details, collection, item, about_makers) values (?, ?, ?, ?, ?, 'profile', ?, 1)")
+    .bind(crypto.randomUUID(), me, id, body.reason, body.details || null, copy)
+    .run();
+  return c.json({ reported: true }, 201);
+});
+
+/** Lineform's moderators: account emails in the MODERATORS secret, separated by commas. */
+export const isModerator = (env: Env, account: Account) =>
+  (env.MODERATORS ?? "").split(",").some((e) => e.trim() && e.trim().toLowerCase() === account.email.toLowerCase());
+
+export const appReportRoutes = new Hono<AppEnv>();
+appReportRoutes.use("/:appId/reports", requireAccount);
+
+appReportRoutes.post("/:appId/reports", async (c) => {
+  const me = c.get("account").id;
+  const db = c.env.DB;
+  const app = await appForMember(db, c.req.param("appId"), me);
+  const body = await parseJson(
+    c.req.raw,
+    z.object({
+      personId: z.string().min(1).max(64),
+      reason: Reason,
+      details: Details,
+      item: z.object({ collection: z.string().max(40), id: z.string().max(64) }).optional(),
+      spaceId: z.string().max(64).optional(),
+    }),
+  );
+  if (body.personId === me) throw invalid("That's you");
+  const person = await db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, body.personId).first<{ role: Role }>();
+  if (!person && !body.item) throw notFound("They're not in this app");
+  await assertNotFlooding(db, me);
+
+  let item: { data: string } | null = null;
+  let space: { id: string; role: Role } | null = null;
+  if (body.item) {
+    const manifest = await liveManifest(db, app.id);
+    if (sharingOf(manifest).groups === "spaces") space = body.spaceId ? await requireSpace(db, app.id, body.spaceId, me) : await sessionSpace(db, app.id, me);
+    item = await itemForReport(db, { app: app.id, env: "prod", sub: me, role: space?.role ?? app.role, space: space?.id }, manifest, body.item.collection, body.item.id, body.personId);
+  }
+  await db
+    .prepare("insert into reports (id, app_id, space_id, reporter_id, person_id, reason, details, collection, doc_id, item, about_makers) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), app.id, space?.id ?? "", me, body.personId, body.reason, body.details || null, body.item?.collection ?? null, body.item?.id ?? null, item?.data ?? null, person && person.role !== "member" ? 1 : 0)
+    .run();
+  return c.json({ reported: true }, 201);
+});
+
+type Row = {
+  id: string; app_id: string | null; app_name: string | null; space_id: string; person_id: string; person_name: string; reporter_name: string | null; reason: string; details: string | null;
+  collection: string | null; doc_id: string | null; item: string | null; about_makers: number; mine: number; status: string; platform_open: number; created_at: string;
+};
+/** Reports someone may handle, for apps they run. Bind their id twice. */
+const MINE = `(r.about_makers = 0 and r.person_id != ? and exists (select 1 from app_members m where m.app_id = r.app_id and m.account_id = ? and m.role in ('owner', 'admin')))`;
+const SELECT = `select r.*, ${MINE} as mine, a.name as app_name, ${NAME("p")} as person_name, ${NAME("q")} as reporter_name
+  from reports r left join apps a on a.id = r.app_id join accounts p on p.id = r.person_id left join accounts q on q.id = r.reporter_id`;
+
+export const reportRoutes = new Hono<AppEnv>();
+reportRoutes.use("*", requireAccount);
+
+/** Open reports: from the apps you run, or for a moderator everything Lineform hasn't dealt with. */
+reportRoutes.get("/", async (c) => {
+  const account = c.get("account");
+  const moderator = isModerator(c.env, account);
+  const { results } = await (moderator
+    ? c.env.DB.prepare(`${SELECT} where r.platform_open = 1 or (r.status = 'open' and ${MINE}) order by r.created_at desc limit 200`)
+    : c.env.DB.prepare(`${SELECT} where r.status = 'open' and ${MINE} order by r.created_at desc limit 200`)
+  )
+    .bind(account.id, account.id, account.id, account.id)
+    .all<Row>();
+  return c.json({
+    moderator,
+    reports: results.map((r) => ({
+      id: r.id,
+      app: r.app_id ? { id: r.app_id, name: r.app_name } : null, // null: their profile
+      person: { id: r.person_id, name: r.person_name },
+      reason: r.reason,
+      details: r.details,
+      item: r.item && r.collection ? { collection: r.collection, id: r.doc_id, data: JSON.parse(r.item) } : null,
+      aboutMakers: !!r.about_makers,
+      status: r.status,
+      at: r.created_at,
+      ...(moderator && { reportedBy: r.reporter_name }),
+    })),
+  });
+});
+
+/** Deals with a report: removes the item, removes the person from the app (links won't let them back in), or dismisses it. */
+reportRoutes.post("/:id", async (c) => {
+  const account = c.get("account");
+  const db = c.env.DB;
+  const { action } = await parseJson(c.req.raw, z.object({ action: z.enum(["remove_item", "remove_person", "dismiss"]) }));
+  const moderator = isModerator(c.env, account);
+  const r = await db.prepare(`${SELECT} where r.id = ? and (? = 1 or ${MINE})`).bind(account.id, account.id, c.req.param("id"), moderator ? 1 : 0, account.id, account.id).first<Row>();
+  if (!r) throw notFound("No such report");
+  if (action === "remove_item") {
+    if (!r.app_id) await db.batch([...removePicture(db, r.person_id), db.prepare("update accounts set about = null where id = ?").bind(r.person_id)]);
+    else if (!r.collection || !r.doc_id) throw invalid("This report isn't about an item");
+    else await removeReportedItem(c.env, c.executionCtx, { app: r.app_id, env: "prod", space: r.space_id || undefined }, r.collection, r.doc_id, r.person_id);
+  }
+  if (action === "remove_person") {
+    if (!r.app_id) throw invalid("This report isn't about an app");
+    const role = (await db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(r.app_id, r.person_id).first<{ role: Role }>())?.role;
+    if (role === "owner") throw forbidden("They own the app, so they can't be removed from it");
+    await db.batch([
+      db.prepare("delete from app_members where app_id = ? and account_id = ?").bind(r.app_id, r.person_id),
+      db.prepare("delete from app_connections where app_id = ? and (a = ? or b = ?)").bind(r.app_id, r.person_id, r.person_id),
+      db.prepare("insert or ignore into app_bans (app_id, account_id) values (?, ?)").bind(r.app_id, r.person_id),
+    ]);
+    const groups = await db.prepare("select s.id from spaces s join space_members m on m.space_id = s.id where s.app_id = ? and m.account_id = ?").bind(r.app_id, r.person_id).all<{ id: string }>();
+    for (const g of groups.results) await leaveSpace(db, r.app_id, g.id, r.person_id);
+    for (const space of [null, ...groups.results.map((g) => g.id)]) c.executionCtx.waitUntil(notifyPeople(c.env, r.app_id, space));
+  }
+  const status = { remove_item: "item_removed", remove_person: "person_removed", dismiss: "dismissed" }[action];
+  // An app's own answer leaves it on Lineform's list. A moderator closes it there, and dismissing it there leaves it to the app.
+  await db
+    .prepare("update reports set status = ?, platform_open = ? where id = ?")
+    .bind(r.mine || action !== "dismiss" ? status : r.status, moderator ? 0 : r.platform_open, r.id)
+    .run();
+  return c.json({ status });
+});

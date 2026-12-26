@@ -5,13 +5,16 @@ import { Notice, subtleButtonClass } from "../components";
 import { relativeTime } from "../versions";
 
 const RESERVED = new Set(["id", "ownerId", "ownerEmail", "createdAt", "updatedAt"]);
-const fieldsOf = (doc: ViewerDoc) => Object.fromEntries(Object.entries(doc).filter(([k]) => !RESERVED.has(k)));
+type Declared = Record<string, { access?: string; on?: string }>;
+// Where an item belongs ("on") and who it's sent to ("to") are kept with it, not among its own fields.
+const fieldsOf = (doc: ViewerDoc, rule?: Declared[string]) =>
+  Object.fromEntries(Object.entries(doc).filter(([k]) => !RESERVED.has(k) && !(k === "on" && rule?.on) && !(k === "to" && rule?.access === "sent")));
 
 /**
  * What an app has saved. Live data is read-only here (change it through the app); test data, which previews and
  * live preview use, can be edited, deleted and reset.
  */
-export function DataViewer({ app, declared = [] }: { app: App; declared?: string[] }) {
+export function DataViewer({ app, declared = {} }: { app: App; declared?: Declared }) {
   const [env, setEnv] = useState<DataEnv>("prod");
   const [collections, setCollections] = useState<{ name: string; count: number; lastUpdated: string }[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -24,12 +27,12 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
     try {
       const found = (await api.dataCollections(app.id, env)).collections;
       // Also show declared collections that have nothing yet, so there's somewhere to add test data.
-      const empty = declared.filter((name) => !found.some((c) => c.name === name)).map((name) => ({ name, count: 0, lastUpdated: "" }));
+      const empty = Object.keys(declared).filter((name) => !found.some((c) => c.name === name)).map((name) => ({ name, count: 0, lastUpdated: "" }));
       setCollections([...found, ...empty].sort((a, b) => a.name.localeCompare(b.name)));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [app.id, env, declared.join()]);
+  }, [app.id, env, Object.keys(declared).join()]);
 
   const loadDocs = useCallback(
     async (collection: string, cursor?: string) => {
@@ -135,7 +138,7 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
                       <span className="flex-1">updated {relativeTime(d.updatedAt)}</span>
                       {editable && (
                         <>
-                          <button className="underline" onClick={() => setEditing({ id: d.id, text: JSON.stringify(fieldsOf(d), null, 2) })}>
+                          <button className="underline" onClick={() => setEditing({ id: d.id, text: JSON.stringify(fieldsOf(d, declared[open ?? ""]), null, 2) })}>
                             Edit
                           </button>
                           <button aria-label={`Delete ${d.id}`} onClick={() => remove(d)}>
@@ -147,7 +150,7 @@ export function DataViewer({ app, declared = [] }: { app: App; declared?: string
                     {editing?.id === d.id && !editing.isNew ? (
                       <Editor editing={editing} setEditing={setEditing} onSave={save} />
                     ) : (
-                      <pre className="overflow-x-auto text-xs whitespace-pre-wrap text-ink">{JSON.stringify(fieldsOf(d), null, 2)}</pre>
+                      <pre className="overflow-x-auto text-xs whitespace-pre-wrap text-ink">{JSON.stringify(fieldsOf(d, declared[open ?? ""]), null, 2)}</pre>
                     )}
                   </div>
                 ))}

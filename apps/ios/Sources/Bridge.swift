@@ -25,9 +25,9 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var env = "prod"
     /// The app's color (people sheets use it).
     var accent: String?
-    /// The space this session is in, for apps with "sharing": "spaces" (ADR-033).
+    /// The group this session is in, for apps with "sharing": "groups" (ADR-034; "spaces" was their first name).
     var space: SpaceRef?
-    /// Reopens the app in another space (set by AppHost).
+    /// Reopens the app in another group (set by AppHost).
     var onOpenSpace: (String) async throws -> Void = { _ in }
     /// How to get a fresh app token; defaults to the app's own (live preview swaps in its own).
     lazy var refresh: () async throws -> TokenResponse = { [weak self, api, appId] in try await api.refreshToken(appId: appId, spaceId: self?.space?.id) }
@@ -55,6 +55,12 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
               let type = body["type"] as? String, let id = body["id"] as? String, id.count <= 64 else { return }
         let payload = body["payload"] as? [String: Any]
         Task { @MainActor in self.handle(type: type, id: id, payload: payload) }
+    }
+
+    /// Says who the app's server connected the person with, if it's the app on screen (previews connect nobody).
+    func checkIntroductions() {
+        guard env == "prod", webView?.window != nil else { return }
+        Task { await Introductions.check(api: api, appId: appId, appName: appName, accent: accent) { [weak self] in self?.webView?.window != nil } }
     }
 
     private func handle(type: String, id: String, payload: [String: Any]?) {
@@ -162,7 +168,9 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                     reply(to: id, ["error": ["code": "failed", "message": error.localizedDescription]])
                 }
             }
-        case "people.pick", "people.invite", "people.connect", "people.open":
+        case "people.changed":
+            checkIntroductions()
+        case "people.pick", "people.invite", "people.connect", "people.open", "people.report":
             // The hub's own screens (People.swift): the app gets only what the person chose. Only the app on screen.
             guard webView?.window != nil else { return reply(to: id, ["error": ["code": "not_visible", "message": "Open the app first"]]) }
             let request: PeopleRequest
@@ -178,12 +186,20 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 guard let person = payload?["id"] as? String, !person.isEmpty, person.count <= 64 else {
                     return reply(to: id, ["error": ["code": "invalid", "message": "Who? Pass someone's id from euclid.members()"]])
                 }
-                request = .connect(id: person, SheetText(payload))
+                if type == "people.report" {
+                    let item = (payload?["item"] as? [String: Any]).flatMap { i -> ReportedItem? in
+                        guard let collection = i["collection"] as? String, let id = i["id"] as? String, collection.count <= 40, id.count <= 64 else { return nil }
+                        return ReportedItem(collection: collection, id: id)
+                    }
+                    request = .report(id: person, item: item)
+                } else {
+                    request = .connect(id: person, SheetText(payload))
+                }
             }
             PeopleSheets.present(request, api: api, appId: appId, appName: appName, space: space, accent: accent) { [weak self] result in self?.reply(to: id, result) }
         case "spaces.open":
             guard let space = payload?["id"] as? String, !space.isEmpty, space.count <= 64 else {
-                return reply(to: id, ["error": ["code": "invalid", "message": "Which space? Pass an id from euclid.spaces.list()"]])
+                return reply(to: id, ["error": ["code": "invalid", "message": "Which group? Pass an id from euclid.groups.list()"]])
             }
             reply(to: id, ["ok": true])
             Task { do { try await onOpenSpace(space) } catch { onAppError(error.localizedDescription) } }
@@ -230,7 +246,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
             "token": appToken,
             "tokenExpiresAt": tokenExpiresAt,
             "apiUrl": apiUrl,
-            "user": ["id": user?.id ?? "", "displayName": user?.displayName as Any, "email": user?.email ?? ""],
+            "user": ["id": user?.id ?? "", "displayName": user?.displayName as Any, "email": user?.email ?? "", "picture": user?.picture ?? NSNull()],
             "app": ["id": appId, "name": appName, "role": role, "env": env, "deploymentNumber": deploymentNumber],
             "surface": "ios",
             "theme": dark ? "dark" : "light",

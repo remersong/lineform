@@ -1,27 +1,24 @@
-// The shell's people screens for a running app (ADR-033): the drop-in people screen, pick people, add people, ask to
+// The shell's people screens for a running app (ADR-034): the drop-in people screen, pick people, add people, ask to
 // connect. The app asks over the bridge (with its own wording, in its own color); the person decides here, in the
 // shell's own UI, and the app learns only the result. Apps with their own screens act through `act`, which does it
 // right away and tells the person with a notice.
-import type { ConnectReply, PickedPerson, SheetText } from "@euclid/bridge";
-import { Check, Copy, Link2, UserPlus, X } from "lucide-react";
+import type { ConnectReply, PickedPerson, ReportReply, SheetText } from "@euclid/bridge";
+import { Check, Copy, Ellipsis, Link2, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type App, type AppPerson, type Connection } from "./api";
+import { renderSVG } from "uqr";
+import { api, type App, type AppPerson, type Connection, type Introduction, type ReportReason } from "./api";
+import { NAME } from "./brand";
+import { Avatar, Switch } from "./components";
+import { Link } from "./router";
 import { appColor } from "./icon";
 
 type Request =
   | { kind: "pick"; options: { title?: string; multiple?: boolean; include?: "members" | "connections" }; resolve: (p: PickedPerson[]) => void }
   | { kind: "invite"; text?: SheetText; resolve: (added: number) => void }
   | { kind: "connect"; id: string; text?: SheetText; resolve: (s: ConnectReply["status"]) => void }
-  | { kind: "manage"; text?: SheetText; resolve: (changed: boolean) => void };
-
-const hue = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-function Avatar({ id, name }: { id: string; name: string }) {
-  return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-full text-[14px] font-bold text-white" style={{ background: `hsl(${hue(id)} 55% 50%)` }}>
-      {name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
+  | { kind: "manage"; text?: SheetText; resolve: (changed: boolean) => void }
+  | { kind: "report"; id: string; item?: { collection: string; id: string }; resolve: (r: ReportReply) => void }
+  | { kind: "introduced"; people: Introduction[]; resolve: () => void };
 
 /** Returns the sheet to render and the handlers for hostBridge's `people` option. `notice` shows a short message. */
 export function usePeopleSheet(app: App | null, space: { id: string; name: string } | undefined, notice: (text: string) => void) {
@@ -35,6 +32,7 @@ export function usePeopleSheet(app: App | null, space: { id: string; name: strin
     invite: useCallback((text?: SheetText) => new Promise<number>((resolve) => setRequest({ kind: "invite", text, resolve })), []),
     connect: useCallback((id: string, text?: SheetText) => new Promise<ConnectReply["status"]>((resolve) => setRequest({ kind: "connect", id, text, resolve })), []),
     open: useCallback((text?: SheetText) => new Promise<boolean>((resolve) => setRequest({ kind: "manage", text, resolve })), []),
+    report: useCallback((id: string, item?: { collection: string; id: string }) => new Promise<ReportReply>((resolve) => setRequest({ kind: "report", id, item, resolve })), []),
     act: useCallback(async (kind: "request" | "accept" | "decline" | "disconnect", id: string) => {
       const app = appRef.current!;
       const name = (await api.appPeople(app.id).catch(() => null))?.people.find((p) => p.id === id)?.name ?? "them";
@@ -46,18 +44,24 @@ export function usePeopleSheet(app: App | null, space: { id: string; name: strin
     }, []),
   };
   const close = () => setRequest(null);
+  /** Tells the person about anyone the app's server connected them with. Waits its turn if another sheet is open. */
+  const checkIntroductions = useCallback(async () => {
+    const appId = appRef.current?.id;
+    const mine = (await api.introductions().catch(() => null))?.introductions.filter((i) => i.appId === appId) ?? [];
+    if (mine.length) setRequest((r) => r ?? { kind: "introduced", people: mine, resolve: () => {} });
+  }, []);
   const sheet = request && app ? <PeopleSheet app={app} space={space} request={request} setRequest={setRequest} close={close} /> : null;
-  return { sheet, handlers };
+  return { sheet, handlers, checkIntroductions };
 }
 
 async function doAct(appId: string, kind: "request" | "accept" | "decline" | "disconnect", id: string): Promise<{ status?: string; ok?: boolean }> {
   if (kind === "request") return api.requestConnection(id, appId);
-  if (kind === "accept") return api.acceptConnection(id);
-  if (kind === "decline") return api.dropConnectionRequest(id).then(() => ({ ok: true }));
+  if (kind === "accept") return api.acceptConnection(id, appId);
+  if (kind === "decline") return api.dropConnectionRequest(id, appId).then(() => ({ ok: true }));
   return api.disconnectIn(id, appId).then(() => ({ ok: true }));
 }
 
-function Frame({ title, message, accent, onClose, children }: { title: string; message?: string; accent?: string | null; onClose: () => void; children: ReactNode }) {
+export function Frame({ title, message, accent, onClose, children }: { title: string; message?: string; accent?: string | null; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", esc);
@@ -92,10 +96,12 @@ function PeopleSheet({ app, space, request, setRequest, close }: { app: App; spa
   const [connections, setConnections] = useState<Connection[]>([]);
   const [canInvite, setCanInvite] = useState(false);
   const [sharerChooses, setSharerChooses] = useState(false);
+  // Whether connecting means something in this app ("friends" apps), and so whether sharing it can connect people.
+  const [connecting, setConnecting] = useState({ offer: false, onShare: false });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.appPeople(app.id, space?.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite), setSharerChooses(!!r.sharerChooses)), (e: Error) => setError(e.message));
-    if (request.kind !== "connect") api.connections().then((r) => setConnections(r.connections), () => {});
+    api.appPeople(app.id, space?.id).then((r) => (setPeople(r.people), setCanInvite(r.canInvite), setSharerChooses(!!r.sharerChooses), setConnecting({ offer: r.connections !== false, onShare: !!r.connectUs })), (e: Error) => setError(e.message));
+    if (request.kind === "pick" || request.kind === "invite") api.connections().then((r) => setConnections(r.connections), () => {});
   }, [app.id, space?.id, request.kind]);
   const inApp = new Set(people?.map((p) => p.id));
   const outside = connections.filter((c) => !inApp.has(c.id));
@@ -108,15 +114,22 @@ function PeopleSheet({ app, space, request, setRequest, close }: { app: App; spa
         text={request.text}
         people={people}
         canInvite={canInvite}
+        connecting={connecting.offer}
         error={error}
         reload={() => api.appPeople(app.id, space?.id).then((r) => setPeople(r.people), () => {})}
+        report={(id) => setRequest({ kind: "report", id, resolve: (r) => request.resolve(r.blocked) })}
         addPeople={() => setRequest({ kind: "invite", resolve: (n) => request.resolve(n > 0) })}
         done={(changed) => (request.resolve(changed), close())}
       />
     );
+  if (request.kind === "report")
+    return <ReportSheet app={app} space={space} id={request.id} item={request.item} name={people?.find((p) => p.id === request.id)?.name ?? "them"} done={(r) => (request.resolve(r), close())} />;
+  if (request.kind === "introduced") return <IntroducedSheet app={app} people={request.people} friends={connecting.onShare} done={() => (request.resolve(), close())} />;
   if (request.kind === "connect") return <ConnectSheet app={app} text={request.text} id={request.id} person={people?.find((p) => p.id === request.id)} error={error} done={(s) => (request.resolve(s), close())} />;
-  if (request.kind === "invite") return <InviteSheet app={app} text={request.text} space={space} sharerChooses={sharerChooses} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
-  return <PickSheet app={app} space={space} options={request.options} people={people} outside={canInvite && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
+  if (request.kind === "invite") return <InviteSheet app={app} text={request.text} space={space} sharerChooses={sharerChooses} connectOnShare={connecting.onShare} outside={outside} canInvite={canInvite} error={error} done={(n) => (request.resolve(n), close())} />;
+  // "friends" apps: only friends can be picked, since only they can be sent things.
+  const friends = connecting.onShare;
+  return <PickSheet app={app} space={space} options={request.options} people={friends && people ? people.filter((p) => p.connection === "connected") : people} friends={friends} outside={canInvite && !friends && request.options.include === "connections" ? outside : []} error={error} done={(p) => (request.resolve(p), close())} />;
 }
 
 function PickSheet(props: {
@@ -124,11 +137,12 @@ function PickSheet(props: {
   space: SpaceRef;
   options: { title?: string; multiple?: boolean };
   people: AppPerson[] | null;
+  friends: boolean;
   outside: Connection[];
   error: string | null;
   done: (picked: PickedPerson[]) => void;
 }) {
-  const { app, space, options, people, outside, done } = props;
+  const { app, space, options, people, friends, outside, done } = props;
   const [chosen, setChosen] = useState<PickedPerson[]>([]);
   const [error, setError] = useState(props.error);
   const [busy, setBusy] = useState(false);
@@ -151,7 +165,7 @@ function PickSheet(props: {
     const on = chosen.some((x) => x.id === id);
     return (
       <button onClick={() => tap({ id, name })} disabled={busy} className={`flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition hover:bg-surface ${on ? "bg-[var(--accent)]/10" : ""}`}>
-        <Avatar id={id} name={name} />
+        <Avatar person={{ id, name, picture: people?.find((p) => p.id === id)?.picture }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{name}</span>
           {note && <span className="block text-[12.5px] text-muted">{note}</span>}
@@ -168,10 +182,10 @@ function PickSheet(props: {
         <>
           <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">In {app.name}</p>
           {people.filter((p) => !p.isYou).map((p) => <Row key={p.id} id={p.id} name={p.name} />)}
-          {people.filter((p) => !p.isYou).length === 0 && <p className="px-2.5 py-2 text-[14px] text-muted">Nobody else yet.</p>}
+          {people.filter((p) => !p.isYou).length === 0 && <p className="px-2.5 py-2 text-[14px] text-muted">{friends ? `Nobody yet. Connect with people in ${app.name} first.` : "Nobody else yet."}</p>}
           {outside.length > 0 && (
             <>
-              <p className="px-2.5 pt-4 pb-1 text-[12px] font-semibold text-muted">Your connections</p>
+              <p className="px-2.5 pt-4 pb-1 text-[12px] font-semibold text-muted">Friends not in {app.name}</p>
               {outside.map((c) => <Row key={c.id} id={c.id} name={c.name} note={`Joins ${app.name} when picked`} />)}
             </>
           )}
@@ -186,27 +200,29 @@ function PickSheet(props: {
   );
 }
 
-function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; sharerChooses: boolean; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
-  const { app, text, space, sharerChooses, outside, canInvite, error: loadError, done } = props;
+function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; sharerChooses: boolean; connectOnShare: boolean; outside: Connection[]; canInvite: boolean; error: string | null; done: (added: number) => void }) {
+  const { app, text, space, sharerChooses, connectOnShare, outside, canInvite, error: loadError, done } = props;
   // Apps with "choose": ["sharer"]: whether joining connects them with everyone, or just you.
   const [connect, setConnect] = useState<"everyone" | "sharer">("everyone");
+  // "friends" apps: whether whoever uses the link is connected with you.
+  const [connectUs, setConnectUs] = useState(true);
   const [added, setAdded] = useState<string[]>([]);
   const [link, setLink] = useState<{ url: string; own: boolean; code?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(loadError);
   const add = async (c: Connection) => {
     try {
-      await (space ? api.addToSpace(app.id, c.id, space.id) : api.addConnection(app.id, c.id));
+      await (space ? api.addToSpace(app.id, c.id, space.id) : api.addConnection(app.id, c.id, "member", connectUs));
       setAdded((a) => [...a, c.id]);
     } catch (e) {
       setError((e as Error).message);
     }
   };
-  // In "spaces" apps a link brings people into this space, or (own) gives them the app with a space of their own.
+  // In "groups" apps a link brings people into this group, or (own) gives them the app with a group of their own.
   const makeLink = async (own = false) => {
     try {
       const where = own ? { ownSpace: true } : { spaceId: space?.id };
-      const invite = await api.createInvite(app.id, "member", { ...where, code: true, ...(sharerChooses && { connect }) });
+      const invite = await api.createInvite(app.id, "member", { ...where, code: true, ...(sharerChooses && { connect }), ...(connectOnShare && { connectUs }) });
       setLink({ url: invite.url, own, code: (invite as { code?: string }).code });
       setCopied(false);
       await navigator.clipboard.writeText(invite.url).then(() => setCopied(true), () => {});
@@ -220,12 +236,21 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
       {!canInvite && !error && <p className="px-2.5 py-2 text-[14px] text-muted">Only the people who make {app.name} can add people. Ask them.</p>}
       {canInvite && (
         <>
-          {outside.length > 0 && <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">Your connections</p>}
+          {connectOnShare && (
+            <label className="mx-2.5 mb-2 flex items-center gap-3 rounded-[16px] bg-surface p-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold">Connect us</span>
+                <span className="block text-[12.5px] text-muted">{connectUs ? `You'll see each other's things in ${app.name}, unless they turn this off.` : `They get ${app.name}, but you won't see each other's things.`}</span>
+              </span>
+              <Switch checked={connectUs} onChange={(on) => (setConnectUs(on), setLink(null))} label="Connect us" />
+            </label>
+          )}
+          {outside.length > 0 && <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">Friends not in {app.name}</p>}
           {outside.map((c) => {
             const done = added.includes(c.id);
             return (
               <div key={c.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
-                <Avatar id={c.id} name={c.name} />
+                <Avatar person={c} />
                 <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
                 <button onClick={() => add(c)} disabled={done} className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold ${done ? "text-emerald-600" : "bg-[var(--accent)] text-white"}`}>
                   {done ? <><Check className="size-3.5" /> Added</> : <><UserPlus className="size-3.5" /> Add</>}
@@ -256,6 +281,15 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
                 {copied ? <Check className="size-4 shrink-0 text-emerald-600" /> : <Copy className="size-4 shrink-0 text-muted" />}
               </button>
             )}
+            {link && (
+              <figure className="mt-3 flex items-center gap-3">
+                <div role="img" aria-label="QR code for this link" className="size-28 shrink-0 overflow-hidden rounded-xl bg-white p-1.5" dangerouslySetInnerHTML={{ __html: renderSVG(link.url, { border: 1 }) }} />
+                <figcaption className="text-[13px] text-muted">
+                  With someone now? They can scan this.
+                  {connectOnShare && connectUs && ` If they already have ${app.name}, it just connects you.`}
+                </figcaption>
+              </figure>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               {(!link || link.own) && (
                 <button onClick={() => makeLink(false)} className="h-9 rounded-lg bg-tile px-3 text-[13px] font-semibold ring-1 ring-line">
@@ -264,7 +298,7 @@ function InviteSheet(props: { app: App; text?: SheetText; space: SpaceRef; share
               )}
               {space && (!link || !link.own) && (
                 <button onClick={() => makeLink(true)} className="h-9 rounded-lg bg-tile px-3 text-[13px] font-semibold ring-1 ring-line">
-                  Link to {app.name}, with their own space
+                  Link to {app.name}, with their own group
                 </button>
               )}
             </div>
@@ -299,13 +333,13 @@ function ConnectSheet(props: { app: App; text?: SheetText; id: string; person?: 
   return (
     <Frame title={text?.title ?? (already ? `You're connected with ${name}` : `Connect with ${name}?`)} message={text?.message} accent={appColor(app)} onClose={() => done("cancelled")}>
       <div className="flex flex-col items-center gap-2 px-4 py-3 text-center">
-        {person && <Avatar id={id} name={person.name} />}
+        {person && <Avatar person={{ id, name: person.name, picture: person.picture }} />}
         <p className="text-[14px] text-muted">
           {already
-            ? "You already see each other in People."
+            ? `You already see each other's things in ${app.name}.`
             : person?.connection === "incoming"
-              ? `${name} asked to connect with you. Connecting shows you to each other in People, so you can share apps directly.`
-              : `${name} gets a request. Once they accept, you'll see each other in People and can share apps directly.`}
+              ? `${name} asked to connect with you. Once you're connected, you see each other's things in ${app.name}.`
+              : `${name} gets a request. Once they accept, you'll see each other's things in ${app.name}.`}
         </p>
         {error && <p className="text-[13.5px] text-red-600">{error}</p>}
       </div>
@@ -331,12 +365,15 @@ function ManageSheet(props: {
   text?: SheetText;
   people: AppPerson[] | null;
   canInvite: boolean;
+  /** Whether to offer connecting: apps where everyone, or a group, sees the same things have no use for it. */
+  connecting: boolean;
   error: string | null;
   reload: () => void;
   addPeople: () => void;
+  report: (id: string) => void;
   done: (changed: boolean) => void;
 }) {
-  const { app, space, text, people, canInvite, reload, addPeople, done } = props;
+  const { app, space, text, people, canInvite, connecting, reload, addPeople, report, done } = props;
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(props.error);
@@ -354,7 +391,13 @@ function ManageSheet(props: {
   };
   const others = people?.filter((p) => !p.isYou) ?? [];
   const incoming = others.filter((p) => p.connection === "incoming");
-  const rest = others.filter((p) => p.connection !== "incoming");
+  const suggested = connecting ? others.filter((p) => p.mutual) : [];
+  const rest = others.filter((p) => p.connection !== "incoming" && !suggested.includes(p));
+  const More = ({ p }: { p: AppPerson }) => (
+    <button aria-label={`Report or block ${p.name}`} title="Report or block" onClick={() => report(p.id)} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-surface hover:text-ink">
+      <Ellipsis className="size-4" />
+    </button>
+  );
   return (
     <Frame title={text?.title ?? `People in ${space?.name ?? app.name}`} message={text?.message} accent={appColor(app)} onClose={() => done(changed)}>
       {error && <p className="px-2.5 py-2 text-[13.5px] text-red-600">{error}</p>}
@@ -362,25 +405,41 @@ function ManageSheet(props: {
       {incoming.length > 0 && <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">Asking to connect</p>}
       {incoming.map((p) => (
         <div key={p.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
-          <Avatar id={p.id} name={p.name} />
+          <Avatar person={p} />
           <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
           <button disabled={busy === p.id} onClick={() => run(p.id, "accept")} className="h-8 rounded-lg bg-[var(--accent)] px-3 text-[13px] font-semibold text-white">Connect</button>
           <button disabled={busy === p.id} onClick={() => run(p.id, "decline")} className="h-8 rounded-lg px-2 text-[13px] font-semibold text-muted">Decline</button>
+          <More p={p} />
         </div>
       ))}
       {people && <p className="px-2.5 pt-3 pb-1 text-[12px] font-semibold text-muted">In {space?.name ?? app.name}</p>}
       {people && rest.length === 0 && <p className="px-2.5 py-2 text-[14px] text-muted">Nobody else yet.</p>}
       {rest.map((p) => (
         <div key={p.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
-          <Avatar id={p.id} name={p.name} />
-          <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
-          {p.connection === "connected" ? (
+          <Link to={`/people/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
+            <Avatar person={p} />
+            <span className="truncate font-semibold">{p.name}</span>
+          </Link>
+          {!connecting ? null : p.connection === "connected" ? (
             <span className="flex items-center gap-1 text-[13px] font-semibold text-muted"><Check className="size-3.5" /> Connected</span>
           ) : p.connection === "requested" ? (
             <span className="text-[13px] font-semibold text-muted">Asked</span>
           ) : (
             <button disabled={busy === p.id} onClick={() => run(p.id, "request")} className="h-8 rounded-lg bg-[var(--accent)]/10 px-3 text-[13px] font-semibold text-[var(--accent)]">Connect</button>
           )}
+          <More p={p} />
+        </div>
+      ))}
+      {suggested.length > 0 && <p className="px-2.5 pt-3 pb-1 text-[12px] font-semibold text-muted">You may know</p>}
+      {suggested.map((p) => (
+        <div key={p.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
+          <Avatar person={p} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{p.name}</span>
+            <span className="block text-[12.5px] text-muted">{p.mutual === 1 ? "1 friend" : `${p.mutual} friends`} in common</span>
+          </span>
+          <button disabled={busy === p.id} onClick={() => run(p.id, "request")} className="h-8 rounded-lg bg-[var(--accent)]/10 px-3 text-[13px] font-semibold text-[var(--accent)]">Connect</button>
+          <More p={p} />
         </div>
       ))}
       {canInvite && (
@@ -388,6 +447,110 @@ function ManageSheet(props: {
           <UserPlus className="size-4" /> Add people
         </button>
       )}
+    </Frame>
+  );
+}
+
+const REASONS: { value: ReportReason; label: string }[] = [
+  { value: "harassment", label: "Harassment or threats" },
+  { value: "inappropriate", label: "Inappropriate content" },
+  { value: "spam", label: "Spam or a scam" },
+  { value: "other", label: "Something else" },
+];
+
+/** Reporting or blocking someone: from the people screen, from the app (euclid.people.report) about an item, or with no app, their profile. */
+export function ReportSheet({ app, space, id, item, name, done }: { app: App | null; space: SpaceRef; id: string; item?: { collection: string; id: string }; name: string; done: (r: ReportReply) => void }) {
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [details, setDetails] = useState("");
+  const [reported, setReported] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<unknown>, then: () => void) => {
+    setBusy(true);
+    setError(null);
+    await fn().then(then, (e: Error) => setError(e.message));
+    setBusy(false);
+  };
+  return (
+    <Frame title={`Report or block ${name}`} accent={app && appColor(app)} onClose={() => done({ reported, blocked })}>
+      <div className="space-y-3 px-2.5">
+        {error && <p className="text-[13.5px] text-red-600">{error}</p>}
+        <section className="rounded-[16px] bg-surface p-3.5">
+          {reported ? (
+            <p className="flex items-center gap-2 text-[14.5px] font-semibold"><Check className="size-4 text-emerald-600" /> Report sent. Thanks.</p>
+          ) : (
+            <>
+              <p className="text-[14.5px] font-semibold">What's wrong?</p>
+              <div role="radiogroup" aria-label="What's wrong" className="mt-2 space-y-1">
+                {REASONS.map((r) => (
+                  <button key={r.value} role="radio" aria-checked={reason === r.value} onClick={() => setReason(r.value)} className="flex w-full items-center gap-2.5 py-1 text-left text-[14px]">
+                    <span className={`size-[18px] shrink-0 rounded-full ${reason === r.value ? "border-[5px] border-[var(--accent)]" : "ring-2 ring-line"}`} />
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <textarea value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} rows={2} aria-label="More, if you like" placeholder="More, if you like" className="mt-2 w-full resize-none rounded-xl bg-tile px-3 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-2 focus:ring-[var(--accent)]" />
+              <button
+                disabled={!reason || busy}
+                onClick={() => run(() => (!app ? api.reportProfile(id, { reason: reason!, details: details.trim() || undefined }) : api.report(app.id, { personId: id, reason: reason!, details: details.trim() || undefined, item, spaceId: space?.id })), () => setReported(true))}
+                className="mt-1.5 h-10 w-full rounded-xl bg-[var(--accent)] text-[14px] font-semibold text-white disabled:opacity-40"
+              >
+                Send report
+              </button>
+              <p className="mt-2 text-[12.5px] text-muted">
+                {app
+                  ? `It goes to the people who run ${app.name}, without your name${item ? " and with a copy of what you're reporting" : ""}, and to ${NAME}. If it's about one of them, only ${NAME} sees it.`
+                  : `It goes to ${NAME}, with a copy of their profile. They aren't told.`}
+              </p>
+            </>
+          )}
+        </section>
+        <section className="rounded-[16px] bg-surface p-3.5">
+          {blocked ? (
+            <p className="text-[14.5px]"><b>{name === "them" ? "They're" : `${name} is`} blocked.</b> You can undo it on your People page.</p>
+          ) : (
+            <>
+              <button disabled={busy} onClick={() => run(() => api.block(id), () => setBlocked(true))} className="h-10 w-full rounded-xl bg-red-600 text-[14px] font-semibold text-white disabled:opacity-40">
+                Block {name}
+              </button>
+              <p className="mt-2 text-[12.5px] text-muted">
+                You won't see each other's things or be able to contact each other, in any app. They aren't told.
+                {space && ` You'll both still see what's shared in ${space.name}, unless one of you leaves it.`}
+              </p>
+            </>
+          )}
+        </section>
+        <button onClick={() => done({ reported, blocked })} className="h-11 w-full rounded-xl bg-ink font-semibold text-surface">{reported || blocked ? "Done" : "Cancel"}</button>
+      </div>
+    </Frame>
+  );
+}
+
+/** The app's server connected you with someone (ctx.people.connect): say so, and let either person undo it. */
+function IntroducedSheet({ app, people, friends, done }: { app: App; people: Introduction[]; friends: boolean; done: () => void }) {
+  const [left, setLeft] = useState(people);
+  const [error, setError] = useState<string | null>(null);
+  const ok = () => {
+    left.forEach((p) => void api.seenIntroduction(p).catch(() => {}));
+    done();
+  };
+  const undo = (p: Introduction) =>
+    api.disconnectIn(p.id, p.appId).then(
+      () => (left.length === 1 ? done() : setLeft(left.filter((x) => x.id !== p.id))),
+      (e: Error) => setError(e.message),
+    );
+  return (
+    <Frame title={left.length === 1 ? `${app.name} connected you with ${left[0]!.name}` : `${app.name} connected you with ${left.length} people`} message={friends ? `You now see each other's things in ${app.name}.` : undefined} accent={appColor(app)} onClose={ok}>
+      {error && <p className="px-2.5 py-2 text-[13.5px] text-red-600">{error}</p>}
+      {left.map((p) => (
+        <div key={p.id} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2">
+          <Avatar person={p} />
+          <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+          <button onClick={() => undo(p)} className="h-8 rounded-lg px-2 text-[13px] font-semibold text-muted hover:text-ink">Disconnect</button>
+        </div>
+      ))}
+      <button onClick={ok} className="mx-2.5 mt-3 h-11 w-[calc(100%-20px)] rounded-xl bg-[var(--accent)] font-semibold text-white">OK</button>
     </Frame>
   );
 }

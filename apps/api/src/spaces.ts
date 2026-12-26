@@ -1,4 +1,4 @@
-// Spaces (ADR-033, docs/people.md): separate groups inside one app ("sharing": "spaces"), each with its own people and
+// Groups, called spaces in the database and here (ADR-034): separate groups inside one app ("sharing": "groups"), each with its own people and
 // data. Everyone in the app has at least one space: a personal one is made the first time they open it. App tokens
 // carry the space, so data, live updates and server code all stay inside it.
 import { Hono } from "hono";
@@ -27,7 +27,7 @@ export async function requireSpace(db: D1Database, appId: string, spaceId: strin
     .prepare("select s.id, s.name, m.role from spaces s join space_members m on m.space_id = s.id and m.account_id = ? where s.id = ? and s.app_id = ?")
     .bind(accountId, spaceId, appId)
     .first<Space>();
-  if (!r) throw notFound("No such space");
+  if (!r) throw notFound("No such group");
   return r;
 }
 
@@ -90,7 +90,7 @@ spaceRoutes.get("/:appId/spaces", async (c) => {
 spaceRoutes.post("/:appId/spaces", async (c) => {
   const me = c.get("account").id;
   const app = await appForMember(c.env.DB, c.req.param("appId"), me);
-  if ((await appSharing(c.env.DB, app.id)).groups !== "spaces") throw forbidden('This app has one group. Spaces need "sharing": "spaces" in euclid.json');
+  if ((await appSharing(c.env.DB, app.id)).groups !== "spaces") throw forbidden('This app has one group. More need "sharing": "groups" in euclid.json');
   const { name } = await parseJson(c.req.raw, z.object({ name: Name }));
   return c.json(await createSpace(c.env.DB, app.id, me, name), 201);
 });
@@ -98,11 +98,26 @@ spaceRoutes.post("/:appId/spaces", async (c) => {
 spaceRoutes.patch("/:appId/spaces/:spaceId", async (c) => {
   const me = c.get("account").id;
   const space = await requireSpace(c.env.DB, c.req.param("appId"), c.req.param("spaceId"), me);
-  if (space.role === "member") throw forbidden("Only the space's owner and admins can rename it");
+  if (space.role === "member") throw forbidden("Only the group's owner and admins can rename it");
   const { name } = await parseJson(c.req.raw, z.object({ name: Name }));
   await c.env.DB.prepare("update spaces set name = ? where id = ?").bind(name, space.id).run();
   return c.json({ ...space, name });
 });
+
+/** Takes someone out of a group. The last person out deletes it and its data; if nobody owns it any more, someone does. */
+export async function leaveSpace(db: D1Database, appId: string, spaceId: string, accountId: string) {
+  await db.prepare("delete from space_members where space_id = ? and account_id = ?").bind(spaceId, accountId).run();
+  const left = await db.prepare("select account_id, role from space_members where space_id = ? order by added_at").bind(spaceId).all<{ account_id: string; role: Role }>();
+  if (!left.results.length) {
+    await db.batch([
+      db.prepare("delete from documents where app_id = ? and space_id = ?").bind(appId, spaceId),
+      db.prepare("delete from spaces where id = ?").bind(spaceId),
+    ]);
+  } else if (!left.results.some((m) => m.role === "owner")) {
+    // The longest-standing person left.
+    await db.prepare("update space_members set role = 'owner' where space_id = ? and account_id = ?").bind(spaceId, left.results[0]!.account_id).run();
+  }
+}
 
 /** Leaving (yourself), or removing someone (space owners and admins). The last person leaving deletes the space's data. */
 spaceRoutes.delete("/:appId/spaces/:spaceId/members/:accountId", async (c) => {
@@ -110,21 +125,11 @@ spaceRoutes.delete("/:appId/spaces/:spaceId/members/:accountId", async (c) => {
   const appId = c.req.param("appId");
   const space = await requireSpace(c.env.DB, appId, c.req.param("spaceId"), me);
   const target = c.req.param("accountId") === "me" ? me : c.req.param("accountId");
-  if (target !== me && space.role === "member") throw forbidden("Only the space's owner and admins can remove people");
+  if (target !== me && space.role === "member") throw forbidden("Only the group's owner and admins can remove people");
   const role = await spaceRole(c.env.DB, space.id, target);
-  if (!role) throw notFound("Not in this space");
-  if (role === "owner" && target !== me) throw forbidden("The space's owner can't be removed");
-  await c.env.DB.prepare("delete from space_members where space_id = ? and account_id = ?").bind(space.id, target).run();
-  const left = await c.env.DB.prepare("select account_id, role from space_members where space_id = ? order by added_at").bind(space.id).all<{ account_id: string; role: Role }>();
-  if (!left.results.length) {
-    await c.env.DB.batch([
-      c.env.DB.prepare("delete from documents where app_id = ? and space_id = ?").bind(appId, space.id),
-      c.env.DB.prepare("delete from spaces where id = ?").bind(space.id),
-    ]);
-  } else if (role === "owner" && !left.results.some((m) => m.role === "owner")) {
-    // Someone has to own it: the longest-standing person left.
-    await c.env.DB.prepare("update space_members set role = 'owner' where space_id = ? and account_id = ?").bind(space.id, left.results[0]!.account_id).run();
-  }
+  if (!role) throw notFound("Not in this group");
+  if (role === "owner" && target !== me) throw forbidden("The group's owner can't be removed");
+  await leaveSpace(c.env.DB, appId, space.id, target);
   c.executionCtx.waitUntil(notifyPeople(c.env, appId, space.id));
   return c.body(null, 204);
 });
@@ -143,7 +148,7 @@ appSpaceRoutes.get("/", async (c) => {
 
 appSpaceRoutes.post("/", async (c) => {
   const claims = c.get("claims");
-  if (!claims.space) throw forbidden('This app has one group. Spaces need "sharing": "spaces" in euclid.json');
+  if (!claims.space) throw forbidden('This app has one group. More need "sharing": "groups" in euclid.json');
   const { name } = await parseJson(c.req.raw, z.object({ name: Name }));
   return c.json(await createSpace(c.env.DB, claims.app, claims.sub, name), 201);
 });

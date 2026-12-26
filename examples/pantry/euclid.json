@@ -2,10 +2,11 @@
   "name": "Pantry",
   "icon": "shopping-basket",
   "color": "#15803d",
-  "sharing": "spaces",
+  "sharing": "groups",
   "collections": {
     "items": {
-      "access": "shared"
+      "access": "shared",
+      "edit": "anyone"
     }
   },
   "card": {

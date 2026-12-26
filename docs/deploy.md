@@ -27,6 +27,11 @@ npx wrangler deploy --env production
 4. While the OAuth consent screen is in "Testing", only listed test users can sign in (up to 100), which suits a few
    testers; publishing it needs Google's review only if you ask for more than email and profile.
 
+## Who handles reports
+Reports from every app also go to Lineform's moderators, on the web's Requests page. Set who they are, by account email,
+separated by commas: `npx wrangler secret put MODERATORS --env production`. Locally, `MODERATORS=` in `.dev.vars`.
+Until it's set, reports still reach each app's owner and admins, but nobody sees the ones about those people.
+
 ## Local
 `cd apps/api && npx wrangler dev` (add `--ip 0.0.0.0` for the phone) uses local D1/KV and `.dev.vars`
 (`DEV_AUTH=1`). Local and production data are separate.

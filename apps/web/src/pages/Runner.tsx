@@ -1,5 +1,5 @@
 import { NAME } from "../brand";
-import { ChevronLeft, Code2, Info, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ChevronLeft, Code2, Info, RotateCw, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
 import { hostBridge } from "@euclid/shell-kit";
@@ -27,7 +27,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const [showInfo, setShowInfo] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const preview = !!previewDeploymentId;
-  /** "spaces" apps: the space to open in (undefined: the one opened last). */
+  /** "groups" apps: the group to open in (undefined: the one opened last). */
   const [spaceId, setSpaceId] = useState<string | undefined>();
   // A short message from the shell over the app ("Connected with Sam", "Copied to the clipboard").
   const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
@@ -37,8 +37,13 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
     const t = setTimeout(() => setNotice(null), 2600);
     return () => clearTimeout(t);
   }, [notice]);
-  const { sheet: peopleSheet, handlers: peopleHandlers } = usePeopleSheet(app, launch?.space, showNotice);
+  const { sheet: peopleSheet, handlers: peopleHandlers, checkIntroductions } = usePeopleSheet(app, launch?.space, showNotice);
   const peopleRef = useRef(peopleHandlers);
+
+  // Anyone the app's server connected you with since you last looked; while it's open, the app says when to check.
+  useEffect(() => {
+    if (app && !preview) void checkIntroductions();
+  }, [app?.id, preview, checkIntroductions]);
 
   // Names for "Reads data from", for the apps this person can see.
   useEffect(() => {
@@ -85,7 +90,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
         const fresh = await api.token(app.id, previewDeploymentId, launch.space?.id);
         return { token: fresh.appToken, expiresAt: fresh.appTokenExpiresAt };
       },
-      user: { id: account.id, displayName: account.displayName, email: account.email },
+      user: { id: account.id, displayName: account.displayName, email: account.email, picture: account.picture },
       app: { id: app.id, name: app.name, role: launch.role, env: launch.env, deploymentNumber: launch.deployment.number },
       device: launch.capabilities.device,
       onHome: () => navigate("/"),
@@ -93,6 +98,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       onStarted: () => setStarted(true),
       onAppError: setAppError,
       people: peopleRef.current,
+      onPeopleChanged: () => void checkIntroductions(),
       onNotice: showNotice,
       space: launch.space,
       openSpace: async (id) => {
@@ -195,6 +201,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
               </div>
               <div className="px-5 py-1">
                 <MenuRow icon={<RotateCw className="size-[17px]" />} label="Reload" onClick={() => { setShowInfo(false); reload(); }} />
+                {!preview && <MenuRow icon={<Users className="size-[17px]" />} label="People" onClick={() => { setShowInfo(false); void peopleRef.current.open(); }} />}
                 {isAdmin(app.role) && <MenuRow icon={<Code2 className="size-[17px]" />} label="Edit code" to={`/apps/${app.id}/code`} />}
                 {isAdmin(app.role) && <MenuRow icon={<SlidersHorizontal className="size-[17px]" />} label="App page" to={`/apps/${app.id}/manage`} />}
               </div>

@@ -35,8 +35,8 @@ function List() {
     await addItem(name);
   };
   const clear = async () => {
-    const res = await clearGot();
-    const { cleared } = (await res.json()) as { cleared: number };
+    const cleared = got.length;
+    await clearGot(got);
     toast(`Cleared ${cleared} ${cleared === 1 ? "item" : "items"}`);
   };
 
@@ -46,14 +46,14 @@ function List() {
         <div className="px-5 pb-16" style={{ paddingTop: "max(24px, var(--euclid-capsule-height, 0px))" }}>
           <header className="flex items-center gap-3" style={{ paddingRight: "var(--euclid-capsule-width, 0px)" }}>
             <button onClick={() => setHouseholds(true)} className="flex min-w-0 items-center gap-1.5 text-left active:opacity-60">
-              <h1 className="truncate text-[30px] font-extrabold tracking-tight text-[#14321f]">{euclid.space?.name ?? "Pantry"}</h1>
+              <h1 className="truncate text-[30px] font-extrabold tracking-tight text-[#14321f]">{euclid.group?.name ?? "Pantry"}</h1>
               <ChevronDown size={22} strokeWidth={2.6} className="mt-1 shrink-0 text-[#15803d]" />
             </button>
           </header>
           <div className="mt-2 flex items-center gap-2">
             <button
               aria-label="People in this household"
-              onClick={() => euclid.people.open({ title: `${euclid.space?.name ?? "Household"} people`, message: "Everyone here shares this list." })}
+              onClick={() => euclid.people.open({ title: `${euclid.group?.name ?? "Household"} people`, message: "Everyone here shares this list." })}
               className="flex -space-x-1.5 active:opacity-70"
             >
               {people?.map((p) => (
@@ -118,18 +118,18 @@ function Rows({ items }: { items: Doc<Item>[] }) {
   );
 }
 
-/** Switch households, or start a new one (euclid.spaces). */
+/** Switch households, or start a new one (euclid.groups). */
 function Households({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [list, setList] = useState<Awaited<ReturnType<typeof euclid.spaces.list>> | null>(null);
+  const [list, setList] = useState<Awaited<ReturnType<typeof euclid.groups.list>> | null>(null);
   const [name, setName] = useState("");
   useEffect(() => {
-    if (open) euclid.spaces.list().then(setList, () => setList([]));
+    if (open) euclid.groups.list().then(setList, () => setList([]));
   }, [open]);
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const space = await euclid.spaces.create(name.trim());
-    await euclid.spaces.open(space.id);
+    const group = await euclid.groups.create(name.trim());
+    await euclid.groups.open(group.id);
   };
   return (
     <Sheet open={open} onClose={onClose} label="Households">
@@ -139,7 +139,7 @@ function Households({ open, onClose }: { open: boolean; onClose: () => void }) {
         <ul className="mt-4 overflow-hidden rounded-2xl bg-slate-50">
           {list?.map((s) => (
             <li key={s.id} className="border-t border-slate-200/70 first:border-0">
-              <button onClick={() => (s.current ? onClose() : euclid.spaces.open(s.id))} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+              <button onClick={() => (s.current ? onClose() : euclid.groups.open(s.id))} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                 <Home size={18} className="text-[#15803d]" />
                 <span className="flex-1">
                   <span className="block font-semibold">{s.name}</span>

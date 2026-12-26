@@ -1,14 +1,14 @@
 // Requests: changes people asked for, across every app you're in. Anyone can ask; the people who make an app mark a
 // request done or dismiss it, and you can withdraw your own.
 import { useEffect, useState } from "react";
-import { api, isAdmin, type AppRequest } from "../api";
+import { api, isAdmin, type AppRequest, type Report } from "../api";
 import { AppIcon } from "../icon";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
 import { relativeTime } from "../versions";
 import { Panel } from "./Home";
 
 export function Requests() {
-  const { requests, reload } = useWorkspace();
+  const { requests, reports, reload } = useWorkspace();
   const all = useAllApps();
   const byId = new Map(all.map((a) => [a.id, a]));
   const [appId, setAppId] = useState("");
@@ -91,6 +91,11 @@ export function Requests() {
             </button>
           </div>
         )}
+        {reports.length > 0 && (
+          <Panel title="Reports">
+            {reports.map((r) => <ReportRow key={r.id} r={r} reload={reload} />)}
+          </Panel>
+        )}
         {requests.length > 0 && (
           <Panel title="Open">
             {requests.map((r) => <Row key={r.id} r={r} open />)}
@@ -103,5 +108,40 @@ export function Requests() {
         )}
       </div>
     </Workspace>
+  );
+}
+
+const REASON: Record<Report["reason"], string> = { harassment: "Harassment or threats", inappropriate: "Inappropriate content", spam: "Spam or a scam", other: "Something else" };
+const HANDLED: Record<Report["status"], string> = { open: "", item_removed: "The app removed the item", person_removed: "The app removed them", dismissed: "The app dismissed it" };
+
+/** One report. The app's owner and admins aren't told who sent it. */
+function ReportRow({ r, reload }: { r: Report; reload: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const act = (action: "remove_item" | "remove_person" | "dismiss") => {
+    if (action === "remove_person" && !confirm(`Remove ${r.person.name} from ${r.app?.name}? Invite links won't let them back in; you can add them again yourself.`)) return;
+    api.answerReport(r.id, action).then(reload, (e: Error) => setError(e.message));
+  };
+  const button = "rounded-[9px] px-2.5 py-1.5 text-[13px] font-semibold";
+  return (
+    <div className="space-y-2 border-t border-line py-3.5 first:border-0">
+      <p className="text-[14.5px] font-semibold">
+        {r.person.name}{r.app ? ` in ${r.app.name}` : "'s profile"}: {REASON[r.reason].toLowerCase()}
+      </p>
+      {r.details && <p className="text-[14px]">“{r.details}”</p>}
+      {r.item && (
+        <pre className="max-h-40 overflow-auto rounded-xl bg-surface px-3 py-2 text-[12.5px] whitespace-pre-wrap">
+          {Object.entries(r.item.data).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n")}
+        </pre>
+      )}
+      <p className="text-[12.5px] text-muted">
+        {[relativeTime(r.at), r.app && r.item && `from ${r.item.collection}`, r.reportedBy && `sent by ${r.reportedBy}`, r.aboutMakers && "about someone who runs the app", HANDLED[r.status]].filter(Boolean).join(" · ")}
+      </p>
+      {error && <p className="text-[13px] text-red-600">{error}</p>}
+      <div className="flex flex-wrap gap-1">
+        {r.item && r.status !== "item_removed" && <button onClick={() => act("remove_item")} className={`${button} text-red-600 hover:bg-red-600/10`}>{r.app ? "Remove the item" : "Clear their picture and about line"}</button>}
+        {r.app && r.status !== "person_removed" && <button onClick={() => act("remove_person")} className={`${button} text-red-600 hover:bg-red-600/10`}>Remove {r.person.name}</button>}
+        <button onClick={() => act("dismiss")} className={`${button} text-muted hover:bg-ink/5 hover:text-ink`}>Dismiss</button>
+      </div>
+    </div>
   );
 }

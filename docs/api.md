@@ -28,7 +28,10 @@ allows only the shell origins in config.
 | `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `euclid-auth://callback#token=…`; CLI: shows a one-time code |
 | `POST /v1/auth/logout` | → `204`, revokes the session |
 | `GET /v1/auth/methods` | → `{ dev, google }`: which sign-in options this server offers |
-| `GET /v1/me` | → `{ id, email, displayName }` |
+| `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests }`. `picture` is an address or null. `showApps` is null until the person has chosen |
+| `PATCH /v1/me` | any of `{ displayName, about, showApps, friendRequests }` → `Me`. Name up to 80 characters, `about` up to 160 or null |
+| `PUT /v1/me/picture` | the image itself as the body: JPEG, PNG or WebP, up to 200 KB (shells send a 320 px square) → `Me`. `DELETE` removes it |
+| `GET /v1/pictures/:key` | no sign-in: the image. The key is random and changes with every new picture |
 | `POST /v1/tokens` | `{ label }` → `{ token }` (CLI PAT; shown once) |
 | `DELETE /v1/me` | → `204` (M4; cascades everything the account owns) |
 
@@ -39,7 +42,7 @@ allows only the shell origins in config.
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus its `CLAUDE.md`, for the web's "Download the template" |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
-| `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign? }` → `App` (admin+). `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
+| `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
 | `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after euclid.json changes |
@@ -72,6 +75,7 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `PUT /v1/data/:collection/:id` | `data` → `Doc` (create-or-replace; id must match `^[A-Za-z0-9_-]{1,64}$`; replacing an existing doc follows the update rules for the mode) |
 | `PATCH /v1/data/:collection/:id` | partial `data` → `Doc` |
 | `DELETE /v1/data/:collection/:id` | → `204` |
+| (all writes) | `data` may also carry `_on: "<item id>"` ("on" collections, when creating) and `_to: ["<account id>"]` ("sent" collections). A `Doc` then has `on` or `to`. `404` if you can't see the item it's on, `403` if you can't send to someone (ADR-034) |
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
 ## Data viewer (owners and admins; account auth)
@@ -120,7 +124,7 @@ Apps carry `capabilities: { connects, services, reads, device }` from their live
 | `GET /v1/cards/:deploymentId/card.html` | → the card's self-contained page (members only). Immutable; cache it by deployment id |
 
 ## Members, for apps (app token)
-`GET /v1/members` → `{ members: [{ id, name, role, isYou }] }`: everyone in the token's app. `name` is the display
+`GET /v1/members` → `{ members: [{ id, name, role, isYou, picture, connection, mutual? }] }`: the people the caller can see in the token's app or group (see "Finding people"). `name` is the display
 name, or the part of the email before the @; emails aren't returned. SDK: `euclid.members()`, `useMembers()`.
 
 ## Errors (app token)
@@ -130,7 +134,7 @@ name, or the part of the email before the @; emails aren't returned. SDK: `eucli
 | Method & path | Body → Response |
 |---|---|
 | `GET /v1/apps/:appId/members` | admin+ → `{ members: [{ accountId, email, displayName, role, addedAt }] }` |
-| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'|'member' }` → `{ members }`; `404` if there's no account (send an invite), `409` if already in |
+| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'|'member' }` → `{ members }`, or `{ added: true }` when a member (not an admin) adds someone, since the list has email addresses; `404` if there's no account (send an invite), `409` if already in |
 | `PATCH /v1/apps/:appId/members/:accountId` | admin+ `{ role }` → `{ members }` (the owner's role can't change) |
 | `DELETE /v1/apps/:appId/members/:accountId` | admin+, or yourself to leave → `204` (the owner can't be removed) |
 | `POST /v1/apps/:appId/invites` | admin+ `{ role, expiresInDays? (1–30, default 7), maxUses? }` → `{ id, role, expiresAt, maxUses, url }` (`url` = `<origin>/invite/<token>`, shown once; only its hash is stored) |
@@ -166,27 +170,27 @@ anything writes to that collection in the token's app and env (the data API, the
 (keepalive). The connection closes (`4001`) once its token has expired. `401` without a valid token, `426` without
 an upgrade.
 
-## Connections (account auth; ADR-033, built 2026-12-25)
-People you know on Lineform, formed when someone joins an app according to its `"sharing"` mode (`together`: with
-everyone in it; `pairs`: with whoever shared it; `solo`: the app can't be shared with members). Names only, never emails.
+## Connections (account auth; ADR-034)
+People you know on Lineform: whoever shared an app with you, and the people in your groups. Names only, never emails.
+They're for quick sharing and never give access to data; what counts in a "friends" app is below, under Friends.
 
 | Endpoint | Notes |
 |---|---|
-| `GET /v1/connections` | → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
+| `GET /v1/connections` | Your friends, for hubs from before ADR-036; new code uses `GET /v1/friends`. → `{ connections: [{ id, name, since, via, apps: [{ id, name, icon, color }] }] }`, newest first. `via` is the app the connection formed in; `apps` are the apps you both use |
 | `DELETE /v1/connections/:id` | → `204`. Removes it for both people; nobody leaves an app, and sharing another app later won't reconnect you automatically |
-| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your connections (instead of `email`); `403` for `solo` apps. Members (not just admins) may add people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
-| `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection }], canInvite }`. `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
-| `GET /v1/connections/requests` | → `{ incoming: [{ id, name, app, at }], outgoing: [...] }`. `id` is the other person |
-| `POST /v1/connections/requests` | `{ to, appId }`: ask someone you share that app with (`404` otherwise) → `{ status: "requested" }`, or `"connected"` if they'd already asked you |
-| `POST /v1/connections/requests/:from/accept` | → `{ status: "connected" }`. Accepting overrides an earlier removal |
-| `DELETE /v1/connections/requests/:other` | decline one to you, or cancel one you sent → `204` |
+| `POST /v1/apps/:appId/members` | also accepts `{ accountId, role }` for one of your friends (instead of `email`). In "friends" apps, a member adding someone who already has the app gets the same answer as for anyone else, and the request to connect goes out. In "friends" apps, adding someone also asks them to connect, unless `connectUs: false`. Members (not just admins) may add people as members, and make invite links (`POST /v1/apps/:appId/invites`, role `member`), when the app's `sharing.invite` is `"everyone"`, the default |
+| `GET /v1/apps/:appId/people` | any member → `{ people: [{ id, name, role, isYou, connection }], canInvite, connections, connectUs }`. `connections`: whether connecting means something in this app; `connectUs`: whether sharing it connects the two people ("friends" apps). `connection` is how you stand with each: `you`, `connected`, `requested` (you asked), `incoming` (they asked), `none` |
+| `GET /v1/connections/requests` | → `{ incoming: [{ id, name, appId, app, at }], outgoing: [...] }`. `id` is the other person; someone can ask in several apps |
+| `POST /v1/connections/requests` | `{ to, appId }`: ask someone you can find in that app (`404` otherwise, the same whether they aren't there, can't be found or there's a block) → `{ status: "requested" }`, or `"connected"` if they'd already asked you |
+| `POST /v1/connections/requests/:from/accept?app=` | Accepts the request made in that app (without `app`: the latest) → `{ status: "connected" }`. Accepting overrides an earlier removal |
+| `DELETE /v1/connections/requests/:other?app=` | decline one to you, or cancel one you sent, in that app (without `app`: all of them) → `204` |
 
 `GET /v1/members` (app token) now also returns `connection` for each member, from the point of view of the person
 using the app.
 
-## Spaces (ADR-033, built 2026-12-25)
-For apps with `"sharing": "spaces"`: separate groups in one app, each with its own people and data. Everyone in the
-app has at least one space; a personal one ("Robin's") is made the first time they open it.
+## Groups (ADR-034)
+For apps with `"sharing": "groups"`, each group with its own people and data. The HTTP API calls them spaces, their first
+name. Everyone in the app has at least one; a personal one ("Robin's") is made the first time they open it.
 
 - `POST /v1/apps/:appId/launch` and `POST /v1/apps/:appId/token` take an optional `spaceId` (must be one of yours,
   else `404`). Without it: the space opened last. The response adds `space: { id, name }`, `role` is your role in the
@@ -210,6 +214,7 @@ Apps with spaces can't `exports` collections (other apps read without a space).
 
 ## Invite choices, codes and asking to join (ADR-033, built 2026-12-25)
 `POST /v1/apps/:appId/invites` also takes:
+- `connectUs: boolean` (default `true`): in "friends" apps, whether joining connects the two people.
 - `connect: "everyone" | "sharer"`: what joining does to connections, only when the app has `"choose": ["sharer"]`
   (`400` otherwise). `GET /v1/apps/:appId/people` says `sharerChooses`.
 - `code: true`: the response adds `code` (`ABCD-2345`, 8 characters without 0/O/1/I/L), stored hashed like the link.
@@ -217,17 +222,17 @@ Apps with spaces can't `exports` collections (other apps read without a space).
 
 | Endpoint | Notes |
 |---|---|
-| `GET /v1/invites/:token`, `GET /v1/invites/code/:code` | the invite page: adds `space?`, `needsApproval`, and `connectChoices: [{ id, name }]` (people the joiner may choose to connect with, when the app has `"choose": ["joiner"]`; else `null`). Codes ignore case and the dash |
-| `POST /v1/invites/:token/accept`, `POST /v1/invites/code/:code/accept` | optional `{ connectWith: [ids] }` from `connectChoices`. `201` joined; `200` already in; `202 { appId, pending: true, requestId }` when the invite needs approval |
+| `GET /v1/invites/:token`, `GET /v1/invites/code/:code` | the invite page: adds `space?`, `connectUs` (using it would connect you with `invitedBy`), `needsApproval`, and `connectChoices: [{ id, name }]` (people the joiner may choose to connect with, when the app has `"choose": ["joiner"]`; else `null`). Codes ignore case and the dash |
+| `POST /v1/invites/:token/accept`, `POST /v1/invites/code/:code/accept` | optional `{ connectUs?: boolean, connectWith?: [ids] }`; `connectUs: false` joins without connecting. `201` joined; `200` already in (in "friends" apps it still connects you, with `connected: true`); `202 { appId, pending: true, requestId }` when the invite needs approval |
 | `GET /v1/apps/:appId/join-requests?space=` | app owners/admins (or the space's owners/admins) → `{ requests: [{ id, person: { id, name }, spaceId, at }] }` |
 | `POST /v1/apps/:appId/join-requests/:id` | `{ approve: boolean }`. Approving joins them, with the invite's role, space and connection choices |
 | `GET /v1/join-requests` | every request you can answer, across apps: `{ requests: [{ id, appId, app, space, name, at }] }` (the People pages) |
 
-## Circles: connections per app (ADR-033, built 2026-12-25)
-In apps with `"sharing": "circles"` (or `"see": "connections"`), a `shared` collection returns only the caller's
+## Friends: connections in one app (ADR-034)
+In apps with `"sharing": "friends"`, a `shared` collection returns only the caller's
 documents and those of people they're connected with **in that app** (`app_connections`). Being connected on
 Lineform alone doesn't count, so connecting in one app never opens up another. Connections in an app form on joining
-(by the app's mode), by accepting a request made in it, or by the app's server (`ctx.people.connect`).
+(unless either person turned *Connect us* off), by accepting a request made in it, or by the app's server (`ctx.people.connect`).
 
 - Member `connection` statuses (`GET /v1/members`, `GET /v1/apps/:appId/people`) are per app.
 - `POST /v1/connections/requests` connects you straight away only if you're already connected in that app.
@@ -235,6 +240,48 @@ Lineform alone doesn't count, so connecting in one app never opens up another. C
   `DELETE /v1/connections/:id` removes the connection everywhere, including every app.
 - `GET /v1/members/requests` (app token) → `{ incoming: [{ id, name, at }], outgoing }`: requests made in this app.
 - Joins, leaves and connections send `"*"` on the app's live channel, so open apps refetch their data and members.
+
+## Finding people (ADR-035)
+`GET /v1/apps/:appId/people`, `GET /v1/members` and cards' `members` queries list the same people: everyone in a group, or in
+an app whose `findPeople` is `"everyone"`. Otherwise: you, your friends and requests, whoever added (or was sent) something
+you can see, and with `"suggestions"` up to 20 friends of friends, with `mutual`, how many friends in common. People with a
+block between you are left out, except in a group. The shell's list (`/people`) also has your
+Lineform friends who show the app on their profile; the app's own list doesn't, so apps don't learn who your friends are.
+
+## Friends and profiles (ADR-036; account auth)
+Friends are for all of Lineform, need both people, and don't open anyone's data in an app.
+
+| Method & path | Body → Response |
+|---|---|
+| `GET /v1/profiles/:id` | `me` works too. → `{ id, name, picture, friend, canAsk, about, apps }`. `friend`: `you`, `friends`, `requested` (you asked), `incoming`, `none`. `about` and `apps` are null unless you're friends. `apps`: `[{ id, name, icon, color, iconDesign, ownerName, get }]`, where `get` is `have`, `ask`, `asked` or `closed` (they can't share it). `404` for a stranger, a block and an unknown id alike |
+| `GET /v1/me/apps` | your live apps: `{ apps: [{ id, name, …, allowed, shown }] }`. `allowed`: its owner lets it on profiles. `shown`: you show it |
+| `PATCH /v1/me/apps/:appId` | `{ shown }`: your choice for this app, whatever `showApps` says |
+| `GET /v1/friends` | → `{ friends: [{ id, name, picture, at, isNew, apps }], incoming, outgoing, asks: [{ askId, id, name, picture, app }], suggestions: [{ id, name, picture, via }] }`. `apps` are ones you both have, if their profile shows them. `suggestions` are people you've met by sharing an app |
+| `POST /v1/friends/seen` | → `204`. Clears `isNew` |
+| `POST /v1/friends/requests` | `{ to }`, someone whose profile you can see → `{ status: "requested" }`, or `"friends"` if they'd asked you. `403` if they've turned requests off |
+| `POST /v1/friends/requests/:from/accept` | → `{ status: "friends" }` |
+| `DELETE /v1/friends/requests/:other` | decline or cancel → `204` |
+| `DELETE /v1/friends/:id` | → `204`. Connections inside apps stay |
+| `DELETE /v1/friends/suggestions/:id` | don't suggest them again → `204` |
+| `POST /v1/friends/link` | → `{ url, expiresAt }`: a link that works for 7 days. `DELETE /v1/friends/links` turns off all of yours |
+| `GET /v1/friends/link/:token` | who it's from: `{ id, name, picture, friend }`. `POST` makes you friends |
+| `POST /v1/friends/asks` | `{ personId, appId }`: ask a friend for an app on their profile |
+| `POST /v1/friends/asks/:id` | `{ share }`: the friend's answer. Sharing makes the asker a member (in "groups" apps with a group of their own, in "friends" apps with a request to connect) |
+
+## Introductions, blocking and reports (ADR-035; account auth)
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/connections/introductions` | people an app's server connected you with that you haven't seen: `{ introductions: [{ appId, app, id, name, at }] }` |
+| `DELETE /v1/connections/introductions/:appId/:id` | seen it → `204` |
+| `GET /v1/blocks` | who you've blocked: `{ blocked: [{ id, name, at }] }` |
+| `POST /v1/blocks` | `{ personId }`, someone you share an app with, know or were asked by (`404` otherwise) → `{ blocked: true }`. Ends every connection and request between you, in every app |
+| `DELETE /v1/blocks/:id` | → `204`. Doesn't reconnect you |
+| `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `other`. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
+| `GET /v1/reports` | open reports from apps you run, except about people who run them: `{ moderator, reports: [{ id, app, person, reason, details, item, aboutMakers, status, at }] }`. Moderators get every report Lineform hasn't closed, with `reportedBy` |
+| `POST /v1/profiles/:id/reports` | `{ reason, details? }` → `{ reported: true }`. About a profile, so only moderators see it: `app` is null, `item` is a copy of the profile, and `remove_item` clears the picture and `about` |
+| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); an admin adding them lets them back in |
+
+Moderators are the accounts whose emails are in the `MODERATORS` secret (docs/deploy.md).
 
 ## Ideas (account auth; built 2026-12-25)
 Your own scratch list of apps and changes you might make, shown on the web's Home. Private to the signed-in account

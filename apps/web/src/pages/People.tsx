@@ -2,7 +2,7 @@ import { NAME } from "../brand";
 import { Copy, Link2, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type App, type Invite, type Member } from "../api";
-import { buttonClass, subtleButtonClass } from "../components";
+import { buttonClass, subtleButtonClass, Switch } from "../components";
 
 const ROLE_HELP = {
   member: "Uses the app. Sees shared data and their own.",
@@ -21,10 +21,14 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const [link, setLink] = useState<string | null>(null);
+  // "friends" apps: whether whoever you share it with is connected with you.
+  const [connectOnShare, setConnectOnShare] = useState(false);
+  const [connectUs, setConnectUs] = useState(true);
 
   const load = useCallback(async () => {
     try {
-      const [m, i] = await Promise.all([api.members(app.id), api.invites(app.id)]);
+      const [m, i, p] = await Promise.all([api.members(app.id), api.invites(app.id), api.appPeople(app.id)]);
+      setConnectOnShare(!!p.connectUs);
       setMembers(m.members);
       setInvites(i.invites);
     } catch (e) {
@@ -39,13 +43,13 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    await act(() => api.addMember(app.id, email.trim(), role));
+    await act(() => api.addMember(app.id, email.trim(), role, connectUs));
     setEmail("");
   }
 
   async function makeLink() {
     try {
-      const invite = await api.createInvite(app.id, role);
+      const invite = await api.createInvite(app.id, role, { connectUs });
       setLink(invite.url);
       await navigator.clipboard?.writeText(invite.url).catch(() => {});
       load();
@@ -90,6 +94,15 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
           </select>
           <span className="text-xs text-muted">{ROLE_HELP[role]}</span>
         </div>
+        {connectOnShare && (
+          <label className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-sm">
+              Connect us
+              <span className="block text-xs text-muted">{connectUs ? `You'll see each other's things in ${app.name}, unless they say no.` : `They get ${app.name}, but you won't see each other's things.`}</span>
+            </span>
+            <Switch checked={connectUs} onChange={(on) => (setConnectUs(on), setLink(null))} label="Connect us" />
+          </label>
+        )}
         <form onSubmit={add} className="flex gap-2">
           <input type="email" placeholder={`Their email (if they're on ${NAME})`} value={email} onChange={(e) => setEmail(e.target.value)} className={`${field} min-w-0 flex-1`} />
           <button className={buttonClass} disabled={!email.trim()}>

@@ -1,0 +1,386 @@
+// Docs: the proposed people and sharing design (docs/people-design.md) as pictures you can poke at. Nothing here is built
+// yet, and the page says so. The same cast and the same two rules (sees, changes) drive every picture.
+import { Pencil } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { NAME } from "../brand";
+
+type Id = "you" | "alex" | "sam" | "dana" | "robin" | "kit";
+type See = "author" | "makers" | "connections" | "group" | "everyone";
+type Change = "author" | "viewers" | "makers";
+
+const PEOPLE: Record<Id, { name: string; color: string }> = {
+  you: { name: "You", color: "#c2410c" },
+  alex: { name: "Alex", color: "#7c3aed" },
+  sam: { name: "Sam", color: "#0d9488" },
+  dana: { name: "Dana", color: "#2563eb" },
+  robin: { name: "Robin", color: "#475569" },
+  kit: { name: "Kit", color: "#a16207" },
+};
+const GROUP: Partial<Record<Id, string>> = { you: "Apt 4B", alex: "Apt 4B", sam: "Elm St", dana: "Elm St", robin: "Robin's" };
+const connected = (a: Id, b: Id) => (a === "you" && b === "sam") || (a === "sam" && b === "you");
+
+/** Who can see something `author` added. Kit doesn't have the app; Robin makes it. */
+function sees(p: Id, author: Id, see: See) {
+  if (p === "kit") return false;
+  if (p === author || see === "everyone") return true;
+  if (see === "makers") return p === "robin";
+  if (see === "connections") return connected(p, author);
+  return see === "group" && GROUP[p] === GROUP[author];
+}
+function changes(p: Id, author: Id, see: See, change: Change) {
+  if (!sees(p, author, see)) return false;
+  if (change === "viewers" || p === author) return true;
+  return p === "robin" && (change === "makers" || see === "makers" || see === "everyone");
+}
+
+// --- Pieces ---
+
+const H = ({ children }: { children: ReactNode }) => <h2 className="mt-12 mb-2 text-[22px] font-bold tracking-tight">{children}</h2>;
+const P = ({ children }: { children: ReactNode }) => <p className="my-3">{children}</p>;
+const Mono = ({ children }: { children: ReactNode }) => <code className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 font-mono text-[0.86em]">{children}</code>;
+const Panel = ({ children }: { children: ReactNode }) => <div className="my-5 rounded-[20px] bg-surface p-4 ring-1 ring-line sm:p-5">{children}</div>;
+
+function Pick<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-[13.5px] font-semibold text-muted">{label}</span>
+      {options.map(([v, text]) => (
+        <button key={v} aria-pressed={v === value} onClick={() => onChange(v)} className={`h-8 rounded-full px-3 text-[13.5px] font-semibold transition ${v === value ? "bg-ink text-surface" : "bg-tile ring-1 ring-line hover:ring-ink/40"}`}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const Act = ({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) => (
+  <button onClick={onClick} disabled={disabled} className="h-9 rounded-full bg-brand px-4 text-[13.5px] font-semibold text-white transition disabled:opacity-35">
+    {children}
+  </button>
+);
+
+function Dot({ id, size = 22 }: { id: Id; size?: number }) {
+  return (
+    <span className="grid shrink-0 place-items-center rounded-full font-bold text-white" style={{ background: PEOPLE[id].color, width: size, height: size, fontSize: size * 0.48 }}>
+      {PEOPLE[id].name[0]}
+    </span>
+  );
+}
+
+function Face({ id, x, y, dim, note, pencil }: { id: Id; x: number; y: number; dim?: boolean; note?: string; pencil?: boolean }) {
+  return (
+    <g style={{ transform: `translate(${x}px, ${y}px)`, opacity: dim ? 0.28 : 1, transition: "transform .5s, opacity .3s" }}>
+      <circle r="23" fill={PEOPLE[id].color} />
+      <text textAnchor="middle" y="6" fill="#fff" fontSize="17" fontWeight="700">{PEOPLE[id].name[0]}</text>
+      <text textAnchor="middle" y="41" fill="currentColor" fontSize="14" fontWeight="700">{PEOPLE[id].name}</text>
+      {note && <text textAnchor="middle" y="56" fill="var(--muted)" fontSize="12">{note}</text>}
+      {pencil && (
+        <g transform="translate(17 -19)">
+          <circle r="11" fill="var(--tile)" stroke="currentColor" strokeWidth="1.5" />
+          <Pencil x={-6} y={-6} width={12} height={12} />
+        </g>
+      )}
+    </g>
+  );
+}
+
+const Box = ({ x, y, w, h, label, on, dashed }: { x: number; y: number; w: number; h: number; label: string; on?: boolean; dashed?: boolean }) => (
+  <g>
+    <rect x={x} y={y} width={w} height={h} rx="20" fill={on ? "var(--brand)" : "var(--tile)"} fillOpacity={on ? 0.1 : 0.7} stroke={on ? "var(--brand)" : "var(--line)"} strokeWidth={on ? 2 : 1.5} strokeDasharray={dashed ? "5 5" : undefined} style={{ transition: "all .3s" }} />
+    <text x={x + 16} y={y + 23} fontSize="13" fontWeight="600" fill={on ? "var(--brand)" : "var(--muted)"}>{label}</text>
+  </g>
+);
+
+const Line = ({ from, to, on, dashed }: { from: [number, number]; to: [number, number]; on?: boolean; dashed?: boolean }) => (
+  <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={on ? "var(--brand)" : "var(--muted)"} strokeOpacity={on ? 1 : 0.55} strokeWidth={on ? 3.5 : 2} strokeDasharray={dashed ? "6 6" : undefined} />
+);
+
+const Svg = ({ h, label, children }: { h: number; label: string; children: ReactNode }) => (
+  <div className="overflow-x-auto">
+    <svg viewBox={`0 0 600 ${h}`} role="img" aria-label={label} className="mx-auto block w-full min-w-[500px] max-w-[660px]">{children}</svg>
+  </div>
+);
+
+// --- 1 and 2: one app, and who sees or changes one thing in it ---
+
+const AT: Record<Id, [number, number]> = { alex: [90, 145], you: [185, 145], sam: [320, 85], dana: [320, 200], robin: [425, 145], kit: [548, 145] };
+const NOTE: Partial<Record<Id, string>> = { robin: "makes the app", kit: "no app" };
+
+function AppMap({ author, see, change }: { author: Id; see: See; change?: Change }) {
+  const who = (Object.keys(AT) as Id[]).filter((p) => sees(p, author, see));
+  return (
+    <Svg h={285} label={`Can see it: ${who.map((p) => PEOPLE[p].name).join(", ")}`}>
+      <Box x={15} y={12} w={472} h={260} label="Has the app" on={see === "everyone"} />
+      <Box x={40} y={62} w={196} h={160} label="Apt 4B (a group)" on={see === "group"} />
+      <Line from={AT.you} to={AT.sam} on={see === "connections"} />
+      <text x={246} y={150} fontSize="12" fill="var(--muted)">connected</text>
+      {(Object.keys(AT) as Id[]).map((p) => (
+        <Face key={p} id={p} x={AT[p][0]} y={AT[p][1]} note={p === author ? "added it" : NOTE[p]} dim={!who.includes(p)} pencil={!!change && changes(p, author, see, change)} />
+      ))}
+    </Svg>
+  );
+}
+
+const SEE_TEXT: Record<See, string> = {
+  author: "Only the person who added it. This is the default.",
+  makers: "You, and whoever makes the app.",
+  connections: "You, and the people you're connected with here. Alex shares your group, but that isn't a connection.",
+  group: "Everyone in the group you added it in.",
+  everyone: "Everyone who has the app. Kit doesn't, so Kit can't.",
+};
+
+function SeeMap() {
+  const [see, setSee] = useState<See>("connections");
+  return (
+    <Panel>
+      <Pick label="Who can see it?" value={see} onChange={setSee} options={[["author", "author"], ["connections", "connections"], ["group", "group"], ["everyone", "everyone"], ["makers", "makers"]]} />
+      <div className="mt-4"><AppMap author="you" see={see} /></div>
+      <p className="mt-2 text-center text-[14.5px] font-semibold">{SEE_TEXT[see]}</p>
+    </Panel>
+  );
+}
+
+const CHANGE: Record<Change, { author: Id; see: See; text: string }> = {
+  author: { author: "you", see: "everyone", text: "A poll you added. Everyone sees it and only you edit it. Robin can too, to moderate." },
+  viewers: { author: "you", see: "group", text: "An item on your flat's shopping list. Anyone who can see it can tick it off." },
+  makers: { author: "robin", see: "everyone", text: "A notice from Robin. Everyone reads it, and only makers can add or edit." },
+};
+
+function ChangeMap() {
+  const [change, setChange] = useState<Change>("viewers");
+  const c = CHANGE[change];
+  return (
+    <Panel>
+      <Pick label="Who can change it?" value={change} onChange={setChange} options={[["author", "author"], ["viewers", "viewers"], ["makers", "makers"]]} />
+      <div className="mt-4"><AppMap author={c.author} see={c.see} change={change} /></div>
+      <p className="mt-2 text-center text-[14.5px] font-semibold">{c.text}</p>
+      <p className="mt-1 text-center text-[13px] text-muted">Full color: can see it. Pencil: can change it.</p>
+    </Panel>
+  );
+}
+
+// --- 3: the same app on five phones ---
+
+type Example = { id: string; name: string; color: string; what: string; see: See; items: [Id, string][]; told: string; settings: string };
+const EXAMPLES: Example[] = [
+  { id: "journal", name: "Journal", color: "#be123c", what: "A personal tool", see: "author", items: [["you", "Slept badly"], ["alex", "Long run"], ["sam", "New job!"], ["dana", "Rainy day"]], told: "Other people can't see your entries.", settings: `"entries": {}` },
+  { id: "ballot", name: "Ballot", color: "#7c3aed", what: "A fully open app", see: "everyone", items: [["you", "Pizza or tacos?"], ["sam", "Beach day?"], ["dana", "Movie night?"]], told: "Everyone with the app can see your polls.", settings: `"polls": { "see": "everyone" }` },
+  { id: "picks", name: "Picks", color: "#c2410c", what: "Friends' recommendations", see: "connections", items: [["you", "Dune"], ["alex", "Ramen bar"], ["sam", "Jazz album"], ["dana", "Trail map"]], told: "People you connect with can see your picks.", settings: `"picks": { "see": "connections" }` },
+  { id: "turns", name: "Turns", color: "#15803d", what: "A roommate app", see: "group", items: [["you", "Dishes"], ["alex", "Trash"], ["sam", "Mow lawn"], ["dana", "Feed cat"]], told: "Everyone in your group can see and change your chores.", settings: `"chores": { "see": "group", "change": "viewers" }` },
+  { id: "feedback", name: "Feedback", color: "#0369a1", what: "A drop box", see: "makers", items: [["you", "Add dark mode"], ["alex", "Typo on home"], ["dana", "It's slow"]], told: "Only the people who make this app can see your reports.", settings: `"reports": { "see": "makers" }` },
+  { id: "notices", name: "Notices", color: "#475569", what: "A few post, everyone reads", see: "everyone", items: [["robin", "Closed Friday"], ["robin", "New hours"]], told: "Everyone with the app can see notices. Only its makers can post.", settings: `"notices": { "see": "everyone", "change": "makers" }` },
+];
+const PHONES: Id[] = ["you", "alex", "sam", "dana", "robin"];
+
+function phoneNote(p: Id, see: See) {
+  if (see === "group") return GROUP[p]!;
+  if (p === "robin") return "makes the app";
+  if (see === "connections") return p === "you" ? "connected: Sam" : p === "sam" ? "connected: You" : "no connections";
+  return "has the app";
+}
+
+function Phones() {
+  const [id, setId] = useState("turns");
+  const app = EXAMPLES.find((e) => e.id === id)!;
+  return (
+    <Panel>
+      <Pick label="App" value={id} onChange={setId} options={EXAMPLES.map((e) => [e.id, e.name] as const)} />
+      <p className="mt-3 text-[14.5px] font-semibold">{app.what}. The same app, on five people's phones:</p>
+      <div className="mt-3 overflow-x-auto pb-1">
+        <div className="grid min-w-[620px] grid-cols-5 gap-2.5">
+          {PHONES.map((p) => {
+            const items = app.items.filter(([by]) => sees(p, by, app.see));
+            return (
+              <div key={p}>
+                <div className="flex min-h-[214px] flex-col rounded-[20px] bg-tile p-2 ring-1 ring-line">
+                  <p className="rounded-[13px] px-2.5 py-1.5 text-[12.5px] font-bold text-white" style={{ background: app.color }}>{app.name}</p>
+                  <div className="mt-2 flex-1 space-y-1.5">
+                    {items.map(([by, text]) => (
+                      <div key={by + text} className="flex items-center gap-1.5 rounded-[11px] bg-surface px-1.5 py-1.5">
+                        <Dot id={by} size={18} />
+                        <span className="min-w-0 text-[11.5px] leading-tight font-semibold">{text}</span>
+                      </div>
+                    ))}
+                    {!items.length && <p className="pt-8 text-center text-[12px] text-muted">Empty</p>}
+                  </div>
+                </div>
+                <p className="mt-2 text-center text-[13px] font-bold">{PEOPLE[p].name}</p>
+                <p className="text-center text-[11.5px] leading-tight text-muted">{phoneNote(p, app.see)}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+          <p className="text-[12.5px] font-semibold text-muted">What people are told before joining</p>
+          <p className="mt-1.5 text-[14px] leading-snug">{app.told} Robin makes this app and can see everything in it.</p>
+        </div>
+        <div className="rounded-2xl bg-[#16161a] p-4 text-[#e8e8ec]">
+          <p className="text-[12.5px] font-semibold text-white/50">The setting that does it</p>
+          <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed">{app.settings}</p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+// --- 4: getting connected ---
+
+type OnJoin = "nobody" | "inviter" | "everyone";
+function Connecting() {
+  const [mode, setMode] = useState<OnJoin>("inviter");
+  const [joined, setJoined] = useState(false);
+  const [alex, setAlex] = useState<"no" | "asked" | "yes">("no");
+  const reset = (m = mode) => (setMode(m), setJoined(false), setAlex("no"));
+  const at = { sam: [320, 70], alex: [500, 70], robin: [553, 195], dana: joined ? [410, 195] : [80, 130] } as Record<"sam" | "alex" | "robin" | "dana", [number, number]>;
+  const all = mode === "everyone";
+  const withSam = joined && mode !== "nobody";
+  const withAlex = joined && (all || alex === "yes");
+  const seen = ["Dana", ...(withSam ? ["Sam"] : []), ...(withAlex ? ["Alex"] : []), ...(joined && all ? ["Robin"] : [])];
+  return (
+    <Panel>
+      <Pick label="Joining connects you with" value={mode} onChange={reset} options={[["nobody", "nobody"], ["inviter", "inviter"], ["everyone", "everyone"]]} />
+      <div className="mt-4">
+        <Svg h={262} label={joined ? `Dana sees picks from ${seen.join(", ")}` : "Dana has an invite from Sam"}>
+          <Box x={235} y={10} w={350} h={244} label="Picks" />
+          <Line from={at.sam} to={at.alex} />
+          {all && <><Line from={at.sam} to={at.robin} /><Line from={at.alex} to={at.robin} /></>}
+          {withSam && <Line from={at.dana} to={at.sam} on />}
+          {(withAlex || alex === "asked") && <Line from={at.dana} to={at.alex} on dashed={!withAlex} />}
+          {joined && all && <Line from={at.dana} to={at.robin} on />}
+          {!joined && <><Line from={[108, 125]} to={[290, 78]} dashed /><text x={128} y={82} fontSize="12.5" fill="var(--muted)">invited by Sam</text></>}
+          {(["sam", "alex", "robin", "dana"] as const).map((p) => <Face key={p} id={p} x={at[p][0]} y={at[p][1]} />)}
+        </Svg>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+          <p className="mb-2.5 text-[13.5px] font-bold">1. When someone joins</p>
+          <Act onClick={() => setJoined(true)} disabled={joined}>Dana joins</Act>
+        </div>
+        <div className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+          <p className="mb-2.5 text-[13.5px] font-bold">2. Later, inside the app</p>
+          {joined && all ? (
+            <p className="text-[13.5px] text-muted">Dana is already connected with everyone.</p>
+          ) : alex === "no" ? (
+            <Act onClick={() => setAlex("asked")} disabled={!joined}>Dana asks Alex</Act>
+          ) : (
+            <Act onClick={() => setAlex("yes")} disabled={alex === "yes"}>{alex === "yes" ? "Connected" : "Alex accepts"}</Act>
+          )}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[14.5px]">
+        <p aria-live="polite" className="font-semibold">{joined ? `Dana sees picks from: ${seen.length > 1 ? seen.join(", ") : "only Dana"}` : "Dana has an invite, and hasn't joined yet."}</p>
+        {joined && <button onClick={() => reset()} className="font-semibold text-brand hover:underline">Start over</button>}
+      </div>
+      {joined && mode === "inviter" && alex === "no" && <p className="mt-1 text-[13.5px] text-muted">Sam and Alex are connected, but that doesn't connect Dana with Alex.</p>}
+    </Panel>
+  );
+}
+
+// --- 5: groups ---
+
+function Groups() {
+  const [how, setHow] = useState<"group" | "app">("group");
+  const own = how === "app";
+  return (
+    <Panel>
+      <Pick label="You share Turns with Kit" value={how} onChange={setHow} options={[["group", "Invite to Apt 4B"], ["app", "Send the app"]]} />
+      <div className="mt-4">
+        <Svg h={245} label={own ? "Kit has a separate group" : "Kit is in Apt 4B with you and Alex"}>
+          <Box x={12} y={10} w={576} h={225} label="Has the app" />
+          <Box x={32} y={46} w={own ? 200 : 310} h={170} label="Apt 4B" on={!own} />
+          <Box x={362} y={46} w={206} h={170} label={own ? "Kit's" : "Other groups"} on={own} dashed={!own} />
+          <Face id="alex" x={85} y={122} />
+          <Face id="you" x={178} y={122} />
+          <Face id="kit" x={own ? 465 : 280} y={122} />
+        </Svg>
+      </div>
+      <p className="mt-2 text-center text-[14.5px] font-semibold">
+        {own ? "Kit starts a separate group and invites their own roommates. You never see each other's chores." : "Kit joins your flat, and the three of you share one chore list."}
+      </p>
+    </Panel>
+  );
+}
+
+// --- 6: leaving ---
+
+function Leaving() {
+  const [rule, setRule] = useState<"keep" | "delete">("keep");
+  const [left, setLeft] = useState(false);
+  const chores: [Id, string][] = [["you", "Dishes"], ["alex", "Trash"], ["you", "Plants"], ["alex", "Hoover"]];
+  return (
+    <Panel>
+      <Pick label="When someone leaves" value={rule} onChange={setRule} options={[["keep", "keep"], ["delete", "delete"]]} />
+      <div className="mx-auto mt-4 max-w-[340px] rounded-[20px] bg-tile p-4 ring-1 ring-line">
+        <div className="flex items-center justify-between">
+          <p className="font-bold">Apt 4B's chores</p>
+          <span className="flex gap-1"><Dot id="you" />{!left && <Dot id="alex" />}</span>
+        </div>
+        <div className="mt-3 space-y-1.5">
+          {chores.map(([by, text]) => {
+            const gone = left && by === "alex" && rule === "delete";
+            return (
+              <div key={text} className={`flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-[14px] font-semibold transition ${gone ? "opacity-40" : ""}`}>
+                <Dot id={by} size={20} /><span className={gone ? "line-through" : ""}>{text}</span>
+                {left && by === "alex" && <span className="ml-auto text-[12px] font-medium text-muted">{gone ? "deleted" : "kept"}</span>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mt-4 flex justify-center"><Act onClick={() => setLeft(!left)}>{left ? "Alex comes back" : "Alex leaves the group"}</Act></div>
+      <p className="mt-3 text-center text-[13.5px] text-muted">
+        {rule === "keep" ? "The default for group data, so a shared list doesn't get holes in it." : "The default for everything else. It's erased after 30 days; coming back before then restores it."}
+      </p>
+    </Panel>
+  );
+}
+
+export function PeopleVisual() {
+  return (
+    <>
+      <p className="rounded-2xl bg-amber-500/15 px-4 py-3 text-[14.5px]"><b>This is a proposal.</b> None of it is built yet. The full write-up is <Mono>docs/people-design.md</Mono> in the repo.</p>
+
+      <H>1. Who can see it?</H>
+      <P>Say you add something to an app. The app's developer has already decided who else sees it, by picking one of five answers. Try each one:</P>
+      <SeeMap />
+      <P>That's the core of the design. The developer picks an answer for each kind of data, so one app can have open polls and private notes.</P>
+
+      <H>2. What does that feel like?</H>
+      <P>Here are six apps. Each one uses a different setting, and each phone shows only what that person can see.</P>
+      <Phones />
+
+      <H>3. Who can change it?</H>
+      <P>Seeing something doesn't mean you can edit it. That's a second choice, with three answers:</P>
+      <ChangeMap />
+
+      <H>4. How do people get connected?</H>
+      <P>Connections matter in apps like Picks, where you see your connections' things. There are two moments when one can form. Pick a setting, then press the buttons in order:</P>
+      <Connecting />
+      <P>Connections count in one app only. Being connected in Picks shows nobody anything in another app.</P>
+
+      <H>5. How do groups work?</H>
+      <P>A group is a set of people with their own shared data, like a flat. When you share an app that has groups, {NAME} asks which of these you mean:</P>
+      <Groups />
+
+      <H>6. What happens when someone leaves?</H>
+      <P>The developer picks this for each kind of data too:</P>
+      <Leaving />
+
+      <H>Everything a developer can set</H>
+      <div className="my-4 grid gap-3 sm:grid-cols-2">
+        {[
+          { title: "For each kind of data", rows: [["see", "who can see it"], ["change", "who can change it"], ["onLeave", "keep or delete"]] },
+          { title: "For the whole app", rows: [["connectOnJoin", "who joining connects you with"], ["connectInApp", "whether people can ask to connect"], ["invite", "who can bring people in"]] },
+        ].map((g) => (
+          <div key={g.title} className="rounded-2xl bg-tile p-4 ring-1 ring-line">
+            <p className="font-bold">{g.title}</p>
+            {g.rows.map(([k, v]) => <p key={k} className="mt-2 text-[14px]"><Mono>{k}</Mono> <span className="text-muted">{v}</span></p>)}
+          </div>
+        ))}
+      </div>
+      <P>Each one has a default. An app that sets none of them is a personal tool, where people can't see each other's things.</P>
+    </>
+  );
+}

@@ -37,6 +37,6 @@ export async function browserSignIn(apiUrl: string, openUrl: (url: string) => vo
   });
   const api = new Api(apiUrl, session);
   const { token } = await api.post<{ token: string }>("/v1/tokens", { label });
-  const me = await new Api(apiUrl, token).get<{ id: string; email: string; displayName: string | null }>("/v1/me");
+  const me = await new Api(apiUrl, token).get<{ id: string; email: string; displayName: string | null; picture?: string | null }>("/v1/me");
   return { token, me };
 }

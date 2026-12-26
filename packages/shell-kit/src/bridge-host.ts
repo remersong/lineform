@@ -1,7 +1,7 @@
 // The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
 // preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
 // window and validated before use.
-import type { ConnectReply, InitPayload, Msg, PickedPerson, SheetText, Theme } from "@euclid/bridge";
+import type { ConnectReply, InitPayload, Msg, PickedPerson, ReportReply, SheetText, Theme } from "@euclid/bridge";
 import { AppMessage } from "@euclid/bridge/schemas";
 import { showDialog } from "./dialog";
 
@@ -29,6 +29,8 @@ export type BridgeHostOptions = {
   space?: { id: string; name: string };
   openSpace?: (id: string) => Promise<void>;
   /** The shell's people screens (ADR-033). Without them (previews), apps get "unsupported". */
+  /** People joined, left or connected while the app is open. */
+  onPeopleChanged?: () => void;
   people?: {
     pick: (options: { title?: string; multiple?: boolean; include?: "members" | "connections" }) => Promise<PickedPerson[]>;
     invite: (text?: SheetText) => Promise<number>;
@@ -36,6 +38,7 @@ export type BridgeHostOptions = {
     /** The drop-in people screen. Resolves to whether anything changed. */
     open: (text?: SheetText) => Promise<boolean>;
     /** Apps' own screens: do it now, and tell the person (a short notice). */
+    report: (id: string, item?: { collection: string; id: string }) => Promise<ReportReply>;
     act: (kind: "request" | "accept" | "decline" | "disconnect", id: string) => Promise<Record<string, unknown>>;
   };
 };
@@ -163,6 +166,9 @@ export function hostBridge(opts: BridgeHostOptions) {
           opts.onAppError?.((err as Error).message);
         }
         break;
+      case "people.changed":
+        opts.onPeopleChanged?.();
+        break;
       case "people.pick":
       case "people.invite":
       case "people.connect":
@@ -170,6 +176,7 @@ export function hostBridge(opts: BridgeHostOptions) {
       case "people.request":
       case "people.accept":
       case "people.decline":
+      case "people.report":
       case "people.disconnect": {
         const people = opts.people;
         if (!people) {
@@ -180,6 +187,7 @@ export function hostBridge(opts: BridgeHostOptions) {
           if (msg.type === "people.pick") reply(msg.id, { people: await people.pick(msg.payload) });
           else if (msg.type === "people.invite") reply(msg.id, { added: await people.invite(msg.payload) });
           else if (msg.type === "people.connect") reply(msg.id, { status: await people.connect(msg.payload.id, msg.payload) });
+          else if (msg.type === "people.report") reply(msg.id, await people.report(msg.payload.id, msg.payload.item));
           else if (msg.type === "people.open") reply(msg.id, { changed: await people.open(msg.payload) });
           else reply(msg.id, await people.act(msg.type.slice("people.".length) as "request" | "accept" | "decline" | "disconnect", msg.payload.id));
         } catch (err) {

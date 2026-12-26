@@ -15,6 +15,11 @@ every change against them.
 4. **Access modes are evaluated on the server** from the manifest of the deployment named in the token
    (`dep` claim). Prod tokens are only ever issued for the current live deployment, so nobody can pick an older
    manifest with looser rules. Pinning a deployment means a preview token, which needs admin.
+   Who can see an item is one SQL condition, used by lists, single reads, cards and `ctx.data.as`; an item "on" another
+   is checked against the first item of its chain (ADR-034). Someone who can't see an item gets `404`, not `403`.
+   Live updates carry collection names only.
+   The same condition leaves out people with a block between them, at every step of an `on` chain, so an app can't forget
+   to (ADR-035). It doesn't apply to what a group shares, to `readonly` or to admins reading `collect`.
 5. **Apps are isolated from each other and from the shell by origin** (see the architecture isolation table).
    The web shell never adds `allow-same-origin` to an app iframe while apps and the shell share a host.
 6. **Deployments are immutable**, so a promoted bundle can't be changed underneath its users.
@@ -53,7 +58,11 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | App reads another app's private data | Only `shared`/`readonly` collections can be exported (checked when deploying and again on every read); the provider's owner grants other owners' apps |
 | Agent damages data | No data write tools in MCP; deploys are previews; preview data is separate from prod |
 | Leaked CLI or MCP token | Hashed at rest, revocable, `last_used_at` shown in Account |
-| Phishing app inside the hub, imitating the hub's login | The shell never asks for credentials inside app content, and the app frame is visually distinct. Reporting arrives with sharing in M4 |
+| Phishing app inside the hub, imitating the hub's login | The shell never asks for credentials inside app content, and the app frame is visually distinct. Anyone in an app can report the people behind it; those reports go only to Lineform's moderators (ADR-035) |
+| Someone unwanted: harassment, spam | No lists of strangers unless the app turns them on, and only people you can find can be asked to connect. Blocking covers every app. Reports keep a copy of the item, and go to the app's owner and admins (without the reporter's name) and to Lineform |
+| Learning which apps someone uses | A profile shows apps only to friends, only once the person has chosen to show them, and never one its owner keeps off profiles. The same rule covers "apps you both have", and adding someone who already has a "friends" app answers as if they didn't |
+| Harmful or tracking pictures | Only JPEG, PNG and WebP by their bytes, up to 200 KB, served with a fixed type, `nosniff` and an empty CSP. Shells re-draw the photo first, which drops its location. Pictures need no sign-in to load: the address is random, and changes with each new picture |
+| Probing for whether someone blocked you, or is in an app | Asking to connect answers the same `404` for a stranger, someone you can't find and a block. A block can still be guessed, since the person disappears |
 
 ## Open questions
 - ~~Does WebKit isolate IndexedDB per custom-scheme host?~~ Yes (S1, simulator). Re-confirm on a device.

@@ -15,15 +15,26 @@ async function appWith(owner: User, sharing?: unknown) {
 }
 const invite = async (by: User, appId: string) => (await call("POST", `/v1/apps/${appId}/invites`, { token: by.token, body: { role: "member" } })).json.url.split("/invite/")[1] as string;
 const join = (u: User, token: string) => call("POST", `/v1/invites/${token}/accept`, { token: u.token });
-const names = async (u: User) => ((await call("GET", "/v1/connections", { token: u.token })).json.connections as { name: string }[]).map((c) => c.name.split("-")[0]).sort();
+/** Who someone has met through apps: suggested as friends, or friends already (ADR-036). */
+const names = async (u: User) => {
+  const r = (await call("GET", "/v1/friends", { token: u.token })).json as Record<"friends" | "suggestions", { name: string }[]>;
+  return [...r.friends, ...r.suggestions].map((c) => c.name.split("-")[0]).sort();
+};
+async function befriend(a: User, b: User) {
+  const url = (await call("POST", "/v1/friends/link", { token: a.token })).json.url as string;
+  await call("POST", `/v1/friends/link/${url.split("/").pop()}`, { token: b.token });
+}
 
 describe("connections (ADR-033)", () => {
-  it("together: joining connects you with everyone in the app", async () => {
+  it("everyone (the default): joining makes you known to whoever shared it, not to strangers in the app", async () => {
     const [robin, alex, sam] = [await signIn("robin"), await signIn("alex"), await signIn("sam")];
     const app = await appWith(robin);
     expect((await join(alex, await invite(robin, app.id))).status).toBe(201);
     expect((await join(sam, await invite(robin, app.id))).status).toBe(201);
-    expect(await names(sam)).toEqual(["alex", "robin"]);
+    expect(await names(sam)).toEqual(["robin"]);
+    expect((await call("GET", "/v1/connections", { token: alex.token })).json.connections).toEqual([]); // friends only
+    await befriend(robin, alex);
+    await call("PATCH", "/v1/me", { token: robin.token, body: { showApps: true } });
     const list = (await call("GET", "/v1/connections", { token: alex.token })).json.connections;
     expect(list[0].apps.map((a: { name: string }) => a.name)).toEqual(["Turns"]);
     expect(JSON.stringify(list)).not.toContain("@"); // names only, no emails
@@ -45,12 +56,14 @@ describe("connections (ADR-033)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("removing a connection sticks, and sharing with a connection is one call", async () => {
+  it("removing a connection sticks, and sharing with a friend is one call", async () => {
     const [robin, alex] = [await signIn("robin"), await signIn("alex")];
     const first = await appWith(robin);
     await join(alex, await invite(robin, first.id));
     const second = await appWith(robin);
-    // Share the second app with Alex by connection, no email needed.
+    // Having met isn't enough; once they're friends, sharing the second app takes no email.
+    expect((await call("POST", `/v1/apps/${second.id}/members`, { token: robin.token, body: { accountId: alex.accountId, role: "member" } })).status).toBe(404);
+    await befriend(robin, alex);
     expect((await call("POST", `/v1/apps/${second.id}/members`, { token: robin.token, body: { accountId: alex.accountId, role: "member" } })).status).toBe(201);
     // Strangers can't be added by id.
     const stranger = await signIn("stranger");
@@ -164,7 +177,8 @@ describe("connections (ADR-033)", () => {
     expect((await call("POST", `/v1/apps/${app.id}/members`, { token: alex.token, body: { email: sam.email, role: "member" } })).status).toBe(201);
     const people = (await call("GET", `/v1/apps/${app.id}/people`, { token: alex.token })).json;
     expect(people.canInvite).toBe(true);
-    expect(people.people.map((p: { connection: string }) => p.connection).sort()).toEqual(["connected", "connected", "you"]);
+    expect(people.people.map((p: { connection: string }) => p.connection).sort()).toEqual(["none", "none", "you"]);
+    expect(people.connections).toBe(false); // connecting means nothing here, so the people screen doesn't offer it
 
     const locked = await appWith(robin, { invite: "admins" });
     await join(alex, await invite(robin, locked.id));

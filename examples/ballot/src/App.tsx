@@ -152,11 +152,7 @@ function PeopleRow() {
   );
 }
 
-/**
- * Ballot draws its own people screen; Lineform keeps the connections. useMembers() says how you stand with each person,
- * and euclid.people.request/accept act right away (Lineform shows a short notice). Ballot is "together", so joining
- * already connects everyone; Connect shows up for anyone who removed a connection, or in a "circles" app.
- */
+/** Ballot draws its own people screen from useMembers(). Everyone here sees every poll, so there's nobody to connect with. */
 function PeopleScreen() {
   const people = useMembers();
   return (
@@ -179,17 +175,6 @@ function PeopleScreen() {
                   <span className="block truncate font-semibold">{p.isYou ? `${p.name} (you)` : p.name}</span>
                   <span className="block text-[13px] text-slate-500">{p.role === "owner" ? "Made this" : p.role === "admin" ? "Admin" : "Votes here"}</span>
                 </span>
-                {p.connection === "incoming" && (
-                  <button onClick={() => euclid.people.accept(p.id)} className="h-8 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-white">
-                    Accept
-                  </button>
-                )}
-                {p.connection === "none" && (
-                  <button onClick={() => euclid.people.request(p.id)} className="h-8 rounded-full bg-brand/10 px-3.5 text-[13px] font-semibold text-brand">
-                    Connect
-                  </button>
-                )}
-                {p.connection === "requested" && <span className="text-[13px] font-medium text-slate-400">Asked</span>}
               </li>
             ))}
           </ul>

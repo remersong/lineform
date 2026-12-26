@@ -1,6 +1,6 @@
 import { NAME } from "./brand";
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Capabilities } from "@euclid/contracts";
 import { Link } from "./router";
 
@@ -21,6 +21,20 @@ export function Page({ title, back, actions, children, wide = false }: { title: 
       </header>
       {children}
     </div>
+  );
+}
+
+const hue = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+/** Someone's picture, or their initial on a color of their own. Decorative: their name is always next to it. */
+export function Avatar({ person, size = 36 }: { person: { id: string; name: string; picture?: string | null }; size?: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (person.picture && failed !== person.picture)
+    return <img src={person.picture} alt="" width={size} height={size} onError={() => setFailed(person.picture!)} className="shrink-0 rounded-full bg-ink/10 object-cover" style={{ width: size, height: size }} />;
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-full font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue(person.id)} 55% 50%)` }}>
+      {person.name.charAt(0).toUpperCase()}
+    </span>
   );
 }
 
@@ -48,6 +62,15 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
       <span className="size-4 animate-spin rounded-full border-2 border-brand/25 border-t-brand" />
       {label}…
     </div>
+  );
+}
+
+/** An on/off switch. Put it in a <label> with its text. */
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? "bg-[var(--accent,var(--color-brand))]" : "bg-ink/20"}`}>
+      <span className={`absolute top-1 left-1 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+    </button>
   );
 }
 

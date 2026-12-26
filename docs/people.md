@@ -1,102 +1,369 @@
-# People, connections and sharing (design, ADR-033)
+# People and sharing
 
-Status: accepted 2026-12-25 (ADR-033). Built: connections, connections per app, the presets below (together, community, circles, spaces, solo), in-app people screens at three levels (drop-in, worded, fully custom), sharer/joiner choices, and the server toolkit (with join codes and approval).
+Status: **built** (2026-12-26, ADR-034, ADR-035 and ADR-036). It replaces the first version (ADR-033, kept in `docs/old/people/people-adr-033.md`).
 
-## The idea
-Your Lineform account is your identity in every app: apps never have sign-up, passwords or their own accounts.
-On top of that, Lineform keeps **connections**: the people you know here. Sharing is how connections form, and how
-they're used: share any app with a connection in a tap, or pick people inside an app ("assign to Sam") without the app
-building any of it.
+Part 1 is the model. Part 2 is the developer guide. Part 3 tests it against real apps, including ones that don't fit.
+Part 4 is what became of the older names, and what's left.
 
-How sharing behaves is the developer's choice: a few prebuilt **modes**, each one line in `euclid.json`, with options
-to let the person sharing or the person joining decide.
+---
 
-## Concepts
-- **Account.** One per person. Apps get `euclid.user` (id, name) and nothing else unless the person allows it.
-- **Connection.** Two accounts that know each other on Lineform, remembered across apps. Each person sees theirs on a
-  People page (web and iPhone) and can remove any. Apps never get a list of your connections; they get only the people
-  you pick (below).
-- **Space.** A group of people inside an app who share its data. Most apps have one space: the app itself (today's
-  model). Apps can have many: each household in a grocery app is its own space, with its own list and its own people.
-- **Member.** Someone in an app (or one of its spaces), with a role: owner, admin, member.
+# Part 1: The model
 
-## Modes (`euclid.json` → `"sharing"`)
-| Preset | What sharing does | Good for |
+**The system provides; it never takes away.** Lineform owns and manages the state of people's connections and groups,
+and apps can read and change it. Using it is optional, at three levels:
+
+1. **Connections and sharing:** the settings below.
+2. **Just the connections:** the app reads them (`ctx.people.connections`) and applies its own rules.
+3. **Just the accounts:** the app builds its own system, with `private` data and its server deciding who gets what.
+
+Nothing in this design may make levels 2 or 3 harder. A setting that doesn't fit an app is a reason to write some server
+code, never a reason the app can't be made.
+
+A developer answers up to three questions. Lineform does the rest: accounts, invites, requests, groups, people screens
+and checking every read and write.
+
+| Question | Where it's answered | If you don't answer |
 |---|---|---|
-| `"together"` (default) | One group. Joining puts you in the app with everyone, and connects you with everyone in it. | Family lists, a group's polls |
-| `"pairs"` | One group, but joining connects you only with the person who invited you. Others stay strangers until they connect themselves. | Apps shared with acquaintances, clubs |
-| `"spaces"` | Each person starts in their own space. Sharing invites someone into *your* space; other spaces never see each other. Connections form within a space. | Grocery app used by many households, a shared budget |
-| `"solo"` | No sharing; the app is personal. | Journals, trackers |
+| 1. Who are people to each other in this app? | `"sharing"`, once per app | `everyone` |
+| 2. Who sees this data? | `"access"`, once per collection | you must pick one |
+| 3. Who can change it? | `"edit"`, once per collection | whoever added it |
 
-Fine-tuning, when a preset isn't quite it:
+## 1. Who people are to each other
+
+| `sharing` | `shared` data is seen by | When you share the app |
+|---|---|---|
+| `everyone` | everyone who has the app | They're in, and see what everyone sees |
+| `groups` | the people in your group | You choose: *join my group* or *start your own* |
+| `friends` | people you're connected with in this app | You're connected with them, unless either of you turns that off |
+
+A personal app needs no fourth kind. If all its data is private, everyone who has it gets their own empty copy.
+
+## 2. Who sees data
+
+| | Who sees it | Example |
+|---|---|---|
+| `private` | only you | a journal entry |
+| `shared` | everyone, your group or your friends, depending on `sharing` | a chore, a photo |
+| `sent` | you and the people you send it to | a direct message |
+| `on` another item | whoever can see that item | a comment on a photo |
+
+Most apps need only the first two. Two more exist for the people who run an app or a group: `readonly` (they post,
+others read) and `collect` (others submit, only they see everything).
+
+## 3. Who can change data
+
+**You can change what you added.** To let others change it too, like ticking off a housemate's chore, set
+`"edit": "anyone"`. "Anyone" means anyone who can see it. Nobody can change what they can't see.
+
+## How people get connected
+
+Connections matter only in `friends` apps. In the others, having the app or being in the group is enough.
+
+| Way | What happens | Status |
+|---|---|---|
+| **Sharing the app** | The share screen has a *Connect us* switch, on by default. The person joining sees it too and can turn it off. | built |
+| **Asking inside the app** | You come across someone (say, a comment on a friend's photo) and ask. They accept or decline. | built |
+| **Your link or QR code** | Show it to someone in person. If they have the app, it connects you. If they don't, it gets them the app first. | built |
+| **Suggestions** | "3 friends in common". You still ask, and they still accept. Off unless the developer turns it on. | built |
+| **The app introduces you** | The app's own server connects two people, such as a match in a game. | built |
+
+Four rules always hold:
+
+- **Both people agree.** The exception is an app that introduces people. Lineform tells them both when it happens, and either
+  can undo it.
+- **Connections don't pass along.** You share with Joe and Joe shares with Eva. You and Eva aren't connected.
+- **They count in one app only.** Connecting in a photo app shows nobody your data in a book app.
+- **Either person can disconnect** at any time. Shared things stop being visible at once, both ways.
+
+## Who people can find
+
+Nobody can browse strangers unless the developer says so. In a `friends` app you see your friends, requests, and whoever is
+behind something you can already see. `"findPeople"` in `euclid.json` adds more:
+
+| `findPeople` | Who else you see |
+|---|---|
+| left out (`"none"`) | nobody |
+| `"suggestions"` | friends of friends, with how many friends you have in common (not who) |
+| `"everyone"` | everyone in the app |
+
+You can only ask to connect with people you can find. `everyone` apps list everyone, and can turn that off with `"none"`. A
+group always shows its people.
+
+## Blocking and reporting
+
+Both are on every person in Lineform's people screen, in every app.
+
+- **One block covers all of Lineform.** You're disconnected everywhere, and neither of you sees what the other shares, or
+  can find, ask, add or message the other. The database query leaves it out, so an app can't forget to. The other person
+  isn't told.
+- **Groups are the exception.** What a group shares stays visible to everyone in it. To get away from someone there, leave
+  the group or remove them.
+- **Reports go to the app's owner and admins,** without your name and with a copy of the item. They can remove the item,
+  remove the person (links won't let them back in) or dismiss it. Lineform sees every report too, and is the only one to see
+  a report about the people running the app.
+
+## Friends and profiles
+
+Friends are for all of Lineform, with or without an app in common. You add someone with your link or QR code, or by asking a
+person you share an app with, and both of you agree. There's no search. People you've shared an app with are suggested.
+
+**Being friends shows nobody your data.** In a `friends` app you still connect there, but a friend who shows the app on their
+profile is listed in Lineform's people screen, so asking takes one tap. Apps don't learn who your friends are.
+
+| Your profile | Who sees it |
+|---|---|
+| Name and picture | friends, people who can find you in an app, and whoever you ask |
+| A line about you, and the apps you show | friends |
+
+**Which apps show:**
+
+- *You* choose all or none, and can differ for any app. Nothing shows until you've chosen.
+- *The app's owner and admins* can keep it off everyone's profile (app page, "Show on people's profiles").
+
+From a friend's profile you can open an app you both have, or ask them for one you don't. They get a request, and share it if
+the app lets them.
+
+---
+
+# Part 2: Developer guide
+
+## Pick your starting point
+
+| You're making | `sharing` | Main data |
+|---|---|---|
+| A journal, tracker or tool | leave out | `private` |
+| A poll, a club board, a feed for five friends | `everyone` | `shared` |
+| Something for a household, team or trip | `groups` | `shared`, often with `"edit": "anyone"` |
+| A social app where people choose their friends | `friends` | `shared`, plus `on` for comments |
+| Messaging | `friends` | `sent`, plus `on` for messages |
+
+You never write sign-in, invites, friend requests, membership tables or permission checks. Queries return only what the
+person may see, so there is nothing to filter.
+
+## Example: a roommate app (`groups`)
+
 ```jsonc
-"sharing": {
-  "groups": "one" | "spaces",                 // one group, or spaces
-  "connect": "everyone" | "sharer" | "none",  // what joining does to connections
-  "choose": ["sharer", "joiner"]              // who gets asked: the person sharing picks how,
-}                                             // the person joining confirms who to connect with
+// euclid.json
+{
+  "name": "Turns",
+  "sharing": "groups",
+  "collections": {
+    "chores": { "access": "shared", "edit": "anyone" },
+    "notes":  { "access": "private" }
+  }
+}
 ```
-With `choose`, the share sheet offers the sharer "Connect them with everyone / just me", and the joiner sees "Also
-connect with Alex and Sam?" before joining. Without it, the mode just happens.
+```tsx
+const { data: chores } = useQuery("chores");                          // this group's chores, live
 
-## For developers (SDK)
+await euclid.data.insert("chores", { name: "Dishes", done: false });  // goes to the current group
+await euclid.data.update("chores", chore.id, { done: true });         // works on anyone's chore
+await euclid.people.invite();                                         // Lineform's share screen
+```
+Your friend's flat uses the same app and neither flat ever sees the other. No code is needed for that.
+
+## Example: a mini Instagram (`friends`)
+
+```jsonc
+{
+  "name": "Snaps",
+  "sharing": "friends",
+  "collections": {
+    "photos":   { "access": "shared" },
+    "comments": { "on": "photos" },
+    "likes":    { "on": "photos" }
+  }
+}
+```
+```tsx
+const { data: feed } = useQuery("photos");              // yours and your friends', newest first
+const { data: comments } = useQuery("comments", { where: { on: photo.id } });
+
+await euclid.data.insert("photos", { caption: "Lake day" });
+await euclid.data.insert("comments", { text: "Jealous" }, { on: photo.id });
+await euclid.people.open();                             // friends, requests, find people
+```
+If Joe is friends with you and Eva, you both see all the comments on his photo, even though you and Eva aren't
+connected. Eva's other friends see neither the photo nor her comment.
+
+## Example: messaging (`friends`)
+
+```jsonc
+{
+  "name": "Notes to Friends",
+  "sharing": "friends",
+  "collections": {
+    "chats":    { "access": "sent" },
+    "messages": { "on": "chats" }
+  }
+}
+```
+```tsx
+const people = await euclid.people.pick({ title: "New chat" });
+const chat = await euclid.data.insert("chats", { title: "Lake trip" }, { to: people.map((p) => p.id) });
+await euclid.data.insert("messages", { text: "Who's driving?" }, { on: chat.id });
+```
+One person or ten, it's the same code. Add these two collections to Snaps and it has direct messages.
+
+## Example: a voting app (`everyone`)
+
+```jsonc
+{
+  "name": "Ballot",
+  "collections": {
+    "polls": { "access": "shared" },
+    "votes": { "on": "polls" }        // use "private", and count on the server, for a secret ballot
+  }
+}
+```
+It works the same for five friends or for everyone with the link.
+
+## Reference: `euclid.json`
+
+**`sharing`**: `"everyone"` (default), `"groups"` or `"friends"`.
+
+**Each collection** has either `access` or `on`:
+
+| Setting | Values |
+|---|---|
+| `access` | `private`, `shared`, `sent`, `readonly`, `collect` |
+| `on` | the name of the collection its items belong to |
+| `edit` | leave out (whoever added it) or `"anyone"` (anyone who can see it). Not for `private`, `readonly` or `collect` |
+
+### Exactly who can do what
+
+*The person in charge* means the app's owner and admins. In a `groups` app it means the owner and admins of that group.
+
+| Collection | See | Add | Change and delete |
+|---|---|---|---|
+| `private` | the author | anyone | the author |
+| `shared` in `everyone` and `groups` | everyone, or the group | anyone there | the author and the person in charge |
+| `shared` in `friends` | the author and their friends | anyone | the author |
+| `sent` | the author and who it was sent to | anyone | the author |
+| `on` | whoever sees the parent item | whoever sees the parent item | the author. The parent's author can also delete it |
+| `shared`, `sent` or `on` with `"edit": "anyone"` | as above | as above | anyone who can see it |
+| `readonly` | everyone, or the group | the person in charge | the person in charge |
+| `collect` | the author and the person in charge | anyone | the author and the person in charge |
+
+So a coach posting a schedule that a team can only read is a `groups` app with a `readonly` collection.
+
+### Details of `sent` and `on`
+
+- **Who you can send to:** your friends in a `friends` app, your group in a `groups` app, anyone in an `everyone` app.
+- **Changing who it's sent to:** the author passes a new list, `update("chats", id, {}, { to: [...] })`. New people see
+  earlier messages. Anyone can remove themselves.
+- **Disconnecting** doesn't take back what was sent. You can't send that person anything new, but a chat you're both in
+  stays open until one of you leaves it.
+- **`on` can chain:** reactions on messages on chats. The first item decides who sees them all.
+- **Deleting an item** deletes everything on it.
+
+## Reference: people
+
+There are three ways to show people, from least work to most control:
+
+1. **Lineform's screen:** `euclid.people.open()`.
+2. **Lineform's screen in your words:** `euclid.people.open({ title: "Your circle", message: "…" })`.
+3. **Your own screen**, using the calls below. Lineform shows a short notice when a connection changes.
+
 ```ts
-euclid.user;                                   // { id, displayName }: always there, no sign-in code
-await euclid.members();                        // the people in this app (or this space)
+const members = useMembers();              // id, name, role, isYou, picture (an address or null), and connection:
+                                           // "you" | "connected" | "requested" | "incoming" | "none"
+await euclid.people.request(id);           // ask to connect
+await euclid.people.accept(id);
+await euclid.people.decline(id);
+await euclid.people.disconnect(id);
 
-// One call for "send to", "assign to", "share with": a native picker over the person's connections.
-// The app learns only who was picked. Picking someone not in the app offers to invite them.
-const [sam] = await euclid.people.pick({ title: "Assign to", multiple: false });
-
-await euclid.people.invite();                  // the share sheet for this app/space, mode applied
-
-// Spaces (when "groups": "spaces")
-euclid.space;                                  // { id, name }: the space this session is in
-await euclid.spaces.list();                    // spaces you're in
-await euclid.spaces.create("Our flat");        // and switch to it
+await euclid.people.invite();              // the share screen
+await euclid.people.pick({ title });       // choose people: "Assign to", "Send to"
+await euclid.people.report(id, { collection: "photos", id: photo.id });   // report or block; the item is optional
 ```
-## On the server: the same accounts, the same building blocks
-An app's server works with the same Lineform accounts and the same sharing; there's no second identity system. Its
-requests carry the verified `ctx.user` and `ctx.space`, and it can do everything the platform does, so an app with
-unusual rules composes them from these instead of building sharing:
+
+## Reference: groups
+
+Opening a `groups` app without an invite to a group starts one for you, so the app works alone. You can be in several
+and look at one at a time. All data belongs to the current group, including `private` data.
+
 ```ts
-ctx.user; ctx.space;                                   // who's asking, in which space
-await ctx.members();                                   // people in this space, with roles
-await ctx.spaces.create({ name, owner: ctx.user.id }); // a new space
-await ctx.spaces.add(spaceId, userId, "member");       // add, change role, remove
-await ctx.spaces.remove(spaceId, userId);
-await ctx.invites.create({ spaceId, role, expires, uses, needsApproval });  // links with your rules
-await ctx.invites.approve(requestId);                  // for "ask to join" flows
-await ctx.people.connect(a, b);                        // or leave connections to the mode
+euclid.group;                              // { id, name }
+await euclid.groups.list();
+await euclid.groups.create("Our flat");
+await euclid.groups.open(id);              // the app reloads in that group
 ```
-Examples it covers without custom tables: join with a code (an invite with a short code), "ask to join" with
-approval, a team space per project, moving someone between spaces, an admin-only member list. All of it shows up in
-the shell's own UI (People pages, share sheets), so people always see who's in what.
 
-## Data and security
-- Documents gain a `space_id`. In single-group apps it's the app's one space, so nothing changes for existing apps.
-- App tokens carry the space; every query is scoped by `app_id + env + space` from the token, never the request
-  (the existing invariant, one level finer). Access modes (`private`, `shared`, `collect`, `readonly`) apply within a
-  space.
-- Connections are stored once per pair with where they came from (which app, which mode). Removing a connection
-  never removes anyone from an app.
-- Pickers and invites go through the shell's own UI, so an app can't add people or read connections behind your back.
+## Reference: server code
 
-## Later
-- **Apps that use your Lineform connections.** Today circles go by connections made in each app, so connecting in a
-  book club app never shows your diary in another. Later, an app could opt in to start from all your Lineform
-  connections (a "my people" app, a shared calendar), with the person agreeing when they open it. Lineform-wide
-  connections barely do anything yet; this is where they could.
+Most apps need no server for any of this. If yours has one, `ctx.data` sees **everything** in the app, or in the
+caller's group. When returning data to a person, use their view:
 
-## Later, separately
-- **Guest links**: use part of an app without an account (vote from a link). Needs anonymous, revocable identities.
-- **Sign in with Lineform** for websites outside Lineform.
+```ts
+ctx.data.as(ctx.user.id).query("messages")   // only what this person may see
+ctx.data.query("votes")                      // everything: for totals and checks
+```
+For your own rules, the server also has `ctx.groups`, `ctx.invites` (codes, limits, approval) and `ctx.people.connect`. `ctx.people.blocked(id)`
+lists who to keep apart from someone, which your own rules have to do themselves.
 
-## Build order (once approved)
-| # | Ticket | Acceptance |
-|---|---|---|
-| P1 | Connections: table, formed by joining per mode; People page on web and iPhone; share an app with a connection in one tap | Joining a `together` app connects you with everyone; `pairs` with the sharer only |
-| P2 | `euclid.people.pick` and `invite` through the shell (web dialog, native sheet on iPhone) | Ballot can "ask Sam" from a picker without its own sharing code |
-| P3 | Spaces: `space_id` on documents, space in tokens, SDK and server `ctx.space`, space switcher | Two households in one grocery app never see each other's lists |
-| P4 | `choose` options in the share sheet and on joining | The sharer picks "just me"; the joiner confirms connections |
-| P5 | Server sharing API (`ctx.spaces`, `ctx.invites` with codes and approval, `ctx.people`) | An app lets people join with a code, and another with "ask to join", without its own tables |
+## Leaving
+
+This stays as it is today. What you added stays when you leave. When the last person leaves a group, its data is
+deleted. Letting developers choose can come later.
+
+---
+
+# Part 3: Does it fit?
+
+| App | How |
+|---|---|
+| Journal | all `private` |
+| Social app for five friends; public polls | `everyone` + `shared` |
+| Roommates, and a friend's roommates | `groups` + `shared` + `"edit": "anyone"` |
+| Messaging, with group chats | `friends` + `sent` + `on` |
+| Mini Instagram | `friends` + `shared` + `on` |
+| Mini Twitter: anyone can follow anyone | `everyone` + `shared`. Who you follow is `private` data that picks your feed |
+| Marketplace with buyer and seller chats | `everyone` + `shared` + `sent` |
+| Documents shared with chosen people | `sent` + `"edit": "anyone"` |
+| Homework only the teacher sees | `groups` + `collect` |
+| Secret Santa, card games, sealed bids | `private`, and the server reveals things at the right time |
+
+## What the settings don't cover
+
+The first three can be built today with `private` data and the app's own server. Public and private accounts were tested
+this way on 2026-12-26 (the code is on the Docs page).
+
+1. **Each person or post chooses its own audience.** Instagram with public *and* private accounts, or a post marked
+   "everyone" or "just friends". An app has one meaning of `shared`.
+2. **Two kinds in one app.** A household's chore list plus a feed for the whole street.
+3. **Different rights on the same item.** Joe can edit this document and Eva can only read it.
+4. **People without an account.** Guests answering an invitation from a link. Every app needs a Lineform account today.
+
+The first is the most likely to come up. The natural fix is letting a post choose between audiences the app allows. It
+can be added later without changing anything above, so it should wait until a real app needs it.
+
+## Limits outside this design
+
+These affect the social examples however sharing works:
+
+- **Photos can't be stored yet.** An app can pick a photo, but there is nowhere on Lineform to keep it. Mini Instagram
+  needs file storage, which is on the roadmap and needs Cloudflare's paid plan as currently planned.
+- **An app holds 10,000 items in total.** That's fine among friends, but a busy chat or public app would reach it.
+
+---
+
+# Part 4: Older names, and what's left
+
+Versions already live keep working, and so does new source with the old names. The build warns and says what to write.
+
+| Before | Now |
+|---|---|
+| `together`, `spaces`, `circles` | `everyone`, `groups`, `friends`. The old names mean exactly the same |
+| `community`, `pairs`, `solo`, the `sharing` object, `choose` | Still read, with a warning. Not in the guides |
+| Joining a `together` app connected everyone in it on Lineform | Only with whoever shared it |
+| Joining a `circles` app always connected you with the sharer | *Connect us*, which either person can turn off |
+| Adding someone to a `circles` app directly connected you | It sends them a request |
+| App admins could change a friend's `shared` items | They can't, in `friends` apps |
+| A request to connect counted everywhere | It counts in the app it was made in |
+| `euclid.space(s)`, `ctx.space(s)` | `euclid.group(s)`, `ctx.group(s)`. The old names still work, and the database, HTTP API and bridge keep theirs |
+
+
+## Left to build
+
+Nothing the model needs. Push notifications (a request, an introduction, a report) would help, and don't exist yet.

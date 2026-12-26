@@ -2,8 +2,10 @@ import { z } from "zod";
 import { CardSpec } from "./card";
 
 // euclid.json, as documented in docs/sdk.md.
-export const ACCESS_MODES = ["private", "shared", "collect", "readonly"] as const;
+export const ACCESS_MODES = ["private", "shared", "sent", "collect", "readonly"] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
+/** How many "on" steps a collection may be from its first item (reactions on messages on chats is 2). */
+export const MAX_ON_DEPTH = 4;
 
 export const COLLECTION_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 export const SERVICE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
@@ -31,44 +33,95 @@ const ServiceKey = z.union([
   z.object({ query: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/) }).strict(),
 ]);
 
-// Sharing (ADR-033, docs/people.md): what joining an app does. Presets cover most apps; the object fine-tunes.
+// Sharing (ADR-034, docs/people.md): who people are to each other in an app, which decides who "shared" means.
 /**
- * ADR-033. together: one small group, everyone connected. community: everyone with the app sees everything; joining
- * connects you with whoever shared it ("pairs" is its old name). circles: closed; you see your own data and that of
- * people you're connected with in the app. spaces: separate groups. solo: personal.
+ * everyone: everyone who has the app (the default). groups: the people in your group; each group has its own people and
+ * data. friends: people you're connected with in this app.
  */
-export const SHARING_PRESETS = ["together", "community", "circles", "pairs", "spaces", "solo"] as const;
+export const SHARING_KINDS = ["everyone", "groups", "friends"] as const;
+/** Names from ADR-033. Versions that use them keep working, and new ones still build (with a warning). */
+export const OLD_SHARING: Record<string, string> = { together: "everyone", spaces: "groups", circles: "friends", community: "everyone", pairs: "everyone", solo: "everyone" };
 const SharingObject = z
   .object({
     groups: z.enum(["one", "spaces"]).optional(),
     connect: z.enum(["everyone", "sharer", "none"]).optional(),
-    /** Who sees "shared" collections: everyone in the group, or each person's connections in the app (circles). */
     see: z.enum(["everyone", "connections"]).optional(),
-    /** Who can bring people in: any member (as members), or only owners and admins. */
     invite: z.enum(["everyone", "admins"]).optional(),
     choose: z.array(z.enum(["sharer", "joiner"])).max(2).optional(),
   })
   .strict();
-export const Sharing = z.union([z.enum(SHARING_PRESETS), SharingObject]);
+export const Sharing = z.union([z.enum([...SHARING_KINDS, "together", "community", "circles", "pairs", "spaces", "solo"]), SharingObject]);
 export type Sharing = z.infer<typeof Sharing>;
+export const FIND_PEOPLE = ["none", "suggestions", "everyone"] as const;
 export type SharingRules = {
   groups: "one" | "spaces" | "none";
+  /** Who joining makes you known to on Lineform (People pages, quick sharing). Never gives access to data by itself. */
   connect: "everyone" | "sharer" | "none";
+  /** Whether that also connects you in the app, which is what "friends" apps go by. */
+  inApp: boolean;
+  /** Who sees "shared" collections: everyone (in the app or group), or each person's connections in the app. */
   see: "everyone" | "connections";
   invite: "everyone" | "admins";
   choose: ("sharer" | "joiner")[];
+  /**
+   * Who a person can find in the app (ADR-035). everyone: the whole list. suggestions: also friends of friends. none:
+   * their friends and requests, and whoever is behind things they can see.
+   */
+  find: "everyone" | "suggestions" | "none";
 };
 
-/** A manifest's sharing as plain rules. No manifest (or no "sharing") means "together". */
+/** A manifest's sharing as plain rules. No manifest (or no "sharing") means "everyone". */
 export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules {
-  const s = m?.sharing ?? "together";
-  const base = { see: "everyone", invite: "everyone", choose: [] } as const;
-  if (s === "together") return { ...base, groups: "one", connect: "everyone", choose: [] };
-  if (s === "community" || s === "pairs") return { ...base, groups: "one", connect: "sharer", choose: [] };
-  if (s === "circles") return { ...base, groups: "one", connect: "sharer", see: "connections", choose: [] };
-  if (s === "spaces") return { ...base, groups: "spaces", connect: "everyone", choose: [] };
-  if (s === "solo") return { ...base, groups: "none", connect: "none", invite: "admins", choose: [] };
-  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", see: s.see ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [] };
+  const s = m?.sharing ?? "everyone";
+  // Off in "friends" apps unless the developer turns it on. Apps from before this setting keep listing everyone.
+  const find = m?.findPeople ?? (s === "friends" ? "none" : "everyone");
+  const base = { find, see: "everyone", invite: "everyone", inApp: false, choose: [] as SharingRules["choose"] } as const;
+  if (s === "everyone" || s === "together") return { ...base, groups: "one", connect: "sharer" };
+  if (s === "groups" || s === "spaces") return { ...base, groups: "spaces", connect: "everyone" };
+  if (s === "friends" || s === "circles") return { ...base, groups: "one", connect: "sharer", inApp: true, see: "connections" };
+  if (s === "community" || s === "pairs") return { ...base, groups: "one", connect: "sharer", inApp: true };
+  if (s === "solo") return { ...base, groups: "none", connect: "none", invite: "admins" };
+  return { groups: s.groups ?? "one", connect: s.connect ?? "everyone", inApp: true, see: s.see ?? "everyone", invite: s.invite ?? "everyone", choose: s.choose ?? [], find };
+}
+
+const CollectionName = z.string().regex(COLLECTION_NAME, "Collection names must be lowercase letters, digits and _, starting with a letter");
+/** Who sees a collection's items (`access`, or `on`: whoever sees the item it belongs to), and who can change them. */
+const Collection = z
+  .object({
+    access: z.enum(ACCESS_MODES).optional(),
+    on: CollectionName.optional(),
+    /** Leave out: whoever added it. "anyone": anyone who can see it. */
+    edit: z.literal("anyone").optional(),
+  })
+  .strict()
+  .superRefine((c, ctx) => {
+    if (!!c.access === !!c.on) ctx.addIssue({ code: "custom", message: 'give each collection either "access" or "on"' });
+    if (c.edit && c.access && c.access !== "shared" && c.access !== "sent") ctx.addIssue({ code: "custom", path: ["edit"], message: `"edit": "anyone" works with "shared", "sent" or "on", not "${c.access}"` });
+  });
+export type Collection = z.infer<typeof Collection>;
+
+/** The collection at the end of an "on" chain, which decides who sees the items. Null if the chain is broken. */
+export function rootCollection(collections: Record<string, Collection>, name: string): string | null {
+  for (let steps = 0; steps <= MAX_ON_DEPTH; steps++) {
+    const c = Object.hasOwn(collections, name) ? collections[name] : undefined; // names like "constructor" are allowed
+    if (!c) return null;
+    if (!c.on) return name;
+    name = c.on;
+  }
+  return null;
+}
+
+/** A collection and every collection on it, directly or not. */
+export function withDependents(collections: Record<string, Collection>, name: string): string[] {
+  const out = [name];
+  for (let i = 0; i < out.length; i++) for (const [n, c] of Object.entries(collections)) if (c.on === out[i] && !out.includes(n)) out.push(n);
+  return out;
+}
+
+/** Settings that still work but have a newer name, for build output. */
+export function manifestWarnings(m: Manifest): string[] {
+  if (typeof m.sharing !== "string" || !OLD_SHARING[m.sharing]) return [];
+  return [`euclid.json: "sharing": "${m.sharing}" is an old name. Use "${OLD_SHARING[m.sharing]}"${m.sharing === "solo" ? ' with "private" collections' : ""}`];
 }
 
 export const Manifest = z
@@ -79,10 +132,7 @@ export const Manifest = z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/, "color must be #rrggbb")
       .optional(),
-    collections: z.record(
-      z.string().regex(COLLECTION_NAME, "Collection names must be lowercase letters, digits and _, starting with a letter"),
-      z.object({ access: z.enum(ACCESS_MODES) }).strict(),
-    ),
+    collections: z.record(CollectionName, Collection),
     /** Hosts the app calls directly from the device (added to its security policy). */
     connects: z.array(Host).max(20).optional(),
     /** APIs called through Euclid's server, which adds the owner's secret key so it never reaches devices. */
@@ -97,28 +147,37 @@ export const Manifest = z
     device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
     /** The library card (ADR-029): the data src/card.tsx reads. */
     card: CardSpec.optional(),
-    /** What sharing the app does (ADR-033): "together" (default), "pairs", "solo", or fine-tuned. */
+    /** Who "shared" means (ADR-034): "everyone" (default), "groups" or "friends". */
     sharing: Sharing.optional(),
+    /** Who people can find in the app (ADR-035). Friends apps: "none" unless set. Everyone apps: "everyone" unless set. */
+    findPeople: z.enum(FIND_PEOPLE).optional(),
   })
   .strict()
   .superRefine((m, ctx) => {
     const rules = sharingOf(m);
-    // Being built in order (docs/people.md); say so rather than accept something that doesn't work yet.
+    for (const [name, c] of Object.entries(m.collections)) {
+      if (!c.on) continue;
+      if (!Object.hasOwn(m.collections, c.on)) ctx.addIssue({ code: "custom", path: ["collections", name, "on"], message: `"${c.on}" isn't one of your collections` });
+      else if (!rootCollection(m.collections, name)) ctx.addIssue({ code: "custom", path: ["collections", name, "on"], message: `"on" must lead to a collection with "access" within ${MAX_ON_DEPTH} steps` });
+    }
+    if (m.findPeople && rules.groups === "spaces") ctx.addIssue({ code: "custom", path: ["findPeople"], message: "Groups already keep people apart: everyone in a group sees each other" });
+    if (m.findPeople === "suggestions" && rules.see !== "connections")
+      ctx.addIssue({ code: "custom", path: ["findPeople"], message: '"suggestions" are friends of friends, so they need "sharing": "friends"' });
     if (rules.see === "connections" && rules.groups === "spaces")
-      ctx.addIssue({ code: "custom", path: ["sharing", "see"], message: '"see": "connections" works with one group; spaces already keep groups apart' });
-    // Circles' shared data is per person, so another app can't read it as a whole.
+      ctx.addIssue({ code: "custom", path: ["sharing", "see"], message: '"see": "connections" works with one group; groups are already kept apart' });
+    // Friends' shared data is per person, so another app can't read it as a whole.
     if (rules.see === "connections" && Object.keys(m.exports ?? {}).some((c) => m.collections[c]?.access === "shared"))
-      ctx.addIssue({ code: "custom", path: ["exports"], message: "In a circles app, shared collections are seen only by each person's connections, so they can't be exported" });
-    // Other apps read exports without a space, so a "spaces" app has nothing it could export.
+      ctx.addIssue({ code: "custom", path: ["exports"], message: "In a friends app, shared collections are seen only by each person's connections, so they can't be exported" });
+    // Other apps read exports without a space, so a "groups" app has nothing it could export.
     if (rules.groups === "spaces" && Object.keys(m.exports ?? {}).length)
-      ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with spaces can't export collections: each space's data is private to it" });
+      ctx.addIssue({ code: "custom", path: ["exports"], message: "Apps with groups can't export collections: each group's data is private to it" });
     if (rules.choose.length && rules.connect === "none")
       ctx.addIssue({ code: "custom", path: ["sharing", "choose"], message: 'sharing.choose needs connections: leave it out with "connect": "none"' });
     for (const [name, q] of Object.entries(m.card?.data ?? {})) {
       if ("collection" in q && !m.collections[q.collection]) ctx.addIssue({ code: "custom", path: ["card", "data", name], message: `card.data.${name}: "${"collection" in q ? q.collection : ""}" isn't one of your collections` });
     }
     for (const name of Object.keys(m.exports ?? {})) {
-      const access = m.collections[name]?.access;
+      const access = m.collections[name] && (m.collections[name].access ?? `on "${m.collections[name].on}"`);
       if (!access) ctx.addIssue({ code: "custom", path: ["exports", name], message: `exports: "${name}" isn't one of your collections` });
       else if (access !== "shared" && access !== "readonly")
         ctx.addIssue({
@@ -168,7 +227,8 @@ export function appCsp(apiOrigin: string, connects: readonly string[] = [], self
     "default-src 'none'",
     self === "inline" ? "script-src 'unsafe-inline'" : "script-src 'self'",
     `style-src ${own}'unsafe-inline'`,
-    `img-src ${own}data: blob:${hosts && ` ${hosts}`}`,
+    // People's pictures come from the API, and nothing else there does.
+    `img-src ${own}data: blob: ${apiOrigin}/v1/pictures/${hosts && ` ${hosts}`}`,
     `font-src ${own}data:`,
     `connect-src ${apiOrigin} ${live}${hosts && ` ${hosts}`}`,
     "frame-src 'none'",

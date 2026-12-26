@@ -5,9 +5,10 @@ import { NAME } from "./brand";
 import { localDate } from "@euclid/shell-kit/card";
 import { BookOpen, House, LayoutGrid, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type RecordedError } from "./api";
+import { api, isAdmin, type Account, type App, type AppRequest, type Deployment, type Member, type Friends, type RecordedError, type Report } from "./api";
 import { NewAppDialog } from "./pages/NewApp";
 import { CommandPalette } from "./palette";
+import { Avatar } from "./components";
 import { AppIcon } from "./icon";
 import { Link, usePath } from "./router";
 import { lastOpened } from "./versions";
@@ -24,6 +25,11 @@ export type WorkspaceData = {
   versions: Record<string, Deployment[]>;
   /** Open requests across your apps (anyone in an app can ask for a change). */
   requests: AppRequest[];
+  /** Reports waiting on you: from apps you run, and for a moderator all of them. */
+  reports: Report[];
+  /** Your friends, and what's waiting on you from people. */
+  friends: Friends | null;
+  setAccount: (a: Account) => void;
   /** The people in each app you manage (for Activity and People on Home). */
   members: Record<string, Member[]>;
   /** Each app's library card (ADR-029), by app id, once loaded. */
@@ -36,12 +42,14 @@ export type WorkspaceData = {
 const Ctx = createContext<WorkspaceData | null>(null);
 export const useWorkspace = () => useContext(Ctx)!;
 
-export function WorkspaceProvider({ account, children }: { account: Account; children: ReactNode }) {
+export function WorkspaceProvider({ account, setAccount, children }: { account: Account; setAccount: (a: Account) => void; children: ReactNode }) {
   const [apps, setApps] = useState<WorkspaceData["apps"]>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<WorkspaceData["errors"]>({});
   const [versions, setVersions] = useState<WorkspaceData["versions"]>({});
   const [requests, setRequests] = useState<AppRequest[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [friends, setFriends] = useState<Friends | null>(null);
   const [members, setMembers] = useState<WorkspaceData["members"]>({});
   const [cards, setCards] = useState<WorkspaceData["cards"]>({});
   const [building, setBuilding] = useState(false);
@@ -55,6 +63,8 @@ export function WorkspaceProvider({ account, children }: { account: Account; chi
         Promise.all(managed.map((x) => api.deployments(x.id).then((r) => [x.id, r] as const, () => [x.id, []] as const))).then((r) => setVersions(Object.fromEntries(r)));
         Promise.all(managed.map((x) => api.members(x.id).then((r) => [x.id, r.members] as const, () => [x.id, []] as const))).then((r) => setMembers(Object.fromEntries(r)));
         api.requests().then((r) => setRequests(r.requests), () => {});
+        api.friends().then(setFriends, () => {});
+        api.reports().then((r) => setReports(r.reports), () => {});
         api.cards(localDate()).then(
           async ({ cards: list }) => {
             const loaded = await Promise.all(list.map((c) => api.cardHtml(c.deploymentId).then((html) => [c.appId, { html, data: c.data }] as const, () => null)));
@@ -69,7 +79,7 @@ export function WorkspaceProvider({ account, children }: { account: Account; chi
   useEffect(reload, [reload]);
 
   return (
-    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, members, cards, reload, newApp: () => setBuilding(true) }}>
+    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, setAccount, members, cards, reload, newApp: () => setBuilding(true) }}>
       {children}
       <CommandPalette />
       {building && <NewAppDialog onClose={() => setBuilding(false)} />}
@@ -129,16 +139,17 @@ function MarkTile({ size }: { size: number }) {
  * you), then the page on a soft panel. On phones the nav folds into a bar at the top. */
 export function Workspace({ children }: { children: ReactNode }) {
   const path = usePath();
-  const { account, newApp } = useWorkspace();
-  const needYou = useRequestsForYou().length;
+  const { account, newApp, reports, friends } = useWorkspace();
+  const fromPeople = friends ? friends.incoming.length + friends.asks.length + friends.friends.filter((f) => f.isNew).length : 0;
+  const needYou = useRequestsForYou().length + reports.length;
   const recent = useRecentApps(4);
-  const initial = (account.displayName ?? account.email).trim().charAt(0).toUpperCase();
+  const you = { id: account.id, name: account.displayName ?? account.email, picture: account.picture };
   const palette = () => dispatchEvent(new CustomEvent("euclid:palette"));
   const places = [
     { to: "/", label: "Home", icon: House, on: path === "/" },
     { to: "/apps", label: "Apps", icon: LayoutGrid, on: path === "/apps" },
     { to: "/requests", label: "Requests", icon: MessageCircle, on: path === "/requests", count: needYou },
-    { to: "/people", label: "People", icon: Users, on: path === "/people" },
+    { to: "/people", label: "People", icon: Users, on: path.startsWith("/people"), count: fromPeople },
     { to: "/docs", label: "Docs", icon: BookOpen, on: path.startsWith("/docs") },
   ];
 
@@ -181,7 +192,7 @@ export function Workspace({ children }: { children: ReactNode }) {
           New app
         </button>
         <Link to="/account" className={`flex items-center gap-2.5 rounded-[10px] px-2 py-1.5 transition hover:bg-ink/[0.04] ${path === "/account" ? "bg-tile" : ""}`}>
-          <span className="grid size-[30px] place-items-center rounded-full bg-ink text-[12px] font-bold text-surface">{initial}</span>
+          <Avatar person={you} size={30} />
           <span className="truncate text-[13px] font-semibold">{account.displayName ?? account.email}</span>
         </Link>
       </aside>
@@ -200,8 +211,8 @@ export function Workspace({ children }: { children: ReactNode }) {
         <button aria-label="Search" onClick={palette} className="grid size-9 place-items-center rounded-[10px] text-muted">
           <Search className="size-[18px]" />
         </button>
-        <Link to="/account" aria-label="Account" className="grid size-8 place-items-center rounded-full bg-ink text-[12px] font-bold text-surface">
-          {initial}
+        <Link to="/account" aria-label="Account" className="grid size-8 place-items-center">
+          <Avatar person={you} size={32} />
         </Link>
       </header>
 

@@ -35,11 +35,10 @@ Integrations (ADR-025), all optional:
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
   },
-  "sharing": "together",                          // ADR-033: "together" (default), "community", "circles", "spaces",
-                                                  // "solo" ("pairs" = old name for "community"); or
-                                                  // { "groups": "one"|"spaces", "see": "everyone"|"connections",
-                                                  //   "connect": "everyone"|"sharer"|"none",
-                                                  //   "invite": "everyone"|"admins", "choose": ["sharer", "joiner"] }
+  "sharing": "everyone",                          // or "groups" or "friends" (ADR-034, docs/people.md). Older names
+                                                  // and the object form still build, with a warning
+  "findPeople": "suggestions",                    // "none", "suggestions" (friends of friends) or "everyone": who people
+                                                  // can find (ADR-035). Default: "none" in "friends" apps, else "everyone"
   "exports": { "events": "read" },               // shared/readonly collections other apps may read
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
@@ -58,7 +57,8 @@ person's local date) and `{me}` (their account id):
 ```
 
 Validated with Zod by the builder. `name` is at most 40 chars. Collection names match `^[a-z][a-z0-9_]{0,39}$`.
-Access is one of `private | shared | collect | readonly` (see `data-model.md`).
+Each collection has either `access` (`private | shared | sent | collect | readonly`) or `on` (the collection its items
+belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` collections (see `data-model.md`).
 
 ## SDK: `@euclid/sdk`
 ```ts
@@ -67,7 +67,7 @@ import { euclid } from "@euclid/sdk";
 await euclid.ready();                         // resolves after the shell's `init`
 
 // Context
-euclid.user;        // { id, displayName, email }
+euclid.user;        // { id, displayName, email, picture }: picture is an address for an <img>, or null
 euclid.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'preview', deploymentNumber }
 euclid.surface;     // 'ios' | 'web'
 
@@ -85,6 +85,12 @@ const page = await euclid.data.query("done", {
 // page = { items: Doc[], nextCursor?: string }
 // Cursors are offsets: exact for unchanging data, but pages can shift if documents are added between requests.
 // Documents written by earlier deployments may have an older shape: handle missing or old fields in code.
+
+// "on" collections: say which item it belongs to. "sent" collections: say who gets it.
+await euclid.data.insert("replies", { text: "I'll do it" }, { on: chore.id });   // → { …, on }
+await euclid.data.query("replies", { where: { on: chore.id } });
+await euclid.data.insert("swaps", { text: "Trade days?" }, { to: [sam.id] });    // → { …, to }
+await euclid.data.update("swaps", id, {}, { to: [sam.id, alex.id] });            // its author; others may only take themselves off
 
 await euclid.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
 
@@ -110,27 +116,32 @@ const list = await euclid.reminders.list();
 // The app's own backend (server/index.ts, ADR-031): Euclid tells it who's calling
 const res = await euclid.server.fetch("/leaderboard");      // or { method: "POST", body: JSON.stringify(…) }
 
-// People (ADR-033). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only
+// People (ADR-034). Lineform accounts are the sign-in; these open the shell's own screens, so the app learns only
 // what the person chose and never sees anyone's connections.
 const members = await euclid.members();       // [{ id, name, role, isYou, connection: 'you'|'connected'|'requested'|'incoming'|'none' }]
+                                              // The people they can see: in "friends" apps, friends, requests and whoever
+                                              // is behind something they can see, plus "findPeople". Suggested: `mutual`
 const [sam] = await euclid.people.pick({ title: "Assign to" });   // [] if cancelled; include: "connections" also offers
-                                                                  // the person's connections, who join when picked
+                                                                  // the person's connections, who join when picked.
+                                                                  // "friends" apps offer friends only
 await euclid.people.open({ title, message }); // the drop-in people screen: everyone, requests, Connect, Add people
-await euclid.people.invite({ title, message });  // "Add people": connections to add, or a link/code. → how many joined
+await euclid.people.invite({ title, message });  // "Add people": people to add, or a link, code or QR code. → how many joined
 await euclid.people.connect(sam.id, { title, message });  // asks after a confirmation. → 'connected'|'requested'|'cancelled'
 // Apps' own screens: act at once, and the shell shows a short notice ("Connected with Sam").
 await euclid.people.request(sam.id);          // → 'requested', or 'connected' if they'd asked you
 await euclid.people.accept(sam.id); await euclid.people.decline(sam.id);
-await euclid.people.disconnect(sam.id);       // in this app only (circles data stops being shared)
+await euclid.people.disconnect(sam.id);       // in this app only ("friends" data stops being shared)
 await euclid.people.requests();               // { incoming: [{ id, name, at }], outgoing } made in this app
+await euclid.people.report(sam.id, { collection: "posts", id });  // the shell's report-or-block screen; the item is
+                                              // optional. → { reported, blocked }
 euclid.people.onChange(refresh);              // when people join, leave or connect, here or anywhere (useMembers refreshes)
 
-// Spaces ("sharing": "spaces"): separate groups in one app, each with its own people and data. Data, members, live
-// updates and the app's server all act inside the current space; nothing else in the app changes.
-euclid.space;                                 // { id, name } (null in other apps)
-await euclid.spaces.list();                   // [{ id, name, role, people, current }], most recently opened first
-const s = await euclid.spaces.create("Our flat");
-await euclid.spaces.open(s.id);               // the app reloads in that space
+// Groups ("sharing": "groups"): each with its own people and data. Data, members, live updates and the app's server all
+// act inside the current group; nothing else in the app changes. (euclid.space and euclid.spaces are the old names.)
+euclid.group;                                 // { id, name } (null in other apps)
+await euclid.groups.list();                   // [{ id, name, role, people, current }], most recently opened first
+const g = await euclid.groups.create("Our flat");
+await euclid.groups.open(g.id);               // the app reloads in that group
 
 // Shell
 euclid.shell.home();                          // return to the library
@@ -200,7 +211,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | Type | Direction | Payload | Notes |
 |---|---|---|---|
 | `hello` | app → shell | `{ sdkVersion }` | SDK sends this on load |
-| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale, space? }` | Sent in reply to `hello`. `space: { id, name }` only in "spaces" apps |
+| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale, space? }` | Sent in reply to `hello`. `space: { id, name }` only in "groups" apps |
 | `token.refresh` | app → shell | none | Reply: `{ token, tokenExpiresAt }` |
 | `theme.changed` | shell → app | `{ theme }` | |
 | `shell.home` | app → shell | none | |
@@ -219,10 +230,12 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `ui.share` | app → shell | `{ text?, url? }` (http/https) | Reply: `{ completed }`. iPhone: share sheet. Web: `navigator.share`, else copies to the clipboard |
 | `people.open` | app → shell | `{ title?, message? }` | Reply `{ changed }`. The drop-in people screen, in the app's color |
 | `people.request`, `people.accept`, `people.decline`, `people.disconnect` | app → shell | `{ id }` | Done at once by the shell (no sheet), which shows a short notice. Replies `{ status }` (request, accept) or `{ ok }` |
-| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite) |
-| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. Members can use it when the app's `sharing.invite` is `"everyone"` (the default) |
+| `people.pick` | app → shell | `{ title?, multiple?, include?: 'members'|'connections' }` | Reply: `{ people: [{ id, name }] }`, empty if cancelled. Picked connections from outside the app are added to it as members (only if the person may invite). "friends" apps offer only the person's friends |
+| `people.invite` | app → shell | `{ title?, message? }` or none | Reply: `{ added }`. The shell's "add people" screen: connections to add, or an invite link. In "friends" apps it has the *Connect us* switch. Any member can use it, unless an older app sets `"invite": "admins"` |
 | `people.connect` | app → shell | `{ id, title?, message? }` (someone in the app) | Reply: `{ status: 'connected'|'requested'|'cancelled' }`. The shell confirms first, then sends a connection request |
-| `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that space (it must be one of the person's) |
+| `people.report` | app → shell | `{ id, item?: { collection, id } }` | Reply: `{ reported, blocked }`. The shell's report-or-block screen |
+| `people.changed` | app → shell | none | No reply. People changed (the SDK heard `"*"` on the live channel); the shell checks for introductions to show |
+| `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that group (it must be one of the person's) |
 | `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `euclid.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 

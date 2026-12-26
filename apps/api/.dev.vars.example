@@ -1,2 +1,4 @@
 DEV_AUTH=1
 APP_TOKEN_SECRET=local-dev-secret-change-me
+# Who sees every app's reports (docs/deploy.md): account emails, separated by commas
+# MODERATORS=you@example.com

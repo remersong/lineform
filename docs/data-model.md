@@ -193,7 +193,48 @@ create table join_requests (id text primary key, invite_id text, app_id text, sp
 create table app_connections (app_id text, a text, b text, created_at text, primary key (app_id, a, b), check (a < b));
 ```
 Backfilled for every Lineform connection in every app both people were already in, so nothing changed for existing
-apps. `connections` stays the Lineform-wide list (People page); `app_connections` is what circles apps go by.
+apps. `connections` stays the Lineform-wide list (friends and suggestions, see 0018); `app_connections` is what "friends" apps go by.
+
+```sql
+-- migration 0016: "on" and "sent" collections, Connect us (ADR-034)
+alter table documents add column on_collection text;     -- the item this one belongs to
+alter table documents add column on_id text;
+alter table documents add column root_collection text;   -- the first item of the chain, which decides who sees it
+alter table documents add column root_id text;
+create table document_sent (app_id text, env text, space_id text, collection text, id text, account_id text,
+  primary key (app_id, env, space_id, collection, id, account_id));          -- who an item was sent to, besides its author
+alter table invites add column connect_us integer not null default 1;        -- also on join_requests
+-- connection_requests is now one per pair of people per app: unique (from_id, to_id, app_id)
+```
+Deleting a document deletes everything on it, and its `document_sent` rows.
+
+```sql
+-- migration 0017: blocking, reports, introductions (ADR-035)
+create table blocks (blocker_id text, blocked_id text, created_at text, primary key (blocker_id, blocked_id));   -- all of Lineform
+create table reports (id text primary key, app_id text, space_id text, reporter_id text, person_id text, reason text, details text,
+  collection text, doc_id text, item text,        -- a copy of the item when it was reported
+  about_makers integer,                           -- 1: only Lineform's moderators see it
+  status text, platform_open integer,             -- the app's answer, and whether it's still on Lineform's list
+  created_at text);
+create table app_bans (app_id text, account_id text, created_at text, primary key (app_id, account_id));         -- links won't let them in
+create table introductions (app_id text, account_id text, other_id text, created_at text,
+  primary key (app_id, account_id, other_id));    -- one per person until they've seen it
+```
+
+```sql
+-- migration 0018: friends and profiles (ADR-036)
+-- accounts gains about, picture (a key in pictures), show_apps (null: not chosen yet, nothing shows), friend_requests
+create table pictures (key text primary key, account_id text, type text, data blob);   -- at most one per person, up to 200 KB
+-- apps gains on_profiles (its owner and admins); app_members gains on_profile (one person's choice; null: their show_apps)
+-- connections gains state: 'known' (met through an app: suggested), 'friends' (both agreed), 'hidden' (don't suggest),
+--   and new_for (who hasn't yet seen that you became friends)
+create table friend_requests (from_id text, to_id text, created_at text, primary key (from_id, to_id));
+create table friend_links (token_hash text primary key, account_id text, expires_at text);
+create table app_asks (id text primary key, app_id text, from_id text, to_id text, created_at text, unique (app_id, from_id, to_id));
+-- reports.app_id can be null: the report is about a profile
+```
+An app shows on a profile when `apps.on_profiles`, it's live, and `coalesce(app_members.on_profile, accounts.show_apps, 0)`.
+The condition is one SQL fragment (`ON_PROFILE` in `apps/api/src/person.ts`), used by everything that names someone's apps.
 
 A request needs both people in `app_id`. Asking someone who already asked you connects you; accepting clears both
 directions and any removal.
@@ -204,16 +245,24 @@ directions and any removal.
 - `documents.id` is a ULID (so ids sort by creation time) unless the caller picks one with `PUT`. Picking your own
   id makes a write idempotent, like one `done` per chore per day (`dishes-2026-12-25`).
 - Each document's `data` is capped at **64 KB**. Fields starting with `_` are reserved for the platform.
-- The API returns documents as `{ id, ownerId, createdAt, updatedAt, ...data }`.
+- The API returns documents as `{ id, ownerId, createdAt, updatedAt, ...data }`, plus `on` in "on" collections and `to`
+  in "sent" ones.
 - `preview` env data can be wiped by the owner at any time (`DELETE /v1/apps/:id/data?env=preview`).
 
 ## Collection access modes (declared in `euclid.json`)
 | Mode | Read | Create | Update / delete | Use case |
 |---|---|---|---|---|
 | `private` | own docs | any member | own docs | each person's own notes |
-| `shared` | all docs | any member | own docs; admin+ any | shared lists |
+| `shared` | all docs; in "friends" apps, own and friends' | any member | own docs; admin+ any, except in "friends" apps | shared lists |
+| `sent` | docs you wrote or were sent | any member | own docs | messages |
 | `collect` | own docs; admin+ all | any member | own docs; admin+ any | quote tool: employees submit, owner sees everything |
 | `readonly` | all docs | admin+ | admin+ | price list or catalog maintained by the owner |
+
+Instead of `access`, a collection can be `"on"` another one. Its items are read, and created, by whoever can read the item
+they're on; their author changes them, and the parent's author can also delete them. Chains can be 4 collections long.
+
+`"edit": "anyone"` (on `shared`, `sent` and `on` collections) lets anyone who can read an item change and delete it.
+In "groups" apps, "all docs" means the group's, and admin+ means the group's owner and admins.
 
 The mode comes from the manifest of the deployment the token was issued for. An undeclared collection is
 rejected with `400 unknown_collection`.

@@ -268,6 +268,7 @@ struct AccountView: View {
             PageBar(title: "Account") { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    ProfileSettings()
                     SettingsGroup("Signed in as") {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(session.me?.email ?? "…").font(.hub(size: 16, weight: .medium))

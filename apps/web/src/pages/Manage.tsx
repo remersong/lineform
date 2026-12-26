@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
 import { downloadVersion } from "../code-transfer";
-import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass } from "../components";
+import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass, Switch } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { DataViewer } from "./DataViewer";
@@ -207,7 +207,7 @@ export function Manage({ appId }: { appId: string }) {
           <a href={api.exportUrl(appId)} download className={subtleButtonClass}>
             <Download className="size-4" /> Download data
           </a>
-          <DataViewer app={app} declared={Object.keys(deployments.find((d) => d.manifest)?.manifest?.collections ?? {})} />
+          <DataViewer app={app} declared={deployments.find((d) => d.manifest)?.manifest?.collections} />
         </section>
 
         <DangerZone app={app} onError={setError} />
@@ -255,6 +255,13 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
           {saved ? "Saved" : "Save"}
         </button>
       </form>
+      <label className="flex items-center gap-3 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
+        <span className="flex-1 text-sm">
+          <span className="font-semibold">Show on people's profiles</span>
+          <span className="block text-muted">{app.onProfiles ? "People who use it can show it to their friends." : `Nobody's profile shows ${app.name}, including yours.`}</span>
+        </span>
+        <Switch checked={app.onProfiles} label="Show on people's profiles" onChange={(on) => api.updateApp(app.id, { onProfiles: on }).then(onSaved, (err: Error) => onError(err.message))} />
+      </label>
       <p className="text-xs text-muted">Design the icon in the {NAME} app on your iPhone: tap the app's icon in the library.</p>
     </section>
   );

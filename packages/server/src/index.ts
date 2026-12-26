@@ -9,54 +9,84 @@ type Scalar = string | number | boolean | null;
 export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
 export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
 export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
-/** Write on someone's behalf, so the document is theirs (they can see and change it under the collection's rules). */
-export type WriteOptions = { as?: string };
+/**
+ * `as`: write on someone's behalf, so the document is theirs. `on`: the item it belongs to ("on" collections). `to`: the
+ * people it's sent to ("sent" collections).
+ */
+export type WriteOptions = { as?: string; on?: string; to?: string[] };
+
+/** Reading as one person: only what they may see. Use it for anything you send back to someone. */
+export type DataView = {
+  get<T = Record<string, unknown>>(collection: string, id: string): Promise<Doc<T> | null>;
+  query<T = Record<string, unknown>>(collection: string, query?: Query): Promise<Page<T>>;
+  count(collection: string, where?: Query["where"]): Promise<number>;
+};
 
 /** The app's documents, acting as the app: every document in this app and env, whatever the collection's access mode. */
 export type Data = {
+  /** What one person may see: `ctx.data.as(ctx.user.id).query("messages")`. */
+  as(personId: string): DataView;
   get<T = Record<string, unknown>>(collection: string, id: string): Promise<Doc<T> | null>;
   query<T = Record<string, unknown>>(collection: string, query?: Query): Promise<Page<T>>;
   count(collection: string, where?: Query["where"]): Promise<number>;
   insert<T extends Record<string, unknown>>(collection: string, doc: T, options?: WriteOptions): Promise<Doc<T>>;
   set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, options?: WriteOptions): Promise<Doc<T>>;
-  update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>): Promise<Doc<T>>;
+  update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, options?: Pick<WriteOptions, "to">): Promise<Doc<T>>;
   remove(collection: string, id: string): Promise<void>;
 };
 
 export type Person = { id: string; name: string; role: Role };
-export type SpaceSummary = { id: string; name: string; people: number; role?: Role };
+export type GroupSummary = { id: string; name: string; people: number; role?: Role };
 export type Invite = { id: string; url: string; code?: string; expiresAt: string; needsApproval: boolean };
-export type JoinRequest = { id: string; person: { id: string; name: string }; spaceId: string | null; at: string };
+export type JoinRequest = { id: string; person: { id: string; name: string }; groupId: string | null; at: string };
 
 /**
- * Sharing building blocks (ADR-033), the same ones Lineform's own screens use, for apps with their own rules. People
+ * People, groups and invites, the same ones Lineform's own screens use, for apps with their own rules. People
  * only ever join through invites they accept; these move people who are already in the app.
  */
 export type People = {
   /** Make two people in the app connections, in this app and on Lineform (unless either removed the other before). */
   connect(a: string, b: string): Promise<void>;
-  /** Who someone is connected with in this app: in a circles app, whose shared data they see. ctx.data sees everything. */
+  /** The ids of the people someone is connected with in this app. Use it as it is, or as the start of your own rules. */
   connections(personId: string): Promise<string[]>;
+  /**
+   * The ids of people with a block between them and this person, whoever made it. ctx.data.as() already leaves them out;
+   * use this when your own rules decide who sees what. Don't tell people who blocked them.
+   */
+  blocked(personId: string): Promise<string[]>;
 };
-export type Spaces = {
-  /** Every space in the app, or one person's. */
-  list(personId?: string): Promise<SpaceSummary[]>;
-  /** A new space; its owner (default: the caller) must be in the app. Needs "sharing": "spaces". */
+export type Groups = {
+  /** Every group in the app, or one person's. */
+  list(personId?: string): Promise<GroupSummary[]>;
+  /** A new group; its owner (default: the caller) must be in the app. Needs "sharing": "groups". */
   create(name: string, ownerId?: string): Promise<{ id: string; name: string }>;
-  /** Put someone already in the app into a space, or change their role there. */
-  add(spaceId: string, personId: string, role?: Role): Promise<void>;
-  remove(spaceId: string, personId: string): Promise<void>;
-  rename(spaceId: string, name: string): Promise<void>;
+  /** Put someone already in the app into a group, or change their role there. */
+  add(groupId: string, personId: string, role?: Role): Promise<void>;
+  remove(groupId: string, personId: string): Promise<void>;
+  rename(groupId: string, name: string): Promise<void>;
+};
+export type InviteOptions = {
+  groupId?: string | null;
+  role?: "admin" | "member";
+  expiresInDays?: number;
+  maxUses?: number;
+  code?: boolean;
+  needsApproval?: boolean;
+  connectUs?: boolean;
+  from?: string;
+  /** The old name for groupId. */
+  spaceId?: string | null;
 };
 export type Invites = {
   /**
-   * A link to join (the caller's space in "spaces" apps; spaceId: null for the app with a space of their own). `code`
+   * A link to join (the caller's group in "groups" apps; groupId: null for the app with a group of their own). `code`
    * adds a short code to type in Lineform; `needsApproval` makes joining a request you answer with approve/decline.
-   * From the caller, else the app's owner (`from` to choose someone in the app).
+   * From the caller, else the app's owner (`from` to choose someone in the app). In "friends" apps, joining connects
+   * the two unless `connectUs` is false.
    */
-  create(options?: { spaceId?: string | null; role?: "admin" | "member"; expiresInDays?: number; maxUses?: number; code?: boolean; needsApproval?: boolean; connect?: "everyone" | "sharer"; from?: string }): Promise<Invite>;
-  /** People waiting for approval: all, or one space's. */
-  requests(spaceId?: string | null): Promise<JoinRequest[]>;
+  create(options?: InviteOptions): Promise<Invite>;
+  /** People waiting for approval: all, or one group's. */
+  requests(groupId?: string | null): Promise<JoinRequest[]>;
   approve(requestId: string): Promise<void>;
   decline(requestId: string): Promise<void>;
 };
@@ -66,11 +96,14 @@ export type Context = {
   user: User | null;
   /** "preview" while a draft is being tried (test data), else "prod". */
   env: "prod" | "preview";
-  /** Apps with "sharing": "spaces" (ADR-033): the caller's space. `data` reads and writes only inside it. Else null. */
+  /** Apps with "sharing": "groups": the caller's group. `data` reads and writes only inside it. Else null. */
+  group: { id: string } | null;
+  /** Everyone in the caller's group ("groups" apps), else in the app; or one group's. */
+  members(groupId?: string): Promise<Person[]>;
+  groups: Groups;
+  /** The old names for group and groups. */
   space: { id: string } | null;
-  /** Everyone in the caller's space ("spaces" apps), else in the app; or one space's. */
-  members(spaceId?: string): Promise<Person[]>;
-  spaces: Spaces;
+  spaces: Groups;
   invites: Invites;
   people: People;
   data: Data;
@@ -115,19 +148,23 @@ export function route(table: Record<string, Handler>): Handler {
 
 // --- Used by the builder's generated entry; not for app code ---
 
-type Binding = Data & {
+type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
+  get<T>(collection: string, id: string, person?: string): Promise<Doc<T> | null>;
+  query<T>(collection: string, query?: Query, person?: string): Promise<Page<T>>;
+  count(collection: string, where?: Query["where"], person?: string): Promise<number>;
   whoami(): Promise<{ appId: string; env: "prod" | "preview"; space?: string | null }>;
   members(spaceId?: string): Promise<Person[]>;
-  spacesList(personId?: string): Promise<SpaceSummary[]>;
+  spacesList(personId?: string): Promise<GroupSummary[]>;
   spacesCreate(name: string, ownerId?: string): Promise<{ id: string; name: string }>;
   spacesAdd(spaceId: string, personId: string, role?: Role): Promise<void>;
   spacesRemove(spaceId: string, personId: string): Promise<void>;
   spacesRename(spaceId: string, name: string): Promise<void>;
-  invitesCreate(options: Parameters<Invites["create"]>[0]): Promise<Invite>;
-  invitesRequests(spaceId?: string | null): Promise<JoinRequest[]>;
+  invitesCreate(options: Omit<InviteOptions, "groupId">): Promise<Invite>;
+  invitesRequests(spaceId?: string | null): Promise<(Omit<JoinRequest, "groupId"> & { spaceId: string | null })[]>;
   invitesAnswer(requestId: string, approve: boolean): Promise<unknown>;
   peopleConnect(a: string, b: string): Promise<void>;
   peopleConnections(personId: string): Promise<string[]>;
+  peopleBlocked(personId: string): Promise<string[]>;
 };
 
 /**
@@ -141,27 +178,49 @@ export function serve(server: Server) {
       const user = request.headers.get("x-euclid-user");
       const scope = await env.EUCLID.whoami();
       const e = env.EUCLID;
+      const group = scope.space ? { id: scope.space } : null;
+      const groups: Groups = {
+        list: (personId) => e.spacesList(personId),
+        create: (name, ownerId) => e.spacesCreate(name, ownerId),
+        add: (groupId, personId, role) => e.spacesAdd(groupId, personId, role),
+        remove: (groupId, personId) => e.spacesRemove(groupId, personId),
+        rename: (groupId, name) => e.spacesRename(groupId, name),
+      };
+      const data: Data = {
+        as: (person) => {
+          // A missing id must never read as "no limit".
+          if (typeof person !== "string" || !person) throw new Error("ctx.data.as needs a person's id, like ctx.user.id");
+          return {
+            get: (collection, id) => e.get(collection, id, person),
+            query: (collection, query) => e.query(collection, query, person),
+            count: (collection, where) => e.count(collection, where, person),
+          };
+        },
+        get: (collection, id) => e.get(collection, id),
+        query: (collection, query) => e.query(collection, query),
+        count: (collection, where) => e.count(collection, where),
+        insert: (collection, doc, options) => e.insert(collection, doc, options),
+        set: (collection, id, doc, options) => e.set(collection, id, doc, options),
+        update: (collection, id, patch, options) => e.update(collection, id, patch, options),
+        remove: (collection, id) => e.remove(collection, id),
+      };
       const ctx: Context = {
         user: user ? (JSON.parse(user) as User) : null,
         env: scope.env,
-        space: scope.space ? { id: scope.space } : null,
-        data: e,
+        group,
+        space: group,
+        data,
         params: {},
-        members: (spaceId) => e.members(spaceId),
-        spaces: {
-          list: (personId) => e.spacesList(personId),
-          create: (name, ownerId) => e.spacesCreate(name, ownerId),
-          add: (spaceId, personId, role) => e.spacesAdd(spaceId, personId, role),
-          remove: (spaceId, personId) => e.spacesRemove(spaceId, personId),
-          rename: (spaceId, name) => e.spacesRename(spaceId, name),
-        },
+        members: (groupId) => e.members(groupId),
+        groups,
+        spaces: groups,
         invites: {
-          create: (options = {}) => e.invitesCreate(options),
-          requests: (spaceId) => e.invitesRequests(spaceId),
+          create: ({ groupId, ...options } = {}) => e.invitesCreate({ ...options, ...(groupId !== undefined && { spaceId: groupId }) }),
+          requests: async (groupId) => (await e.invitesRequests(groupId)).map((r) => ({ ...r, groupId: r.spaceId })),
           approve: async (id) => void (await e.invitesAnswer(id, true)),
           decline: async (id) => void (await e.invitesAnswer(id, false)),
         },
-        people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId) },
+        people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId), blocked: (personId) => e.peopleBlocked(personId) },
       };
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });

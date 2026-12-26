@@ -57,6 +57,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var zoom
 
+    @State private var pendingFriend: URL?
+
     var body: some View {
         Group {
             switch session.state {
@@ -93,12 +95,15 @@ struct RootView: View {
             }
             guard phase == .active, let app = host.presented else { return }
             Task { await host.checkForUpdate(app, session: session) }
+            app.bridge?.checkIntroductions()
         }
         .onChange(of: session.state) { _, state in
-            if state == .signedIn { Task { await Reminders.shared.refresh() } }
+            if state == .signedIn { Task { await Reminders.shared.refresh() }; openFriendLink() }
         }
         .onOpenURL { url in
-            guard url.scheme == "euclid", url.host == "invite" else { return }
+            guard url.scheme == "euclid" else { return }
+            if url.host == "friend" { pendingFriend = url; openFriendLink() }
+            guard url.host == "invite" else { return }
             Task { await host.join(link: url.absoluteString, session: session) }
         }
         // Tapping a reminder opens its app.
@@ -111,10 +116,18 @@ struct RootView: View {
         }
         .task {
             // Not tied to the view's task: SwiftUI would cancel it when the sign-in state changes mid-way.
+            ProfilePage.context = (session, host)
             guard !Self.autopilotStarted else { return }
             Self.autopilotStarted = true
             Task { await autopilot() }
         }
+    }
+
+    /// Once signed in: a link can open the app before that.
+    private func openFriendLink() {
+        guard session.state == .signedIn, let url = pendingFriend else { return }
+        pendingFriend = nil
+        Task { try? await Task.sleep(for: .milliseconds(300)); FriendLinkPage.open(url, session: session) }
     }
 
     private static var autopilotStarted = false
@@ -134,6 +147,7 @@ struct RootView: View {
         }
         guard session.state == .signedIn else { return }
         if let link = defaults.string(forKey: "EuclidJoinLink") {
+            if link.hasPrefix("euclid://friend/"), let url = URL(string: link) { pendingFriend = url; return openFriendLink() }
             await host.join(link: link, session: session) // what opening euclid://invite/<token> does
             return
         }
@@ -226,6 +240,11 @@ struct AppStage: View {
             if let bloom = host.bloom { BloomView(bloom: bloom).id(bloom.id).allowsHitTesting(false) }
         }
         .onChange(of: host.presented?.id, initial: true) { _, _ in if let p = host.presented { last = p } }
+        .task(id: host.presented?.id) {
+            // Once the opening animation is over.
+            guard host.presented != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            host.presented?.bridge?.checkIntroductions()
+        }
     }
 }
 

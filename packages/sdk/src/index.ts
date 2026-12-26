@@ -2,7 +2,7 @@ import { createEuclid } from "./client";
 import { watchFit } from "./fit";
 
 export { createEuclid, EuclidError, SDK_VERSION } from "./client";
-export type { Condition, Doc, Euclid, Member, Page, Query } from "./client";
+export type { Condition, Doc, Euclid, Member, Page, Placement, Query } from "./client";
 export type { ReminderRule, Role, Surface, Theme } from "@euclid/bridge";
 
 /**

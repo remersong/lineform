@@ -16,11 +16,24 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** The MCP endpoint's public URL (OAuth protected-resource metadata). */
   MCP_RESOURCE?: string;
+  /** Emails of the people who handle reports for all of Lineform, separated by commas. */
+  MODERATORS?: string;
 }
 
 export type Role = "owner" | "admin" | "member";
 
-export type Account = { id: string; email: string; displayName: string | null };
+export type Account = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  about: string | null;
+  /** The key of their picture (pictures table); the API gives out its address (profiles.ts, pictureUrl). */
+  picture: string | null;
+  /** Whether apps show on their profile unless they say otherwise for one; null until they've chosen (nothing shows). */
+  showApps: boolean | null;
+  /** Whether people who can see them may ask to be friends. */
+  friendRequests: boolean;
+};
 
 /** How the caller authenticated: a CLI token, or a shell session (web or iOS). Recorded as deployments.created_via. */
 export type Via = "cli" | "web";

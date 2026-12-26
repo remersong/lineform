@@ -4,7 +4,8 @@
 // app's declared hosts.
 import type { Manifest } from "@euclid/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { appSharing, connect } from "./connections";
+import { groupMembers, introduce, appSharing, connect } from "./connections";
+import { blockedWith } from "./blocks";
 import { serverData } from "./data";
 import { answerJoinRequest, createInvite, joinRequests } from "./invites";
 import { notifyChange, notifyPeople } from "./live";
@@ -35,23 +36,24 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return serverData(this.env.DB, { app: appId, env, space, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
   }
 
-  async get(collection: string, id: string) {
-    return (await this.data()).get(collection, id);
+  /** `person`: only what they may see (ctx.data.as). Without it, everything in the app or the caller's group. */
+  async get(collection: string, id: string, person?: string) {
+    return (await this.data()).get(collection, id, person);
   }
-  async query(collection: string, query?: unknown) {
-    return (await this.data()).query(collection, query);
+  async query(collection: string, query?: unknown, person?: string) {
+    return (await this.data()).query(collection, query, person);
   }
-  async count(collection: string, where?: unknown) {
-    return (await this.data()).count(collection, where);
+  async count(collection: string, where?: unknown, person?: string) {
+    return (await this.data()).count(collection, where, person);
   }
-  async insert(collection: string, doc: unknown, options?: { as?: string }) {
+  async insert(collection: string, doc: unknown, options?: { as?: string; on?: string; to?: string[] }) {
     return (await this.data()).insert(collection, doc, options);
   }
-  async set(collection: string, id: string, doc: unknown, options?: { as?: string }) {
+  async set(collection: string, id: string, doc: unknown, options?: { as?: string; on?: string; to?: string[] }) {
     return (await this.data()).set(collection, id, doc, options);
   }
-  async update(collection: string, id: string, patch: unknown) {
-    return (await this.data()).update(collection, id, patch);
+  async update(collection: string, id: string, patch: unknown, options?: { to?: string[] }) {
+    return (await this.data()).update(collection, id, patch, options);
   }
   async remove(collection: string, id: string) {
     return (await this.data()).remove(collection, id);
@@ -67,7 +69,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
   }
   private async appSpace(spaceId: string) {
     const s = await this.env.DB.prepare("select id from spaces where id = ? and app_id = ?").bind(spaceId, this.ctx.props.appId).first();
-    if (!s) throw new ApiError(404, "not_found", "No such space in this app");
+    if (!s) throw new ApiError(404, "not_found", "No such group in this app");
   }
   private async owner() {
     // The person with the owner role (an org-owned app's owner_id is the org).
@@ -99,11 +101,11 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return results;
   }
   async spacesCreate(name: string, ownerId?: string) {
-    if ((await appSharing(this.env.DB, this.ctx.props.appId)).groups !== "spaces") throw new ApiError(403, "forbidden", 'Spaces need "sharing": "spaces" in euclid.json');
+    if ((await appSharing(this.env.DB, this.ctx.props.appId)).groups !== "spaces") throw new ApiError(403, "forbidden", 'Groups need "sharing": "groups" in euclid.json');
     const owner = ownerId ?? this.ctx.props.user ?? (await this.owner());
     await this.member(owner);
     const clean = String(name).trim().slice(0, 60);
-    if (!clean) throw new ApiError(400, "invalid_request", "A space needs a name");
+    if (!clean) throw new ApiError(400, "invalid_request", "A group needs a name");
     const space = await createSpace(this.env.DB, this.ctx.props.appId, owner, clean);
     return { id: space.id, name: space.name };
   }
@@ -123,12 +125,12 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
   async spacesRename(spaceId: string, name: string) {
     await this.appSpace(spaceId);
     const clean = String(name).trim().slice(0, 60);
-    if (!clean) throw new ApiError(400, "invalid_request", "A space needs a name");
+    if (!clean) throw new ApiError(400, "invalid_request", "A group needs a name");
     await this.env.DB.prepare("update spaces set name = ? where id = ?").bind(clean, spaceId).run();
   }
 
   /** An invite link (and code) with the app's own rules. It's from the caller, else the app's owner. */
-  async invitesCreate(o: { spaceId?: string | null; role?: "admin" | "member"; expiresInDays?: number; maxUses?: number; code?: boolean; needsApproval?: boolean; connect?: "everyone" | "sharer"; from?: string } = {}) {
+  async invitesCreate(o: { spaceId?: string | null; role?: "admin" | "member"; expiresInDays?: number; maxUses?: number; code?: boolean; needsApproval?: boolean; connectUs?: boolean; connect?: "everyone" | "sharer"; from?: string } = {}) {
     const spaceId = o.spaceId === undefined ? this.ctx.props.space : o.spaceId;
     if (spaceId) await this.appSpace(spaceId);
     const from = o.from ?? this.ctx.props.user ?? (await this.owner());
@@ -144,6 +146,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
       maxUses: uses,
       code: !!o.code,
       needsApproval: !!o.needsApproval,
+      connectUs: o.connectUs,
       connect: o.connect === "sharer" || o.connect === "everyone" ? o.connect : null,
     });
   }
@@ -155,7 +158,7 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return answerJoinRequest(this.env, this.ctx, this.ctx.props.appId, requestId, !!approve);
   }
 
-  /** Who someone is connected with in this app (whose data they see in a circles app). */
+  /** Who someone is connected with in this app (whose data they see in a friends app). */
   async peopleConnections(accountId: string) {
     const { results } = await this.env.DB.prepare("select case when a = ? then b else a end as id from app_connections where app_id = ? and (a = ? or b = ?)")
       .bind(accountId, this.ctx.props.appId, accountId, accountId)
@@ -163,11 +166,18 @@ export class EuclidBinding extends WorkerEntrypoint<Env, ServerScope> {
     return results.map((r) => r.id);
   }
 
-  /** Connects two people in the app (unless either removed the other before). */
+  /** Who has a block between them and this person, whichever of them made it: for apps with rules of their own. */
+  async peopleBlocked(accountId: string) {
+    await this.member(accountId);
+    const blocked = await blockedWith(this.env.DB, accountId);
+    return (await groupMembers(this.env.DB, this.ctx.props.appId)).filter((id) => blocked.has(id));
+  }
+
+  /** Connects two people in the app (unless either removed or blocked the other before). Lineform tells them both. */
   async peopleConnect(a: string, b: string) {
     await this.member(a);
     await this.member(b);
-    await connect(this.env.DB, a, b, this.ctx.props.appId);
+    if (await connect(this.env.DB, a, b, this.ctx.props.appId)) await introduce(this.env.DB, this.ctx.props.appId, a, b);
     this.ctx.waitUntil(notifyPeople(this.env, this.ctx.props.appId, this.ctx.props.space));
   }
 }

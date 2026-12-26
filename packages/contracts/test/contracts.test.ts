@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
+import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
 const good = { "euclid.json": manifest, "src/main.tsx": "export {}" };
@@ -112,5 +112,24 @@ describe("integrations in the manifest", () => {
     expect(appCsp("https://api.test", ["api.mapbox.com"])).toContain("connect-src https://api.test wss://api.test https://api.mapbox.com");
     expect(appCsp("https://api.test")).toContain("connect-src https://api.test wss://api.test;");
     expect(appCsp("https://api.test", [], "inline")).toContain("script-src 'unsafe-inline'");
+  });
+});
+
+describe("collections and sharing (ADR-034)", () => {
+  const parse = (m: object) => parseManifest(JSON.stringify({ name: "X", ...m }));
+  const ok = (collections: object) => parse({ collections }).ok;
+  it('takes "access" or "on", and "edit" where it means something', () => {
+    expect(ok({ photos: { access: "shared", edit: "anyone" }, comments: { on: "photos" }, likes: { on: "comments", edit: "anyone" }, chats: { access: "sent" } })).toBe(true);
+    expect(ok({ photos: {} })).toBe(false);
+    expect(ok({ photos: { access: "shared" }, comments: { access: "shared", on: "photos" } })).toBe(false);
+    expect(ok({ notes: { access: "private", edit: "anyone" } })).toBe(false);
+    expect(ok({ comments: { on: "photos" } })).toBe(false);
+    expect(ok({ comments: { on: "constructor" } })).toBe(false);
+    expect(ok({ a: { on: "b" }, b: { on: "a" } })).toBe(false);
+  });
+  it("takes the new names, and warns about the old ones", () => {
+    for (const sharing of ["everyone", "groups", "friends"]) expect(manifestWarnings((parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest)).toEqual([]);
+    expect(manifestWarnings((parse({ collections: {}, sharing: "circles" }) as { manifest: Manifest }).manifest)[0]).toContain('"friends"');
+    expect(parse({ collections: {}, sharing: "friend" }).ok).toBe(false);
   });
 });

@@ -35,7 +35,8 @@
 | 024 | Live preview uses dev sessions: preview-env tokens whose access rules come from the person's local euclid.json (admins only); desktop serves builds from a private euclid-preview:// origin, the web editor from a self-contained srcdoc page | Accepted |
 | 031 | App backends: an optional `server/` in each app runs in its own Dynamic Worker (Workers Paid, $5/month; supersedes ADR-016's free-only rule and ADR-017's "never executes app code" for this). Documents stay the one data model. People own their data, but only their own | Accepted (2026-12-25) |
 | 032 | Live data: each app and env has a hub (a Durable Object) that apps connect to over a WebSocket; every write tells it which collection changed and it tells everyone connected, who refetch through the normal access rules. `useQuery` updates live by itself | Accepted (2026-12-25) |
-| 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks; servers get the same toolkit | Accepted (2026-12-25) |
+| 033 | People: Lineform accounts are every app's sign-in; connections are remembered across apps and formed by sharing; developers pick a sharing mode (`together`, `pairs`, `spaces`, `solo`, or fine-tuned), optionally letting the sharer or joiner choose; apps see only the people someone picks; servers get the same toolkit | Superseded by 034 (accounts, shell-owned screens and the server toolkit still apply) |
+| 034 | People, simpler: `sharing` is `everyone`, `groups` or `friends`; collections add `sent`, `on` another collection, and `"edit": "anyone"`; connections count in one app, and sharing connects two people only if both leave *Connect us* on. The system provides and never takes away: apps can use just the connections, or just the accounts | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Deferred (no built-in chat) |
 | — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | Deferred ("Euclid" is the working name; no domain bought yet) |
@@ -442,4 +443,53 @@ sharing toolkit (`ctx.spaces`, `ctx.invites` with codes and approval, `ctx.peopl
 built.
 **Consequences.** Existing apps keep working (one space each, `together`). The data model and tokens gain a space; the
 data API, live hubs and card queries become space-aware. Guest access and Sign in with Lineform are separate, later.
+### ADR-034: People, connections and sharing, simpler
+**Context.** ADR-033 grew to five sharing presets plus an object of options, and still couldn't express comments,
+messages or a list everyone ticks off without server code. Joining an app could connect you with people you'd never met.
+**Decision.** See docs/people.md. A developer answers up to three questions: who people are to each other (`sharing`:
+`everyone`, `groups`, `friends`), who sees each collection (`access`, now with `sent`, or `on` another collection, whose
+items are seen by whoever sees the item they're on), and who can change it (whoever added it, or `"edit": "anyone"`).
+The first item of an `on` chain decides visibility, stored on each document so queries stay one level deep. Connections
+matter only in `friends` apps, count in one app, and need both people: a *Connect us* switch on each side of an invite, or
+a request. `ctx.data.as(personId)` gives servers one person's view, through the same rules.
+**The system provides; it never takes away.** Every part is optional. An app can read the connections and apply its own
+rules, or use only the accounts. No setting may make that harder.
+**Consequences.** Old names keep working, with a build warning. In `friends` apps, admins can't change other people's
+`shared` items, and picking people offers friends only. Blocking and reporting are needed before strangers share these
+apps.
 
+### ADR-035: Finding people, blocking and reporting
+**Context.** ADR-034 left out what strangers sharing an app need, and its people lists showed everyone in a `friends` app to
+everyone else.
+**Decision.** *Finding people:* nobody can browse strangers unless the developer says so. A `friends` app lists your friends
+and requests, and whoever is behind something you can see; `"findPeople"` adds suggestions (friends of friends, with a count
+but no names) or everyone. Only people you can find can be asked to connect. `everyone` apps list everyone unless they set
+`"none"`, and older `circles` apps are unchanged.
+*Introductions:* when an app's server connects two people, Lineform tells them both, and either can undo it.
+*Blocking* is one list for all of Lineform and works both ways. It ends connections everywhere and is part of the SQL
+condition that decides who sees an item. It leaves alone what a group shares: a chore list with holes is worse, and leaving
+the group is the answer. The blocked person isn't told.
+*Reports* go to the app's owner and admins, who can remove the item or the person, and always to Lineform's moderators.
+Those about the people who run the app go only to the moderators. The app isn't told who reported.
+**Consequences.** `ctx.members()` and `ctx.data` still give servers everything, and `ctx.people.blocked(id)` lets apps with
+their own rules respect blocks. A server that shows blocked people to each other anyway isn't prevented. There are no push
+notifications, so people hear about introductions when they open the app or their People page.
+
+### ADR-036: Friends and profiles
+**Context.** People on Lineform only knew each other through an app, and joining someone's link put them on your People page
+without asking. There were no pictures, and nowhere to see what a friend uses. This changes ADR-034's "Lineform-wide
+connections are only for quick sharing".
+**Decision.** *Friends* are for all of Lineform and both people agree: by a link or QR code (sharing it is the yes), or a request
+to someone you've come across in an app. There's no search. Sharing an app now only suggests you to each other.
+*Being friends opens no data.* Connections in `friends` apps stay separate, so one tap in one place never shows someone
+everything everywhere. Apps aren't told who's friends; Lineform's own screens use it to find people and share faster.
+*Profiles* have a name, a picture, a line about you, and your apps. Friends see all of it. People who can find you in an app see
+your name and picture. Nobody else sees anything.
+*Apps on profiles* show when three things agree: it's live, its owner or admins allow it (on by default), and the person shows
+it. Until someone has chosen, nothing shows: which apps you use can say a lot about you. Their one choice covers all their
+apps, and any app can differ from it.
+*Asking for an app* on a friend's profile goes to that friend, who shares it under the app's usual rules.
+Pictures are kept in D1, at most 200 KB each: R2 needs billing turned on (ADR-016).
+**Consequences.** Everyone already on someone's People page became a friend. Ending a friendship leaves apps alone; blocking is what
+ends everything. Profile reports have no app, so only Lineform's moderators get them. Apps get people's pictures with their
+names.

@@ -11,6 +11,7 @@ import { Login } from "./pages/Login";
 import { Manage } from "./pages/Manage";
 import { Runner } from "./pages/Runner";
 import { People } from "./pages/PeoplePage";
+import { FriendLink, Profile } from "./pages/Profile";
 import { Requests } from "./pages/Requests";
 import { Drafts, Problems } from "./pages/Workbench";
 import { Workspace, WorkspaceProvider } from "./shell";
@@ -44,7 +45,7 @@ export function App() {
   if (account === null) return <Login onSignedIn={loadAccount} />;
 
   return (
-    <WorkspaceProvider account={account}>
+    <WorkspaceProvider account={account} setAccount={setAccount}>
       {/* Keyed by path: a page that crashed recovers as soon as you go somewhere else. */}
       <PageBoundary key={path}>
         <Routes path={path} account={account} onSignedOut={() => {
@@ -80,7 +81,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   if (path === "/account")
     return (
       <Workspace>
-        <Account account={account} onSignedOut={onSignedOut} />
+        <Account onSignedOut={onSignedOut} />
       </Workspace>
     );
   if (path === "/apps") return <Apps />;
@@ -89,6 +90,8 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   // /studio is the Requests page's old address.
   if (path === "/requests" || path === "/studio") return <Requests />;
   if (path === "/people") return <People />;
+  if ((m = match("/people/:id", path))) return <Profile id={m.id!} />;
+  if ((m = match("/friend/:token", path))) return <FriendLink token={m.token!} />;
   if (path === "/drafts") return <Drafts />;
   if (path === "/problems") return <Problems />;
   return <Home />;

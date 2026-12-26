@@ -63,6 +63,8 @@ struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sharing = false
     @State private var error: String?
+    /// Whether it's on your profile, and allowed on anyone's. Nil until known.
+    @State private var profile: ProfileApp?
 
     private var canEdit: Bool { app.role != "member" }
 
@@ -104,6 +106,30 @@ struct AppSettingsView: View {
                         .disabled(!state.isFavorite(app.id) && state.favorites.count >= HubState.maxFavorites)
                     }
 
+                    if let profile {
+                        SettingsGroup("Profiles") {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Show on my profile").font(.hub(size: 16, weight: .medium))
+                                    if profile.allowed == false { Text(canEdit ? "Off for everyone" : "Its owner keeps it off profiles").font(.hub(size: 13)).foregroundStyle(.secondary) }
+                                }
+                                Spacer()
+                                HubToggle(isOn: Binding(get: { profile.shown == true && profile.allowed != false }, set: { on in setProfile { $0.shown = on } save: { try await session.api.showOnProfile(app.id, on) } }))
+                                    .disabled(profile.allowed == false)
+                            }
+                            .frame(height: 54)
+                            if canEdit {
+                                Divider()
+                                HStack {
+                                    Text("Allow on people's profiles").font(.hub(size: 16, weight: .medium))
+                                    Spacer()
+                                    HubToggle(isOn: Binding(get: { profile.allowed != false }, set: { on in setProfile { $0.allowed = on } save: { try await session.api.allowOnProfiles(app.id, on) } }))
+                                }
+                                .frame(height: 54)
+                            }
+                        }
+                    }
+
                     if canEdit {
                         SettingsGroup("Sharing") {
                             MenuRow(glyph: "user-plus", label: sharing ? "Making a link…" : "Share \(app.name)", first: true) { Task { await share() } }
@@ -140,6 +166,13 @@ struct AppSettingsView: View {
         }
         .background(Color.library.ignoresSafeArea())
         .hubPage()
+        .task { profile = try? await session.api.profileApps().first { $0.id == app.id } }
+    }
+
+    private func setProfile(_ change: (inout ProfileApp) -> Void, save: @escaping () async throws -> Void) {
+        let before = profile
+        if var p = profile { change(&p); profile = p }
+        Task { do { try await save(); error = nil } catch { profile = before; self.error = error.localizedDescription } }
     }
 
     private var subtitle: String {

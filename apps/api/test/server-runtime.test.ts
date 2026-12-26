@@ -151,7 +151,7 @@ describe("server sharing toolkit (ADR-033)", () => {
 
     // Connecting two people in the app.
     await server(app.id, `/connect?a=${alice.accountId}&b=${bob.accountId}`, o);
-    const aliceConnections = (await call("GET", "/v1/connections", { token: alice.token })).json.connections.map((x: { id: string }) => x.id);
+    const aliceConnections = (await call("GET", "/v1/connections/introductions", { token: alice.token })).json.introductions.map((x: { id: string }) => x.id);
     expect(aliceConnections).toContain(bob.accountId);
     expect((await server(app.id, `/connect?a=${alice.accountId}&b=${stranger.accountId}`, o)).status).toBe(400);
   });

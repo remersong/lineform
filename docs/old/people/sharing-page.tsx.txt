@@ -1,0 +1,316 @@
+type ReadWord = "author" | "connections" | "group" | "everyone" | "makers";
+type WriteWord = "author" | "group" | "makers";
+const READ_WORDS: ReadWord[] = ["author", "connections", "group", "everyone", "makers"];
+const WRITE_WORDS: WriteWord[] = ["author", "group", "makers"];
+// The playground: you added a document; how each person relates to you.
+const CAST: { id: string; name: string; color: string; note: string; is: ReadWord[] }[] = [
+  { id: "you", name: "You", color: "#c2410c", note: "added it", is: ["author", "group", "everyone"] },
+  { id: "sam", name: "Sam", color: "#0d9488", note: "your connection", is: ["connections", "everyone"] },
+  { id: "alex", name: "Alex", color: "#7c3aed", note: "in your group", is: ["group", "everyone"] },
+  { id: "dana", name: "Dana", color: "#2563eb", note: "just in the app", is: ["everyone"] },
+  { id: "ana", name: "Ana", color: "#475569", note: "a maker", is: ["makers", "everyone"] },
+];
+const RULE_EXAMPLES: { name: string; read: ReadWord[]; write: WriteWord[] }[] = [
+  { name: "journal", read: ["author"], write: ["author"] },
+  { name: "club polls", read: ["everyone"], write: ["author"] },
+  { name: "recommendations", read: ["author", "connections"], write: ["author"] },
+  { name: "grocery list", read: ["group"], write: ["group"] },
+  { name: "announcements", read: ["everyone"], write: ["makers"] },
+  { name: "sign-ups", read: ["author", "makers"], write: ["author"] },
+];
+
+/** What creators can build, each with what people experience and the settings that make it. */
+const MODELS: { id: string; name: string; tagline: string; like: string; experience: string[]; people?: string; collections: string }[] = [
+  {
+    id: "tool",
+    name: "Personal tool",
+    tagline: "Each person's data is theirs alone",
+    like: "a habit tracker, a journal, a budget",
+    experience: ["Anyone you share the app with gets their own copy of the data.", "Nobody sees anyone else's."],
+    collections: `"entries": { "read": ["author"], "write": ["author"] }`,
+  },
+  {
+    id: "open",
+    name: "Open app",
+    tagline: "Everyone with the app sees everything",
+    like: "a family's poll app, a club's board",
+    experience: ["Having the app is the only thing that decides who sees what.", "Each person can change only what they added."],
+    collections: `"polls": { "read": ["everyone"], "write": ["author"] }`,
+  },
+  {
+    id: "community",
+    name: "Open community",
+    tagline: "Everyone sees everything, and everyone is connected",
+    like: "a group of friends' shared apps, a small community",
+    experience: [
+      "Like an open app, and everyone is connected with everyone, including people who join later.",
+      "Everyone appears on each other's People page, so sharing other apps with them is one tap.",
+    ],
+    people: `"connections": "everyone"`,
+    collections: `"posts": { "read": ["everyone"], "write": ["author"] }`,
+  },
+  {
+    id: "friends",
+    name: "Friends",
+    tagline: "You see what your connections share",
+    like: "friends sharing recommendations",
+    experience: ["You join with no connections, so you see only your own posts.", "You ask people in the app to connect. Once they accept, you see each other's posts."],
+    people: `"connections": "mutual"`,
+    collections: `"picks": { "read": ["author", "connections"], "write": ["author"] }`,
+  },
+  {
+    id: "chain",
+    name: "Invite chain",
+    tagline: "Start connected with whoever shared it with you",
+    like: "a club that grows by word of mouth",
+    experience: [
+      "Getting the app from someone connects you with them, and only them. Connections link two people; they don't pass along.",
+      "Robin shares the app with Alex, and Alex shares it with Dana. Dana is connected with Alex, not with Robin, so she sees Alex's posts but not Robin's.",
+      "Anyone can also ask anyone else in the app to connect.",
+    ],
+    people: `"connections": "mutual", "connectOnJoin": true`,
+    collections: `"posts": { "read": ["author", "connections"], "write": ["author"] }`,
+  },
+  {
+    id: "groups",
+    name: "Groups",
+    tagline: "Each group shares its own things",
+    like: "a roommate app, a household grocery list, a team",
+    experience: [
+      "People share inside groups, and each group sees only its own data.",
+      "Sharing the app either invites someone to your group, or sends them the app to use with their own.",
+      "Anyone in a group can change what's in it.",
+    ],
+    people: `"connections": "mutual", "groups": true`,
+    collections: `"items": { "read": ["group"], "write": ["group"] }`,
+  },
+  {
+    id: "board",
+    name: "Admin-run",
+    tagline: "A few people post, everyone reads",
+    like: "a team's announcements, a family calendar one person keeps",
+    experience: ["Only the app's makers (you, and anyone you give build access) can add or change things.", "Everyone with the app sees them."],
+    collections: `"announcements": { "read": ["everyone"], "write": ["makers"] }`,
+  },
+  {
+    id: "club",
+    name: "Mixed",
+    tagline: "Different data, different rules, in one app",
+    like: "a club: open posts, admin announcements, private sign-ups",
+    experience: ["Posts are seen by everyone; announcements are written only by makers.", "Sign-ups are seen only by the person who signed up and the makers."],
+    collections: `"posts":         { "read": ["everyone"], "write": ["author"] },
+"announcements": { "read": ["everyone"], "write": ["makers"] },
+"signups":       { "read": ["author", "makers"], "write": ["author"] }`,
+  },
+];
+
+function ModelGallery() {
+  const [id, setId] = useState("friends");
+  const m = MODELS.find((x) => x.id === id)!;
+  const json = (m.people ? `"people": { ${m.people} },\n` : "") + `"collections": {\n  ${m.collections.replace(/\n/g, "\n  ")}\n}`;
+  return (
+    <div className="my-5 overflow-hidden rounded-[20px] ring-1 ring-line">
+      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+        {MODELS.map((x) => (
+          <button key={x.id} onClick={() => setId(x.id)} className={`p-3 text-left transition ${x.id === id ? "bg-ink text-surface" : "bg-tile hover:bg-surface"}`}>
+            <p className="text-[14px] font-bold">{x.name}</p>
+            <p className={`mt-0.5 text-[12px] leading-snug ${x.id === id ? "opacity-75" : "text-muted"}`}>{x.tagline}</p>
+          </button>
+        ))}
+      </div>
+      <div className="space-y-3 bg-surface p-4">
+        <p className="text-[13px] text-muted">For {m.like}</p>
+        <ul className="list-disc space-y-1 pl-5 text-[14.5px]">
+          {m.experience.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+        <Code lang="euclid.json">{json}</Code>
+      </div>
+    </div>
+  );
+}
+
+function WordPicker<W extends string>({ label, words, value, onChange }: { label: string; words: W[]; value: W[]; onChange: (v: W[]) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="w-12 text-[13px] font-semibold text-muted">{label}</span>
+      {words.map((w) => {
+        const on = value.includes(w);
+        return (
+          <button
+            key={w}
+            onClick={() => onChange(on ? value.filter((x) => x !== w) : [...value, w])}
+            className={`h-7 rounded-full px-2.5 font-mono text-[12.5px] font-semibold ${on ? "bg-ink text-surface" : "bg-tile ring-1 ring-line"}`}
+          >
+            {w}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function RulesPlayground() {
+  const [read, setRead] = useState<ReadWord[]>(["author", "connections"]);
+  const [write, setWrite] = useState<WriteWord[]>(["author"]);
+  // Writers can always read; the author always sees their own.
+  const sees = (c: (typeof CAST)[number]) => c.id === "you" || c.is.some((w) => read.includes(w) || (write as string[]).includes(w));
+  const changes = (c: (typeof CAST)[number]) => c.is.some((w) => (write as string[]).includes(w));
+  return (
+    <Figure caption="You added a document. Pick its rules and see who can do what">
+      <div className="space-y-3">
+        <div className="flex flex-wrap justify-center gap-1.5">
+          {RULE_EXAMPLES.map((r) => (
+            <button key={r.name} onClick={() => (setRead(r.read), setWrite(r.write))} className="h-7 rounded-full bg-tile px-2.5 text-[12.5px] font-semibold text-muted ring-1 ring-line hover:text-ink">
+              {r.name}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-2 rounded-2xl bg-tile p-3 ring-1 ring-line">
+          <WordPicker label="read" words={READ_WORDS} value={read} onChange={setRead} />
+          <WordPicker label="write" words={WRITE_WORDS} value={write} onChange={setWrite} />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {CAST.map((c) => (
+            <div key={c.id} className={`rounded-2xl bg-tile p-3 ring-1 ring-line ${sees(c) ? "" : "opacity-45"}`}>
+              <div className="flex items-center gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white" style={{ background: c.color }}>{c.name[0]}</span>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-bold">{c.name}</p>
+                  <p className="truncate text-[11px] text-muted">{c.note}</p>
+                </div>
+              </div>
+              <p className={`mt-2 text-[12px] ${sees(c) ? "font-semibold" : "text-muted"}`}>{sees(c) ? "Sees it" : "Doesn't see it"}</p>
+              <p className={`text-[12px] ${changes(c) ? "font-semibold" : "text-muted"}`}>{changes(c) ? "Can change it" : "Can't change it"}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Figure>
+  );
+}
+
+function Sharing() {
+  return (
+    <>
+      <P>Apps on {NAME} use {NAME} accounts, so nobody signs up inside an app. You decide two things: <b>how people are related</b> in your app (connected, in groups, or neither), and <b>who can read and write each kind of data</b>. {NAME} keeps the relationships, handles invites and requests, and enforces the rules. Your code reads and writes data as usual.</P>
+
+      <H>What you can build</H>
+      <P>Pick a model to see what people experience and the settings behind it. You can combine and adjust them; the reference below has every option.</P>
+      <ModelGallery />
+
+      <H>People settings</H>
+      <P>Set once for the app, under <C>"people"</C> in <C>euclid.json</C>. Most apps need none of them.</P>
+      <Table
+        head={["Setting", "Options", "What it does"]}
+        rows={[
+          [<C>connections</C>, <><C>"off"</C> (default), <C>"everyone"</C>, <C>"mutual"</C></>, "no connections; everyone in the app connected automatically; or people connect by both agreeing"],
+          [<C>groups</C>, <><C>false</C> (default), <C>true</C></>, "people can start and join groups"],
+        ]}
+      />
+      <P>Groups are sets of people who share things, like a household or a team. Someone can be in several and uses the app in one at a time; until they start or join one, they have one of their own. Connections and groups exist only inside your app.</P>
+
+      <H>Getting connected</H>
+      <P>With <C>"mutual"</C> connections, there are two ways to get connected, each with its own settings:</P>
+      <Table
+        head={["", "When the app is shared with you", "Inside the app"]}
+        rows={[
+          [<b>When</b>, "once, as you join", "any time after"],
+          [<b>With</b>, "the person who shared it (and their group, if they invited you into it)", "people you ask, people in groups you join, people your app's server connects"],
+          [<b>Settings</b>, <C>connectOnJoin</C>, <><C>requests</C>, <C>connectInGroups</C></>],
+        ]}
+      />
+
+      <H>Advanced people settings</H>
+      <P>Each has a default that suits most apps. {NAME} warns you when one has no effect with your other settings.</P>
+      <Table
+        head={["Setting", "Applies with", "Options"]}
+        rows={[
+          [<C>connectOnJoin</C>, <C>"mutual"</C>, <><C>false</C> (default): getting the app connects you with nobody. <C>true</C>: with whoever shared it</>],
+          [<C>requests</C>, <C>"mutual"</C>, <><C>"anyone"</C> (default) can ask anyone in the app to connect, or <C>"nobody"</C> (connections come only from joining, groups and your server)</>],
+          [<C>connectInGroups</C>, <>groups</>, <><C>true</C> (default): joining a group connects you with everyone in it</>],
+          [<C>inviteToGroup</C>, "groups", <><C>"ask"</C> (default): the person sharing chooses "Invite to Apt 4B" or "Send the app". Or <C>"always"</C> / <C>"never"</C></>],
+          [<C>whoCanRemove</C>, "groups", <>who can remove someone from a group: <C>"anyone"</C> in it (default), or its <C>"creator"</C></>],
+          [<C>whoCanInvite</C>, "any app", <>who can share the app: <C>"everyone"</C> in it (default), or <C>"makers"</C></>],
+          [<C>memberList</C>, "any app", <>who can see the names of people in the app: <C>"everyone"</C> (default), <C>"connections"</C> or <C>"makers"</C></>],
+        ]}
+      />
+
+      <H>Data rules</H>
+      <P>Each collection has a <C>read</C> rule (who can see its documents) and a <C>write</C> rule (who can add to it and change what's there). They use words that describe people relative to each document:</P>
+      <Table
+        head={["Word", "Means", "In read", "In write"]}
+        rows={[
+          [<C>author</C>, "the person who added it", "yes", "anyone can add; each person changes only their own"],
+          [<C>connections</C>, "the author's connections", "yes", "no"],
+          [<C>group</C>, "everyone in the group it was added in", "yes", "anyone in the group can add and change anything in it"],
+          [<C>everyone</C>, "everyone in the app", "yes", "no"],
+          [<C>makers</C>, "you, and anyone you've given build access to the app (from its page)", "yes", "they can add, and change anything"],
+        ]}
+      />
+      <P>Write is limited on purpose: nobody can be given the power to change other people's things except their group and the app's makers. People who can write can also read, and everyone always sees what they added.</P>
+      <RulesPlayground />
+
+      <H>When someone leaves</H>
+      <P>Each collection says what happens to a person's documents when they leave a group or the app:</P>
+      <Code lang="euclid.json">{`"items": {
+  "read": ["group"], "write": ["group"],
+  "leaveGroup": "keep",   // what they added stays with the group
+  "leaveApp": "delete"    // deleting their account takes it with them
+}`}</Code>
+      <P>Both are <C>"keep"</C> or <C>"delete"</C>. The defaults are <C>leaveGroup: "keep"</C> and <C>leaveApp: "delete"</C>. Leaving a group or disconnecting also ends access: they stop seeing what was shared in it.</P>
+
+      <H>Sharing a group app</H>
+      <P>Take a roommate app with groups on:</P>
+      <ul className="my-3 list-disc space-y-1.5 pl-5">
+        <li>You share it with your roommates and choose <b>Invite to Apt 4B</b>. They join your group and are connected with everyone in it.</li>
+        <li>You share it with a friend and choose <b>Send the app</b>. He gets it with a group of his own and invites his roommates there. You don't see each other's groups, and you two are connected only if <C>connectOnJoin</C> is on.</li>
+      </ul>
+
+      <H>Your app's screens</H>
+      <P>{NAME} has the screens for connecting and groups. Choose how much to draw yourself:</P>
+      <Table
+        head={["You want", "Call", "You draw"]}
+        rows={[
+          [`${NAME}'s people screen`, <C>euclid.people.open()</C>, "nothing"],
+          ["It in your words", <C>{`open({ title, message })`}</C>, "nothing (it uses your app's color)"],
+          ["Your own screen", "the calls below", "the whole thing"],
+        ]}
+      />
+      <Code lang="tsx">{`const people = useMembers();   // [{ id, name, isYou, connection }]
+
+await euclid.people.request(id);
+await euclid.people.accept(id);    // or decline(id)
+await euclid.people.disconnect(id);
+await euclid.people.block(id);
+await euclid.people.report(id, "why");
+
+euclid.group;                      // the group you're in now
+await euclid.groups.list();
+const g = await euclid.groups.create("Apt 4B");
+await euclid.groups.invite(g.id);  // a link, a code, or people in the app
+await euclid.groups.open(g.id);    // switch to it
+await euclid.groups.leave(g.id);`}</Code>
+      <P><C>connection</C> is <C>"connected"</C>, <C>"requested"</C> (you asked), <C>"incoming"</C> (they asked), <C>"none"</C> or <C>"you"</C>. When your own screen does one of these, {NAME} shows a short notice ("Connected with Sam"), so nothing happens without people knowing.</P>
+
+      <H>Your app's server</H>
+      <P>Server code can act for a person or for the app:</P>
+      <Code lang="ts">{`// As the person calling: the same rules as the app (what they can read and write)
+const picks = await ctx.data.as(ctx.user).query("picks");
+
+// As the app: every document, whatever the rules. For totals, checks and jobs
+const total = await ctx.data.count("picks");`}</Code>
+      <P>Use <C>ctx.data.as(ctx.user)</C> whenever you send data back to someone, so they never get more than the rules allow. For rules none of the settings cover (a group per project, joining by approval, matching people up), the server can also create groups, move people who are already in the app, make invites and connect people. People still only join through invites they accept.</P>
+
+      <H>Safety</H>
+      <ul className="my-3 list-disc space-y-1.5 pl-5">
+        <li><b>Blocking</b> is always available: no more requests, and two people are hidden from each other in the app.</li>
+        <li><b>Reporting</b> sends someone to the app's makers, who can remove them from the app. Apps where strangers can see each other's things need both, and app stores require them.</li>
+        <li><b>Invite links</b> expire, can be limited to a number of uses, come with a short code, and can require approval to join.</li>
+        <li><b>The app's maker can see all of its data</b>, on the app page and from the app's server. {NAME} says so in every app's info.</li>
+        <li><b>Changing a rule later</b> applies to everything in that collection from then on, so tell people when you do.</li>
+      </ul>
+    </>
+  );
+}

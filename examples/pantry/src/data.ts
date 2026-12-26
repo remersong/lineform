@@ -1,8 +1,8 @@
-// Pantry's data. Each household is a space ("sharing": "spaces" in euclid.json): its own list, its own people. The
-// SDK and the server only ever see the space this session is in, so there's nothing here about households at all.
+// Pantry's data. Each household is a group ("sharing": "groups" in euclid.json): its own list, its own people. The
+// SDK only ever sees the group this session is in, so there's nothing here about households at all.
 //
-//   items  "shared": everyone in the household sees the list. Ticking off and removing go through the server
-//          (server/index.ts), so anyone can do them, not just whoever added the item.
+//   items  "shared", "edit": "anyone": everyone in the household sees the list, ticks things off and removes them, not
+//          just whoever added them.
 import { euclid, type Doc } from "@euclid/sdk";
 import { useQuery } from "@euclid/sdk/react";
 
@@ -14,6 +14,7 @@ export function useItems() {
 }
 
 export const addItem = (name: string) => euclid.data.insert<Item>("items", { name, got: false });
-export const toggleItem = (item: Doc<Item>) => euclid.server.fetch(`/items/${item.id}/toggle`, { method: "POST" });
-export const removeItem = (item: Doc<Item>) => euclid.server.fetch(`/items/${item.id}`, { method: "DELETE" });
-export const clearGot = () => euclid.server.fetch("/clear", { method: "POST" });
+export const toggleItem = (item: Doc<Item>) => euclid.data.update("items", item.id, { got: !item.got });
+export const removeItem = (item: Doc<Item>) => euclid.data.remove("items", item.id);
+/** Clears everything ticked off, for after the shop. */
+export const clearGot = (items: Doc<Item>[]) => Promise.all(items.map(removeItem));

@@ -48,8 +48,10 @@ extension API {
 struct HubHeader: View {
     @Binding var page: HubPageID
     @Binding var open: Bool
+    /// What's waiting on you: requests in your apps, and people.
     let waiting: Int
-    let initial: String
+    let fromPeople: Int
+    let me: Me?
     let favorites: [AppSummary]
     /// How far the page is pulled down, in points, and whether it's refreshing: the logo is the progress.
     let pull: CGFloat
@@ -71,8 +73,12 @@ struct HubHeader: View {
                         .accessibilityLabel(open ? "Close the list of pages" : "Pages")
                     Spacer()
                     Button(action: onAccount) {
-                        Text(initial).font(.hub(size: 15, weight: .bold)).foregroundStyle(Color.brand)
-                            .frame(width: 36, height: 36).background(.white, in: Circle())
+                        if let me, me.picture != nil {
+                            PersonAvatar(id: me.id, name: me.name, picture: me.picture, size: 36).overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                        } else {
+                            Text((me?.name ?? "?").prefix(1).uppercased()).font(.hub(size: 15, weight: .bold)).foregroundStyle(Color.brand)
+                                .frame(width: 36, height: 36).background(.white, in: Circle())
+                        }
                     }
                     .accessibilityLabel("Account")
                 }
@@ -127,10 +133,11 @@ struct HubHeader: View {
                 } label: {
                     HStack(spacing: 10) {
                         Text(p.rawValue).font(.hub(size: 18, weight: p == page ? .bold : .medium)).kerning(-0.2).opacity(p == page ? 1 : 0.85)
-                        if p == .requests, waiting > 0 {
-                            Text("\(waiting)").font(.hub(size: 13, weight: .bold)).foregroundStyle(Color.brand)
+                        let count = p == .requests ? waiting : p == .people ? fromPeople : 0
+                        if count > 0 {
+                            Text("\(count)").font(.hub(size: 13, weight: .bold)).foregroundStyle(Color.brand)
                                 .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(.white, in: Capsule())
-                                .accessibilityLabel("\(waiting) waiting on you")
+                                .accessibilityLabel("\(count) waiting on you")
                         }
                         Spacer()
                     }
@@ -208,6 +215,7 @@ struct RequestsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            ReportsSection()
             if let asking {
                 VStack(alignment: .leading, spacing: 10) {
                     Menu {

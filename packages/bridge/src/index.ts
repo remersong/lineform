@@ -13,13 +13,14 @@ export type InitPayload = {
   token: string;
   tokenExpiresAt: string;
   apiUrl: string;
-  user: { id: string; displayName: string | null; email: string };
+  /** `picture` is the address of their picture; missing from shells made before profiles (ADR-036). */
+  user: { id: string; displayName: string | null; email: string; picture?: string | null };
   app: { id: string; name: string; role: Role; env: "prod" | "preview"; deploymentNumber: number };
   surface: Surface;
   theme: Theme;
   safeArea: { top: number; right: number; bottom: number; left: number };
   locale: string;
-  /** The space this session is in, for apps with `"sharing": "spaces"` (ADR-033). Absent otherwise. */
+  /** The group this session is in, for apps with `"sharing": "groups"` (ADR-034; "spaces" was their first name). Absent otherwise. */
   space?: { id: string; name: string };
 };
 
@@ -79,6 +80,12 @@ export type AppToShell = {
   "people.accept": { id: string };
   "people.decline": { id: string };
   "people.disconnect": { id: string };
+  /**
+   * The shell's report-or-block screen for someone, and optionally an item of theirs. Reply: `{ reported, blocked }`.
+   */
+  "people.report": { id: string; item?: { collection: string; id: string } };
+  /** People joined, left or connected (heard over live data). No reply; the shell checks whether it has something to tell the person. */
+  "people.changed": undefined;
   /** Reopen the app in another of the person's spaces (shell checks they're in it). Reply `{ ok }`, then the app reloads. */
   "spaces.open": { id: string };
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
@@ -96,6 +103,7 @@ export type PickedPerson = { id: string; name: string };
 /** Apps' own wording on the shell's people screens (the app's color is used too). */
 export type SheetText = { title?: string; message?: string };
 export type PeopleReply = { people: PickedPerson[] };
+export type ReportReply = { reported: boolean; blocked: boolean };
 export type InviteReply = { added: number };
 export type ConnectReply = { status: "connected" | "requested" | "cancelled" };
 export type PickedPhoto = { name: string; type: string; width: number; height: number; base64: string };

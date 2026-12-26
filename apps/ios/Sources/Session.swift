@@ -62,6 +62,9 @@ final class Session: ObservableObject {
         state = .signedIn
     }
 
+    /// After changing your profile.
+    func set(_ me: Me) { self.me = me }
+
     func signOut() async {
         await api.logout()
         Keychain.delete()

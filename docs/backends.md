@@ -66,24 +66,30 @@ const res = await euclid.server.fetch("/tally");
 - `ctx.data`: the document API acting as the app. It can read and write every document in the app and env.
   `insert`/`set` take `{ as: userId }` to write on someone's behalf (so it shows as theirs and they can edit it);
   otherwise the document belongs to the app's owner (every document needs an account; a separate "app" owner would
-  need a schema change). Plus, new and server-only at first:
+  need a schema change). Also `{ on: id }` and `{ to: [ids] }`, as in the SDK. Plus, new and server-only at first:
   - `aggregate(collection, { where?, groupBy?, count?, sum?, avg?, min?, max? })`
   - `batch([...writes])`: all succeed or none do.
-- `ctx.members(spaceId?)`: the people in the caller's space ("spaces" apps), else in the app: `[{ id, name, role }]`.
-- `ctx.space`: `{ id }` in "spaces" apps; `ctx.data` reads and writes only inside it.
-- Sharing toolkit (ADR-033, built): the same building blocks Lineform's own screens use, so an app with its own rules
+- `ctx.data.as(personId)`: `get`, `query` and `count` through one person's eyes, by the same rules as the app itself.
+  Use it for anything sent back to someone (ADR-034, built).
+- `ctx.members(groupId?)`: the people in the caller's group ("groups" apps), else in the app: `[{ id, name, role }]`.
+- `ctx.group`: `{ id }` in "groups" apps; `ctx.data` reads and writes only inside it. (`ctx.space` and `ctx.spaces` are
+  the old names.)
+- Sharing toolkit (ADR-034, built): the same building blocks Lineform's own screens use, so an app with its own rules
   doesn't build a sharing system. People only ever join through invites they accept; these can move people who are
   already in the app, never add strangers.
-  - `ctx.spaces.list(personId?)`, `create(name, ownerId?)`, `add(spaceId, personId, role?)`, `remove(spaceId, personId)`,
-    `rename(spaceId, name)`.
-  - `ctx.invites.create({ spaceId?, role?, expiresInDays?, maxUses?, code?, needsApproval?, connect?, from? })` →
+  - `ctx.groups.list(personId?)`, `create(name, ownerId?)`, `add(groupId, personId, role?)`, `remove(groupId, personId)`,
+    `rename(groupId, name)`.
+  - `ctx.invites.create({ groupId?, role?, expiresInDays?, maxUses?, code?, needsApproval?, connectUs?, from? })` →
     `{ id, url, code?, expiresAt, needsApproval }`. `code` adds a short code people type on their People page;
-    `needsApproval` turns joining into a request. `spaceId: null` in a "spaces" app shares the app with a space of
-    their own. From the caller, else the app's owner.
-  - `ctx.invites.requests(spaceId?)`, `approve(id)`, `decline(id)`.
-  - `ctx.people.connect(a, b)`: two people in the app become connections (unless either removed the other).
-  - `ctx.people.connections(id)`: who someone is connected with in this app. `ctx.data` sees everything, so a server
-    that returns circles data should filter with it.
+    `needsApproval` turns joining into a request. `groupId: null` in a "groups" app shares the app with a group of
+    their own. `connectUs: false` stops a "friends" app's invite from connecting the two. From the caller, else the app's owner.
+  - `ctx.invites.requests(groupId?)`, `approve(id)`, `decline(id)`.
+  - `ctx.people.connect(a, b)`: two people in the app become connections (unless either removed or blocked the other). Lineform tells
+    them both.
+  - `ctx.people.connections(id)`: who someone is connected with in this app, for an app with its own rules about who sees
+    what.
+  - `ctx.people.blocked(id)`: the ids of people with a block between them and this person, whoever made it. `ctx.data.as()`
+    already leaves them out; an app with its own rules should too. Don't tell people who blocked them.
 - `ctx.secret(name)`: a value from the app page, for keys the server uses itself (the `services` proxy still works
   too, and keeps keys out of code entirely).
 - `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or

@@ -1,12 +1,15 @@
 import { Bot, LogOut, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type Account as AccountType } from "../api";
-import { Page, subtleButtonClass } from "../components";
+import { api, type ProfileChoice } from "../api";
+import { AppIcon, Avatar, buttonClass, Notice, Page, subtleButtonClass, Switch } from "../components";
+import { Link } from "../router";
+import { useWorkspace } from "../shell";
 import { relativeTime } from "../versions";
 
 type Token = Awaited<ReturnType<typeof api.tokens>>["tokens"][number];
 
-export function Account({ account, onSignedOut }: { account: AccountType; onSignedOut: () => void }) {
+export function Account({ onSignedOut }: { onSignedOut: () => void }) {
+  const { account } = useWorkspace();
   const [tokens, setTokens] = useState<Token[] | null>(null);
   useEffect(() => {
     api.tokens().then((r) => setTokens(r.tokens), () => setTokens([]));
@@ -26,6 +29,7 @@ export function Account({ account, onSignedOut }: { account: AccountType; onSign
   return (
     <Page title="Account" back="/">
       <div className="space-y-6">
+        <ProfileSettings />
         <dl className="rounded-2xl border border-line px-4 py-3">
           <dt className="text-xs text-muted">Signed in as</dt>
           <dd className="font-medium">{account.email}</dd>
@@ -102,5 +106,128 @@ function WhatsNewSetting() {
         />
       </label>
     </section>
+  );
+}
+
+/** Shrinks a chosen photo to a small square on this device. Re-drawing it also leaves out where it was taken. */
+async function squarePicture(file: File, size = 320): Promise<Blob> {
+  const image = await createImageBitmap(file).catch(() => null);
+  if (!image) throw new Error("That file isn't a picture this browser can read");
+  const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+  const side = Math.min(image.width, image.height);
+  const pen = canvas.getContext("2d")!;
+  pen.fillStyle = "#fff"; // behind transparent pictures, which JPEG would make black
+  pen.fillRect(0, 0, size, size);
+  pen.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("Couldn't read that picture"))), "image/jpeg", 0.85));
+}
+
+/** Your profile (ADR-036): picture, name, a line about you, and which apps friends see. */
+function ProfileSettings() {
+  const { account, setAccount, reload } = useWorkspace();
+  const [name, setName] = useState(account.displayName ?? "");
+  const [about, setAbout] = useState(account.about ?? "");
+  const [apps, setApps] = useState<ProfileChoice[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const loadApps = () => api.profileApps().then((r) => setApps(r.apps), (e: Error) => setError(e.message));
+  useEffect(() => void loadApps(), []);
+  const run = (work: Promise<unknown>) => {
+    setError(null);
+    return work.catch((e: Error) => setError(e.message));
+  };
+  const dirty = name.trim() !== (account.displayName ?? "") || about.trim() !== (account.about ?? "");
+  const row = "flex items-center gap-3 border-t border-line px-4 py-3 first:border-0";
+
+  return (
+    <>
+      <section className="space-y-3">
+        <div className="flex items-center gap-3">
+          <h2 className="flex-1 text-sm font-medium text-muted">Profile</h2>
+          <Link to="/people/me" className="text-sm font-semibold text-brand">See it as friends do</Link>
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex flex-wrap items-start gap-5 rounded-2xl bg-tile p-4 ring-1 ring-line">
+          <div className="space-y-2 text-center">
+            <Avatar person={{ id: account.id, name: account.displayName ?? account.email, picture: account.picture }} size={88} />
+            <label className="block cursor-pointer text-sm font-semibold text-brand focus-within:underline">
+              {account.picture ? "Change" : "Add picture"}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void run(squarePicture(file).then(api.setPicture).then(setAccount));
+                }}
+              />
+            </label>
+            {account.picture && <button onClick={() => run(api.removePicture().then(setAccount))} className="text-sm text-muted hover:text-ink">Remove</button>}
+          </div>
+          <form
+            className="min-w-0 flex-1 basis-60 space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(api.updateMe({ displayName: name.trim(), about: about.trim() || null }).then((a) => (setAccount(a), setSaved(true), setTimeout(() => setSaved(false), 1500))));
+            }}
+          >
+            <label className="block space-y-1">
+              <span className="text-xs text-muted">Name</span>
+              <input value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-line bg-surface px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs text-muted">About you</span>
+              <input value={about} maxLength={160} onChange={(e) => setAbout(e.target.value)} className="w-full rounded-xl border border-line bg-surface px-3 py-2" />
+            </label>
+            <button className={buttonClass} disabled={!saved && (!dirty || !name.trim())}>{saved ? "Saved" : "Save"}</button>
+            <p className="text-[13px] text-muted">People you share an app with see your name and picture. Friends also see the line about you and the apps you show.</p>
+          </form>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium text-muted">Apps on your profile</h2>
+        <div className="rounded-2xl bg-tile ring-1 ring-line">
+          <label className={row}>
+            <span className="flex-1 text-sm">
+              <span className="font-semibold">Show my apps to friends</span>
+              <span className="block text-muted">Also decides for apps you get later. They never see what's in an app.</span>
+            </span>
+            <Switch checked={!!account.showApps} label="Show my apps to friends" onChange={(on) => run(api.updateMe({ showApps: on }).then(setAccount).then(loadApps).then(reload))} />
+          </label>
+          {apps?.map((a) => (
+            <label key={a.id} className={row}>
+              <AppIcon app={a} size={30} />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block truncate font-semibold">{a.name}</span>
+                {!a.allowed && <span className="text-muted">Its owner keeps it off profiles</span>}
+              </span>
+              {a.allowed && (
+                <Switch
+                  checked={a.shown}
+                  label={`Show ${a.name} on your profile`}
+                  onChange={(on) => {
+                    setApps((list) => list!.map((x) => (x.id === a.id ? { ...x, shown: on } : x)));
+                    void run(api.showOnProfile(a.id, on)).then(loadApps);
+                  }}
+                />
+              )}
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium text-muted">Friends</h2>
+        <label className="flex items-center gap-3 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
+          <span className="flex-1 text-sm">
+            <span className="font-semibold">Friend requests</span>
+            <span className="block text-muted">From people you share an app with. When off, people can only add you with your link.</span>
+          </span>
+          <Switch checked={account.friendRequests} label="Friend requests" onChange={(on) => run(api.updateMe({ friendRequests: on }).then(setAccount))} />
+        </label>
+      </section>
+    </>
   );
 }

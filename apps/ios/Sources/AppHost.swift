@@ -187,7 +187,7 @@ final class AppHost: ObservableObject {
         }
 
         let runningApp = start(app, key: app.id, bridge: bridge, offline: offline, present: present)
-        // Switching spaces: opening that space makes it the one the app opens in next, then the app reopens there.
+        // Switching groups: opening that group makes it the one the app opens in next, then the app reopens there.
         bridge?.onOpenSpace = { [weak self, weak runningApp] spaceId in
             _ = try await session.api.launch(appId: app.id, spaceId: spaceId)
             guard let self, let runningApp else { return }
@@ -297,7 +297,14 @@ final class AppHost: ObservableObject {
             return
         }
         do {
-            let (appId, pending) = try await session.api.acceptInvite(token: token)
+            // In a friends app the link also connects you with whoever sent it: say so, and let them turn it down.
+            var connectUs = true
+            let invite = try await session.api.invite(token: token)
+            if invite.connectUs == true, invite.usable {
+                guard let choice = await NativeUI.askToConnect(with: invite.invitedBy, app: invite.app.name, alreadyIn: invite.alreadyIn != nil) else { return }
+                connectUs = choice
+            }
+            let (appId, pending) = try await session.api.acceptInvite(token: token, connectUs: connectUs)
             if pending {
                 openError = "You've asked to join. The app shows up in your library once someone lets you in."
                 return

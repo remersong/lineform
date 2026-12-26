@@ -19,6 +19,7 @@ type AppRow = {
   owner_id: string;
   live_deployment_id: string | null;
   created_at: string;
+  on_profiles: number;
   role: Role;
   live_number: number | null;
   live_manifest: string | null;
@@ -55,11 +56,13 @@ const toApp = (r: AppRow) => ({
   // Only people who can change the app see unreleased versions (drives "new version ready").
   pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
   createdAt: r.created_at,
+  // Whether it may appear on people's profiles (ADR-036).
+  onProfiles: !!r.on_profiles,
   role: r.role,
 });
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
-  a.created_at, m.role,
+  a.created_at, a.on_profiles, m.role,
   (select coalesce(display_name, substr(email, 1, instr(email, '@') - 1)) from accounts where a.owner_type = 'account' and id = a.owner_id) as owner_name,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
@@ -164,12 +167,12 @@ appRoutes.patch("/:appId", async (c) => {
   const body = await parseJson(
     c.req.raw,
     z
-      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable(), iconDesign: IconDesign.nullable() })
+      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable(), iconDesign: IconDesign.nullable(), onProfiles: z.boolean() })
       .partial()
       .strict(),
   );
   await c.env.DB.prepare(
-    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design) where id = ?",
+    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design), on_profiles = coalesce(?, on_profiles) where id = ?",
   )
     .bind(
       body.name ?? null,
@@ -179,6 +182,7 @@ appRoutes.patch("/:appId", async (c) => {
       body.color ?? null,
       "iconDesign" in body ? 1 : 0,
       body.iconDesign ? JSON.stringify(body.iconDesign) : null,
+      body.onProfiles === undefined ? null : Number(body.onProfiles),
       app.id,
     )
     .run();

@@ -9,7 +9,7 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          bindings: { DEV_AUTH: "1", APP_TOKEN_SECRET: "test-app-token-secret", SECRETS_KEY: "test-secrets-key", GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "test-google-secret", MCP_RESOURCE: "https://api.test/mcp", TEST_MIGRATIONS: migrations },
+          bindings: { DEV_AUTH: "1", MODERATORS: "mod@lineform.test", APP_TOKEN_SECRET: "test-app-token-secret", SECRETS_KEY: "test-secrets-key", GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "test-google-secret", MCP_RESOURCE: "https://api.test/mcp", TEST_MIGRATIONS: migrations },
         },
       }),
     ],

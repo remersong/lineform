@@ -19,6 +19,10 @@ import { onError, onNotFound, parseJson } from "./errors";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
+import { blockRoutes } from "./blocks";
+import { appReportRoutes, profileReportRoutes, reportRoutes } from "./reports";
+import { friendRoutes } from "./friends";
+import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
 import { AGENT_GUIDE, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
@@ -38,6 +42,9 @@ app.route("/v1/apps", requestRoutes);
 app.route("/v1/requests", myRequestRoutes);
 app.route("/v1/ideas", ideaRoutes);
 app.route("/v1/connections", connectionRoutes);
+app.route("/v1/blocks", blockRoutes);
+app.route("/v1/apps", appReportRoutes);
+app.route("/v1/reports", reportRoutes);
 app.route("/v1/join-requests", myJoinRequestRoutes);
 app.route("/v1/apps", spaceRoutes);
 app.route("/v1/spaces", appSpaceRoutes);
@@ -54,7 +61,11 @@ app.route("/v1/errors", errorRoutes);
 app.route("/v1/exports", exportRoutes);
 app.route("/v1/services", serviceRoutes);
 
-app.get("/v1/me", requireAccount, (c) => c.json(c.get("account")));
+app.route("/v1/me", meRoutes);
+app.route("/v1/pictures", pictureRoutes);
+app.route("/v1/profiles", profileRoutes);
+app.route("/v1/profiles", profileReportRoutes);
+app.route("/v1/friends", friendRoutes);
 
 // The template a new app starts from, plus the guide Claude reads (CLAUDE.md): for "Download the template" on the web.
 app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "CLAUDE.md": AGENT_GUIDE } }));

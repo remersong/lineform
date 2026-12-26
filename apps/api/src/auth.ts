@@ -13,32 +13,44 @@ function credential(c: Context<AppEnv>) {
   return getCookie(c, SESSION_COOKIE) ?? null;
 }
 
+const ACCOUNT = "a.id, a.email, a.display_name, a.about, a.picture, a.show_apps, a.friend_requests";
+type AccountRow = { id: string; email: string; display_name: string | null; about: string | null; picture: string | null; show_apps: number | null; friend_requests: number };
+const toAccount = (r: AccountRow): Account => ({
+  id: r.id,
+  email: r.email,
+  displayName: r.display_name,
+  about: r.about,
+  picture: r.picture,
+  showApps: r.show_apps === null ? null : !!r.show_apps,
+  friendRequests: !!r.friend_requests,
+});
+
 async function accountForCredential(db: D1Database, token: string): Promise<Account | null> {
   const hash = await hashToken(token);
   const now = new Date().toISOString();
   if (token.startsWith(SESSION_PREFIX)) {
     const row = await db
       .prepare(
-        `select a.id, a.email, a.display_name from sessions s join accounts a on a.id = s.account_id
+        `select ${ACCOUNT} from sessions s join accounts a on a.id = s.account_id
          where s.token_hash = ? and s.expires_at > ?`,
       )
       .bind(hash, now)
-      .first<{ id: string; email: string; display_name: string | null }>();
+      .first<AccountRow>();
     if (!row) return null;
     await db.prepare("update sessions set last_used_at = ? where token_hash = ?").bind(now, hash).run();
-    return { id: row.id, email: row.email, displayName: row.display_name };
+    return toAccount(row);
   }
   if (token.startsWith(PAT_PREFIX)) {
     const row = await db
       .prepare(
-        `select a.id, a.email, a.display_name from access_tokens t join accounts a on a.id = t.account_id
+        `select ${ACCOUNT} from access_tokens t join accounts a on a.id = t.account_id
          where t.token_hash = ? and t.revoked_at is null`,
       )
       .bind(hash)
-      .first<{ id: string; email: string; display_name: string | null }>();
+      .first<AccountRow>();
     if (!row) return null;
     await db.prepare("update access_tokens set last_used_at = ? where token_hash = ?").bind(now, hash).run();
-    return { id: row.id, email: row.email, displayName: row.display_name };
+    return toAccount(row);
   }
   return null;
 }

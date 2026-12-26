@@ -104,6 +104,12 @@ struct AppPanel: View {
                             .disabled(sharing)
                     }
                     MenuRow(glyph: "info", label: "About \(app.summary.name)", first: app.summary.role == "member") { about = true }
+                    if app.previewBuild == nil {
+                        MenuRow(glyph: "users", label: "People") {
+                            close()
+                            PeopleSheets.present(.manage(SheetText(nil)), api: session.api, appId: app.summary.id, appName: app.summary.name, space: app.bridge?.space, accent: app.summary.color) { _ in }
+                        }
+                    }
                     MenuRow(glyph: "rotate-cw", label: "Reload") { close(); Task { await host.reload(app, session: session) } }
                     if app.summary.role != "member", let url = URL(string: "\(session.serverURL)/apps/\(app.summary.id)/manage") {
                         MenuRow(glyph: "sliders-horizontal", label: "App page") { close(); UIApplication.shared.open(url) }
@@ -189,6 +195,11 @@ struct AppPanel: View {
         sharing = true
         defer { sharing = false }
         do {
+            // A friends app has a choice to make first ("Connect us"), so it gets the whole screen.
+            if (try? await session.api.appPeople(appId: app.summary.id))?.connectUs == true {
+                close()
+                return PeopleSheets.present(.invite(SheetText(nil)), api: session.api, appId: app.summary.id, appName: app.summary.name, space: nil, accent: app.summary.color) { _ in }
+            }
             let link = try await session.api.createInvite(appId: app.summary.id)
             close()
             NativeUI.share(text: "Join \(app.summary.name) on \(Brand.name)", url: link) { _ in }

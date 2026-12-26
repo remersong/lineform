@@ -241,8 +241,8 @@ const handlers: DesktopApi = {
       const config = loadConfig();
       if (!config.token) return null;
       const api = new Api(config.apiUrl ?? DEFAULT_API, config.token);
-      const me = await api.get<{ id: string; email: string; displayName: string | null }>("/v1/me");
-      return { id: me.id, email: me.email, displayName: me.displayName, apiUrl: api.baseUrl };
+      const me = await api.get<{ id: string; email: string; displayName: string | null; picture?: string | null }>("/v1/me");
+      return { id: me.id, email: me.email, displayName: me.displayName, picture: me.picture, apiUrl: api.baseUrl };
     }),
 
   signIn: (email, apiUrl) =>
@@ -251,8 +251,8 @@ const handlers: DesktopApi = {
       const session = await new Api(base).post<{ token: string }>("/v1/auth/dev-login", { email, surface: "cli" });
       const { token } = await new Api(base, session.token).post<{ token: string }>("/v1/tokens", { label: "Euclid desktop" });
       saveConfig({ apiUrl: base, token, email });
-      const me = await new Api(base, token).get<{ id: string; displayName: string | null }>("/v1/me");
-      return { id: me.id, email, displayName: me.displayName, apiUrl: base };
+      const me = await new Api(base, token).get<{ id: string; displayName: string | null; picture?: string | null }>("/v1/me");
+      return { id: me.id, email, displayName: me.displayName, picture: me.picture, apiUrl: base };
     }),
 
   signInWithGoogle: (apiUrl) =>
@@ -261,7 +261,7 @@ const handlers: DesktopApi = {
       const { token, me } = await browserSignIn(base, (url) => shell.openExternal(url), "Euclid desktop");
       saveConfig({ apiUrl: base, token, email: me.email });
       win?.focus();
-      return { id: me.id, email: me.email, displayName: me.displayName, apiUrl: base };
+      return { id: me.id, email: me.email, displayName: me.displayName, picture: me.picture, apiUrl: base };
     }),
 
   signInMethods: (apiUrl) => wrap(() => signInMethods((apiUrl || DEFAULT_API).replace(/\/$/, ""))),

@@ -206,6 +206,16 @@ describe("integrations", () => {
     expect(fetch.calls[0]).toMatchObject({ url: "https://api.test/v1/services/maps/place/search?q=pizza", method: "GET", auth: "Bearer tok-1" });
   });
 
+  it("sends what an item is on, and who it's sent to, apart from its own fields", async () => {
+    const shell = fakeShell();
+    const fetch = fakeFetch({ "POST /v1/data/comments": { id: "c1" }, "PATCH /v1/data/chats/c2": { id: "c2" } });
+    const euclid = createEuclid({ transport: shell.transport, fetch: fetch.fn, errorTarget: null });
+    await euclid.ready();
+    await euclid.data.insert("comments", { text: "Nice" }, { on: "p1" });
+    await euclid.data.update("chats", "c2", {}, { to: ["sam"] });
+    expect(fetch.calls.map((c) => c.body)).toEqual([{ text: "Nice", _on: "p1" }, { _to: ["sam"] }]);
+  });
+
   it("reads another app's exported collection", async () => {
     const shell = fakeShell();
     const fetch = fakeFetch({ "POST /v1/exports/app-2/events/query": { items: [{ id: "e1", title: "Rooftop" }] } });
