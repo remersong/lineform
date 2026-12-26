@@ -511,7 +511,7 @@ private struct DrawingPad: View {
                     .toggleStyle(.button).buttonStyle(.bordered).tint(smooth ? .primary : .secondary)
                 Spacer()
                 Button { undo() } label: { GlyphView(name: "undo-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Undo")
-                Button { design.mark = .glyph(name: "pencil") } label: { GlyphView(name: "trash-2", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Clear")
+                Button { design.mark = .glyph(name: "pencil") } label: { GlyphView(name: "trash", size: 18) }.buttonStyle(.bordered).disabled(strokes.isEmpty).accessibilityLabel("Clear")
             }
         }
     }

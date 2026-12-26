@@ -89,11 +89,12 @@ struct LogoMark: View, Animatable {
 struct LogoDrawing: View {
     var paint: LogoMark.Paint = .gradient
     var loops = false
+    var line: CGFloat = 26
     @State private var progress = 0.0
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        LogoMark(paint: paint, progress: still ? 1 : progress)
+        LogoMark(paint: paint, progress: still ? 1 : progress, line: line)
             .onAppear {
                 let draw = Animation.easeInOut(duration: loops ? 1.0 : 1.1)
                 withAnimation(loops ? draw.repeatForever(autoreverses: true) : draw) { progress = 1 }
@@ -113,8 +114,8 @@ struct HubLoading: View {
     }
 }
 
-/// The field behind the library's header: the brand color, warming toward the top corner like the app icon, with the
-/// logo drawn large and cropped by the edge.
+/// The field behind the hub's header: the brand color, warming toward the top corner like the app icon, with the
+/// logo large and faint, cropped by the edge.
 struct BrandField: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -122,7 +123,7 @@ struct BrandField: View {
             RadialGradient(colors: [.brandWarm, .brandWarm.opacity(0)], center: UnitPoint(x: 1, y: 0), startRadius: 0, endRadius: 330)
             LogoMark(paint: .solid(.white), line: 24)
                 .frame(width: 250, height: 250)
-                .opacity(0.16)
+                .opacity(0.12)
                 .offset(x: 62, y: -34)
         }
         .clipped()

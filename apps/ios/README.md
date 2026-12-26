@@ -3,6 +3,11 @@
 A SwiftUI app that runs Euclid apps full screen (docs/ios.md, ADR-002/007).
 
 - **Library:** your apps and the ones shared with you, as tiles. Pull to refresh.
+- **Pages** (`Sources/Pages.swift`): Library, Requests (changes asked for across your apps) and Ideas (your private list),
+  the same data as the website. The logo or the page's name in the header opens the list. To add one, add a case to
+  `HubPageID` and a view to the switch in `Library.swift`.
+- **Header** (`HubHeader`): the same on every page, with your favorites in it. Tap one to open it; tap
+  Edit, or hold one, to change them.
 - **Running an app:** each app runs in its own `WKWebView`, served from files saved on the phone through
   `euclid://<appId>/` (its own origin, so separate storage) with the app CSP. Files are stored once by content hash and
   checked on download, so versions that share files don't download them twice.
@@ -31,3 +36,13 @@ cd apps/ios && ./device.sh                      # build, sign with your personal
 First time: enable Developer Mode on the phone (Settings → Privacy & Security), then after installing trust the
 developer (Settings → General → VPN & Device Management) and allow local network access when asked. Free provisioning
 expires after 7 days; run `./device.sh` again.
+
+## Look
+- **Name:** `Brand.name` in `Sources/Logo.swift`, plus `CFBundleDisplayName` and the permission texts in `project.yml`.
+- **Logo:** `LogoMark` draws it as lines, in the gradient or one color; `LogoDrawing` animates it (still with Reduce
+  Motion). It's on the launch screen, sign-in, the header (where it draws itself as you pull to refresh, instead of the
+  system's spinner, with a large faint one behind), the button back to the library in each app's panel, and wherever the
+  hub is loading or empty.
+  The source is `logo-experiments/03-four-piece.svg`; the app icon is `10-icon-warm.svg` in `Sources/Assets.xcassets`.
+- **Color:** `BrandColor.defaultHex`, the logo's vermilion. Account can try others. The header's glow, the cream surfaces
+  and dark-mode text are all worked out from it (`Library.swift`), so they follow. `LaunchBackground` is a fixed copy.

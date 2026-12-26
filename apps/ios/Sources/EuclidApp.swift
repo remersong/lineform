@@ -11,6 +11,8 @@ struct EuclidApp: App {
     init() {
         // Set before launch finishes, so taps on notifications that launched the hub are delivered.
         UNUserNotificationCenter.current().delegate = Reminders.shared
+        // Pull to refresh shows the header's logo drawing itself instead of the system's spinner (HubHeader).
+        UIRefreshControl.appearance().tintColor = .clear
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: nil) { task in
             Task { @MainActor in
                 await Reminders.shared.refresh()

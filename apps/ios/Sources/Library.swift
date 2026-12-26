@@ -9,18 +9,28 @@ extension Color {
     static var brand: Color { Color(hex: BrandColor.current) ?? Color(red: 0xd4 / 255, green: 0x43 / 255, blue: 0x1b / 255) }
     /// The brand color turned toward yellow and brighter, as the logo's gradient does: the light in the header.
     static var brandWarm: Color { Color(uiColor: warm(UIColor(brand), 1)) }
-    /// The brand color for words on the hub's surfaces: a step warmer in dark mode, where the plain one is too dark.
+    /// The brand color for words on the hub's surfaces: warmer and lighter in dark mode, where the plain one is too dark.
     static var brandText: Color {
         let base = UIColor(brand)
-        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? warm(base, 0.45) : base })
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? readableOnDark(warm(base, 0.45)) : base })
+    }
+    /// Lightened just until it reads on the near-black surfaces (about 5:1), whatever color is being tried.
+    private static func readableOnDark(_ c: UIColor) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        for _ in 0..<20 where 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.25 {
+            r += (1 - r) * 0.06; g += (1 - g) * 0.06; b += (1 - b) * 0.06
+        }
+        return UIColor(red: r, green: g, blue: b, alpha: a)
     }
     private static func warm(_ c: UIColor, _ amount: CGFloat) -> UIColor {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         return UIColor(hue: (h + 0.065 * amount).truncatingRemainder(dividingBy: 1), saturation: s, brightness: min(1, b + 0.2 * amount), alpha: a)
     }
-    // The hub's surfaces are never plain white or gray: each is a little of the brand color, mixed into white (light
-    // mode) or near-black (dark mode).
+    // The hub's surfaces are never plain white or gray: each is a little of the brand color, on its warm side so it
+    // reads as cream and not pink, mixed into white (light mode) or near-black (dark mode).
     /// The main background (the library sheet, settings pages).
     static var library: Color { brandTint(light: 0.07, dark: 0.06) }
     /// Cards and grouped rows on that background.
@@ -29,12 +39,13 @@ extension Color {
     static var menu: Color { brandTint(light: 0.025, dark: 0.09) }
 
     private static func brandTint(light: Double, dark: Double) -> Color {
-        let n = Int(BrandColor.current.dropFirst(), radix: 16) ?? 0xd4431b
-        let brand = (r: Double((n >> 16) & 255), g: Double((n >> 8) & 255), b: Double(n & 255))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        warm(UIColor(brand), 0.7).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let tint = (r: Double(r * 255), g: Double(g * 255), b: Double(b * 255))
         return Color(uiColor: UIColor { t in
             let (base, k) = t.userInterfaceStyle == .dark ? (17.0, dark) : (255.0, light)
             func mix(_ c: Double) -> CGFloat { CGFloat((base * (1 - k) + c * k) / 255) }
-            return UIColor(red: mix(brand.r), green: mix(brand.g), blue: mix(brand.b), alpha: 1)
+            return UIColor(red: mix(tint.r), green: mix(tint.g), blue: mix(tint.b), alpha: 1)
         })
     }
 }
@@ -98,6 +109,11 @@ struct LibraryView: View {
     @State private var settingsFor: AppSummary?
     @ObservedObject private var brand = BrandColor.shared // redraw in a new brand color
     @State private var showFavorites = false
+    @State private var page = HubPageID.library
+    @State private var pagesOpen = false
+    @State private var requests: [AppRequest]?
+    @State private var refreshing = false
+    @State private var refreshes = 0
     struct Held { let app: AppSummary; let size: CardStore.Size; let frame: CGRect }
     @State private var scrollToBottom = false
     @Environment(\.scenePhase) private var scenePhase
@@ -129,13 +145,17 @@ struct LibraryView: View {
                     .zIndex(0)
                 VStack(alignment: .leading, spacing: 0) {
                     notices
-                    if let apps {
+                    switch page {
+                    case .requests: RequestsPage(apps: all, requests: requests, reload: loadRequests)
+                    case .ideas: IdeasPage(refresh: refreshes)
+                    case .library: if let apps {
                         let previews = all.filter { Self.recentPreview($0.devBuild) }
                         if !previews.isEmpty { previewStrip(previews) }
                         gallery(apps)
                     } else if error == nil {
                         LogoDrawing(loops: true).frame(width: 64, height: 64).frame(maxWidth: .infinity).padding(.top, 90)
                             .accessibilityElement().accessibilityLabel("Loading your apps")
+                    }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -147,10 +167,20 @@ struct LibraryView: View {
                 .background(GeometryReader { g in
                     Color.clear.onChange(of: g.frame(in: .global).minY, initial: true) { _, y in sheetTop = y }
                 })
+                // While the list of pages is down, a tap anywhere on the page puts it away.
+                .overlay {
+                    if pagesOpen {
+                        Color.black.opacity(0.001).onTapGesture { withAnimation(HubHeader.spring) { pagesOpen = false } }
+                            .accessibilityHidden(true)
+                    }
+                }
                 .zIndex(1)
             }
+            .id("top")
             Color.clear.frame(height: 1).id("bottom")
         }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: page) { _, _ in proxy.scrollTo("top", anchor: .top) }
         .onChange(of: scrollToBottom) { _, go in if go { withAnimation { proxy.scrollTo("bottom") } } }
         // Once the sheet fills the screen, content dissolves as it scrolls up toward the clock instead of being cut off
         // by a bar. The fade comes in with the docking, so the header isn't touched.
@@ -174,9 +204,22 @@ struct LibraryView: View {
         .onChange(of: headerGone) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
         .onChange(of: colorScheme) { _, _ in if host.presented == nil { StatusBar.set(statusStyle) } }
         .onChange(of: host.presented == nil) { _, inLibrary in StatusBar.set(inLibrary ? statusStyle : .default) }
-        .refreshable { await load() }
+        .refreshable {
+            // Its own task: the page redraws while refreshing, which would cancel this one. Long enough to see the logo draw.
+            refreshing = true
+            await Task {
+                async let shown: ()? = try? Task.sleep(for: .milliseconds(900))
+                await load()
+                _ = await shown
+            }.value
+            refreshes += 1
+            refreshing = false
+        }
         .task { await load() }
-        .onChange(of: host.presented?.id) { _, id in if id == nil { Task { await load() } } }
+        .onChange(of: host.presented?.id) { _, id in
+            // The way back from an app says Library, so that's where it goes.
+            if id == nil { Task { await load() } } else { page = .library; pagesOpen = false }
+        }
         .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
         .overlay {
             if let held {
@@ -227,59 +270,25 @@ struct LibraryView: View {
 
     // MARK: Pieces
 
-    /// The brand header: short, the title and your account. More navigation comes here later.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                titleRow
-            }
-            favoritesRow
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 16)
-    }
-
-    /// Your favorites, right under the title: tap one to open it, Edit to choose them.
-    private var favoritesRow: some View {
         let library = all
-        let favorites = state.favorites.compactMap { id in library.first { $0.id == id } }
-        return HStack(spacing: 8) {
-            Text("Favorites").font(.hub(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.82)).padding(.trailing, 4)
-            ForEach(favorites) { app in
-                IconView(design: app.design, size: 30, depth: false)
-                    .overlay(EuclidTile().strokeBorder(.white.opacity(0.35), lineWidth: 1.5).padding(-1.5))
-                    .onTapGesture { Task { await host.open(app, session: session) } }
-                    .accessibilityLabel("Open \(app.name)")
-                    .accessibilityAddTraits(.isButton)
-            }
-            ForEach(0..<max(0, HubState.maxFavorites - favorites.count), id: \.self) { _ in
-                EuclidTile().strokeBorder(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(width: 30, height: 30)
-                    .onTapGesture { showFavorites = true }
-            }
-            Spacer(minLength: 0)
-            Button { showFavorites = true } label: {
-                Text("Edit").font(.hub(size: 13, weight: .semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 12).frame(height: 30)
-                    .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .accessibilityLabel("Edit favorites")
-        }
+        return HubHeader(
+            page: $page, open: $pagesOpen, waiting: waiting,
+            initial: String((session.me?.displayName ?? session.me?.email ?? "?").prefix(1)).uppercased(),
+            favorites: state.favorites.compactMap { id in library.first { $0.id == id } },
+            pull: max(0, -scrolled), refreshing: refreshing,
+            onOpenApp: { app in Task { await host.open(app, session: session) } },
+            onEditFavorites: { showFavorites = true }, onAccount: { showAccount = true })
     }
 
-    @ViewBuilder private var titleRow: some View {
-            LogoMark(paint: .solid(.white), line: 30).frame(width: 32, height: 32).padding(.trailing, 3)
-            Text(Brand.name).font(.hub(size: 28, weight: .heavy)).kerning(-0.8).foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button { showAccount = true } label: {
-                Text(String((session.me?.displayName ?? session.me?.email ?? "?").prefix(1)).uppercased())
-                    .font(.hub(size: 15, weight: .bold))
-                    .foregroundStyle(Color.brand)
-                    .frame(width: 36, height: 36)
-                    .background(.white, in: Circle())
-            }
-            .accessibilityLabel("Account")
+    /// Open requests someone else made in apps you help make: the ones waiting on you.
+    private var waiting: Int {
+        let mine = Set(all.filter { $0.role != "member" }.map(\.id))
+        return (requests ?? []).filter { mine.contains($0.appId) && !$0.author.isYou }.count
+    }
+
+    private func loadRequests() async {
+        if let fresh = try? await session.api.requests() { requests = fresh }
     }
 
     private var statusStyle: UIStatusBarStyle { headerGone ? (colorScheme == .dark ? .lightContent : .darkContent) : .lightContent }
@@ -408,7 +417,9 @@ struct LibraryView: View {
             error = nil
             offline = false
             let withCards = Set((fresh.owned + fresh.shared).filter { $0.hasCard == true }.map(\.id))
+            async let asked: () = loadRequests()
             await cards.refresh(api: session.api, me: session.me?.id ?? "", appIds: withCards)
+            await asked
         } catch let e as APIError where e.isOffline {
             // Offline: show what was saved, limited to apps that have a copy on this phone.
             let saved = host.cache.savedLibrary().filter { host.cache.cached(appId: $0.id) != nil }
@@ -418,7 +429,7 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, pages, page:<name>, bottom or scroll:<points> (scroll down).
         if let screen = UserDefaults.standard.string(forKey: "EuclidScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
@@ -427,6 +438,8 @@ struct LibraryView: View {
             if parts[0] == "bottom" { scrollToBottom = true }
             if parts[0] == "settings", let app { settingsFor = app }
             if parts[0] == "account" { showAccount = true }
+            if parts[0] == "pages" { pagesOpen = true }
+            if parts[0] == "page", parts.count > 1 { page = HubPageID.allCases.first { $0.rawValue.lowercased() == parts[1] } ?? .library }
             if parts[0] == "favorites" {
                 if parts.count > 1, parts[1] == "seed" { state.setFavorites(all.filter { $0.liveDeploymentId != nil }.prefix(3).map(\.id)) }
                 showFavorites = true

@@ -132,6 +132,9 @@ final class API {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    /// For routes that answer 204 with no body.
+    func sendNoContent(_ method: String, _ path: String) async throws { let _: Empty = try await send(method, path) }
+
     // MARK: Account
 
     struct Methods: Decodable { let dev: Bool; let google: Bool }
