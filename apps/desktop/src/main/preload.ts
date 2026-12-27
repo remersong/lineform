@@ -3,6 +3,8 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopApi, Events, PreviewBuilt } from "../shared";
 
 const methods: (keyof DesktopApi)[] = [
+  "start",
+  "restart",
   "account",
   "signIn",
   "signOut",
@@ -33,6 +35,11 @@ const methods: (keyof DesktopApi)[] = [
 const api = Object.fromEntries(methods.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(m, ...args)])) as unknown as DesktopApi;
 
 const events: Omit<Events, "onPreviewBuilt"> = {
+  onUpdateReady(listener) {
+    const fn = (_e: unknown, update: Parameters<typeof listener>[0]) => listener(update);
+    ipcRenderer.on("update-ready", fn);
+    return () => ipcRenderer.removeListener("update-ready", fn);
+  },
   onFolderChanged(listener) {
     const fn = (_e: unknown, appId: string) => listener(appId);
     ipcRenderer.on("folder-changed", fn);

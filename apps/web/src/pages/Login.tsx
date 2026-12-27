@@ -82,6 +82,9 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
         <p className="text-center text-sm text-muted">
           New here? <Link to="/start" className="font-semibold text-brand hover:underline">Make your first app</Link>
         </p>
+        <p className="text-center text-sm text-muted">
+          <a href="/terms" className="hover:underline">Terms</a> and <a href="/privacy" className="hover:underline">privacy</a>
+        </p>
       </div>
     </main>
   );

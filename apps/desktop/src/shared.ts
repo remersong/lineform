@@ -19,7 +19,14 @@ export type PreviewBuilt =
   | { appId: string; ok: false; errors: string[]; ms: number };
 export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 
+/** A newer version is downloaded and opens after a restart, or (`reinstall`) has to be installed from the website. */
+export type UpdateReady = { reinstall: boolean };
+
 export interface DesktopApi {
+  /** Where this copy signs in, whether it's the installed app, and an update that's waiting. */
+  start(): Promise<Result<{ server: string; installed: boolean; update: UpdateReady | null }>>;
+  /** Restart into the update, or open the download page if it needs installing. */
+  restart(): Promise<Result<null>>;
   account(): Promise<Result<Account | null>>;
   signIn(email: string, apiUrl: string): Promise<Result<Account>>;
   /** Sign in with Google in the browser (servers that offer it). */
@@ -56,6 +63,7 @@ export interface DesktopApi {
 }
 
 export type Events = {
+  onUpdateReady(listener: (update: UpdateReady) => void): () => void;
   onFolderChanged(listener: (appId: string) => void): () => void;
   onProgress(listener: (appId: string, step: string) => void): () => void;
   onPreviewBuilt(listener: (event: PreviewBuilt) => void): () => void;

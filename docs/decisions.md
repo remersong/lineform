@@ -565,3 +565,13 @@ new app added files with it. There were ten apps, all ours, and the iPhone app h
 carry the brand (`lineform.json`, not something neutral).
 **Consequences.** Versions from before can be read but not made live again. A later rename costs more the more apps other people have:
 what it takes, and what is permanent, is in `docs/renaming.md`.
+
+### ADR-043: The Mac app installs from a line in Terminal
+**Context.** The desktop app only ran from this repo. macOS blocks an ordinary download that isn't signed with a Developer ID ($99 a
+year), and telling people to click past that warning teaches a bad habit.
+**Decision.** `/download/mac` gives one line that runs `/mac.sh`. It gets Electron from its own releases on GitHub, checks every file
+against hashes our site publishes, adds our name, icon and a small starter, and signs the app on that Mac. Files fetched in
+Terminal aren't quarantined, so macOS opens it. The app itself (7 MB) lives in Application Support and updates from the site.
+**Consequences.** It costs nothing and every deploy ships the matching app. The trust is in our site over HTTPS: whoever controls the
+site controls the app, as with the helper (ADR-040). Electron updates need the installer again. With a Developer ID, replace
+the line with a signed download and keep the updater.

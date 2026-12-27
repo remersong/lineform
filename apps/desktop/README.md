@@ -35,6 +35,18 @@ pnpm --filter @lineform/desktop start          # builds dist/ and opens the app
 app, pushes, getting a newer version, both sides changed with each choice, downloading an app, and choosing an existing
 folder.
 
+## The installed app (ADR-043)
+`/download/mac` gives one line for Terminal, which runs `/mac.sh` (`apps/api/src/mac-install.ts`).
+- `scripts/pack.mjs` runs with the web shell's build and writes `apps/web/public/desktop.json` and `desktop/`: the app for each
+  kind of Mac (this folder's `dist`, the template, esbuild and the builder's snapshot), so every deploy carries the matching app.
+- `shell/` is all that's inside `Lineform.app` besides Electron. It opens the newest version from
+  `~/Library/Application Support/Lineform/versions`, or the one before it if that can't start, and checks the site for a newer one
+  every four hours. The window offers **Restart to update**. A new Electron needs the installer again, and the window says so.
+- Anything the main process reads at run time has to be in the pack: the installed app has no repo and no pnpm.
+- To test it, install from a local server into a scratch folder with `LINEFORM_APPLICATIONS`, `LINEFORM_DESKTOP_HOME` and
+  `LINEFORM_NO_OPEN=1` set, then run `LINEFORM_DESKTOP_APP=<that Lineform.app> node scripts/e2e.mjs <server>`.
+
 ## Not yet
-- A packaged `.app`/`.dmg` (needs an Apple Developer ID to avoid Gatekeeper warnings when shared). Run from source.
+- An ordinary download (`.dmg`): it needs an Apple Developer ID, or macOS blocks it.
+- Windows and Linux.
 - Pushes are labelled "from the CLI" (they use the same kind of token); a "desktop" label needs a schema migration.

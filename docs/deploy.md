@@ -19,6 +19,9 @@ npx wrangler d1 migrations apply DB --env production --remote     # new migratio
 npx wrangler deploy --env production
 ```
 
+The build also packs the Mac app (`apps/desktop/scripts/pack.mjs`), so installed copies update after a deploy. It fetches esbuild
+for Intel Macs from npm the first time, and has to run on a Mac or Linux with `tar`.
+
 ## Google sign-in (one-time setup)
 1. Google Cloud console → APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
 2. Authorized redirect URI: `https://<production URL>/v1/auth/google/callback`.

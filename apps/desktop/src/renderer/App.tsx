@@ -1,6 +1,6 @@
 import { LogOut, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Account, AppStatus, LibraryApp } from "../shared";
+import type { Account, AppStatus, LibraryApp, UpdateReady } from "../shared";
 import { desktop } from "./api";
 import { AppView } from "./AppView";
 import { Button, Dialog, ErrorNotice, Field } from "./components";
@@ -8,22 +8,24 @@ import { Button, Dialog, ErrorNotice, Field } from "./components";
 export function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [start, setStart] = useState<{ server: string; installed: boolean } | null>(null);
 
   useEffect(() => {
+    desktop.start().then((r) => r.ok && setStart(r.value));
     desktop.account().then((r) => (r.ok ? setAccount(r.value) : (setAccount(null), setError(r.error.message))));
   }, []);
 
-  if (account === undefined) return null;
-  if (!account) return <SignIn initialError={error} onSignedIn={setAccount} />;
+  if (account === undefined || !start) return null;
+  if (!account) return <SignIn {...start} initialError={error} onSignedIn={setAccount} />;
   return <Main account={account} onSignedOut={() => setAccount(null)} />;
 }
 
-function SignIn({ initialError, onSignedIn }: { initialError: string | null; onSignedIn: (a: Account) => void }) {
+function SignIn({ server, installed, initialError, onSignedIn }: { server: string; installed: boolean; initialError: string | null; onSignedIn: (a: Account) => void }) {
   const [email, setEmail] = useState("");
-  const [apiUrl, setApiUrl] = useState("http://localhost:8787");
+  const [apiUrl, setApiUrl] = useState(server);
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
-  const [methods, setMethods] = useState<{ dev: boolean; google: boolean } | null>(null);
+  const [methods, setMethods] = useState<{ dev: boolean; google: boolean } | null | undefined>(undefined); // null: no answer
   useEffect(() => {
     const timer = setTimeout(() => desktop.signInMethods(apiUrl).then((r) => setMethods(r.ok ? r.value : null)), 300);
     return () => clearTimeout(timer);
@@ -53,15 +55,17 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
           <h1 className="text-2xl font-semibold">Lineform</h1>
           <p className="text-slate-500">Your apps, synced to folders on this Mac.</p>
         </div>
-        <Field label="Server">
-          <input required value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
-        </Field>
+        {!installed && (
+          <Field label="Server">
+            <input required value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
+          </Field>
+        )}
         {methods?.google && (
           <Button primary type="button" className="w-full justify-center" disabled={busy} onClick={google}>
             {busy ? "Finish signing in in your browser…" : "Continue with Google"}
           </Button>
         )}
-        {(methods?.dev ?? true) && (
+        {(methods?.dev ?? !installed) && (
           <>
             <Field label="Email">
               <input required type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -72,7 +76,15 @@ function SignIn({ initialError, onSignedIn }: { initialError: string | null; onS
             <p className="text-center text-xs text-slate-400">Development sign-in for a local server. Shares the CLI's sign-in.</p>
           </>
         )}
-        {error && <ErrorNotice message={error} />}
+        {installed && methods === null && (
+          <div className="space-y-3 text-center">
+            <p className="text-slate-500">Lineform can't be reached. Check your connection.</p>
+            <Button type="button" className="w-full justify-center" onClick={() => location.reload()}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {error && methods !== null && <ErrorNotice message={error} />}
       </form>
     </div>
   );
@@ -85,6 +97,11 @@ function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => v
   const [statuses, setStatuses] = useState<Record<string, AppStatus>>({});
   const [selected, setSelected] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
+  const [update, setUpdate] = useState<UpdateReady | null>(null);
+  useEffect(() => {
+    desktop.start().then((r) => r.ok && setUpdate(r.value.update));
+    return desktop.onUpdateReady(setUpdate);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const refreshStatus = useCallback(async (appId: string) => {
@@ -136,6 +153,14 @@ function Main({ account, onSignedOut }: { account: Account; onSignedOut: () => v
           {onMac.length > 0 && <SidebarGroup title="On this Mac" apps={onMac} statuses={statuses} selected={selected} onSelect={setSelected} />}
           {elsewhere.length > 0 && <SidebarGroup title="Not on this Mac" apps={elsewhere} statuses={statuses} selected={selected} onSelect={setSelected} />}
         </div>
+        {update && (
+          <div className="border-t border-slate-200 px-3 py-2.5 text-xs dark:border-slate-800">
+            <p className="mb-2">{update.reinstall ? "A new version of Lineform needs to be installed." : "A new version of Lineform is ready."}</p>
+            <Button className="w-full justify-center" onClick={() => desktop.restart()}>
+              {update.reinstall ? "Get it from the website" : "Restart to update"}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center gap-2 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800">
           <span className="flex-1 truncate">{account.email}</span>
           <button

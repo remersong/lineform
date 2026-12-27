@@ -400,7 +400,7 @@ function Developers() {
         To move an app elsewhere, take the code and data with you. The React code is yours, and calls to {NAME} are kept in <code className="font-mono text-[0.9em]">src/data.ts</code>, so that's the part you'd replace. <a href="/docs" className={link}>Read the docs</a>
       </p>
       <p className="mt-6 max-w-[64ch] text-pretty">
-        A Mac app is coming soon. It keeps your apps as folders, so you can use your own editor, with a live preview beside it. <a href="/download/mac" className={link}>About the Mac app</a>
+        The Mac app keeps your apps as folders, so you can use your own editor, with a live preview beside it. <a href="/download/mac" className={link}>Get the Mac app</a>
       </p>
       <Point className="right-2 -bottom-24 max-lg:hidden" />
     </section>
@@ -499,6 +499,8 @@ function End() {
             <a href="/start" className={button}>Get an app running</a>
             <a href="/docs" className={link}>Docs</a>
             <a href="/signin" className={link}>Sign in</a>
+            <a href="/privacy" className={link}>Privacy</a>
+            <a href="/terms" className={link}>Terms</a>
           </div>
         </div>
       </div>

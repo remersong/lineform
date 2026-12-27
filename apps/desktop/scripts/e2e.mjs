@@ -3,6 +3,7 @@
 // version → both sides changed: upload mine / discard mine → download an app that isn't on this Mac → choose a
 // folder you already have. Uses a scratch config and folders. Build first (pnpm build).
 // Usage: node scripts/e2e.mjs [apiUrl]
+// LINEFORM_DESKTOP_APP=<Lineform.app> tests an installed copy instead (it signs in to the server it was installed from).
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,8 +18,9 @@ const pick = (dir) => writeFileSync(pickFile, dir);
 const shots = process.env.SHOTS ?? path.join(root, "e2e-shots");
 const step = (m) => console.log(`• ${m}`);
 
+const installed = process.env.LINEFORM_DESKTOP_APP;
 const app = await electron.launch({
-  args: [root],
+  ...(installed ? { executablePath: path.join(installed, "Contents/MacOS/Lineform"), args: [`--user-data-dir=${path.join(scratch, "data")}`] } : { args: [root] }),
   env: { ...process.env, XDG_CONFIG_HOME: path.join(scratch, "config"), LINEFORM_DESKTOP_PICK_FILE: pickFile, LINEFORM_DESKTOP_HIDDEN: "1" },
 });
 const win = await app.firstWindow();
@@ -40,7 +42,7 @@ const read = (f) => readFileSync(f, "utf8");
 
 try {
   await win.getByLabel("Email").fill(`desktop-${Date.now()}@example.com`);
-  await win.getByLabel("Server").fill(apiUrl);
+  if (!installed) await win.getByLabel("Server").fill(apiUrl);
   await win.getByRole("button", { name: "Sign in" }).click();
   await win.getByText("Your apps", { exact: true }).waitFor(); // the sign-in tagline also says "Your apps"
   token = JSON.parse(read(path.join(scratch, "config/lineform/config.json"))).token;

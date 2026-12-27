@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatch
 import { homedir } from "node:os";
 import path from "node:path";
 import { appCsp, contentTypeFor, findConflictMarkers } from "@lineform/contracts";
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from "electron";
 import {
   Api,
   BuildFailedError,
@@ -36,11 +36,13 @@ import {
   type Project,
   type ProjectConfig,
 } from "@lineform/local";
-import type { DesktopApi, LibraryApp, Result } from "../shared";
+import type { DesktopApi, LibraryApp, Result, UpdateReady } from "../shared";
 
-const DEFAULT_API = "http://localhost:8787";
-const appRoot = app.getAppPath();
-const TEMPLATE_DIR = path.resolve(appRoot, "../../templates/react");
+/** The site this copy was installed from (shell/boot.mjs), or a local server when run from the repo. */
+const DEFAULT_API = process.env.LINEFORM_ORIGIN ?? "http://localhost:8787";
+const appRoot = path.resolve(import.meta.dirname, ".."); // this file is dist/main.mjs, in the repo and when installed
+const PACKED_TEMPLATE = path.join(appRoot, "template");
+const TEMPLATE_DIR = existsSync(PACKED_TEMPLATE) ? PACKED_TEMPLATE : path.resolve(appRoot, "../../templates/react");
 const configDir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "lineform");
 const DESKTOP_CONFIG = path.join(configDir, "desktop.json");
 
@@ -234,7 +236,26 @@ function unwatch(appId: string) {
 
 // --- the API the renderer can call (see shared.ts) ---
 
+/** Set once a newer version is downloaded: it opens next time. `reinstall` means it needs the installer instead. */
+let updateReady: UpdateReady | null = null;
+app.on("lineform-update" as "activate", ((r: UpdateReady) => {
+  updateReady = { reinstall: r.reinstall };
+  win?.webContents.send("update-ready", updateReady);
+}) as never);
+
 const handlers: DesktopApi = {
+  start: () => wrap(() => ({ server: DEFAULT_API, installed: !!process.env.LINEFORM_ORIGIN, update: updateReady })),
+
+  restart: () =>
+    wrap(() => {
+      if (updateReady?.reinstall) shell.openExternal(`${DEFAULT_API}/download/mac`);
+      else {
+        app.relaunch();
+        app.quit();
+      }
+      return null;
+    }),
+
   account: () =>
     wrap(async () => {
       const config = loadConfig();
@@ -454,7 +475,23 @@ function createWindow() {
   win.webContents.on("will-navigate", (e) => e.preventDefault());
 }
 
+/** The usual Mac menus, without Electron's developer ones. */
+function setMenu() {
+  const open = (page: string) => () => void shell.openExternal(DEFAULT_API + page);
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: "appMenu" },
+      { role: "fileMenu" },
+      { role: "editMenu" },
+      { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
+      { role: "windowMenu" },
+      { role: "help", submenu: [{ label: "Lineform Docs", click: open("/docs") }, { label: "Lineform Website", click: open("/") }] },
+    ]),
+  );
+}
+
 app.whenReady().then(() => {
+  setMenu();
   protocol.handle(PREVIEW_SCHEME, servePreview);
   createWindow();
 });

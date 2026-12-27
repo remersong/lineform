@@ -7,11 +7,13 @@ import { api, ApiError, type Account as AccountType } from "./api";
 const landing = () => import("./pages/Landing");
 const Landing = lazy(landing);
 const Download = lazy(() => import("./pages/Download"));
+const Legal = lazy(() => import("./pages/Legal"));
 const site = () => import("./Site");
 const Site = lazy(site);
 
 /** Pages anyone can open, signed in or not. */
 const isDownload = (path: string) => path === "/download/iphone" || path === "/download/mac";
+const isLegal = (path: string) => path === "/privacy" || path === "/terms";
 
 /** Whether someone was signed in here last time, so a visitor gets the landing page at once instead of after asking the server. */
 const SIGNED_IN = "lineform.signed-in";
@@ -61,8 +63,8 @@ export function App() {
     if (account !== undefined) remember(account !== null);
   }, [account]);
 
-  if (isDownload(path) || path === "/landing" || (path === "/" && (account === null || (account === undefined && visitor))))
-    return <Suspense fallback={<Starting />}>{isDownload(path) ? <Download /> : <Landing />}</Suspense>;
+  if (isDownload(path) || isLegal(path) || path === "/landing" || (path === "/" && (account === null || (account === undefined && visitor))))
+    return <Suspense fallback={<Starting />}>{isDownload(path) ? <Download /> : isLegal(path) ? <Legal /> : <Landing />}</Suspense>;
   if (error) {
     return (
       <div className="mx-auto max-w-md p-6">
