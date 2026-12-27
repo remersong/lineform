@@ -12,8 +12,7 @@
   },
   "dependencies": {
     "@lineform/bridge": "workspace:*",
-    "@lineform/contracts": "workspace:*",
-    "zod": "^4.6.7"
+    "@lineform/contracts": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

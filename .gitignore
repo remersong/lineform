@@ -14,9 +14,7 @@ dist/
 DerivedData/
 xcuserdata/
 
-# Spike outputs
-spikes/s1-webview/ios/Bundles/
-spikes/*/results/*.log
+# Local secrets
 .dev.vars
 
 # Personal experiments (not part of the repo)

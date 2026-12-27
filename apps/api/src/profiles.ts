@@ -18,7 +18,7 @@ import { randomToken } from "./tokens";
 
 const MAX_PICTURE = 200 * 1024;
 
-export type ProfileApp = { id: string; name: string; icon: string | null; color: string | null; iconDesign: unknown; ownerName: string | null };
+type ProfileApp = { id: string; name: string; icon: string | null; color: string | null; iconDesign: unknown; ownerName: string | null };
 type AppRow = { id: string; name: string; icon: string | null; color: string | null; icon_design: string | null; owner_name: string | null };
 const APP_COLUMNS = `a.id, a.name, a.icon, a.color, a.icon_design, (select ${NAME("o")} from accounts o where a.owner_type = 'account' and o.id = a.owner_id) as owner_name`;
 const toApp = (r: AppRow): ProfileApp => ({ id: r.id, name: r.name, icon: r.icon, color: r.color, iconDesign: r.icon_design ? JSON.parse(r.icon_design) : null, ownerName: r.owner_name });

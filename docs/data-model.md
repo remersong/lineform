@@ -1,6 +1,6 @@
 # Data model
 
-> **$0 phase (ADR-016):** this schema is implemented on Cloudflare D1 (SQLite). Mapping: `uuid` → `text`,
+> This schema is implemented on Cloudflare D1 (SQLite). Mapping: `uuid` → `text`,
 > `jsonb` → `text` holding JSON (queried with `json_extract`), `timestamptz` → `text` (ISO 8601),
 > `gen_random_uuid()` → generated in the API. The `sessions` table below is added for ADR-018. Check constraints and
 > foreign keys carry over (D1 enforces foreign keys by default).

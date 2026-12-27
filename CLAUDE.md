@@ -34,8 +34,7 @@ packages/cli        `lineform` CLI, and the `lineform.mjs` helper AI tools downl
 templates/react     the only supported app template
 templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
 examples/           real apps built on the platform; use them to check platform changes
-spikes/             finished M0 experiments, kept for their READMEs; don't build on them
-docs/               product, architecture, contracts, decisions, roadmap, deploying
+docs/               product, architecture, contracts, decisions, roadmap, deploying, logo; docs/old is history, don't build from it
 ```
 
 ## Commands
@@ -70,8 +69,8 @@ Never edit generated output by hand: `apps/api/src/generated`, `THIRD_PARTY_NOTI
 `*.xcodeproj` (run `xcodegen generate` in `apps/ios`).
 
 ## Conventions
-- **$0 infrastructure** (ADR-016): Cloudflare free plan only. Don't add a paid service or one that needs billing
-  enabled without asking.
+- **Almost free infrastructure:** Cloudflare Workers Paid, $5 a month (ADR-031), and nothing else. Don't add a paid service, or one
+  that needs billing enabled, without asking.
 - TypeScript strict everywhere. Zod for every external input (HTTP bodies, bridge messages, manifests).
 - The bridge protocol and the HTTP API are contracts. Apps and hubs already installed depend on them.
 - Every data query in `apps/api` must be scoped by `app_id` and `env` from the verified token, never from the

@@ -43,6 +43,6 @@ expires after 7 days; run `./device.sh` again.
   Motion). It's on the launch screen, sign-in, the header (where it draws itself as you pull to refresh, instead of the
   system's spinner, with a large faint one behind), the button back to the library in each app's panel, and wherever the
   hub is loading or empty.
-  The source is `logo-experiments/03-four-piece.svg`; the app icon is `10-icon-warm.svg` in `Sources/Assets.xcassets`.
+  The source is `docs/logo/03-four-piece.svg`; the app icon is `10-icon-warm.svg` in `Sources/Assets.xcassets`.
 - **Color:** `BrandColor.defaultHex`, the logo's vermilion. Account can try others. The header's glow, the cream surfaces
   and dark-mode text are all worked out from it (`Library.swift`), so they follow. `LaunchBackground` is a fixed copy.

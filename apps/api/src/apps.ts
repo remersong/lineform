@@ -6,7 +6,7 @@ import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { requireAccount } from "./auth";
 import { forgetFiles } from "./deployments";
 
-export const ADMIN_ROLES: Role[] = ["owner", "admin"];
+const ADMIN_ROLES: Role[] = ["owner", "admin"];
 
 type AppRow = {
   id: string;
@@ -91,7 +91,7 @@ export function requireAdmin(app: { role: Role }) {
   if (!ADMIN_ROLES.includes(app.role)) throw forbidden("Only owners and admins can do this");
 }
 
-export function slugify(name: string) {
+function slugify(name: string) {
   return (
     name
       .toLowerCase()

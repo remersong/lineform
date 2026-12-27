@@ -18,7 +18,7 @@
 | 013 | Immutable deployments; separate prod and preview data | Accepted |
 | 014 | Foundation apps are Feedback (`collect`) + one personal daily app (Meds); `collect` mode and CLI member management move into M1 | Accepted |
 | 015 | Reminders are declarative rules scheduled as iOS local notifications by the hub, with lock-screen actions; in M1 | Accepted |
-| 016 | $0 phase: Cloudflare free plan only (Workers, D1, KV, workers.dev). No R2, Supabase, Queues or Hyperdrive | Accepted |
+| 016 | $0 phase: Cloudflare free plan only (Workers, D1, KV, workers.dev). No R2, Supabase, Queues or Hyperdrive | Accepted; Workers is on the $5 plan since 031 |
 | 017 | $0 phase: builds run on the developer's device (CLI native esbuild, web shell esbuild-wasm). The server stores files and never builds | Accepted |
 | 018 | Auth: our own sessions in the API Worker; Google sign-in for now, Sign in with Apple when the Apple account exists | Accepted |
 | 019 | Versions are a straight line; every editing surface records the version it started from, and saving onto a newer version is a conflict the person resolves (merge / replace) | Amended by 022: no merging |
@@ -42,7 +42,7 @@
 | 040 | Making apps with AI: our walkthrough teaches the person; the AI gets facts, tools that show it its own errors, and four rules | Accepted (2026-12-26) |
 | 041 | One name everywhere: Lineform replaces the working name in code, files and packages, with nothing kept for the old one | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
-| — | Budget | $0 infrastructure; a few dollars is OK for testing with a handful of users |
+| — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
 | — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
 | — | Pricing and free-tier limits | Later (after S4) |

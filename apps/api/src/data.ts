@@ -15,8 +15,8 @@ import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } fro
 
 export type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
 
-export const MAX_DOC_BYTES = 64 * 1024;
-export const MAX_DOCS_PER_APP_ENV = 10_000;
+const MAX_DOC_BYTES = 64 * 1024;
+const MAX_DOCS_PER_APP_ENV = 10_000;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 const RESERVED = new Set(["id", "ownerId", "createdAt", "updatedAt"]);
@@ -219,7 +219,7 @@ function checkData(data: Record<string, unknown>) {
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 let lastTime = -1;
 let lastRandom: number[] = [];
-export function ulid(now = Date.now()) {
+function ulid(now = Date.now()) {
   if (now <= lastTime) {
     now = lastTime;
     let i = lastRandom.length - 1;

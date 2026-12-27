@@ -116,7 +116,7 @@ googleRoutes.get("/callback", async (c) => {
 });
 
 /** The account for this Google identity: by Google id, else the account with the same (verified) email, else new. */
-export async function accountForGoogle(db: D1Database, sub: string, email: string, name?: string) {
+async function accountForGoogle(db: D1Database, sub: string, email: string, name?: string) {
   const bySub = await db.prepare("select id from accounts where google_sub = ?").bind(sub).first<{ id: string }>();
   if (bySub) return bySub.id;
   const normalized = email.trim().toLowerCase();

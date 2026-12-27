@@ -15,7 +15,6 @@
     "esbuild": "0.28.2"
   },
   "devDependencies": {
-    "@lineform/bridge": "workspace:*",
     "@lineform/shell-kit": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",

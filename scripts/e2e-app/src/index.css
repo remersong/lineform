@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+:root {
+  --test-color: #2563eb;
+}

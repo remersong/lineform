@@ -1,0 +1,7 @@
+{
+  "name": "Test app",
+  "icon": "flask-conical",
+  "color": "#2563eb",
+  "collections": { "items": { "access": "private" } },
+  "card": { "data": { "items": { "collection": "items", "orderBy": "-createdAt", "limit": 5 } } }
+}

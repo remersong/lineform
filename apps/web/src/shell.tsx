@@ -116,23 +116,17 @@ export function useAllApps() {
 }
 
 /** Apps you've opened in this browser, most recent first. */
-export function useRecentApps(n: number) {
+function useRecentApps(n: number) {
   const all = useAllApps();
   const opened = lastOpened();
   return all.filter((a) => opened[a.id]).slice(0, n);
 }
 
 /** Open requests someone else made in apps you help make: the ones waiting on you. */
-export function useRequestsForYou() {
+function useRequestsForYou() {
   const { requests, apps } = useWorkspace();
   const managed = new Set((apps ? apps.owned.concat(apps.shared) : []).filter((a) => isAdmin(a.role)).map((a) => a.id));
   return requests.filter((r) => managed.has(r.appId) && !r.author.isYou);
-}
-
-/** Errors recorded in the last 30 days, across apps you manage. */
-export function useProblemCount() {
-  const { errors } = useWorkspace();
-  return Object.values(errors).reduce((n, list) => n + list.length, 0);
 }
 
 export function Mark({ size = 28 }: { size?: number }) {

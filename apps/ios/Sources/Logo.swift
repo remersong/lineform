@@ -4,7 +4,7 @@ import SwiftUI
 enum Brand { static let name = "Lineform" }
 
 /// The logo: a half circle above, its twin turned upside down below, and two linked rings between them. The same drawing
-/// as logo-experiments/03-four-piece.svg, kept as lines so it can draw itself (`progress` 0 → 1) and be any size.
+/// as docs/logo/03-four-piece.svg, kept as lines so it can draw itself (`progress` 0 → 1) and be any size.
 struct LogoMark: View, Animatable {
     enum Paint { case gradient, solid(Color) }
     var paint: Paint = .gradient

@@ -1,6 +1,6 @@
 # Deploying
 
-Everything runs on the Cloudflare free plan (ADR-016): one Worker serves the API and the web shell.
+Everything runs on Cloudflare Workers Paid, $5 a month (ADR-031): one Worker serves the API and the web shell.
 
 ## Production (`lineform` Worker)
 - URL: `https://lineform.remersong.workers.dev` (the account's workers.dev subdomain is set in the Cloudflare dashboard,

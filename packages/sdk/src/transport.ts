@@ -10,7 +10,7 @@ type BridgeGlobal = typeof globalThis & {
   __lineformReceive?: (msg: unknown) => void;
 };
 
-export const isMsg = (value: unknown): value is Msg =>
+const isMsg = (value: unknown): value is Msg =>
   !!value && typeof value === "object" && (value as Msg).v === 1 && typeof (value as Msg).type === "string";
 
 /** iOS: WKScriptMessageHandler + evaluateJavaScript. Web: postMessage to and from the parent shell. */

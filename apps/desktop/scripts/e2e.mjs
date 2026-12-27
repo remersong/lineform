@@ -3,14 +3,14 @@
 // version → both sides changed: upload mine / discard mine → download an app that isn't on this Mac → choose a
 // folder you already have. Uses a scratch config and folders. Build first (pnpm build).
 // Usage: node scripts/e2e.mjs [apiUrl]
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright";
 
 const apiUrl = process.argv[2] ?? "http://localhost:8787";
 const root = path.resolve(import.meta.dirname, "..");
-const template = path.resolve(root, "../../templates/react");
+const testApp = path.resolve(root, "../../scripts/e2e-app");
 const scratch = mkdtempSync(path.join(tmpdir(), "lineform-desktop-e2e-"));
 const pickFile = path.join(scratch, "pick.txt");
 const pick = (dir) => writeFileSync(pickFile, dir);
@@ -52,10 +52,14 @@ try {
   await win.getByLabel("Name").fill("Desktop Test");
   await win.getByRole("button", { name: "Create" }).click();
   await win.getByRole("heading", { name: "Desktop Test" }).waitFor();
-  await win.getByText("Changes in this folder (6)").waitFor(); // the template, starter card included
+  await win.getByText(/Changes in this folder/).first().waitFor();
   const dir = path.join(scratch, "desktop-test");
   if (!existsSync(path.join(dir, ".lineform/types/node_modules/@lineform/sdk/index.d.ts"))) throw new Error("type definitions weren't written");
   if (JSON.parse(read(path.join(dir, "tsconfig.json"))).extends) throw new Error("the template's repo-relative tsconfig should have been replaced");
+  // From here on it's the tests' own app instead of the starter one.
+  for (const f of ["src", "server"]) rmSync(path.join(dir, f), { recursive: true, force: true });
+  cpSync(testApp, dir, { recursive: true });
+  await win.getByText("Changes in this folder (6)").waitFor({ timeout: 10_000 });
   await win.getByLabel("Make it live").check();
   await win.getByRole("button", { name: "Push as new version" }).click();
   await win.getByText(/Version 1.*is live/).waitFor({ timeout: 60_000 });
@@ -63,7 +67,7 @@ try {
 
   const appFile = path.join(dir, "src/App.tsx");
   const cssFile = path.join(dir, "src/index.css");
-  writeFileSync(appFile, read(appFile).replace(">My App<", ">From the desktop<"));
+  writeFileSync(appFile, read(appFile).replace(">Test app<", ">From the desktop<"));
   await win.getByText("1 change to push").waitFor({ timeout: 10_000 });
   await win.getByLabel("Make it live").uncheck();
   await win.getByRole("button", { name: "Push as new version" }).click();
@@ -111,9 +115,9 @@ try {
 
   // An app made elsewhere shows up as "Not on this Mac"; download it.
   const elsewhere = await api("POST", "/v1/apps", { name: "Made Elsewhere" });
-  const templateFiles = { "lineform.json": read(path.join(template, "lineform.json")), "index.html": read(path.join(template, "index.html")) };
-  for (const f of ["App.tsx", "main.tsx", "index.css", "card.tsx"]) templateFiles[`src/${f}`] = read(path.join(template, "src", f));
-  await api("POST", `/v1/apps/${elsewhere.id}/deployments`, { files: templateFiles, message: "first" });
+  const appFiles = { "lineform.json": read(path.join(testApp, "lineform.json")), "index.html": read(path.join(testApp, "index.html")) };
+  for (const f of ["App.tsx", "main.tsx", "index.css", "card.tsx"]) appFiles[`src/${f}`] = read(path.join(testApp, "src", f));
+  await api("POST", `/v1/apps/${elsewhere.id}/deployments`, { files: appFiles, message: "first" });
   await refocus();
   await win.getByRole("button", { name: /Made Elsewhere/ }).click();
   await win.getByText("Not on this Mac").first().waitFor();
@@ -126,10 +130,10 @@ try {
 
   // A folder you already have: choose it, and differences show up as changes.
   const located = await api("POST", "/v1/apps", { name: "Already Have It" });
-  await api("POST", `/v1/apps/${located.id}/deployments`, { files: templateFiles, message: "first" });
+  await api("POST", `/v1/apps/${located.id}/deployments`, { files: appFiles, message: "first" });
   const have = path.join(scratch, "my-copy");
-  cpSync(template, have, { recursive: true });
-  writeFileSync(path.join(have, "src/App.tsx"), read(path.join(have, "src/App.tsx")).replace(">My App<", ">My local copy<"));
+  cpSync(testApp, have, { recursive: true });
+  writeFileSync(path.join(have, "src/App.tsx"), read(path.join(have, "src/App.tsx")).replace(">Test app<", ">My local copy<"));
   await refocus();
   await win.getByRole("button", { name: /Already Have It/ }).click();
   pick(have);
@@ -178,7 +182,7 @@ try {
   await win.getByText(/Doesn't build/).waitFor({ state: "detached", timeout: 10_000 });
   step("a broken save showed the error over the last good preview; fixing it cleared it");
 
-  // The card workbench: the template's starter card, drawn from test data at both library sizes.
+  // The card workbench: the app's card, drawn from test data at both library sizes.
   await win.getByRole("tab", { name: "Card" }).click();
   await win.getByText("Small, 167×196").waitFor({ timeout: 20_000 });
   await win.getByRole("radio", { name: "No data" }).click();

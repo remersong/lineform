@@ -3,8 +3,6 @@ packages:
   - packages/*
   - templates/*
   - examples/*
-  - spikes/*
-  - spikes/*/web
 
 allowBuilds:
   core-js-pure: false

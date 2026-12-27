@@ -35,7 +35,7 @@ function allowed(expr) {
 }
 
 function dependencies() {
-  const out = execFileSync("pnpm", ["-r", "--filter", "!./spikes/**", "licenses", "list", "--json"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const out = execFileSync("pnpm", ["-r", "licenses", "list", "--json"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const byLicense = JSON.parse(out || "{}");
   const pkgs = [];
   for (const [license, list] of Object.entries(byLicense)) {

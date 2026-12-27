@@ -5,7 +5,7 @@
 // far as you've scrolled, without rendering React again.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-export const LINE = 16;
+const LINE = 16;
 const BEND = 34;
 const TRACK = "#ecedef";
 /** Whether the color has reached the end of the line, where the logo takes over. */

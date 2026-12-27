@@ -1,6 +1,6 @@
 # Architecture
 
-Current phase: **$0 infrastructure** (ADR-016 to ADR-018). Everything always-on runs on Cloudflare's free plan.
+Everything always-on runs on Cloudflare: Workers Paid, $5 a month (ADR-031), with D1 and KV within their free limits.
 The server stores and serves files but never builds or runs app code.
 
 ## Overview

@@ -6,9 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm -r --filter '!./spikes/**' --if-present build",
-    "test": "pnpm -r --filter '!./spikes/**' --if-present test",
-    "typecheck": "pnpm -r --filter '!./spikes/**' --if-present typecheck",
-    "spike:s1": "bash spikes/s1-webview/run.sh"
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
   }
 }

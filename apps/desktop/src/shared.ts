@@ -65,4 +65,4 @@ export type Events = {
 
 export type RecordedError = { message: string; count: number; people: number; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
 
-export type PreviewPhone = { appId: string; ok: true; build: number } | { appId: string; ok: false; error: string };
+type PreviewPhone = { appId: string; ok: true; build: number } | { appId: string; ok: false; error: string };

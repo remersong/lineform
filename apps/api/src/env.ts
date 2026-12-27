@@ -36,6 +36,6 @@ export type Account = {
 };
 
 /** How the caller authenticated: a CLI token, or a shell session (web or iOS). Recorded as deployments.created_via. */
-export type Via = "cli" | "web";
+type Via = "cli" | "web";
 
 export type AppEnv = { Bindings: Env; Variables: { account: Account; via: Via } };

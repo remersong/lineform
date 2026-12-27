@@ -24,7 +24,7 @@ submitting.
   allows 3 apps. Fine for spikes, not for other people.
 - Until there's an account (and TestFlight), other people use the **web shell** on their phones. It's an
   interim path, not the product.
-- The paid account is a hard gate for M1's "on Dad's phone" criterion. See `roadmap.md`.
+- The paid account is a hard gate for putting it on other people's phones. See `roadmap.md`.
 
 ## WebKit realities
 - **Service workers** need App-Bound Domains (max 10). **We don't use them.** Offline launch comes from the hub

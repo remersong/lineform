@@ -79,11 +79,3 @@ The first apps built on Lineform are chosen to exercise the platform, not just t
    (members see their own reports, the owner sees all), which is the same shape as the quote tool. The builder
    uses it daily, and later it becomes the default way testers report problems.
 2. **Meds.** A private daily tracker for the builder's medication (venlafaxine). It nags with iOS notifications until the day's dose is marked taken, including from a lock-screen button. It also introduces the first native capability, reminders (ADR-015).
-
-The gym tracker and the quote tool remain the target apps for their real users, once the Apple account (gym
-tracker) and M3 (quote tool) are in place.
-
-## MVP definition of done
-See `roadmap.md` milestones M1–M3. In short: two apps run side by side in the hub on an iPhone and on desktop.
-An agent can change them from a chat without losing data, and can fix bugs reported in Feedback. The quote tool
-runs multi-user with employees and an owner.

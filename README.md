@@ -21,7 +21,7 @@ built by a person or by an AI agent (Claude Code, or Claude.ai through an MCP co
 | [docs/security.md](docs/security.md) | Isolation model and threat model |
 | [docs/decisions.md](docs/decisions.md) | Decision register and ADRs |
 | [docs/deploy.md](docs/deploy.md) | Production setup, deploying, Google sign-in |
-| [docs/roadmap.md](docs/roadmap.md) | Milestones, spikes, tickets, acceptance criteria |
+| [docs/roadmap.md](docs/roadmap.md) | What is next, and later |
 
 Start with `product.md`, then `architecture.md`, then `roadmap.md`.
 

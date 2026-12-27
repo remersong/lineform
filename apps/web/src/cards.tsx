@@ -69,7 +69,7 @@ function AppCard({ app, zoom, meta }: { app: App; zoom: number; meta: ReactNode 
   );
 }
 
-export function Poster({ app }: { app: App }) {
+function Poster({ app }: { app: App }) {
   const n = CARD_NOTCH.wide;
   const design = designOf(app);
   const base = design.fill.kind === "gradient" ? design.fill.to : design.fill.color;
