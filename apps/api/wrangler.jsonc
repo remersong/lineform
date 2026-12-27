@@ -38,7 +38,7 @@
   // Kept separate so local dev keeps its own database and files.
   "env": {
     "production": {
-      "name": "euclid",
+      "name": "lineform",
       // Workers Paid (2026-12-25): cap each request's CPU so a runaway loop can't run up the bill. Requests take a few
       // ms; builds happen on devices (ADR-017).
       "limits": { "cpu_ms": 100 },
@@ -54,7 +54,7 @@
       "vars": {
         "DEV_AUTH": "0",
         "GOOGLE_CLIENT_ID": "411563433845-7v9huvqstbivumim8snojjh4rik31j20.apps.googleusercontent.com",
-        "MCP_RESOURCE": "https://euclid.remersong.workers.dev/mcp"
+        "MCP_RESOURCE": "https://lineform.remersong.workers.dev/mcp"
       }
     }
   }

@@ -6,9 +6,8 @@ import type { Env, Role } from "./env";
 import { forbidden, invalid, notFound } from "./errors";
 import { notifyPeople } from "./live";
 import { addToSpace, spaceRole } from "./spaces";
-import { hashToken, randomToken } from "./tokens";
+import { hashToken, INVITE_PREFIX, randomToken, tokenKind } from "./tokens";
 
-export const INVITE_PREFIX = "eu_inv_";
 // No 0/O, 1/I/L: codes are read aloud and typed on phones.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -80,7 +79,7 @@ export type InviteRow = {
 export async function findInvite(db: D1Database, by: { token: string } | { code: string }) {
   let hash: string;
   if ("token" in by) {
-    if (!by.token.startsWith(INVITE_PREFIX)) throw notFound("That invite link isn't valid");
+    if (tokenKind(by.token) !== "inv") throw notFound("That invite link isn't valid");
     hash = await hashToken(by.token);
   } else {
     const code = normalizeCode(by.code);

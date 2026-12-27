@@ -1,0 +1,2 @@
+// Always deploy with --name (see worker.js).
+{ "name": "old-address", "main": "worker.js", "compatibility_date": "2026-12-01" }

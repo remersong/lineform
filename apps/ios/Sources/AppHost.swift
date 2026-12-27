@@ -292,7 +292,7 @@ final class AppHost: ObservableObject {
 
     /// Accepts an invite (a link like …/invite/<token> or lineform://invite/<token>) and opens the app.
     func join(link: String, session: Session) async {
-        guard let token = link.split(separator: "/").last.map(String.init), token.hasPrefix("eu_inv_") else {
+        guard let token = link.split(separator: "/").last.map(String.init), token.contains("_inv_") else {
             openError = "That isn't an invite link."
             return
         }

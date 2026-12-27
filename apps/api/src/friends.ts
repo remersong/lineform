@@ -15,7 +15,7 @@ import { NAME, ON_PROFILE, pictureUrl } from "./person";
 import { NO_PROFILE, standing } from "./profiles";
 import { hashToken, randomToken } from "./tokens";
 
-const LINK_PREFIX = "eu_fr_";
+const LINK_PREFIX = "lf_fr_";
 const LINK_DAYS = 7;
 const MAX_REQUESTS = 100;
 const pair = (x: string, y: string) => (x < y ? [x, y] : [y, x]);

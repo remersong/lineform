@@ -25,7 +25,7 @@ async function signInWithGoogle(query: string, claims: Record<string, unknown>) 
   expect(start.status).toBe(302);
   const to = new URL(start.headers.get("Location")!);
   const seen = fakeGoogle(claims);
-  const callback = await go(`/v1/auth/google/callback?code=abc&state=${to.searchParams.get("state")}`, cookieFrom(start, "eu_oauth"));
+  const callback = await go(`/v1/auth/google/callback?code=abc&state=${to.searchParams.get("state")}`, cookieFrom(start, "lf_oauth"));
   return { start, to, callback, seen };
 }
 
@@ -39,16 +39,16 @@ describe("Google sign-in", () => {
     expect(to.origin).toBe("https://accounts.google.com");
     expect(to.searchParams.get("redirect_uri")).toBe(`${BASE}/v1/auth/google/callback`);
     expect(to.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(cookieFrom(start, "eu_oauth")).toBeTruthy();
+    expect(cookieFrom(start, "lf_oauth")).toBeTruthy();
   });
 
   it("web: creates the account, sets the session cookie and returns to the page", async () => {
     const email = `g-${crypto.randomUUID().slice(0, 8)}@gmail.com`;
-    const { callback, seen } = await signInWithGoogle("surface=web&return=/invite/eu_inv_x", { sub: `sub-${email}`, email, name: "Rob G" });
+    const { callback, seen } = await signInWithGoogle("surface=web&return=/invite/lf_inv_x", { sub: `sub-${email}`, email, name: "Rob G" });
     expect(callback.status).toBe(302);
-    expect(callback.headers.get("Location")).toBe("/invite/eu_inv_x");
+    expect(callback.headers.get("Location")).toBe("/invite/lf_inv_x");
     expect(seen[0]).toContain("code_verifier=");
-    const session = cookieFrom(callback, "eu_session")!;
+    const session = cookieFrom(callback, "lf_session")!;
     const me = await exports.default.fetch(new Request(BASE + "/v1/me", { headers: { Cookie: session } }));
     expect(await me.json()).toMatchObject({ email, displayName: "Rob G" });
   });
@@ -57,21 +57,21 @@ describe("Google sign-in", () => {
     const existing = await signIn("linked");
     const { callback } = await signInWithGoogle("surface=ios", { sub: "google-123-linked", email: existing.email.toUpperCase() });
     const location = callback.headers.get("Location")!;
-    expect(location).toMatch(/^lineform:\/\/auth\?token=eu_ses_/);
+    expect(location).toMatch(/^lineform:\/\/auth\?token=lf_ses_/);
     const row = await env.DB.prepare("select google_sub from accounts where id = ?").bind(existing.accountId).first<{ google_sub: string }>();
     expect(row!.google_sub).toBe("google-123-linked");
   });
 
   it("cli: hands the session to the loopback port", async () => {
     const { callback } = await signInWithGoogle("surface=cli&port=53111", { sub: "sub-cli", email: "cli-user@gmail.com" });
-    expect(callback.headers.get("Location")).toMatch(/^http:\/\/127\.0\.0\.1:53111\/callback\?token=eu_ses_/);
+    expect(callback.headers.get("Location")).toMatch(/^http:\/\/127\.0\.0\.1:53111\/callback\?token=lf_ses_/);
     expect((await go("/v1/auth/google/start?surface=cli")).status).toBe(400); // needs a port
   });
 
   it("refuses tampered state, open redirects and unverified emails", async () => {
     const start = await go("/v1/auth/google/start");
     const state = new URL(start.headers.get("Location")!).searchParams.get("state");
-    const cookie = cookieFrom(start, "eu_oauth")!;
+    const cookie = cookieFrom(start, "lf_oauth")!;
     expect((await go(`/v1/auth/google/callback?code=a&state=${state}`, cookie.slice(0, -3) + "AAA")).status).toBe(400);
     expect((await go(`/v1/auth/google/callback?code=a&state=wrong`, cookie)).status).toBe(400);
     expect((await go("/v1/auth/google/start?return=//evil.com")).status).toBe(400);

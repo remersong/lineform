@@ -12,7 +12,7 @@ import { createSession, SESSION_COOKIE } from "./auth";
 import type { AppEnv } from "./env";
 import { ApiError, invalid } from "./errors";
 
-const STATE_COOKIE = "eu_oauth";
+const STATE_COOKIE = "lf_oauth";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 

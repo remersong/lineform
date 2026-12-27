@@ -131,7 +131,7 @@ describe("server sharing toolkit (ADR-033)", () => {
     const o = (await launch(owner)).appToken;
     const made = (await (await server(app.id, "/invite", o)).json()) as { code: string; url: string };
     expect(made.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-    expect(made.url).toContain("/invite/eu_inv_");
+    expect(made.url).toContain("/invite/lf_inv_");
 
     // A newcomer types the code in Lineform; the app's server lets them in.
     const carol = await signIn("carol");

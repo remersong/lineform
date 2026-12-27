@@ -1,3 +1,4 @@
+import { tokenKind } from "../src/tokens";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signAppToken } from "../src/tokens";
@@ -20,7 +21,7 @@ describe("auth", () => {
   it("sets an HttpOnly session cookie for the web surface and accepts it", async () => {
     const login = await call("POST", "/v1/auth/dev-login", { body: { email: "cookie@example.com", surface: "web" } });
     const setCookie = login.headers.get("Set-Cookie")!;
-    expect(setCookie).toMatch(/eu_session=eu_ses_/);
+    expect(setCookie).toMatch(/lf_session=lf_ses_/);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/Secure/i);
     const cookie = setCookie.split(";")[0]!;
@@ -39,8 +40,12 @@ describe("auth", () => {
     expect((await call("GET", "/v1/me", { token })).status).toBe(401);
   });
 
+  it("tells tokens apart by their middle part, so old ones survive a change of name", () => {
+    expect(["lf_ses_x", "old_pat_x", "lf_inv_x", "x_nope_y", "random"].map(tokenKind)).toEqual(["ses", "pat", "inv", undefined, undefined]);
+  });
+
   it("rejects unknown and garbage tokens", async () => {
-    expect((await call("GET", "/v1/me", { token: "eu_ses_nope" })).status).toBe(401);
+    expect((await call("GET", "/v1/me", { token: "lf_ses_nope" })).status).toBe(401);
     expect((await call("GET", "/v1/me", { token: "random" })).status).toBe(401);
   });
 
@@ -48,7 +53,7 @@ describe("auth", () => {
     const { token } = await signIn();
     const created = await call("POST", "/v1/tokens", { token, body: { label: "laptop" } });
     expect(created.status).toBe(201);
-    expect(created.json.token).toMatch(/^eu_pat_/);
+    expect(created.json.token).toMatch(/^lf_pat_/);
     expect((await call("GET", "/v1/me", { token: created.json.token })).status).toBe(200);
   });
 

@@ -36,7 +36,7 @@ describe("invite links", () => {
   it("lets someone join with the link's role, once per person, and respects limits", async () => {
     const { owner, friend, app } = await setup();
     const invite = (await call("POST", `/v1/apps/${app.id}/invites`, { token: owner.token, body: { role: "admin", maxUses: 1 } })).json;
-    expect(invite.url).toMatch(/\/invite\/eu_inv_/);
+    expect(invite.url).toMatch(/\/invite\/lf_inv_/);
     const token = inviteToken(invite.url);
 
     const preview = await call("GET", `/v1/invites/${token}`, { token: friend.token });
@@ -57,7 +57,7 @@ describe("invite links", () => {
     expect((await call("GET", `/v1/apps/${app.id}/invites`, { token: owner.token })).json.invites).toHaveLength(1);
     await call("DELETE", `/v1/apps/${app.id}/invites/${invite.id}`, { token: owner.token });
     expect((await call("POST", `/v1/invites/${inviteToken(invite.url)}/accept`, { token: friend.token })).status).toBe(404);
-    expect((await call("GET", "/v1/invites/eu_inv_nope", { token: friend.token })).status).toBe(404);
+    expect((await call("GET", "/v1/invites/lf_inv_nope", { token: friend.token })).status).toBe(404);
     expect((await call("POST", `/v1/apps/${app.id}/invites`, { token: friend.token, body: { role: "member" } })).status).toBe(404);
   });
 });

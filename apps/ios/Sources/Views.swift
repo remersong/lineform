@@ -437,8 +437,8 @@ struct AccountView: View {
                                     .background(Color.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
-                            .disabled(!inviteLink.contains("eu_inv_"))
-                            .opacity(inviteLink.contains("eu_inv_") ? 1 : 0.4)
+                            .disabled(!inviteLink.contains("_inv_"))
+                            .opacity(inviteLink.contains("_inv_") ? 1 : 0.4)
                         }
                         .frame(height: 54)
                     }

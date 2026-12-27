@@ -2,12 +2,12 @@
 
 Everything runs on the Cloudflare free plan (ADR-016): one Worker serves the API and the web shell.
 
-## Production (`euclid` Worker, until the address moves: `docs/renaming.md`, step 4)
-- URL: `https://euclid.remersong.workers.dev` (the account's workers.dev subdomain is set in the Cloudflare dashboard,
+## Production (`lineform` Worker)
+- URL: `https://lineform.remersong.workers.dev` (the account's workers.dev subdomain is set in the Cloudflare dashboard,
   Workers & Pages → Account details; renaming it changes every Worker's address and the Google redirect URI).
-- Google OAuth client: project "Euclid" in Google Cloud, consent screen in Testing (add testers under Audience →
+- Google OAuth client: in Google Cloud, consent screen in Testing (add testers under Audience →
   Test users). The downloaded client JSON lives outside the repo at `~/.config/lineform/google-oauth-client.json`.
-- D1 `euclid` and KV `FILES` (ids in `apps/api/wrangler.jsonc`, `env.production`).
+- D1 and KV `FILES` (ids in `apps/api/wrangler.jsonc`, `env.production`).
 - Secrets: `APP_TOKEN_SECRET`, `SECRETS_KEY` (random 32-byte hex, set once; rotating `SECRETS_KEY` loses stored service
   keys, rotating `APP_TOKEN_SECRET` signs everyone out of running apps), `GOOGLE_CLIENT_SECRET`.
 - Vars: `DEV_AUTH = "0"` (never 1 in production), `GOOGLE_CLIENT_ID`.

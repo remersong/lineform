@@ -1,9 +1,12 @@
 import { sign, verify } from "hono/jwt";
 import type { Role } from "./env";
 
-// Opaque credentials are random and stored only as SHA-256 hashes. The prefix tells the auth middleware what it is.
-export const SESSION_PREFIX = "eu_ses_";
-export const PAT_PREFIX = "eu_pat_";
+// Opaque credentials are random and stored only as SHA-256 hashes. The prefix tells the auth middleware what it is. Only its
+// middle part counts, so the ones people already have outlive a change of name (docs/renaming.md).
+export const SESSION_PREFIX = "lf_ses_";
+export const PAT_PREFIX = "lf_pat_";
+export const INVITE_PREFIX = "lf_inv_";
+export const tokenKind = (token: string) => token.match(/^[a-z]+_(ses|pat|inv)_/)?.[1] as "ses" | "pat" | "inv" | undefined;
 
 export const SESSION_TTL_DAYS = 30;
 export const APP_TOKEN_TTL_SECONDS = 15 * 60;

@@ -3,9 +3,9 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Account, AppEnv } from "./env";
 import { forbidden, notFound, parseJson, unauthorized } from "./errors";
-import { hashToken, looksLikeJwt, PAT_PREFIX, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS } from "./tokens";
+import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
 
-export const SESSION_COOKIE = "eu_session";
+export const SESSION_COOKIE = "lf_session";
 
 function credential(c: Context<AppEnv>) {
   const header = c.req.header("Authorization");
@@ -28,7 +28,7 @@ const toAccount = (r: AccountRow): Account => ({
 async function accountForCredential(db: D1Database, token: string): Promise<Account | null> {
   const hash = await hashToken(token);
   const now = new Date().toISOString();
-  if (token.startsWith(SESSION_PREFIX)) {
+  if (tokenKind(token) === "ses") {
     const row = await db
       .prepare(
         `select ${ACCOUNT} from sessions s join accounts a on a.id = s.account_id
@@ -40,7 +40,7 @@ async function accountForCredential(db: D1Database, token: string): Promise<Acco
     await db.prepare("update sessions set last_used_at = ? where token_hash = ?").bind(now, hash).run();
     return toAccount(row);
   }
-  if (token.startsWith(PAT_PREFIX)) {
+  if (tokenKind(token) === "pat") {
     const row = await db
       .prepare(
         `select ${ACCOUNT} from access_tokens t join accounts a on a.id = t.account_id
@@ -63,7 +63,7 @@ export const requireAccount: MiddlewareHandler<AppEnv> = async (c, next) => {
   const account = await accountForCredential(c.env.DB, token);
   if (!account) throw unauthorized("Session expired or token revoked");
   c.set("account", account);
-  c.set("via", token.startsWith(PAT_PREFIX) ? "cli" : "web");
+  c.set("via", tokenKind(token) === "pat" ? "cli" : "web");
   await next();
 };
 
@@ -121,7 +121,7 @@ authRoutes.post("/dev-login", async (c) => {
 
 authRoutes.post("/logout", requireAccount, async (c) => {
   const token = credential(c)!;
-  if (token.startsWith(SESSION_PREFIX)) {
+  if (tokenKind(token) === "ses") {
     await c.env.DB.prepare("delete from sessions where token_hash = ?").bind(await hashToken(token)).run();
   }
   deleteCookie(c, SESSION_COOKIE, { path: "/" });

@@ -10,7 +10,7 @@ Base URL comes from config (`LINEFORM_API_URL`). JSON everywhere. Errors use one
 |---|---|---|
 | Web shell | Session cookie (HttpOnly, from Google sign-in) | `Cookie` |
 | iOS hub | Session token | `Authorization: Bearer <session token>` |
-| CLI | Personal access token (`eu_pat_…`) | `Authorization: Bearer eu_pat_…` |
+| CLI | Personal access token (`lf_pat_…`) | `Authorization: Bearer lf_pat_…` |
 | MCP clients | OAuth 2.1 access token (see `cli-mcp.md`) | `Authorization: Bearer …` |
 | Mini apps (SDK) | App token from `/launch` | `Authorization: Bearer <app jwt>` |
 
