@@ -13,8 +13,11 @@ export type InitPayload = {
   token: string;
   tokenExpiresAt: string;
   apiUrl: string;
-  /** `picture` is the address of their picture; missing from shells made before profiles (ADR-036). */
-  user: { id: string; displayName: string | null; email: string; picture?: string | null };
+  /**
+   * `displayName` and `picture` are null unless the person shares them with this app (ADR-046). `picture` is an address, missing from
+   * shells made before profiles (ADR-036). `email` is always "": apps saved before ADR-046 may still read it.
+   */
+  user: { id: string; displayName: string | null; /** @deprecated Always empty: apps aren't given email addresses. */ email: string; picture?: string | null };
   app: { id: string; name: string; role: Role; env: "prod" | "preview"; deploymentNumber: number };
   surface: Surface;
   theme: Theme;

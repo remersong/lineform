@@ -116,7 +116,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         if (!r.ok) throw new Error(r.error.message);
         return r.value;
       },
-      user: { id: account.id, displayName: account.displayName, email: account.email, picture: account.picture },
+      user: { id: account.id, displayName: account.displayName, picture: account.picture },
       app: { id: app.id, name: app.name, role: app.role as "owner" | "admin", env: "preview", deploymentNumber: 0 },
       device: (JSON.parse(manifest!) as Manifest).device,
       onAppError: setAppError,

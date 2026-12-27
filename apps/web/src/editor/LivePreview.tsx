@@ -148,7 +148,7 @@ export function LivePreview(props: {
         const r = await api.devToken(app.id, JSON.parse(manifest!));
         return { token: r.appToken, expiresAt: r.appTokenExpiresAt };
       },
-      user: { id: me.id, displayName: me.displayName, email: me.email, picture: me.picture },
+      user: { id: me.id, displayName: me.displayName, picture: me.picture },
       app: { id: app.id, name: app.name, role: app.role, env: "preview", deploymentNumber: 0 },
       device: (JSON.parse(manifest!) as Manifest).device,
       onConsole: (level, text) => addLine({ level, text, source: "preview" }),

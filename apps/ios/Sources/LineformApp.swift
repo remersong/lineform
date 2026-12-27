@@ -119,9 +119,11 @@ struct RootView: View {
         .task {
             // Not tied to the view's task: SwiftUI would cancel it when the sign-in state changes mid-way.
             ProfilePage.context = (session, host)
+            #if DEBUG
             guard !Self.autopilotStarted else { return }
             Self.autopilotStarted = true
             Task { await autopilot() }
+            #endif
         }
     }
 
@@ -132,8 +134,11 @@ struct RootView: View {
         Task { try? await Task.sleep(for: .milliseconds(300)); FriendLinkPage.open(url, session: session) }
     }
 
+    #if DEBUG
     private static var autopilotStarted = false
+    #endif
 
+#if DEBUG
     /// For automated runs (run.sh): sign in and open an app from launch arguments. Does nothing otherwise.
     private func autopilot() async {
         let defaults = UserDefaults.standard
@@ -153,11 +158,13 @@ struct RootView: View {
             await host.join(link: link, session: session) // what opening lineform://invite/<token> does
             return
         }
+        #if LIVE_PREVIEWS
         if let slug = defaults.string(forKey: "LineformOpenPreview") {
             guard let app = (try? await session.api.apps()).flatMap({ ($0.owned + $0.shared).first { $0.slug == slug } }) else { return }
             await host.openPreview(app, session: session)
             return
         }
+        #endif
         guard let slug = defaults.string(forKey: "LineformOpenApp") else { return }
         let list = (try? await session.api.apps()).map { $0.owned + $0.shared } ?? host.cache.savedLibrary()
         guard let app = list.first(where: { $0.slug == slug }) else { return }
@@ -219,6 +226,7 @@ struct RootView: View {
             }
         }
     }
+#endif
 }
 
 /// The open app. Switching with the dial swaps it underneath a bloom (AppHost.switchTo) instead of closing the

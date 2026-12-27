@@ -12,6 +12,8 @@ import { answerJoinRequest, createInvite, joinRequests } from "./invites";
 import { notifyChange, notifyPeople } from "./live";
 import { addToSpace, createSpace, spacesOf } from "./spaces";
 import { ApiError } from "./errors";
+import { NAMELESS, SHARES_NAME } from "./person";
+import { assertClean } from "./words";
 import { applyServiceKey, serverSecret, serviceTarget } from "./integrations";
 import type { Env } from "./env";
 
@@ -125,12 +127,12 @@ export class LineformBinding extends RpcTarget {
     if (space) await this.appSpace(space);
     const { results } = await this.env.DB.prepare(
       space
-        ? "select m.account_id as id, a.display_name, a.email, m.role from space_members m join accounts a on a.id = m.account_id where m.space_id = ? order by m.added_at"
-        : "select m.account_id as id, a.display_name, a.email, m.role from app_members m join accounts a on a.id = m.account_id where m.app_id = ? order by m.added_at",
+        ? `select m.account_id as id, a.display_name, a.email, m.role, ${SHARES_NAME("?2", "m.account_id")} as shares from space_members m join accounts a on a.id = m.account_id where m.space_id = ?1 order by m.added_at`
+        : `select m.account_id as id, a.display_name, a.email, m.role, ${SHARES_NAME("?2", "m.account_id")} as shares from app_members m join accounts a on a.id = m.account_id where m.app_id = ?1 order by m.added_at`,
     )
-      .bind(space ?? this.ctx.props.appId)
-      .all<{ id: string; display_name: string | null; email: string; role: string }>();
-    return results.map((r) => ({ id: r.id, name: r.display_name?.trim() || r.email.split("@")[0]!, role: r.role }));
+      .bind(space ?? this.ctx.props.appId, this.ctx.props.appId)
+      .all<{ id: string; display_name: string | null; email: string; role: string; shares: number }>();
+    return results.map((r) => ({ id: r.id, name: r.shares ? r.display_name?.trim() || r.email.split("@")[0]! : NAMELESS, role: r.role }));
   }
 
   /** Every space in the app, or one person's. */
@@ -149,6 +151,7 @@ export class LineformBinding extends RpcTarget {
     await this.member(owner);
     const clean = String(name).trim().slice(0, 60);
     if (!clean) throw new ApiError(400, "invalid_request", "A group needs a name");
+    assertClean(clean);
     const space = await createSpace(this.env.DB, this.ctx.props.appId, owner, clean);
     return { id: space.id, name: space.name };
   }
@@ -169,6 +172,7 @@ export class LineformBinding extends RpcTarget {
     await this.appSpace(spaceId);
     const clean = String(name).trim().slice(0, 60);
     if (!clean) throw new ApiError(400, "invalid_request", "A group needs a name");
+    assertClean(clean);
     await this.env.DB.prepare("update spaces set name = ? where id = ?").bind(clean, spaceId).run();
   }
 

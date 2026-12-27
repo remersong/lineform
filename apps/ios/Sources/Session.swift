@@ -1,6 +1,27 @@
 import Foundation
 import Security
 
+/// Where the hub connects. Only development builds can point at another server or sign in without Google.
+enum Server {
+    static let live = "https://lineform.remersong.workers.dev"
+    #if DEBUG
+    static var initial: String { UserDefaults.standard.string(forKey: "LineformAPI") ?? "http://localhost:8787" }
+    static func remember(_ server: String) { UserDefaults.standard.set(server, forKey: "LineformAPI") }
+    #else
+    static let initial = live
+    static func remember(_ server: String) {}
+    #endif
+}
+
+/// A launch argument for automated runs (run.sh). Development builds only: some skip questions people have to answer themselves.
+func testArgument(_ name: String) -> String? {
+    #if DEBUG
+    UserDefaults.standard.string(forKey: name)
+    #else
+    nil
+    #endif
+}
+
 /// Who's signed in. The session token lives in the Keychain; apps never see it (docs/security.md, invariant 1).
 @MainActor
 final class Session: ObservableObject {
@@ -13,7 +34,7 @@ final class Session: ObservableObject {
     private(set) var api: API
 
     init() {
-        let server = UserDefaults.standard.string(forKey: "LineformAPI") ?? "http://localhost:8787"
+        let server = Server.initial
         serverURL = server
         api = API(baseURL: URL(string: server)!, token: Keychain.read())
     }
@@ -32,6 +53,7 @@ final class Session: ObservableObject {
         }
     }
 
+    #if DEBUG
     func signIn(email: String, server: String) async throws {
         guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)) else {
             throw APIError(status: 400, code: "invalid", message: "That server address isn't valid")
@@ -41,11 +63,12 @@ final class Session: ObservableObject {
         candidate.token = token
         me = try await candidate.me()
         Keychain.save(token)
-        UserDefaults.standard.set(server, forKey: "LineformAPI")
+        Server.remember(server)
         serverURL = server
         api = candidate
         state = .signedIn
     }
+    #endif
 
     /// Google sign-in (servers that offer it), through Apple's secure sign-in sheet.
     func signInWithGoogle(server: String) async throws {
@@ -56,7 +79,7 @@ final class Session: ObservableObject {
         let candidate = API(baseURL: url, token: token)
         me = try await candidate.me()
         Keychain.save(token)
-        UserDefaults.standard.set(server, forKey: "LineformAPI")
+        Server.remember(server)
         serverURL = server
         api = candidate
         state = .signedIn

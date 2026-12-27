@@ -15,6 +15,7 @@ export function openedLabel(app: App) {
   const at = lastOpened()[app.id];
   if (at) return `Opened ${relativeTime(new Date(at).toISOString())}`;
   if (app.role !== "owner" && app.ownerName) return `From ${app.ownerName}`;
+  if (app.takenDown) return "Taken down";
   return app.liveDeploymentId ? "" : "Not live yet";
 }
 

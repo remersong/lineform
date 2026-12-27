@@ -1,14 +1,14 @@
 import { NAME } from "../brand";
-import { ChevronLeft, Code2, Info, RotateCw, LogOut, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
+import { ChevronLeft, Code2, Flag, Info, RotateCw, LogOut, SlidersHorizontal, Sparkles, TriangleAlert, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, isAdmin, type Account, type App, type Launch } from "../api";
+import { api, ApiError, isAdmin, type Account, type App, type Launch, type Permissions } from "../api";
 import { hostBridge } from "@lineform/shell-kit";
 import { buildDeployment } from "../build/client";
-import { buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass } from "../components";
+import { Avatar, buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass, Switch } from "../components";
 import { AppIcon } from "../icon";
 import { Link, navigate } from "../router";
 import { pendingVersion, previousVersion, recordOpened } from "../versions";
-import { usePeopleSheet } from "../people-sheet";
+import { ReportAppSheet, usePeopleSheet } from "../people-sheet";
 
 const START_TIMEOUT_MS = 10_000;
 
@@ -25,6 +25,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const [busy, setBusy] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const preview = !!previewDeploymentId;
   /** "groups" apps: the group to open in (undefined: the one opened last). */
@@ -85,8 +86,24 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
     };
   }, [appId, previewDeploymentId, reloadKey, spaceId]);
 
+  // What this person lets the app have (ADR-046). The app doesn't load until they've answered about their name and picture.
+  const [permissions, setPermissions] = useState<Permissions | null>(null);
+  const locationRef = useRef<boolean | null>(null);
   useEffect(() => {
-    if (!app || !launch || !iframe.current) return;
+    if (!launch) return;
+    setPermissions(launch.permissions);
+    locationRef.current = launch.permissions.location;
+  }, [launch]);
+  const asking = launch?.permissions.profile === null;
+  const permit = (body: { profile?: boolean; location?: boolean }) => {
+    if (body.location !== undefined) locationRef.current = body.location;
+    setPermissions((p) => p && { ...p, ...body });
+    // A new name (or none) reaches the app when it starts again.
+    api.setPermissions(appId, body).then(() => body.profile !== undefined && reload(), (e: Error) => (showNotice(e.message), reload()));
+  };
+
+  useEffect(() => {
+    if (!app || !launch || !iframe.current) return; // no iframe until they've said whether to share their name
     const stop = hostBridge({
       iframe: iframe.current,
       apiUrl: location.origin,
@@ -95,9 +112,10 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
         const fresh = await api.token(app.id, previewDeploymentId, launch.space?.id);
         return { token: fresh.appToken, expiresAt: fresh.appTokenExpiresAt };
       },
-      user: { id: account.id, displayName: account.displayName, email: account.email, picture: account.picture },
+      user: launch.user,
       app: { id: app.id, name: app.name, role: launch.role, env: launch.env, deploymentNumber: launch.deployment.number },
       device: launch.capabilities.device,
+      location: { allowed: () => locationRef.current, save: (allowed) => permit({ location: allowed }) },
       onHome: () => navigate("/"),
       onTitle: setTitle,
       onStarted: () => setStarted(true),
@@ -118,7 +136,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       stop();
       clearTimeout(timer);
     };
-  }, [app, launch, account, previewDeploymentId]);
+  }, [app, launch, asking, previewDeploymentId]);
 
   useEffect(() => {
     if (started) setDidntStart(false);
@@ -173,6 +191,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   return (
     <div className="relative flex h-full flex-col">
       {peopleSheet}
+      {reporting && app && <ReportAppSheet app={app} done={() => setReporting(false)} />}
       {notice && (
         <div key={notice.key} role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <p className="rounded-full bg-ink px-4 py-2.5 text-[14px] font-semibold text-surface shadow-xl">{notice.text}</p>
@@ -210,7 +229,15 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
                 {isAdmin(app.role) && <MenuRow icon={<Code2 className="size-[17px]" />} label="Edit code" to={`/apps/${app.id}/code`} />}
                 {isAdmin(app.role) && <MenuRow icon={<SlidersHorizontal className="size-[17px]" />} label="App page" to={`/apps/${app.id}/manage`} />}
                 {app.role !== "owner" && <MenuRow icon={<LogOut className="size-[17px]" />} label="Remove from my apps" onClick={leave} />}
+                {app.role !== "owner" && <MenuRow icon={<Flag className="size-[17px]" />} label={`Report ${app.name}`} onClick={() => { setShowInfo(false); setReporting(true); }} />}
               </div>
+              {launch && permissions && !asking && (app.role !== "owner" || launch.capabilities.device.includes("location")) && (
+                <div className="space-y-3 border-t border-line px-5 py-4">
+                  <p className="text-[13px] font-semibold text-muted">What {app.name} gets</p>
+                  {app.role !== "owner" && <PermissionRow label="Your name and picture" on={!!permissions.profile} set={(profile) => permit({ profile })} />}
+                  {launch.capabilities.device.includes("location") && <PermissionRow label="Your location" on={!!permissions.location} set={(location) => permit({ location })} />}
+                </div>
+              )}
               {launch && (
                 <div className="space-y-2 border-t border-line px-5 py-4">
                   <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
@@ -264,6 +291,8 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
         <div className="grid flex-1 place-items-center">
           <Spinner label="Opening" />
         </div>
+      ) : asking && app ? (
+        <AskToShare app={app} account={account} answer={(profile) => permit({ profile })} />
       ) : (
         <>
           <iframe
@@ -332,6 +361,42 @@ function Banner({ tone, children }: { tone: "new" | "draft"; children: React.Rea
 }
 
 /** A row in the app's panel: label on the left, a quiet icon on the right. */
+function PermissionRow({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-3 text-[14.5px] font-medium">
+      <span className="flex-1">{label}</span>
+      <Switch checked={on} onChange={set} label={label} />
+    </div>
+  );
+}
+
+/** The first time someone opens an app another person made: does it get their name and picture? It opens either way. */
+function AskToShare({ app, account, answer }: { app: App; account: Account; answer: (share: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const choose = (share: boolean) => (setBusy(true), answer(share));
+  const name = account.displayName?.trim() || account.email.split("@")[0]!;
+  return (
+    <div className="grid flex-1 place-items-center overflow-y-auto p-6">
+      <div className="w-full max-w-[380px]">
+        <AppIcon app={app} size={56} />
+        <h1 className="mt-5 text-[24px] leading-tight font-bold text-balance">Share your name and picture with {app.name}?</h1>
+        <div className="mt-5 flex items-center gap-3 rounded-2xl bg-tile p-3.5 ring-1 ring-line">
+          <Avatar person={{ id: account.id, name, picture: account.picture }} size={40} />
+          <span className="truncate text-[16px] font-semibold">{name}</span>
+        </div>
+        <p className="mt-4 text-[14.5px] text-muted">
+          Without it, you're “Someone” in the app. You can change this later from the app's menu.
+          {app.ownerName && ` Either way, ${app.ownerName} made this app and can read what you save in it.`}
+        </p>
+        <div className="mt-6 space-y-2">
+          <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={() => choose(true)}>Share and open</button>
+          <button className={`${subtleButtonClass} w-full justify-center py-3`} disabled={busy} onClick={() => choose(false)}>Open without sharing</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MenuRow({ icon, label, onClick, to }: { icon: React.ReactNode; label: string; onClick?: () => void; to?: string }) {
   const cls = "flex h-12 w-full items-center gap-3 border-b border-line text-[15px] font-medium last:border-0 hover:text-brand";
   const body = (

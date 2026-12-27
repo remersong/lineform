@@ -13,7 +13,8 @@ export type BridgeHostOptions = {
   token: Token;
   /** A fresh token when the app asks (the SDK refreshes before expiry). */
   refreshToken: () => Promise<Token>;
-  user: InitPayload["user"];
+  /** As the app may know them: no name or picture if they don't share those with it (ADR-046). */
+  user: Omit<InitPayload["user"], "email">;
   app: InitPayload["app"];
   onHome?: () => void;
   onTitle?: (title: string) => void;
@@ -25,6 +26,8 @@ export type BridgeHostOptions = {
   onNotice?: (message: string) => void;
   /** Device features the app declared in lineform.json; undeclared ones are refused. */
   device?: readonly string[];
+  /** The person's saved answer about this app and their location, and how to save it. Without this (previews), it's asked again each time the app starts. */
+  location?: { allowed: () => boolean | null; save: (allowed: boolean) => void };
   /** The space this session is in ("spaces" apps), and how to reopen the app in another one. */
   space?: { id: string; name: string };
   openSpace?: (id: string) => Promise<void>;
@@ -50,6 +53,27 @@ export function hostBridge(opts: BridgeHostOptions) {
   let { token, expiresAt } = opts.token;
   let nextId = 0;
 
+  // Each app has to ask for itself (ADR-046); the browser then asks once for the whole site. One question at a time.
+  let answered: boolean | null = null;
+  let asking: Promise<boolean> | null = null;
+  const mayUseLocation = () => {
+    const known = opts.location ? opts.location.allowed() : answered;
+    if (known !== null) return Promise.resolve(known);
+    return (asking ??= showDialog({
+      kind: "alert",
+      title: `Let ${opts.app.name} use your location?`,
+      message: "You can change this later in the app's menu.",
+      buttons: [{ id: "yes", label: "Allow" }, { id: "no", label: "Don't allow", style: "cancel" }],
+    }).then((id) => {
+      asking = null;
+      if (id) {
+        answered = id === "yes";
+        opts.location?.save(answered);
+      }
+      return id === "yes";
+    }));
+  };
+
   // The iframe has an opaque origin, so "*" is the only possible target; only that window receives it.
   const post = (msg: Omit<Msg, "v" | "id">) => iframe.contentWindow?.postMessage({ v: 1, id: `s${++nextId}`, ...msg }, "*");
   const reply = (to: string, payload: unknown) => post({ type: "reply", replyTo: to, payload });
@@ -66,7 +90,7 @@ export function hostBridge(opts: BridgeHostOptions) {
           token,
           tokenExpiresAt: expiresAt,
           apiUrl: opts.apiUrl,
-          user: opts.user,
+          user: { ...opts.user, email: "" },
           app: opts.app,
           surface: "web",
           theme: currentTheme(),
@@ -106,6 +130,10 @@ export function hostBridge(opts: BridgeHostOptions) {
       case "device.location":
         if (!opts.device?.includes("location")) {
           replyError(msg.id, "not_declared", 'Add "device": ["location"] to lineform.json to use location');
+          break;
+        }
+        if (!(await mayUseLocation())) {
+          replyError(msg.id, "permission_denied", `Location is off for ${opts.app.name}. It can be turned on in the app's menu.`);
           break;
         }
         navigator.geolocation.getCurrentPosition(

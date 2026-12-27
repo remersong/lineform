@@ -5,6 +5,7 @@ import type { AppEnv, Role } from "./env";
 import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { requireAccount } from "./auth";
 import { forgetFiles } from "./deployments";
+import { assertClean } from "./words";
 
 const ADMIN_ROLES: Role[] = ["owner", "admin"];
 
@@ -22,6 +23,7 @@ type AppRow = {
   created_at: string;
   on_profiles: number;
   role: Role;
+  taken_down: string | null;
   live_number: number | null;
   live_manifest: string | null;
   owner_name: string | null; // the owning person's name, or null for an org
@@ -60,10 +62,12 @@ const toApp = (r: AppRow) => ({
   // Whether it may appear on people's profiles (ADR-036).
   onProfiles: !!r.on_profiles,
   role: r.role,
+  // Lineform's moderators took it down (ADR-046). Only its owner still sees it, to keep a copy or delete it.
+  ...(r.taken_down && { takenDown: true }),
 });
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
-  a.created_at, a.on_profiles, m.role,
+  a.created_at, a.on_profiles, a.taken_down, m.role,
   (select coalesce(display_name, substr(email, 1, instr(email, '@') - 1)) from accounts where a.owner_type = 'account' and id = a.owner_id) as owner_name,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
@@ -78,10 +82,13 @@ const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design,
    order by d.number desc limit 1) as pending
   from apps a join app_members m on m.app_id = a.id and m.account_id = ?`;
 
+export const TAKEN_DOWN = "Lineform took this app down";
+
 /** The caller's role in an app, or 404 if they aren't a member (don't reveal that the app exists). */
 export async function appForMember(db: D1Database, appId: string, accountId: string) {
   const row = await db.prepare(`${SELECT_APP} where a.id = ?`).bind(accountId, appId).first<AppRow>();
   if (!row) throw notFound("No such app");
+  if (row.taken_down && row.role !== "owner") throw forbidden(TAKEN_DOWN);
   return row;
 }
 
@@ -114,7 +121,7 @@ appRoutes.get("/", async (c) => {
     .all<AppRow>();
   return c.json({
     owned: results.filter((r) => r.role === "owner").map(toApp),
-    shared: results.filter((r) => r.role !== "owner").map(toApp),
+    shared: results.filter((r) => r.role !== "owner" && !r.taken_down).map(toApp),
   });
 });
 
@@ -132,6 +139,7 @@ appRoutes.post("/", async (c) => {
       orgId: z.string().optional(),
     }),
   );
+  assertClean(body.name);
   if (body.orgId) throw invalid("Organization-owned apps arrive in M3");
 
   const accountId = c.get("account").id;
@@ -172,6 +180,7 @@ appRoutes.patch("/:appId", async (c) => {
       .partial()
       .strict(),
   );
+  assertClean(body.name);
   await c.env.DB.prepare(
     "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design), on_profiles = coalesce(?, on_profiles) where id = ?",
   )

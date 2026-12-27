@@ -19,6 +19,8 @@ A SwiftUI app that runs Lineform apps full screen (docs/ios.md, ADR-002/007).
 - **Offline:** the library and apps open from what's saved on the phone, with a notice; data needs a connection.
 - **Sign-in:** dev sign-in for a local server; the session lives in the Keychain.
 
+Which build does what (Debug, Team, Release) is in `docs/ios.md`.
+
 ## Run (Simulator, against the local API)
 ```sh
 cd apps/api && pnpm dev                 # in another terminal

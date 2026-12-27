@@ -20,7 +20,7 @@ touches, what gets harder to change as people use Lineform, and what can't be ch
 
 ## What is easy at any time
 The name people read (`apps/web/src/brand.ts`, the `<title>` in `apps/web/index.html`, `Brand.name` in `apps/ios/Sources/Logo.swift`,
-`CFBundleDisplayName` in `apps/ios/project.yml`), the App Store name if it's free, the logo, docs, and our own code. Database columns,
+`CFBundleDisplayName` in `apps/ios/project.yml`, the live address in `Server.live` in `apps/ios/Sources/Session.swift`), the App Store name if it's free, the logo, docs, and our own code. Database columns,
 token claims and bridge message types have no name in them. Keep it that way.
 
 ## How to do it

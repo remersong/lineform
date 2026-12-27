@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addMember, answer, call, fakeBundle, signIn, uploadBundle } from "./helpers";
+import { shareName } from "./sharing-helpers";
 
 type User = Awaited<ReturnType<typeof signIn>>;
 
@@ -138,6 +139,7 @@ describe("connections (ADR-033)", () => {
     expect(await names(alex)).toEqual(["robin"]); // not connected with Sam
 
     // In the app, Alex sees Sam is in it but not connected.
+    for (const u of [alex, sam]) await shareName(u, app.id);
     const alexApp = (await call("POST", `/v1/apps/${app.id}/launch`, { token: alex.token, body: {} })).json.appToken;
     const people = (await call("GET", "/v1/members", { token: alexApp })).json.members as { name: string; connection: string }[];
     expect(people.find((p) => p.name.startsWith("sam"))!.connection).toBe("none");
@@ -190,7 +192,7 @@ describe("connections (ADR-033)", () => {
 });
 
 describe("spaces (ADR-033)", () => {
-  const launch = async (u: User, appId: string, spaceId?: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: spaceId ? { spaceId } : {} })).json;
+  const launch = async (u: User, appId: string, spaceId?: string) => (await shareName(u, appId), await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: spaceId ? { spaceId } : {} })).json;
   const titles = async (appToken: string) => ((await call("POST", "/v1/data/chores/query", { token: appToken, body: {} })).json.items as { title: string }[]).map((d) => d.title);
   const add = (appToken: string, title: string) => call("POST", "/v1/data/chores", { token: appToken, body: { title } });
 
@@ -259,7 +261,7 @@ describe("spaces (ADR-033)", () => {
 });
 
 describe("circles (ADR-033)", () => {
-  const launch = async (u: User, appId: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: {} })).json.appToken as string;
+  const launch = async (u: User, appId: string) => (await shareName(u, appId), await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: {} })).json.appToken as string;
   const post = (t: string, title: string) => call("POST", "/v1/data/chores", { token: t, body: { title } });
   const seen = async (t: string) => ((await call("POST", "/v1/data/chores/query", { token: t, body: {} })).json.items as { title: string }[]).map((d) => d.title).sort();
 

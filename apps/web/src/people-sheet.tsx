@@ -172,10 +172,10 @@ function PickSheet(props: {
     if (!options.multiple) return done([p]);
     setChosen((c) => (c.some((x) => x.id === p.id) ? c.filter((x) => x.id !== p.id) : [...c, p]));
   };
-  const Row = ({ id, name, note }: { id: string; name: string; note?: string }) => {
+  const Row = ({ id, name, hidden, note }: { id: string; name: string; hidden?: boolean; note?: string }) => {
     const on = chosen.some((x) => x.id === id);
     return (
-      <button onClick={() => tap({ id, name })} disabled={busy} className={`flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition hover:bg-surface ${on ? "bg-[var(--accent)]/10" : ""}`}>
+      <button onClick={() => tap({ id, name: hidden ? "Someone" : name })} disabled={busy} className={`flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition hover:bg-surface ${on ? "bg-[var(--accent)]/10" : ""}`}>
         <Avatar person={{ id, name, picture: people?.find((p) => p.id === id)?.picture }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{name}</span>
@@ -192,7 +192,7 @@ function PickSheet(props: {
       {people && (
         <>
           <p className="px-2.5 pt-1 pb-1 text-[12px] font-semibold text-muted">In {app.name}</p>
-          {people.filter((p) => !p.isYou).map((p) => <Row key={p.id} id={p.id} name={p.name} />)}
+          {people.filter((p) => !p.isYou).map((p) => <Row key={p.id} id={p.id} name={p.name} hidden={p.nameHidden} />)}
           {people.filter((p) => !p.isYou).length === 0 && <p className="px-2.5 py-2 text-[14px] text-muted">{sharing ? `Nobody yet. Share with people in ${app.name} first.` : "Nobody else yet."}</p>}
           {outside.length > 0 && (
             <>
@@ -496,10 +496,64 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-/** Reporting or blocking someone: from the people screen, from the app (lineform.people.report) about an item, or with no app, their profile. */
-export function ReportSheet({ app, space, id, item, name, done }: { app: App | null; space: SpaceRef; id: string; item?: { collection: string; id: string }; name: string; done: (r: ReportReply) => void }) {
+/** What's wrong, in one of four reasons and words of your own. */
+function ReportFields({ busy, send, note }: { busy: boolean; send: (reason: ReportReason, details?: string) => void; note: string }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
+  return (
+    <>
+      <p className="text-[14.5px] font-semibold">What's wrong?</p>
+      <div role="radiogroup" aria-label="What's wrong" className="mt-2 space-y-1">
+        {REASONS.map((r) => (
+          <button key={r.value} role="radio" aria-checked={reason === r.value} onClick={() => setReason(r.value)} className="flex w-full items-center gap-2.5 py-1 text-left text-[14px]">
+            <span className={`size-[18px] shrink-0 rounded-full ${reason === r.value ? "border-[5px] border-[var(--accent)]" : "ring-2 ring-line"}`} />
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <textarea value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} rows={2} aria-label="More, if you like" placeholder="More, if you like" className="mt-2 w-full resize-none rounded-xl bg-tile px-3 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-2 focus:ring-[var(--accent)]" />
+      <button
+        disabled={!reason || busy}
+        onClick={() => send(reason!, details.trim() || undefined)}
+        className="mt-1.5 h-10 w-full rounded-xl bg-[var(--accent)] text-[14px] font-semibold text-white disabled:opacity-40"
+      >
+        Send report
+      </button>
+      <p className="mt-2 text-[12.5px] text-muted">
+        {note}
+      </p>
+    </>
+  );
+}
+
+/** Reporting the app itself. Only Lineform sees it. */
+export function ReportAppSheet({ app, done }: { app: App; done: () => void }) {
+  const [state, setState] = useState<"open" | "busy" | "sent">("open");
+  const [error, setError] = useState<string | null>(null);
+  const send = (reason: ReportReason, details?: string) => {
+    setState("busy");
+    setError(null);
+    api.reportApp(app.id, { reason, details }).then(() => setState("sent"), (e: Error) => (setState("open"), setError(e.message)));
+  };
+  return (
+    <Frame title={`Report ${app.name}`} accent={appColor(app)} onClose={done}>
+      <div className="space-y-3 px-2.5">
+        {error && <p className="text-[13.5px] text-red-600">{error}</p>}
+        <section className="rounded-[16px] bg-surface p-3.5">
+          {state === "sent" ? (
+            <p className="flex items-center gap-2 text-[14.5px] font-semibold"><Check className="size-4 text-emerald-600" /> Report sent. Thanks.</p>
+          ) : (
+            <ReportFields busy={state === "busy"} send={send} note={`It goes to ${NAME}. The people who run ${app.name} aren't told.`} />
+          )}
+        </section>
+        <button onClick={done} className="h-11 w-full rounded-xl bg-ink font-semibold text-surface">{state === "sent" ? "Done" : "Cancel"}</button>
+      </div>
+    </Frame>
+  );
+}
+
+/** Reporting or blocking someone: from the people screen, from the app (lineform.people.report) about an item, or with no app, their profile. */
+export function ReportSheet({ app, space, id, item, name, done }: { app: App | null; space: SpaceRef; id: string; item?: { collection: string; id: string }; name: string; done: (r: ReportReply) => void }) {
   const [reported, setReported] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -518,30 +572,15 @@ export function ReportSheet({ app, space, id, item, name, done }: { app: App | n
           {reported ? (
             <p className="flex items-center gap-2 text-[14.5px] font-semibold"><Check className="size-4 text-emerald-600" /> Report sent. Thanks.</p>
           ) : (
-            <>
-              <p className="text-[14.5px] font-semibold">What's wrong?</p>
-              <div role="radiogroup" aria-label="What's wrong" className="mt-2 space-y-1">
-                {REASONS.map((r) => (
-                  <button key={r.value} role="radio" aria-checked={reason === r.value} onClick={() => setReason(r.value)} className="flex w-full items-center gap-2.5 py-1 text-left text-[14px]">
-                    <span className={`size-[18px] shrink-0 rounded-full ${reason === r.value ? "border-[5px] border-[var(--accent)]" : "ring-2 ring-line"}`} />
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-              <textarea value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} rows={2} aria-label="More, if you like" placeholder="More, if you like" className="mt-2 w-full resize-none rounded-xl bg-tile px-3 py-2 text-[14px] ring-1 ring-line outline-none focus:ring-2 focus:ring-[var(--accent)]" />
-              <button
-                disabled={!reason || busy}
-                onClick={() => run(() => (!app ? api.reportProfile(id, { reason: reason!, details: details.trim() || undefined }) : api.report(app.id, { personId: id, reason: reason!, details: details.trim() || undefined, item, spaceId: space?.id })), () => setReported(true))}
-                className="mt-1.5 h-10 w-full rounded-xl bg-[var(--accent)] text-[14px] font-semibold text-white disabled:opacity-40"
-              >
-                Send report
-              </button>
-              <p className="mt-2 text-[12.5px] text-muted">
-                {app
+            <ReportFields
+              busy={busy}
+              send={(reason, details) => run(() => (app ? api.report(app.id, { personId: id, reason, details, item, spaceId: space?.id }) : api.reportProfile(id, { reason, details })), () => setReported(true))}
+              note={
+                app
                   ? `It goes to the people who run ${app.name}, without your name${item ? " and with a copy of what you're reporting" : ""}, and to ${NAME}. If it's about one of them, only ${NAME} sees it.`
-                  : `It goes to ${NAME}, with a copy of their profile. They aren't told.`}
-              </p>
-            </>
+                  : `It goes to ${NAME}, with a copy of their profile. They aren't told.`
+              }
+            />
           )}
         </section>
         <section className="rounded-[16px] bg-surface p-3.5">

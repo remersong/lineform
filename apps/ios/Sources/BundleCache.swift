@@ -14,6 +14,8 @@ final class BundleCache {
         /// The app's security policy from the server (its declared hosts included); nil in caches from before ADR-025.
         let csp: String?
         let capabilities: Capabilities?
+        /// What the person let the app have when it was last opened online; nil in caches from before ADR-046.
+        var permissions: AppPermissions?
     }
 
     private let root: URL
@@ -48,6 +50,7 @@ final class BundleCache {
         return try? JSONDecoder().decode(CachedApp.self, from: data)
     }
 
+#if LIVE_PREVIEWS
     /// Saves a live-preview build under its own id ("dev-<appId>", so its origin and storage are separate from the
     /// real app's) and switches to it.
     func installDev(appId: String, build: DevBuildResponse, apiUrl: String) throws -> CachedApp {
@@ -64,6 +67,7 @@ final class BundleCache {
         try JSONEncoder().encode(cached).write(to: manifestURL(cached.appId), options: .atomic)
         return cached
     }
+#endif
 
     /// Downloads whatever this version needs that isn't already saved, checks every file's hash, then switches the
     /// app to it.
@@ -76,7 +80,7 @@ final class BundleCache {
             try data.write(to: blobURL(file.sha256), options: .atomic)
         }
         let cached = CachedApp(appId: appId, deploymentId: launch.deployment.id, number: launch.deployment.number, apiUrl: apiUrl,
-                               files: launch.bundle.files, csp: launch.csp, capabilities: launch.capabilities)
+                               files: launch.bundle.files, csp: launch.csp, capabilities: launch.capabilities, permissions: launch.permissions)
         try JSONEncoder().encode(cached).write(to: manifestURL(appId), options: .atomic)
         return cached
     }

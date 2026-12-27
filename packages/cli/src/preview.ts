@@ -21,7 +21,7 @@ iframe{width:390px;max-width:100%;height:844px;max-height:calc(100vh - 62px);bor
 export type PreviewOptions = { project: Project; api: Api; port: number; portFixed: boolean; watching?: boolean; print?: (line: string) => void };
 
 export async function startPreview({ project, api, port, portFixed, watching = true, print = console.log }: PreviewOptions) {
-  const [app, me] = await Promise.all([api.get<App>(`/v1/apps/${project.config.appId}`), api.get<{ id: string; displayName: string | null; email: string; picture?: string | null }>("/v1/me")]);
+  const [app, me] = await Promise.all([api.get<App>(`/v1/apps/${project.config.appId}`), api.get<{ id: string; displayName: string | null; picture?: string | null }>("/v1/me")]);
   let buildId = 0;
   let files: Record<string, Uint8Array> = {};
   let manifest: Manifest | null = null;
@@ -113,7 +113,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
       if (url.pathname === "/state")
         return void json(res, 200, {
           buildId, errors, warnings, apiUrl: api.baseUrl, device: manifest?.device ?? [],
-          user: { id: me.id, displayName: me.displayName, email: me.email, picture: me.picture },
+          user: { id: me.id, displayName: me.displayName, picture: me.picture },
           app: { id: app.id, name: app.name, role: app.role, env: "preview", deploymentNumber: 0 },
         });
       if (url.pathname === "/token" && req.method === "POST") {

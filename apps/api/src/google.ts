@@ -8,7 +8,8 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { z } from "zod";
-import { createSession, SESSION_COOKIE } from "./auth";
+import { createSession, isClosed, SESSION_COOKIE } from "./auth";
+import { hasBadWords } from "./words";
 import type { AppEnv } from "./env";
 import { ApiError, invalid } from "./errors";
 
@@ -107,7 +108,8 @@ googleRoutes.get("/callback", async (c) => {
   }
   if (!claims.email || !claims.email_verified) throw invalid("Your Google account needs a verified email address");
 
-  const accountId = await accountForGoogle(c.env.DB, claims.sub, claims.email, claims.name);
+  const accountId = await accountForGoogle(c.env.DB, claims.sub, claims.email, claims.name && !hasBadWords(claims.name) ? claims.name : undefined);
+  if (await isClosed(c.env.DB, accountId)) return c.html("<!doctype html><meta name=viewport content='width=device-width'><title>Account closed</title><p style='font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 20px'>Lineform closed this account for breaking its <a href='/terms'>terms</a>. If you think that's a mistake, write to the address there.</p>", 403);
   const session = await createSession(c.env.DB, accountId, flow.surface);
   if (flow.surface === "ios") return c.redirect(`lineform://auth?token=${encodeURIComponent(session.token)}`, 302);
   if (flow.surface === "cli") return c.redirect(`http://127.0.0.1:${flow.port}/callback?token=${encodeURIComponent(session.token)}`, 302);

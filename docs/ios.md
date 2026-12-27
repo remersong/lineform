@@ -26,6 +26,16 @@ submitting.
   interim path, not the product.
 - The paid account is a hard gate for putting it on other people's phones. See `roadmap.md`.
 
+## Builds
+| Configuration | For | Server | Live previews |
+|---|---|---|---|
+| Debug | Xcode, `run.sh`, `device.sh` | Local by default, or any other. Email sign-in and test arguments work | In the hub |
+| Team | TestFlight, team only | The live site | In the hub |
+| Release | The App Store, and outside testers | The live site | In Safari |
+
+The code each one leaves out isn't compiled in (`DEBUG` and `LIVE_PREVIEWS` in `apps/ios/project.yml`). The live address is
+`Server.live` in `Session.swift`.
+
 ## WebKit realities
 - **Service workers** need App-Bound Domains (max 10). **We don't use them.** Offline launch comes from the hub
   caching bundles and serving them through `WKURLSchemeHandler`.
@@ -101,7 +111,8 @@ connection.
   `set` through the API with an app token, without loading the app's web view. It then cancels the rest of that
   day. If it's offline, queue the write in the hub and retry. Mark the day done locally right away so the
   nagging stops.
-- **Permission.** Ask on the first `reminders.set`, not at hub launch. If denied, `reminders.list` reports it
+- **Permission.** Ask on the first `reminders.set`, not at hub launch: first whether this app may (ADR-046), then iOS's own question for
+  the hub. If denied, `reminders.list` reports it
   and the app can explain.
 - Identifiers: `<appId>:<ruleId>:<date>:<k>`, so one app's rules can never cancel another's.
 

@@ -65,6 +65,9 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | App reads another app's private data | Only `shared`/`readonly` collections can be exported (checked when deploying and again on every read); the provider's owner grants other owners' apps |
 | Agent damages data | No data write tools in MCP; deploys are previews; preview data is separate from prod |
 | Leaked CLI or MCP token | Hashed at rest, revocable, `last_used_at` shown in Account |
+| App learns who someone is, or where they are, without them knowing | Name and picture only after a yes, enforced by the API for the app, its server, cards and people lists. Email never. Location and reminders are asked per app (ADR-046) |
+| Harmful app, or an account that keeps making them | Anyone in an app can report it to Lineform's moderators, who can take it down or close the account (`reports.ts`). Tokens already out last up to 15 minutes. Every report is looked at, the most serious first |
+| Slurs in names | A short word list for people, apps and groups (`words.ts`), then reports |
 | Phishing app inside the hub, imitating the hub's login | The shell never asks for credentials inside app content, and the app frame is visually distinct. Anyone in an app can report the people behind it; those reports go only to Lineform's moderators (ADR-035) |
 | Someone unwanted: harassment, spam | No lists of strangers unless the app turns them on, and only people you can find can be asked to connect. Blocking covers every app. Reports keep a copy of the item, and go to the app's owner and admins (without the reporter's name) and to Lineform |
 | Being put in an app without agreeing | Adding someone sends an invitation, and they join by accepting. The sender's right to add people is checked again then. Blocking deletes invitations both ways, and one person can have 100 waiting |

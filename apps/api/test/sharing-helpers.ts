@@ -29,7 +29,10 @@ export async function makeApp(owner: User, sharing: unknown, collections: Json, 
 }
 export const link = async (by: User, appId: string, body: Json = {}) => (await call("POST", `/v1/apps/${appId}/invites`, { token: by.token, body: { role: "member", ...body } })).json.url.split("/invite/")[1] as string;
 export const accept = (u: User, token: string, body?: Json) => call("POST", `/v1/invites/${token}/accept`, { token: u.token, ...(body && { body }) });
-export const open = async (u: User, appId: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: {} })).json.appToken as string;
+/** Says yes to sharing their name with the app, as someone opening it for the first time would. */
+export const shareName = (u: { token: string }, appId: string, profile = true) => call("PATCH", `/v1/apps/${appId}/permissions`, { token: u.token, body: { profile } });
+export const open = async (u: User, appId: string) => (await shareName(u, appId), await openOnly(u, appId));
+export const openOnly = async (u: User, appId: string) => (await call("POST", `/v1/apps/${appId}/launch`, { token: u.token, body: {} })).json.appToken as string;
 
 export const add = async (t: string, c: string, body: Json) => call("POST", `/v1/data/${c}`, { token: t, body });
 export const list = async (t: string, c: string, body: Json = {}) => ((await call("POST", `/v1/data/${c}/query`, { token: t, body })).json.items as Json[]).map((d) => d.text).sort();

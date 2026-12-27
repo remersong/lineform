@@ -768,7 +768,7 @@ export async function readCardData(db: D1Database, claims: AppTokenClaims, manif
   for (const [name, raw] of Object.entries(manifest.card?.data ?? {})) {
     const q: CardQuery = fillCardQuery(raw, { date: vars.date, me: claims.sub });
     if ("members" in q) {
-      out[name] = (await peopleFor(db, claims, sharingOf(manifest), manifest)).map(({ id, name, isYou }) => ({ id, name, isYou }));
+      out[name] = (await peopleFor(db, claims, sharingOf(manifest), manifest, { forApp: true })).map(({ id, name, isYou }) => ({ id, name, isYou }));
       continue;
     }
     try {
@@ -937,7 +937,7 @@ exportRoutes.post("/:appId/:collection/query", async (c) => {
   const provider = await c.env.DB.prepare(
     `select a.owner_id, d.manifest, (select owner_id from apps where id = ?) as consumer_owner,
        exists(select 1 from app_grants where provider_app_id = a.id and consumer_app_id = ?) as granted
-     from apps a left join deployments d on d.id = a.live_deployment_id where a.id = ?`,
+     from apps a left join deployments d on d.id = a.live_deployment_id where a.id = ? and a.taken_down is null`,
   )
     .bind(claims.app, claims.app, providerId)
     .first<{ owner_id: string; manifest: string | null; consumer_owner: string; granted: number }>();

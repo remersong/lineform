@@ -1,7 +1,7 @@
 // Requests: changes people asked for, across every app you're in. Anyone can ask; the people who make an app mark a
 // request done or dismiss it, and you can withdraw your own.
 import { useEffect, useState } from "react";
-import { api, isAdmin, type AppRequest, type Report } from "../api";
+import { api, isAdmin, type AppRequest, type Report, type ReportAction, type TakenDown } from "../api";
 import { AppIcon } from "../icon";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
 import { relativeTime } from "../versions";
@@ -16,6 +16,11 @@ export function Requests() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<AppRequest[]>([]);
   const target = byId.get(appId) ?? all[0];
+
+  // Only answered for Lineform's moderators.
+  const [down, setDown] = useState<TakenDown | null>(null);
+  const loadDown = () => void api.takenDown().then(setDown, () => {});
+  useEffect(loadDown, [reports]);
 
   useEffect(() => {
     api.requests("done").then((r) => setDone(r.requests.slice(0, 10)), () => {});
@@ -93,7 +98,17 @@ export function Requests() {
         )}
         {reports.length > 0 && (
           <Panel title="Reports">
-            {reports.map((r) => <ReportRow key={r.id} r={r} reload={reload} />)}
+            {reports.map((r) => <ReportRow key={r.id} r={r} moderator={!!down} reload={reload} />)}
+          </Panel>
+        )}
+        {down && down.apps.length + down.accounts.length > 0 && (
+          <Panel title="Taken down">
+            {[...down.apps.map((a) => ({ key: a.id, what: `${a.name}, by ${a.owner}`, at: a.at, undo: { appId: a.id } })), ...down.accounts.map((a) => ({ key: a.id, what: `${a.name}'s account`, at: a.at, undo: { accountId: a.id } }))].map((x) => (
+              <div key={x.key} className="flex items-center gap-3 border-t border-line py-3 first:border-0">
+                <p className="min-w-0 flex-1 text-[14.5px] font-semibold">{x.what} <span className="font-normal text-muted">{relativeTime(x.at)}</span></p>
+                <button onClick={() => api.restore(x.undo).then(loadDown)} className="rounded-[9px] px-2.5 py-1.5 text-[13px] font-semibold text-brand hover:bg-brand/10">Put back</button>
+              </div>
+            ))}
           </Panel>
         )}
         {requests.length > 0 && (
@@ -112,20 +127,22 @@ export function Requests() {
 }
 
 const REASON: Record<Report["reason"], string> = { harassment: "Harassment or threats", inappropriate: "Inappropriate content", spam: "Spam or a scam", other: "Something else" };
-const HANDLED: Record<Report["status"], string> = { open: "", item_removed: "The app removed the item", person_removed: "The app removed them", dismissed: "The app dismissed it" };
+const HANDLED: Record<Report["status"], string> = { open: "", item_removed: "The app removed the item", person_removed: "The app removed them", dismissed: "The app dismissed it", app_taken_down: "Taken down", account_closed: "Account closed" };
 
 /** One report. The app's owner and admins aren't told who sent it. */
-function ReportRow({ r, reload }: { r: Report; reload: () => void }) {
+function ReportRow({ r, moderator, reload }: { r: Report; moderator: boolean; reload: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const act = (action: "remove_item" | "remove_person" | "dismiss") => {
+  const act = (action: ReportAction) => {
     if (action === "remove_person" && !confirm(`Remove ${r.person.name} from ${r.app?.name}? Invite links won't let them back in; you can add them again yourself.`)) return;
+    if (action === "take_down_app" && !confirm(`Take down ${r.app?.name}? Nobody will be able to open it. You can undo this.`)) return;
+    if (action === "close_account" && !confirm(`Close ${r.person.name}'s account? They're signed out everywhere and every app they own goes down. You can undo this.`)) return;
     api.answerReport(r.id, action).then(reload, (e: Error) => setError(e.message));
   };
   const button = "rounded-[9px] px-2.5 py-1.5 text-[13px] font-semibold";
   return (
     <div className="space-y-2 border-t border-line py-3.5 first:border-0">
       <p className="text-[14.5px] font-semibold">
-        {r.person.name}{r.app ? ` in ${r.app.name}` : "'s profile"}: {REASON[r.reason].toLowerCase()}
+        {r.aboutApp ? `${r.app?.name}, by ${r.person.name}` : `${r.person.name}${r.app ? ` in ${r.app.name}` : "'s profile"}`}: {REASON[r.reason].toLowerCase()}
       </p>
       {r.details && <p className="text-[14px]">“{r.details}”</p>}
       {r.item && (
@@ -134,12 +151,14 @@ function ReportRow({ r, reload }: { r: Report; reload: () => void }) {
         </pre>
       )}
       <p className="text-[12.5px] text-muted">
-        {[relativeTime(r.at), r.app && r.item && `from ${r.item.collection}`, r.reportedBy && `sent by ${r.reportedBy}`, r.aboutMakers && "about someone who runs the app", HANDLED[r.status]].filter(Boolean).join(" · ")}
+        {[relativeTime(r.at), r.app && r.item && !r.aboutApp && `from ${r.item.collection}`, r.reportedBy && `sent by ${r.reportedBy}`, r.aboutMakers && !r.aboutApp && "about someone who runs the app", HANDLED[r.status]].filter(Boolean).join(" · ")}
       </p>
       {error && <p className="text-[13px] text-red-600">{error}</p>}
       <div className="flex flex-wrap gap-1">
-        {r.item && r.status !== "item_removed" && <button onClick={() => act("remove_item")} className={`${button} text-red-600 hover:bg-red-600/10`}>{r.app ? "Remove the item" : "Clear their picture and about line"}</button>}
-        {r.app && r.status !== "person_removed" && <button onClick={() => act("remove_person")} className={`${button} text-red-600 hover:bg-red-600/10`}>Remove {r.person.name}</button>}
+        {r.item && !r.aboutApp && r.status !== "item_removed" && <button onClick={() => act("remove_item")} className={`${button} text-red-600 hover:bg-red-600/10`}>{r.app ? "Remove the item" : "Clear their picture and about line"}</button>}
+        {r.app && !r.aboutApp && r.status !== "person_removed" && <button onClick={() => act("remove_person")} className={`${button} text-red-600 hover:bg-red-600/10`}>Remove {r.person.name}</button>}
+        {moderator && r.app && <button onClick={() => act("take_down_app")} className={`${button} text-red-600 hover:bg-red-600/10`}>Take down {r.app.name}</button>}
+        {moderator && <button onClick={() => act("close_account")} className={`${button} text-red-600 hover:bg-red-600/10`}>Close {r.person.name}'s account</button>}
         <button onClick={() => act("dismiss")} className={`${button} text-muted hover:bg-ink/5 hover:text-ink`}>Dismiss</button>
       </div>
     </div>

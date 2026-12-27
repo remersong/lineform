@@ -38,7 +38,7 @@ type Row = {
 const SELECT = (side: "from" | "to") => `select i.*, a.name as app_name, a.icon, a.color, a.icon_design, s.name as space_name, ${NAME("p")} as name, p.picture
   from app_invitations i join apps a on a.id = i.app_id join accounts p on p.id = i.${side}_id left join spaces s on s.id = i.space_id
   join app_members sender on sender.app_id = i.app_id and sender.account_id = i.from_id
-  where (i.space_id = '' or s.id is not null)`;
+  where a.taken_down is null and (i.space_id = '' or s.id is not null)`;
 
 /** What accepting would do for this person, or null if there's nothing left to accept. */
 async function offer(db: D1Database, i: Row) {
@@ -140,6 +140,7 @@ export async function leaveApp(env: Env, ctx: Waiter, appId: string, accountId: 
     db.prepare("delete from introductions where app_id = ? and (account_id = ? or other_id = ?)").bind(appId, accountId, accountId),
     db.prepare("delete from app_invitations where app_id = ? and from_id = ?").bind(appId, accountId),
     db.prepare("delete from app_asks where app_id = ? and to_id = ?").bind(appId, accountId),
+    db.prepare("delete from app_permissions where app_id = ? and account_id = ?").bind(appId, accountId),
   ]);
   const shared = groups.filter((g) => g.people > 1);
   for (const g of shared) await leaveSpace(db, appId, g.id, accountId);

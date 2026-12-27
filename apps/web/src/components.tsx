@@ -85,8 +85,8 @@ export const subtleButtonClass =
 const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.length + c.reads.length + c.device.length > 0;
 
 /**
- * What an app connects to, shown to everyone who uses it (ADR-025): there are no permission prompts, so this is how
- * people know. `appName` turns app ids into names where the viewer can see them.
+ * What an app connects to, shown to everyone who uses it (ADR-025). Nobody is asked about these, so this is how people
+ * know; what an app gets about you is asked (ADR-046). `appName` turns app ids into names where the viewer can see them.
  */
 export function CapabilityList({ capabilities: c, appName }: { capabilities: Capabilities; appName?: (id: string) => string | undefined }) {
   if (!hasCapabilities(c)) return <p className="text-sm text-muted">Doesn't connect to anything outside {NAME}.</p>;

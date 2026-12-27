@@ -4,14 +4,16 @@ What's built is described in the other documents. How it got here, with the old 
 `docs/old/roadmap-2026-12.md`. Infrastructure stays at $5 a month (ADR-031).
 
 ## Current order
-1. **The iPhone app on TestFlight.** First for the team, which Apple doesn't review: use the live site by default, take the local
-   network settings out of the release build, add a privacy manifest, upload a signed build. It needs an Apple Developer membership.
-2. **App Review.** The checklist is `docs/app-store.md`. Ask Apple its questions first, since the answers could change the design. Sign in with
+1. **The iPhone app on TestFlight.** First for the team, which Apple doesn't review: upload a signed Team build. It needs an Apple
+   Developer membership.
+2. **Starter apps.** A few good apps anyone can add from an empty library. Today it tells new people to run a command, and App Review
+   needs something to open too.
+3. **App Review.** The checklist is `docs/app-store.md`. Ask Apple its questions first, since the answers could change the design. Sign in with
    Apple and a support contact come before anyone outside the team can test.
-3. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
+4. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
    pick a look, three questions instead of a blank box, fewer permission prompts.
-4. **App data and backends** (`docs/backends.md`): data ownership (B6).
-5. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
+5. **App data and backends** (`docs/backends.md`): data ownership (B6).
+6. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
 
 ## To do later
 The list of features we want. Add new ones here. Don't build these early.

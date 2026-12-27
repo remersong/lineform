@@ -203,7 +203,32 @@ try {
   if ((await heading.evaluate((el) => getComputedStyle(el).color)) !== "rgb(255, 0, 0)") throw new Error("the preview didn't pick up the CSS typed in the editor");
   await shot("11-editor-live-preview");
   step(`editor: the preview updated ${Date.now() - typed} ms after typing started (typing included)`);
+
+  // Show on iPhone, as the App Store version of the hub opens it: a page in the browser that follows the editor.
+  await page.getByRole("button", { name: "Show on iPhone" }).click();
+  await page.getByRole("button", { name: /On iPhone/ }).waitFor();
+  const phonePage = await browser.newPage({ viewport: { width: 390, height: 760 }, storageState: await page.context().storageState() });
+  await phonePage.goto(`${base}/apps/${page.url().match(/apps\/([^/]+)/)[1]}/live`);
+  const phoneHeading = phonePage.frameLocator('iframe[title="Groceries preview"]').getByRole("heading", { name: "Edited on disk" });
+  await phoneHeading.waitFor({ timeout: 20_000 });
+  const phoneColor = async (want) => {
+    for (let i = 0; i < 150; i++) {
+      if (((await phoneHeading.evaluate((el) => getComputedStyle(el).color, null, { timeout: 1000 }).catch(() => "")) === "rgb(255, 0, 0)") === want) return;
+      await phonePage.waitForTimeout(100);
+    }
+    throw new Error("the live page didn't follow the editor");
+  };
+  await phoneColor(true);
+  await phonePage.screenshot({ path: `${shots}/11b-live-page.png` });
+  await page.bringToFront();
+  await editorLines.click();
+  await page.keyboard.press(endOfFile);
   await deleteCurrentLine();
+  await phonePage.bringToFront();
+  await phoneColor(false);
+  await phonePage.close();
+  await page.getByRole("button", { name: /On iPhone/ }).click();
+  step("the live page for the phone opens the build and follows the editor");
   await page.getByRole("tab", { name: /App\.tsx/ }).click();
 
   await editorLines.click();
@@ -220,6 +245,65 @@ try {
   const liveSrc = (await apiCall("GET", `/v1/deployments/${live.id}/source`)).json.files["src/App.tsx"];
   if (!liveSrc.includes("savedFromEditor") || /broken|not a number/.test(liveSrc)) throw new Error(`unexpected live source:\n${liveSrc}`);
   step("editor: saved as a draft and used; the live code has exactly the change");
+
+  // What an app gets about someone (ADR-046): Alex opens Sam's app, which shows who it was told they are, and asks for a location.
+  const invite = (await apiCall("POST", `/v1/apps/${app.id}/invites`, { role: "member" })).json.url;
+  const src = (await apiCall("GET", `/v1/deployments/${live.id}/source`)).json.files;
+  src["lineform.json"] = JSON.stringify({ ...JSON.parse(src["lineform.json"]), device: ["location"] });
+  src["src/App.tsx"] = `import { lineform } from "@lineform/sdk";
+import { useLineform, useMembers } from "@lineform/sdk/react";
+import { useState } from "react";
+export function App() {
+  const { ready } = useLineform();
+  const people = useMembers() ?? [];
+  const [place, setPlace] = useState("");
+  if (!ready) return null;
+  return <main><p>me: {JSON.stringify(lineform.user.displayName)} {JSON.stringify(lineform.user.email)}</p><p>people: {people.map((p) => p.name).sort().join(", ")}</p>
+    <button onClick={() => lineform.location.get().then((l) => setPlace("at " + l.latitude), (e) => setPlace(e.code))}>Where am I</button><p>place: {place}</p></main>;
+}`;
+  await deploy(src, "says who you are");
+  await page.goto(`${base}/apps/${app.id}/manage`);
+  await page.getByRole("button", { name: "Use this version" }).first().click({ timeout: 60_000 });
+  await page.waitForTimeout(500);
+  const alexContext = await browser.newContext({ viewport: { width: 430, height: 860 }, colorScheme: "light", geolocation: { latitude: 40.5, longitude: -74 }, permissions: ["geolocation"] });
+  const alex = await alexContext.newPage();
+  alex.on("pageerror", (e) => errors.push(`shell: ${e.message}`));
+  const theirs = alex.frameLocator("iframe");
+  await alex.goto(`${base}/signin`);
+  await alex.getByLabel("Email").fill(`e2e-alex-${Date.now()}@example.com`);
+  await alex.getByRole("button", { name: "Sign in" }).click();
+  await alex.getByRole("textbox").and(alex.locator(":not([type=email])")).fill("Alex");
+  await alex.getByRole("button", { name: "Continue" }).click();
+  await alex.getByRole("link", { name: "Apps", exact: true }).waitFor();
+  await alex.goto(invite);
+  await alex.getByRole("button", { name: /^Join/ }).click();
+  await alex.getByText("Share your name and picture with Groceries?").waitFor();
+  if (await alex.locator("iframe").count()) throw new Error("the app loaded before Alex answered");
+  await alex.screenshot({ path: `${shots}/12-share-name.png` });
+  await alex.getByRole("button", { name: "Open without sharing" }).click();
+  await theirs.getByText('me: null ""').waitFor({ timeout: 20_000 });
+  await theirs.getByText("people: Sam, Someone").waitFor();
+  await theirs.getByRole("button", { name: "Where am I" }).click();
+  await alex.getByRole("button", { name: "Don't allow" }).click();
+  await theirs.getByText("place: permission_denied").waitFor();
+  await alex.getByRole("button", { name: "Groceries menu" }).click();
+  await alex.getByRole("switch", { name: "Your location" }).click();
+  await alex.screenshot({ path: `${shots}/13-permissions.png` });
+  await alex.getByRole("switch", { name: "Your name and picture" }).click();
+  await theirs.getByText('me: "Alex" ""').waitFor({ timeout: 20_000 });
+  await theirs.getByText("people: Alex, Sam").waitFor();
+  await alex.mouse.click(40, 700); // closes the menu
+  await theirs.getByRole("button", { name: "Where am I" }).click();
+  await theirs.getByText("place: at 40.5").waitFor();
+  step("permissions: the app got no name, email or location until Alex said so");
+  await alex.getByRole("button", { name: "Groceries menu" }).click();
+  await alex.getByRole("button", { name: "Report Groceries" }).click();
+  await alex.getByRole("radio", { name: "Spam or a scam" }).click();
+  await alex.screenshot({ path: `${shots}/14-report-app.png` });
+  await alex.getByRole("button", { name: "Send report" }).click();
+  await alex.getByText("Report sent. Thanks.").waitFor();
+  await alexContext.close();
+  step("an app can be reported");
 
   if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`);
   console.log(`PASS (screenshots in ${shots})`);

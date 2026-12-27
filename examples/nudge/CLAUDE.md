@@ -74,7 +74,7 @@ import { lineform } from "@lineform/sdk";
 import { useLineform, useLive, useQuery } from "@lineform/sdk/react";
 
 const { ready, error } = useLineform();                    // wait for ready before using lineform.user
-lineform.user;                                             // { id, displayName, email, picture }
+lineform.user;                                             // { id, displayName, picture }: both null if they don't share them
 lineform.app.role;                                         // "owner" | "admin" | "member"
 
 // Read in components. Live: re-renders whenever anyone changes the collection.
@@ -158,7 +158,7 @@ adds about 240 KB, so use it only for real charts.
 - **Links out:** `await lineform.ui.open(url)`, from a tap. `target="_blank"` and `window.open` are blocked.
 - **Photos:** `await lineform.photos.pick({ camera: true, multiple: true })`, from a tap, gives `File`s. Don't use a file input.
 - **Location:** `"device": ["location"]` in lineform.json, then `await lineform.location.get()` gives `{ latitude, longitude }`. It can throw
-  (`permission_denied`, `location_unavailable`): offer a way to type a place.
+  (`permission_denied`, `location_unavailable`), since the person is asked whether this app may have it: offer a way to type a place.
 
 ## Other sites and services
 Everything not listed in lineform.json is blocked. People can see the list.
@@ -226,7 +226,7 @@ the app's owner and admins, on their Requests page.
 - **In your words:** they take `{ title, message }` and use your app's color:
   `lineform.people.open({ title: "Your circle", message: "Share with people to see each other's picks." })`.
 - **Your own screen:** `const people = useMembers()` (or `await lineform.members()`) gives
-  `[{ id, name, role, isYou, connection }]`, where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
+  `[{ id, name, role, isYou, connection }]` (someone who doesn't share their name with the app is "Someone"), where `connection` is `"you"`, `"connected"`, `"requested"` (you asked),
   `"incoming"` (they asked) or `"none"`, and `id` matches documents' `ownerId`. It refreshes by itself. Call
   `await lineform.people.request(id)`, `accept(id)`, `decline(id)` and `disconnect(id)`; Lineform shows a short notice.
   Always include a way to stop sharing (`disconnect`).

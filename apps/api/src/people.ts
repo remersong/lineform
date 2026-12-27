@@ -5,9 +5,9 @@ import { blockedWith } from "./blocks";
 import { connectionStatuses, type ConnectionStatus } from "./connections";
 import { peopleSeen } from "./data";
 import type { Role } from "./env";
-import { ON_PROFILE, pictureUrl } from "./person";
+import { NAMELESS, ON_PROFILE, pictureUrl, SHARES_NAME } from "./person";
 
-export type Person = { id: string; name: string; role: string; isYou: boolean; connection: ConnectionStatus; mutual?: number; friend?: true; picture?: string | null };
+export type Person = { id: string; name: string; role: string; isYou: boolean; connection: ConnectionStatus; mutual?: number; friend?: true; picture?: string | null; nameHidden?: true };
 type Viewer = { app: string; env: "prod" | "preview"; sub: string; role: Role; space?: string };
 const MAX_SUGGESTIONS = 20;
 
@@ -46,18 +46,21 @@ async function friendsWithApp(db: D1Database, v: Viewer) {
  *
  * `friends` adds your Lineform friends who show this app on their profile, and marks friends (`friend`). Only the shell asks for it: apps don't learn
  * who anyone's friends are. `requestUrl` adds pictures.
+ *
+ * `forApp`: the answer goes to the app, so people who don't share their name with it are "Someone". Without it (the shell's own
+ * screens) they're marked `nameHidden`, so the shell doesn't pass the name on.
  */
-export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, manifest: Manifest | null, opts: { friends?: boolean; requestUrl?: string } = {}): Promise<Person[]> {
+export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, manifest: Manifest | null, opts: { friends?: boolean; requestUrl?: string; forApp?: boolean } = {}): Promise<Person[]> {
   const { results } = await db
     .prepare(
       v.space
-        ? `select m.account_id, a.display_name, a.email, a.picture, m.role from space_members m join accounts a on a.id = m.account_id
-           where m.space_id = ? order by m.added_at`
-        : `select m.account_id, a.display_name, a.email, a.picture, m.role from app_members m join accounts a on a.id = m.account_id
-           where m.app_id = ? order by m.added_at`,
+        ? `select m.account_id, a.display_name, a.email, a.picture, m.role, ${SHARES_NAME("?2", "m.account_id")} as shares from space_members m join accounts a on a.id = m.account_id
+           where m.space_id = ?1 order by m.added_at`
+        : `select m.account_id, a.display_name, a.email, a.picture, m.role, ${SHARES_NAME("?2", "m.account_id")} as shares from app_members m join accounts a on a.id = m.account_id
+           where m.app_id = ?1 order by m.added_at`,
     )
-    .bind(v.space ?? v.app)
-    .all<{ account_id: string; display_name: string | null; email: string; picture: string | null; role: string }>();
+    .bind(v.space ?? v.app, v.app)
+    .all<{ account_id: string; display_name: string | null; email: string; picture: string | null; role: string; shares: number }>();
   const status = await connectionStatuses(db, v.sub, results.map((r) => r.account_id), v.app);
   const blocked = v.space ? new Set<string>() : await blockedWith(db, v.sub);
   const everyone = !!v.space || rules.find === "everyone";
@@ -69,10 +72,11 @@ export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, 
     .filter((r) => !blocked.has(r.account_id) && (!seen || status[r.account_id] !== "none" || seen.has(r.account_id) || mutual.has(r.account_id)))
     .map((r) => ({
       id: r.account_id,
-      name: r.display_name?.trim() || r.email.split("@")[0]!,
+      name: opts.forApp && !r.shares ? NAMELESS : r.display_name?.trim() || r.email.split("@")[0]!,
+      ...(!opts.forApp && !r.shares && { nameHidden: true as const }),
       role: r.role,
       isYou: r.account_id === v.sub,
-      ...(opts.requestUrl && { picture: pictureUrl(opts.requestUrl, r.picture) }),
+      ...(opts.requestUrl && { picture: pictureUrl(opts.requestUrl, opts.forApp && !r.shares ? null : r.picture) }),
       connection: status[r.account_id]!,
       ...(friends?.has(r.account_id) && { friend: true as const }),
       ...(status[r.account_id] === "none" && mutual.has(r.account_id) && { mutual: mutual.get(r.account_id)! }),

@@ -45,6 +45,7 @@
 | 043 | The Mac app installs from a line in Terminal and updates itself from the site | Accepted (2026-12-26) |
 | 044 | Webhooks, scheduled jobs, secrets and logs for app servers, and servers in live previews | Accepted (2026-12-26) |
 | 045 | Writing when people act at once: conditions, increments and all-or-nothing batches; `"write": "server"`; totals in the server | Accepted (2026-12-26) |
+| 046 | Apps get your name and picture only if you say so, and ask for location and reminders themselves; nobody's email. Moderators can take down apps and close accounts. Replaces the "no prompts" half of ADR-025 for what apps get about people; what they connect to is still shown, not asked | Accepted |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -216,6 +217,8 @@ for such tokens. Errors from dev sessions aren't filed under a deployment.
   them from a separate origin (`lineform://dev-<appId>`), and polls `dev-build/status` every 1.5 s while one is on
   screen, reloading on a new build. Polling, not push, keeps it on the free plan; it only runs while a preview is
   open.
+- **App Store build (added 2026-12-26):** it doesn't contain the code that runs previews. The same row in the library opens
+  `/apps/:id/live` in Safari, which shows the same build and follows it the same way.
 
 **Consequences.** No new power: an admin could deploy any manifest anyway, and dev sessions only reach preview
 data. The web preview allows inline script, but only within its own self-contained page. A full reload on each change
@@ -621,3 +624,19 @@ serve as the version. Apps can use it too: `ifUnchanged`, and `ifMissing` for a 
 *`aggregate`* are for servers. *`"write": "server"`* refuses everyone else, the owner included, since a rule with an exception isn't one.
 **Consequences.** One way to save for apps and servers. A very busy item can answer `409 busy`. Totals in the app itself wait for a real app that
 needs them without a server. Sharing set per collection stays out: it makes every sharing rule harder to follow.
+
+### ADR-046: Asking before an app gets something about you, and taking things down
+**Context.** ADR-025 had no prompts: every app got the name, picture and email of whoever opened it, and iOS asked about location once for
+every app together. That was fine among friends. Apple's guideline 4.7.3 asks for consent in each app, and 4.7.1 for a way to report and
+remove what's harmful. We could only remove an item or a person, never an app or an account.
+**Decision.** *Name and picture:* asked the first time you open an app someone else made. It opens either way; without a yes you're "Someone"
+to the app, its server, its cards and the other people's copies of it. Lineform's own screens (people, invitations, requests to join) still
+show who you are. *Email:* never given; `lineform.user.email` stays, always empty, so saved apps don't break. *Location and reminders:* each
+app's first request asks. Answers are kept per person and app, can be changed in the app's menu, and go when you leave. The API leaves the
+name out itself, so an app can't get around a shell. *What an app connects to* is still declared and shown, not asked.
+*Taking down:* anyone can report an app; only Lineform's moderators see it. They can take an app down (nobody opens it, its server, jobs and
+invites stop; the owner can still export or delete it) or close an account (signed out everywhere, its apps down). Both can be undone. A short
+word list keeps slurs out of the names of people, apps and groups. Pictures and what's inside apps rely on reports.
+**Consequences.** One more question before a shared app opens. People already in an app keep their name there until they're asked. Apps must
+cope with a missing name, which the SDK's types always said. App tokens already handed out last up to 15 minutes after a takedown. Moderators
+judge a reported app by the report and what it connects to, since they can't open other people's apps.

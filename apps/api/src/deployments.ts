@@ -18,14 +18,16 @@ import {
 } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
-import { appForMember, requireAdmin } from "./apps";
+import { appForMember, requireAdmin, TAKEN_DOWN } from "./apps";
 import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { TEMPLATE_FILES } from "./generated/template";
-import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
+import { ApiError, conflict, forbidden, invalid, notFound, parseJson } from "./errors";
 import { DevServer, MAX_DEV_SERVER_BYTES, saveDevServer, scheduleStatements } from "./server";
+import { permissionsOf, userFor } from "./permissions";
+import { pictureUrl } from "./person";
 import { sessionSpace, type Space } from "./spaces";
 import { APP_TOKEN_TTL_SECONDS, DEV_DEPLOYMENT, signAppToken } from "./tokens";
 
@@ -311,7 +313,8 @@ async function tokenTarget(db: D1Database, app: Awaited<ReturnType<typeof appFor
 }
 
 /** In "spaces" apps the token is for one space, with the person's role there (ADR-033). */
-async function issueAppToken(secret: string, accountId: string, app: { id: string; role: Role }, env: "prod" | "preview", depId: string, space?: Space | null) {
+async function issueAppToken(secret: string, accountId: string, app: { id: string; role: Role; taken_down: string | null }, env: "prod" | "preview", depId: string, space?: Space | null) {
+  if (app.taken_down) throw forbidden(TAKEN_DOWN);
   const now = Math.floor(Date.now() / 1000);
   const claims = { sub: accountId, app: app.id, env, role: space?.role ?? app.role, dep: depId, ...(space && { space: space.id }) };
   return {
@@ -341,6 +344,9 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
     // For shells that serve the files themselves (the iPhone hub), and for checking device features.
     csp: appCsp(origin, manifest?.connects),
     capabilities: capabilitiesOf(manifest),
+    // What this person lets the app have (null: ask them), and who it may be told they are (ADR-046).
+    permissions: await permissionsOf(c.env.DB, app, account.id),
+    user: await userFor(c.env.DB, app.id, account, pictureUrl(c.req.url, account.picture)),
     ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id, space)),
   });
 });

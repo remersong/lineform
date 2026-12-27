@@ -553,6 +553,7 @@ function Outside() {
       <H>Location</H>
       <Code lang="ts">{`// "device": ["location"] in lineform.json
 const { latitude, longitude } = await lineform.location.get();`}</Code>
+      <P>The first time, {NAME} asks the person whether this app may have it. If they say no, it throws <C>permission_denied</C>, so offer a way to type a place.</P>
     </>
   );
 }

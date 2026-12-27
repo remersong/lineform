@@ -44,8 +44,10 @@ struct AppSummary: Codable, Identifiable, Hashable {
     var iconDesign: IconDesign?
     /// The live version has a library card (ADR-029).
     var hasCard: Bool?
+    /// Who made it.
+    var ownerName: String?
 
-    private enum CodingKeys: String, CodingKey { case id, slug, name, icon, color, role, liveDeploymentId, liveDeploymentNumber, capabilities, devBuild, iconDesign, hasCard }
+    private enum CodingKeys: String, CodingKey { case id, slug, name, icon, color, role, liveDeploymentId, liveDeploymentNumber, capabilities, devBuild, iconDesign, hasCard, ownerName }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -61,11 +63,13 @@ struct AppSummary: Codable, Identifiable, Hashable {
         // A design this hub doesn't understand (an older or newer format) falls back to icon + color.
         iconDesign = try? c.decodeIfPresent(IconDesign.self, forKey: .iconDesign)
         hasCard = try c.decodeIfPresent(Bool.self, forKey: .hasCard)
+        ownerName = try c.decodeIfPresent(String.self, forKey: .ownerName)
     }
 }
 
 struct DevBuildInfo: Codable, Hashable { let build: Int; let updatedAt: String }
 
+#if LIVE_PREVIEWS
 /// A live-preview build: the files themselves (base64) plus a preview-data token.
 struct DevBuildResponse: Decodable {
     struct File: Decodable { let path: String; let contentType: String; let sha256: String; let base64: String }
@@ -79,6 +83,7 @@ struct DevBuildResponse: Decodable {
 }
 
 struct DevBuildStatus: Decodable { let build: Int; let appToken: String?; let appTokenExpiresAt: String? }
+#endif
 
 struct AppsResponse: Codable { let owned: [AppSummary]; let shared: [AppSummary] }
 
@@ -97,12 +102,16 @@ struct LaunchResponse: Decodable {
     let appTokenExpiresAt: String
     /// Apps with "sharing": "groups" (ADR-034): the group this session is in.
     let space: SpaceRef?
+    let permissions: AppPermissions
+    let user: AppUser
 }
 
 struct SpaceRef: Decodable { let id: String; let name: String }
 
 struct TokenResponse: Decodable { let appToken: String; let appTokenExpiresAt: String }
+#if DEBUG
 private struct DevLogin: Decodable { let token: String }
+#endif
 /// Accepts any JSON value (for responses we only need to succeed).
 struct AnyCodable: Decodable {
     init(from decoder: Decoder) throws { _ = try? decoder.singleValueContainer() }
@@ -153,10 +162,12 @@ final class API {
     struct Methods: Decodable { let dev: Bool; let google: Bool }
     func methods() async throws -> Methods { try await send("GET", "/v1/auth/methods", timeout: 8) }
 
+    #if DEBUG
     func devLogin(email: String) async throws -> String {
         let r: DevLogin = try await send("POST", "/v1/auth/dev-login", body: ["email": email, "surface": "ios"])
         return r.token
     }
+    #endif
     func me() async throws -> Me { try await send("GET", "/v1/me") }
     func deleteAccount(email: String) async throws { let _: Empty = try await send("DELETE", "/v1/me", body: ["email": email]) }
     /// An app's code and data as a file to keep.
@@ -228,6 +239,7 @@ final class API {
         return text
     }
 
+#if LIVE_PREVIEWS
     // MARK: Live preview
     func devBuild(appId: String) async throws -> DevBuildResponse { try await send("GET", "/v1/apps/\(appId)/dev-build", timeout: 30) }
     /// Sends a preview's console lines so the desktop app and web editor can show them.
@@ -237,6 +249,7 @@ final class API {
     func devBuildStatus(appId: String, token: Bool = false) async throws -> DevBuildStatus {
         try await send("GET", "/v1/apps/\(appId)/dev-build/status\(token ? "?token=1" : "")", timeout: 5)
     }
+#endif
 
     /// Records an app error with the app's own token (fallback when the app couldn't send it itself).
     func reportError(appToken: String, message: String, stack: String?) async {

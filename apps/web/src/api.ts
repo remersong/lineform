@@ -67,6 +67,8 @@ export type App = {
   color: string | null;
   role: Role;
   liveDeploymentId: string | null;
+  /** Lineform took it down. Only its owner still sees it. */
+  takenDown?: true;
   /** Whether it may appear on people's profiles. */
   onProfiles: boolean;
   liveDeploymentNumber: number | null;
@@ -95,6 +97,8 @@ export type Deployment = {
   wasLive: boolean;
   manifest: Manifest | null;
 };
+/** What someone lets one app have (ADR-046). Null: they haven't been asked. */
+export type Permissions = { profile: boolean | null; location: boolean | null; reminders: boolean | null };
 export type Launch = {
   deployment: { id: string; number: number };
   /** Apps with "sharing": "groups" (ADR-034): the group this session is in. */
@@ -103,6 +107,9 @@ export type Launch = {
   role: Role;
   bundle: { baseUrl: string; files: FileEntry[] };
   capabilities: Capabilities;
+  permissions: Permissions;
+  /** Who the app may be told is using it. */
+  user: { id: string; displayName: string | null; picture: string | null };
   appToken: string;
   appTokenExpiresAt: string;
 };
@@ -134,9 +141,11 @@ export type AppRequest = {
   createdAt: string;
   updatedAt: string;
 };
-export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; friend?: boolean; picture?: string | null };
+export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; friend?: boolean; picture?: string | null; /** They don't share their name with this app: don't pass it on. */ nameHidden?: true };
 /** An app's server introduced you to someone, and you haven't seen it yet. */
 export type Introduction = { appId: string; app: string; id: string; name: string; at: string };
+export type ReportAction = "remove_item" | "remove_person" | "dismiss" | "take_down_app" | "close_account";
+export type TakenDown = { apps: { id: string; name: string; owner: string; at: string }[]; accounts: { id: string; name: string; at: string }[] };
 export type ReportReason = "harassment" | "inappropriate" | "spam" | "other";
 export type Report = {
   id: string;
@@ -148,7 +157,9 @@ export type Report = {
   /** The item as it was when it was reported. */
   item: { collection: string; id: string; data: Record<string, unknown> } | null;
   aboutMakers: boolean;
-  status: "open" | "item_removed" | "person_removed" | "dismissed";
+  /** About the app itself; `person` is its owner. */
+  aboutApp: boolean;
+  status: "open" | "item_removed" | "person_removed" | "dismissed" | "app_taken_down" | "account_closed";
   at: string;
   /** Only for Lineform's moderators. */
   reportedBy?: string | null;
@@ -260,6 +271,12 @@ export const api = {
   /** Live preview on the phone: replaces this person's preview build (files as base64). */
   devBuild: (appId: string, manifest: unknown, files: { path: string; base64: string }[]) =>
     req<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, { manifest, files }),
+  /** The newest build sent with Show on iPhone, for its page in Safari. */
+  latestDevBuild: (appId: string) =>
+    req<{ build: number; files: { path: string; base64: string }[]; capabilities: Launch["capabilities"]; role: App["role"]; appToken: string; appTokenExpiresAt: string }>("GET", `/v1/apps/${appId}/dev-build`),
+  devBuildStatus: (appId: string) => req<{ build: number }>("GET", `/v1/apps/${appId}/dev-build/status`),
+  devBuildToken: (appId: string) => req<{ appToken: string; appTokenExpiresAt: string }>("GET", `/v1/apps/${appId}/dev-build/status?token=1`),
+  sendConsole: (appId: string, lines: { level: ConsoleLevel; text: string; at: string }[]) => req<unknown>("POST", `/v1/apps/${appId}/dev-build/console`, { lines }),
   dataCollections: (appId: string, env: DataEnv) =>
     req<{ collections: { name: string; count: number; lastUpdated: string }[] }>("GET", `/v1/apps/${appId}/data?env=${env}`),
   dataDocs: (appId: string, env: DataEnv, collection: string, cursor?: string) =>
@@ -300,9 +317,15 @@ export const api = {
   unblock: (personId: string) => req<void>("DELETE", `/v1/blocks/${personId}`),
   report: (appId: string, body: { personId: string; reason: ReportReason; details?: string; item?: { collection: string; id: string }; spaceId?: string }) =>
     req<{ reported: true }>("POST", `/v1/apps/${appId}/reports`, body),
+  /** About the app itself: only Lineform's moderators see it. */
+  reportApp: (appId: string, body: { reason: ReportReason; details?: string }) => req<{ reported: true }>("POST", `/v1/apps/${appId}/reports`, { app: true, ...body }),
+  setPermissions: (appId: string, body: Partial<Record<keyof Permissions, boolean>>) => req<Permissions>("PATCH", `/v1/apps/${appId}/permissions`, body),
+  /** Moderators only. */
+  takenDown: () => req<TakenDown>("GET", "/v1/moderation"),
+  restore: (what: { appId: string } | { accountId: string }) => req<{ restored: true }>("POST", "/v1/moderation/restore", what),
   /** Reports waiting on you: from apps you run, or for a moderator, all of Lineform's. */
   reports: () => req<{ moderator: boolean; reports: Report[] }>("GET", "/v1/reports"),
-  answerReport: (id: string, action: "remove_item" | "remove_person" | "dismiss") => req<{ status: string }>("POST", `/v1/reports/${id}`, { action }),
+  answerReport: (id: string, action: ReportAction) => req<{ status: string }>("POST", `/v1/reports/${id}`, { action }),
   /** Stop sharing with someone in one app (being friends stays). */
   disconnectIn: (other: string, appId: string) => req<void>("DELETE", `/v1/connections/${other}/apps/${appId}`),
   setRole: (appId: string, accountId: string, role: "admin" | "member") => req<{ members: Member[] }>("PATCH", `/v1/apps/${appId}/members/${accountId}`, { role }),

@@ -15,6 +15,7 @@ import type { AppEnv, Env } from "./env";
 import { ApiError, conflict, forbidden, notFound, parseJson } from "./errors";
 import { rateLimited } from "./integrations";
 import { runServer, type ServerCode, type ServerResult, type ServerScope } from "./server-runtime";
+import { NAMELESS, SHARES_NAME } from "./person";
 import { DEV_DEPLOYMENT } from "./tokens";
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -93,14 +94,14 @@ serverRoutes.all("/:appId/*", async (c) => {
   const dev = claims.dep === DEV_DEPLOYMENT;
   const [server, account] = await Promise.all([
     dev ? devServer(c.env, claims.app, claims.sub) : serverOf(c.env, claims.app, claims.dep),
-    c.env.DB.prepare("select display_name, email from accounts where id = ?").bind(claims.sub).first<{ display_name: string | null; email: string }>(),
+    c.env.DB.prepare(`select display_name, email, ${SHARES_NAME("?2", "?1")} as shares from accounts where id = ?1`).bind(claims.sub, claims.app).first<{ display_name: string | null; email: string; shares: number }>(),
   ]);
   if (!server) throw new ApiError(404, "no_server", dev ? "This preview has no server (server/index.ts)" : "This version of the app has no server (server/index.ts)");
 
   // Pass the content headers through; never the caller's credentials or anything claiming to come from Lineform.
   const request = await innerRequest(c.req.raw, `/v1/server/${claims.app}`, /^(authorization|cookie|x-lineform-.*|host|cf-.*)$/i, {
     "x-lineform-kind": "request",
-    "x-lineform-user": JSON.stringify({ id: claims.sub, name: account?.display_name?.trim() || account?.email.split("@")[0] || "", role: claims.role }),
+    "x-lineform-user": JSON.stringify({ id: claims.sub, name: account?.shares ? account.display_name?.trim() || account.email.split("@")[0] : NAMELESS, role: claims.role }),
   });
   const scope = { appId: claims.app, env: claims.env, space: claims.space, user: claims.sub, origin: new URL(c.req.url).origin };
   const { response, error } = await callServer(c.env, c.executionCtx as ExecutionContext, server, scope, { kind: "request", name: `${c.req.method} ${new URL(request.url).pathname}`, request });
@@ -117,7 +118,7 @@ export const hookRoutes = new Hono<AppEnv>();
 hookRoutes.all("/:appId/*", async (c) => {
   const appId = c.req.param("appId");
   if (rateLimited(`hook:${appId}`)) throw new ApiError(429, "rate_limited", "Too many webhook calls to this app; try again in a minute");
-  const app = await c.env.DB.prepare("select live_deployment_id from apps where id = ?").bind(appId).first<{ live_deployment_id: string | null }>();
+  const app = await c.env.DB.prepare("select live_deployment_id from apps where id = ? and taken_down is null").bind(appId).first<{ live_deployment_id: string | null }>();
   const server = app?.live_deployment_id ? await serverOf(c.env, appId, app.live_deployment_id) : null;
   if (!server) throw notFound();
   // The sender's own authorization header stays, for the app to check. Cookies are this site's, never the sender's.
@@ -156,7 +157,7 @@ type Due = { app_id: string; name: string; cron: string; timezone: string; next_
 /** Runs the jobs that are due. Each is moved to its next time first, so two overlapping runs can't both take it. */
 export async function runDueSchedules(env: Env, ctx: ExecutionContext, now = new Date()) {
   const { results } = await env.DB.prepare(
-    "select s.*, a.live_deployment_id from app_schedules s join apps a on a.id = s.app_id where s.next_at <= ? order by s.next_at limit 50",
+    "select s.*, a.live_deployment_id from app_schedules s join apps a on a.id = s.app_id where s.next_at <= ? and a.taken_down is null order by s.next_at limit 50",
   )
     .bind(now.toISOString())
     .all<Due>();

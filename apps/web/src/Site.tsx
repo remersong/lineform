@@ -22,6 +22,7 @@ import { Link, match, navigate } from "./router";
 
 // The editor pulls in Monaco (several MB), so it loads only when opened.
 const CodeEditor = lazy(() => import("./pages/CodeEditor"));
+const LivePage = lazy(() => import("./pages/LivePage"));
 
 export default function Site({ path, account, setAccount, loadAccount }: { path: string; account: AccountType | null; setAccount: (a: AccountType | null) => void; loadAccount: () => void }) {
   const start = path === "/start" ? {} : match("/start/:ai", path);
@@ -79,6 +80,12 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
   if ((m = match("/invite/:token", path))) return <Invite by={{ token: m.token! }} />;
   if ((m = match("/join/:code", path))) return <Invite by={{ code: m.code! }} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;
+  if ((m = match("/apps/:id/live", path)))
+    return (
+      <Suspense fallback={<Spinner label="Opening the preview" />}>
+        <LivePage key={path} appId={m.id!} account={account} />
+      </Suspense>
+    );
   if ((m = match("/apps/:id", path))) return <Runner key={path} appId={m.id!} account={account} />;
   if (path === "/account")
     return (

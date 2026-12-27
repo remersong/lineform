@@ -23,7 +23,7 @@ cardRoutes.get("/", async (c) => {
     `select a.id as app_id, d.id as deployment_id, d.manifest, m.role from apps a
      join app_members m on m.app_id = a.id and m.account_id = ?
      join deployments d on d.id = a.live_deployment_id
-     where exists (select 1 from json_each(d.files_json) f where json_extract(f.value, '$.path') = ?)`,
+     where a.taken_down is null and exists (select 1 from json_each(d.files_json) f where json_extract(f.value, '$.path') = ?)`,
   )
     .bind(me, CARD_FILE)
     .all<{ app_id: string; deployment_id: string; manifest: string; role: Role }>();
@@ -43,7 +43,7 @@ cardRoutes.get("/", async (c) => {
 // ready, so it can be cached forever by deployment id.
 cardRoutes.get("/:deploymentId/card.html", async (c) => {
   const row = await c.env.DB.prepare(
-    "select 1 from deployments d join app_members m on m.app_id = d.app_id and m.account_id = ? where d.id = ? and d.status = 'ready'",
+    "select 1 from deployments d join app_members m on m.app_id = d.app_id and m.account_id = ? join apps a on a.id = d.app_id and a.taken_down is null where d.id = ? and d.status = 'ready'",
   )
     .bind(c.get("account").id, c.req.param("deploymentId"))
     .first();

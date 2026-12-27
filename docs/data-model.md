@@ -248,6 +248,15 @@ create table app_asks (id text primary key, app_id text, from_id text, to_id tex
 create table app_invitations (id text primary key, app_id text, space_id text, from_id text, to_id text, role text, connect_us integer,
   created_at text, unique (app_id, space_id, from_id, to_id));
 ```
+
+```sql
+-- migration 0021: what people let apps have, and taking things down (ADR-046)
+create table app_permissions (app_id text, account_id text, permission text,   -- 'profile', 'location' or 'reminders'
+  allowed integer, asked integer,                 -- asked 0: carried over from before, so ask the next time
+  updated_at text, primary key (app_id, account_id, permission));              -- no row: not asked yet
+-- apps gains taken_down ('app', or 'account' when its owner's account was closed) and taken_down_at; accounts gains closed_at
+-- reports gains about_app: about the app itself, with person_id its owner
+```
 Accepting, declining, cancelling and blocking delete the row. It's ignored once whoever sent it has left.
 Leaving an app (`leaveApp` in `apps/api/src/invitations.ts`) deletes the person's membership, groups with others in them, and
 connections and requests there, but not their documents.

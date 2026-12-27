@@ -16,6 +16,7 @@ import { manifestFor, requireAppToken, type DataEnv } from "./data";
 import { cors } from "hono/cors";
 import type { AppEnv } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
+import { NAMELESS, SHARES_NAME } from "./person";
 
 const Role = z.enum(["admin", "member"]);
 
@@ -162,13 +163,13 @@ appMemberRoutes.use("*", requireAppToken);
 appMemberRoutes.get("/requests", async (c) => {
   const claims = c.get("claims");
   const { results } = await c.env.DB.prepare(
-    `select r.from_id, r.to_id, r.created_at, a.display_name, a.email from connection_requests r
+    `select r.from_id, r.to_id, r.created_at, a.display_name, a.email, ${SHARES_NAME("r.app_id", "a.id")} as shares from connection_requests r
      join accounts a on a.id = case when r.from_id = ? then r.to_id else r.from_id end
      where r.app_id = ? and (r.from_id = ? or r.to_id = ?) order by r.created_at desc`,
   )
     .bind(claims.sub, claims.app, claims.sub, claims.sub)
-    .all<{ from_id: string; to_id: string; created_at: string; display_name: string | null; email: string }>();
-  const shape = (r: (typeof results)[number]) => ({ id: r.from_id === claims.sub ? r.to_id : r.from_id, name: r.display_name?.trim() || r.email.split("@")[0]!, at: r.created_at });
+    .all<{ from_id: string; to_id: string; created_at: string; display_name: string | null; email: string; shares: number }>();
+  const shape = (r: (typeof results)[number]) => ({ id: r.from_id === claims.sub ? r.to_id : r.from_id, name: r.shares ? r.display_name?.trim() || r.email.split("@")[0]! : NAMELESS, at: r.created_at });
   return c.json({ incoming: results.filter((r) => r.to_id === claims.sub).map(shape), outgoing: results.filter((r) => r.from_id === claims.sub).map(shape) });
 });
 
@@ -176,7 +177,7 @@ appMemberRoutes.get("/", async (c) => {
   const claims = c.get("claims");
   // connection: how the person using the app stands with each member ("connected", "requested", …).
   const manifest = await manifestFor(c.env.DB, claims);
-  return c.json({ members: await peopleFor(c.env.DB, claims, sharingOf(manifest), manifest, { requestUrl: c.req.url }) });
+  return c.json({ members: await peopleFor(c.env.DB, claims, sharingOf(manifest), manifest, { requestUrl: c.req.url, forApp: true }) });
 });
 
 // --- Invite links (invites.ts) ---

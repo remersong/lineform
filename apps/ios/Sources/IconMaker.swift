@@ -22,7 +22,7 @@ struct IconMakerView: View {
         self.onSaved = onSaved
         let d = app.design
         _design = State(initialValue: d)
-        let screen = UserDefaults.standard.string(forKey: "LineformScreen")?.split(separator: ":").last.map { String($0).capitalized }
+        let screen = testArgument("LineformScreen")?.split(separator: ":").last.map { String($0).capitalized }
         _tab = State(initialValue: Tab(rawValue: screen ?? "") ?? .mark)
         switch d.mark {
         case .letters: _markKind = State(initialValue: .letters)

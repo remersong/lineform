@@ -15,6 +15,7 @@ import { friendStatus, type FriendStatus } from "./friends";
 import { peopleFor } from "./people";
 import { NAME, ON_PROFILE, pictureUrl, removePicture } from "./person";
 import { randomToken } from "./tokens";
+import { assertClean } from "./words";
 
 const MAX_PICTURE = 200 * 1024;
 
@@ -36,6 +37,7 @@ meRoutes.patch("/", async (c) => {
     c.req.raw,
     z.object({ displayName: z.string().trim().min(1).max(80), about: z.string().trim().max(160).nullable(), showApps: z.boolean(), friendRequests: z.boolean() }).partial().strict(),
   );
+  assertClean(body.displayName, body.about);
   const next: Account = { ...account, ...body, about: body.about === undefined ? account.about : body.about || null };
   await c.env.DB.prepare("update accounts set display_name = ?, about = ?, show_apps = ?, friend_requests = ? where id = ?")
     .bind(next.displayName, next.about, next.showApps === null ? null : Number(next.showApps), Number(next.friendRequests), account.id)
@@ -143,6 +145,7 @@ async function findableInAnApp(db: D1Database, me: string, other: string) {
 export async function standing(db: D1Database, me: string, other: string): Promise<FriendStatus | null> {
   if (me === other) return "you";
   if (await isBlocked(db, me, other)) return null;
+  if (await db.prepare("select 1 from accounts where id = ? and closed_at is not null").bind(other).first()) return null;
   const status = await friendStatus(db, me, other);
   if (status !== "none") return status;
   const [a, b] = me < other ? [me, other] : [other, me];

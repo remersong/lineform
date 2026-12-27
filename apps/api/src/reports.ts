@@ -1,7 +1,7 @@
 // Reports (ADR-035): about someone in an app, and optionally one item of theirs. They go to the app's owner and admins,
 // who can remove the item or the person, and always to Lineform's moderators. One about the people who run the app goes
 // to the moderators only. The app's makers aren't told who reported.
-import { sharingOf } from "@lineform/contracts";
+import { capabilitiesOf, sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember } from "./apps";
@@ -56,14 +56,28 @@ appReportRoutes.post("/:appId/reports", async (c) => {
   const app = await appForMember(db, c.req.param("appId"), me);
   const body = await parseJson(
     c.req.raw,
-    z.object({
+    // About the app itself (only Lineform sees it), or about someone in it.
+    z.union([z.object({ app: z.literal(true), reason: Reason, details: Details }), z.object({
       personId: z.string().min(1).max(64),
       reason: Reason,
       details: Details,
       item: z.object({ collection: z.string().max(40), id: z.string().max(64) }).optional(),
       spaceId: z.string().max(64).optional(),
-    }),
+    })]),
   );
+  if ("app" in body) {
+    if (app.role === "owner") throw invalid("That's your app");
+    await assertNotFlooding(db, me);
+    const maker = (await db.prepare("select account_id as id from app_members where app_id = ? and role = 'owner'").bind(app.id).first<{ id: string }>())!;
+    // What the moderators judge it by, as it was: they can't open other people's apps.
+    const { connects, services } = capabilitiesOf(await liveManifest(db, app.id));
+    const copy = JSON.stringify({ name: app.name, version: app.live_number, ...(connects.length && { connectsTo: connects.join(", ") }), ...(services.length && { services: services.join(", ") }) });
+    await db
+      .prepare("insert into reports (id, app_id, reporter_id, person_id, reason, details, collection, item, about_makers, about_app) values (?, ?, ?, ?, ?, ?, 'app', ?, 1, 1)")
+      .bind(crypto.randomUUID(), app.id, me, maker.id, body.reason, body.details || null, copy)
+      .run();
+    return c.json({ reported: true }, 201);
+  }
   if (body.personId === me) throw invalid("That's you");
   const person = await db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(app.id, body.personId).first<{ role: Role }>();
   if (!person && !body.item) throw notFound("They're not in this app");
@@ -85,7 +99,7 @@ appReportRoutes.post("/:appId/reports", async (c) => {
 
 type Row = {
   id: string; app_id: string | null; app_name: string | null; space_id: string; person_id: string; person_name: string; reporter_name: string | null; reason: string; details: string | null;
-  collection: string | null; doc_id: string | null; item: string | null; about_makers: number; mine: number; status: string; platform_open: number; created_at: string;
+  collection: string | null; doc_id: string | null; item: string | null; about_makers: number; about_app: number; mine: number; status: string; platform_open: number; created_at: string;
 };
 /** Reports someone may handle, for apps they run. Bind their id twice. */
 const MINE = `(r.about_makers = 0 and r.person_id != ? and exists (select 1 from app_members m where m.app_id = r.app_id and m.account_id = ? and m.role in ('owner', 'admin')))`;
@@ -115,6 +129,7 @@ reportRoutes.get("/", async (c) => {
       details: r.details,
       item: r.item && r.collection ? { collection: r.collection, id: r.doc_id, data: JSON.parse(r.item) } : null,
       aboutMakers: !!r.about_makers,
+      aboutApp: !!r.about_app,
       status: r.status,
       at: r.created_at,
       ...(moderator && { reportedBy: r.reporter_name }),
@@ -126,10 +141,17 @@ reportRoutes.get("/", async (c) => {
 reportRoutes.post("/:id", async (c) => {
   const account = c.get("account");
   const db = c.env.DB;
-  const { action } = await parseJson(c.req.raw, z.object({ action: z.enum(["remove_item", "remove_person", "dismiss"]) }));
+  const { action } = await parseJson(c.req.raw, z.object({ action: z.enum(["remove_item", "remove_person", "dismiss", "take_down_app", "close_account"]) }));
   const moderator = isModerator(c.env, account);
   const r = await db.prepare(`${SELECT} where r.id = ? and (? = 1 or ${MINE})`).bind(account.id, account.id, c.req.param("id"), moderator ? 1 : 0, account.id, account.id).first<Row>();
   if (!r) throw notFound("No such report");
+  if (action === "take_down_app" || action === "close_account") {
+    if (!moderator) throw forbidden("Only Lineform's moderators can do that");
+    if (action === "close_account") await closeAccount(c.env, r.person_id);
+    else if (!r.app_id) throw invalid("This report isn't about an app");
+    else await takeDown(db, r.app_id);
+  }
+  if (r.about_app && (action === "remove_item" || action === "remove_person")) throw invalid("This report is about the app itself");
   if (action === "remove_item") {
     if (!r.app_id) await db.batch([...removePicture(db, r.person_id), db.prepare("update accounts set about = null where id = ?").bind(r.person_id)]);
     else if (!r.collection || !r.doc_id) throw invalid("This report isn't about an item");
@@ -142,11 +164,67 @@ reportRoutes.post("/:id", async (c) => {
     await db.prepare("insert or ignore into app_bans (app_id, account_id) values (?, ?)").bind(r.app_id, r.person_id).run();
     await leaveApp(c.env, c.executionCtx, r.app_id, r.person_id);
   }
-  const status = { remove_item: "item_removed", remove_person: "person_removed", dismiss: "dismissed" }[action];
+  const status = { remove_item: "item_removed", remove_person: "person_removed", dismiss: "dismissed", take_down_app: "app_taken_down", close_account: "account_closed" }[action];
   // An app's own answer leaves it on Lineform's list. A moderator closes it there, and dismissing it there leaves it to the app.
   await db
     .prepare("update reports set status = ?, platform_open = ? where id = ?")
     .bind(r.mine || action !== "dismiss" ? status : r.status, moderator ? 0 : r.platform_open, r.id)
     .run();
   return c.json({ status });
+});
+
+// --- Taking down apps and closing accounts (ADR-046) ---
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+/** Nobody can open it, its server and jobs stop, and its invites and profile entries go. The owner can still get a copy or delete it. */
+async function takeDown(db: D1Database, appId: string) {
+  await db.batch([
+    db.prepare(`update apps set taken_down = 'app', taken_down_at = ${NOW} where id = ?`).bind(appId),
+    db.prepare("update reports set platform_open = 0, status = 'app_taken_down' where app_id = ? and about_app = 1 and platform_open = 1").bind(appId),
+  ]);
+}
+
+/** Signs them out everywhere, for good unless it's undone, and takes down the apps they own. */
+async function closeAccount(env: Env, id: string) {
+  const db = env.DB;
+  const them = await db.prepare("select email from accounts where id = ?").bind(id).first<{ email: string }>();
+  if (them && isModerator(env, { email: them.email } as Account)) throw forbidden("They're one of Lineform's moderators");
+  await db.batch([
+    db.prepare(`update accounts set closed_at = ${NOW} where id = ?`).bind(id),
+    db.prepare("delete from sessions where account_id = ?").bind(id),
+    db.prepare(`update access_tokens set revoked_at = ${NOW} where account_id = ? and revoked_at is null`).bind(id),
+    db.prepare(`update apps set taken_down = 'account', taken_down_at = ${NOW} where owner_type = 'account' and owner_id = ? and taken_down is null`).bind(id),
+  ]);
+}
+
+export const moderationRoutes = new Hono<AppEnv>();
+moderationRoutes.use("*", requireAccount, async (c, next) => {
+  if (!isModerator(c.env, c.get("account"))) throw notFound();
+  await next();
+});
+
+/** What's been taken down or closed, so it can be undone. */
+moderationRoutes.get("/", async (c) => {
+  const [apps, accounts] = await Promise.all([
+    c.env.DB.prepare(`select a.id, a.name, a.taken_down_at as at, ${NAME("o")} as owner from apps a join accounts o on o.id = a.owner_id where a.taken_down = 'app' order by a.taken_down_at desc limit 200`).all(),
+    c.env.DB.prepare(`select a.id, ${NAME("a")} as name, a.closed_at as at from accounts a where a.closed_at is not null order by a.closed_at desc limit 200`).all(),
+  ]);
+  return c.json({ apps: apps.results, accounts: accounts.results });
+});
+
+/** Undoes a takedown or a closed account. The person signs in again; connected tools have to be connected again. */
+moderationRoutes.post("/restore", async (c) => {
+  const body = await parseJson(c.req.raw, z.union([z.object({ appId: z.string() }), z.object({ accountId: z.string() })]));
+  const db = c.env.DB;
+  if ("appId" in body) {
+    // Still down if its owner's account is closed.
+    await db.prepare("update apps set taken_down = iif((select closed_at from accounts where id = owner_id) is null, null, 'account') where id = ? and taken_down = 'app'").bind(body.appId).run();
+  } else {
+    await db.batch([
+      db.prepare("update accounts set closed_at = null where id = ?").bind(body.accountId),
+      db.prepare("update apps set taken_down = null, taken_down_at = null where owner_type = 'account' and owner_id = ? and taken_down = 'account'").bind(body.accountId),
+    ]);
+  }
+  return c.json({ restored: true });
 });

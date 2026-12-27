@@ -202,7 +202,7 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         }
-        .modifier(TestScroll(y: UserDefaults.standard.string(forKey: "LineformScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
+        .modifier(TestScroll(y: testArgument("LineformScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { topColor; Color.library }.ignoresSafeArea())
@@ -390,11 +390,25 @@ struct LibraryView: View {
         return items
     }
 
+    /// The App Store build doesn't run unfinished apps (guideline 2.5.2): the website does, in Safari. Development and team
+    /// builds run them here (docs/app-store.md).
+    #if LIVE_PREVIEWS
+    private static let previewsHere = true
+    private func openPreview(_ app: AppSummary) { Task { await host.openPreview(app, session: session) } }
+    #else
+    private static let previewsHere = false
+    private func openPreview(_ app: AppSummary) {
+        if let url = URL(string: "\(session.serverURL)/apps/\(app.id)/live") { UIApplication.shared.open(url) }
+    }
+    #endif
+
     private func previewStrip(_ list: [AppSummary]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(list) { app in
+                #if LIVE_PREVIEWS
                 PreviewCard(app: app)
-                Button { Task { await host.openPreview(app, session: session) } } label: {
+                #endif
+                Button { openPreview(app) } label: {
                     HStack(spacing: 12) {
                         IconView(design: app.design, size: 38, depth: false)
                         VStack(alignment: .leading, spacing: 2) {
@@ -403,7 +417,7 @@ struct LibraryView: View {
                         }
                         Spacer()
                         if host.opening == app.id { ProgressView() } else {
-                            Text("Try it").font(.hub(.footnote).weight(.bold)).padding(.horizontal, 14).padding(.vertical, 8)
+                            Text(Self.previewsHere ? "Try it" : "Open in Safari").font(.hub(.footnote).weight(.bold)).padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(Color.primary, in: Capsule()).foregroundStyle(Color.library)
                         }
                     }
@@ -456,7 +470,7 @@ struct LibraryView: View {
             self.error = error.localizedDescription
         }
         // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, profile:<person id>, pages, page:<name>, bottom or scroll:<points> (scroll down).
-        if let screen = UserDefaults.standard.string(forKey: "LineformScreen"), !Self.reopened {
+        if let screen = testArgument("LineformScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
             if parts[0] == "unwrap", let app { unwrapping = app }
@@ -654,6 +668,7 @@ struct TilePress: ButtonStyle {
     }
 }
 
+#if LIVE_PREVIEWS
 /// While you preview an app from the desktop app or web editor, its work-in-progress card (from that build, with test
 /// data), so you see it in the library as you write it.
 private struct PreviewCard: View {
@@ -685,6 +700,7 @@ private struct PreviewCard: View {
         }
     }
 }
+#endif
 
 /// For automated runs: scroll the library to an offset (SCREEN=scroll:<points>), to check how scrolling looks.
 private struct TestScroll: ViewModifier {

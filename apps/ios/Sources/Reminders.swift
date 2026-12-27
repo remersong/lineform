@@ -128,7 +128,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     func set(_ rule: ReminderRule, appId: String, appName: String) async throws {
         if await permission() == "undetermined" {
             // Automated runs (run.sh) can't tap Allow; provisional permission is granted without asking (quiet delivery).
-            let quiet = UserDefaults.standard.bool(forKey: "LineformProvisionalNotifications")
+            let quiet = (testArgument("LineformProvisionalNotifications") != nil)
             _ = try? await center.requestAuthorization(options: quiet ? [.alert, .sound, .provisional] : [.alert, .sound, .badge])
         }
         guard await permission() == "granted" else {

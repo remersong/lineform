@@ -35,6 +35,8 @@ struct AppPerson: Decodable, Identifiable { let id: String; let name: String; le
     /// One of your Lineform friends.
     let friend: Bool?
     let picture: String?
+    /// They don't share their name with this app: don't pass it on.
+    let nameHidden: Bool?
 }
 
 /// Who's in an app. `connections`: whether connecting means something there ("connections" apps). `connectUs`: whether sharing
@@ -748,7 +750,7 @@ private struct PeopleSheetView: View {
 
     private func pick(_ ids: [String]) {
         NativeUI.notification("success", in: nil)
-        finish(["people": ids.compactMap(person).map { ["id": $0.id, "name": $0.name] }])
+        finish(["people": ids.compactMap(person).map { ["id": $0.id, "name": $0.nameHidden == true ? "Someone" : $0.name] }])
     }
 
     private func add(_ c: Connection) async {

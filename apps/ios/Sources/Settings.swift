@@ -63,6 +63,7 @@ struct AppSettingsView: View {
     @EnvironmentObject private var state: HubState
     @Environment(\.dismiss) private var dismiss
     @State private var sharing = false
+    @State private var reporting = false
     @State private var error: String?
     /// Whether it's on your profile, and allowed on anyone's. Nil until known.
     @State private var profile: ProfileApp?
@@ -138,7 +139,13 @@ struct AppSettingsView: View {
                         }
                     }
 
+                    PermissionsSection(app: app)
+
                     SettingsGroup("Connections") { ConnectionRows(app: app, names: [:]) }
+
+                    if app.role != "owner" {
+                        SettingsGroup("Safety") { MenuRow(glyph: "flag", label: "Report \(app.name)", first: true) { reporting = true } }
+                    }
 
                     if canEdit || host.running[app.id] != nil {
                         SettingsGroup("More") {
@@ -167,6 +174,7 @@ struct AppSettingsView: View {
         }
         .background(Color.library.ignoresSafeArea())
         .hubPage()
+        .sheet(isPresented: $reporting) { ReportAppForm(app: app) }
         .task { profile = try? await session.api.profileApps().first { $0.id == app.id } }
     }
 

@@ -11,10 +11,12 @@ import { notifyPeople } from "./live";
 import { requireAppToken, type DataEnv } from "./data";
 import type { AppEnv, Role } from "./env";
 import { forbidden, notFound, parseJson } from "./errors";
+import { NAME, SHARES_NAME } from "./person";
+import { hasBadWords } from "./words";
 
 export type Space = { id: string; name: string; role: Role };
 
-const Name = z.string().trim().min(1).max(60);
+const Name = z.string().trim().min(1).max(60).refine((n) => !hasBadWords(n), "That name has a word that isn't allowed");
 
 export async function spaceRole(db: D1Database, spaceId: string, accountId: string) {
   const r = await db.prepare("select role from space_members where space_id = ? and account_id = ?").bind(spaceId, accountId).first<{ role: Role }>();
@@ -60,6 +62,19 @@ export async function spacesOf(db: D1Database, appId: string, accountId: string)
   return results;
 }
 
+const UNNAMED = "My group";
+/** The app sees group names, so it's only named after the person if they share their name with it. */
+async function ownSpaceName(db: D1Database, appId: string, accountId: string) {
+  const me = await db.prepare(`select ${NAME("a")} as name, ${SHARES_NAME("?2", "?1")} as shares from accounts a where a.id = ?1`).bind(accountId, appId).first<{ name: string; shares: number }>();
+  const first = me?.shares && me.name.split(/\s+/)[0];
+  return first ? `${first}'s` : UNNAMED;
+}
+/** Once they've said yes, the group made for them when they opened the app gets their name, unless it's been renamed. */
+export async function nameOwnSpace(db: D1Database, appId: string, accountId: string) {
+  const name = await ownSpaceName(db, appId, accountId);
+  if (name !== UNNAMED) await db.prepare("update spaces set name = ? where app_id = ? and created_by = ? and name = ?").bind(name, appId, accountId, UNNAMED).run();
+}
+
 /**
  * The space a session opens in, for "spaces" apps (null for others): the one asked for if the person is in it, else the
  * one they opened last, else a new personal space.
@@ -68,9 +83,7 @@ export async function sessionSpace(db: D1Database, appId: string, accountId: str
   if ((await appSharing(db, appId)).groups !== "spaces") return null;
   let space = requested ? await requireSpace(db, appId, requested, accountId) : (await spacesOf(db, appId, accountId))[0];
   if (!space) {
-    const me = await db.prepare("select display_name, email from accounts where id = ?").bind(accountId).first<{ display_name: string | null; email: string }>();
-    const first = (me?.display_name?.trim() || me?.email.split("@")[0] || "My").split(/\s+/)[0];
-    space = await createSpace(db, appId, accountId, `${first}'s`);
+    space = await createSpace(db, appId, accountId, await ownSpaceName(db, appId, accountId));
   }
   await db.prepare("update space_members set opened_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where space_id = ? and account_id = ?").bind(space.id, accountId).run();
   return { id: space.id, name: space.name, role: space.role };

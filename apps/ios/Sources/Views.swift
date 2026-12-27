@@ -20,7 +20,7 @@ struct SignInView: View {
                 Text(Brand.name).font(.hub(size: 38, weight: .heavy)).kerning(-1.2)
                 Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
             }
-            if methods?.google == true {
+            if offersGoogle {
                 Button {
                     Task {
                         busy = true
@@ -33,6 +33,7 @@ struct SignInView: View {
                 .buttonStyle(BrandButton())
                 .disabled(busy)
             }
+            #if DEBUG
             if methods?.dev != false {
             VStack(spacing: 12) {
                 TextField("Email", text: $email)
@@ -57,17 +58,28 @@ struct SignInView: View {
                 TextField("Server", text: $server)
                     .textFieldStyle(SignInFieldStyle()).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
+            #endif
             if let error { Text(error).font(.hub(.footnote)).foregroundStyle(.red).multilineTextAlignment(.center) }
             Spacer()
         }
         .padding(28)
         .background(Color.library.ignoresSafeArea())
         .onAppear { server = session.serverURL }
+        #if DEBUG
         // Which buttons to show depends on the server (Google in production, dev sign-in locally).
         .task(id: server) {
             try? await Task.sleep(for: .milliseconds(400))
             methods = try? await (URL(string: server).map { API(baseURL: $0, token: nil) })?.methods()
         }
+        #endif
+    }
+
+    private var offersGoogle: Bool {
+        #if DEBUG
+        methods?.google == true
+        #else
+        true
+        #endif
     }
 }
 
@@ -216,11 +228,12 @@ private struct SignInFieldStyle: TextFieldStyle {
 
 // MARK: - About an app (the library is in Library.swift)
 
-/// What an app connects to. There are no permission prompts for these (ADR-025); this is how people know.
+/// What an app gets about you, with switches (ADR-046), and what it connects to, which nobody is asked about (ADR-025).
 struct AboutView: View {
     let app: AppSummary
     let names: [String: String]
     @Environment(\.dismiss) private var dismiss
+    @State private var reporting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -234,7 +247,11 @@ struct AboutView: View {
                             Text(app.role == "owner" ? "Yours" : "Shared with you").font(.hub(size: 14)).foregroundStyle(.secondary)
                         }
                     }
+                    PermissionsSection(app: app)
                     SettingsGroup("Connections") { ConnectionRows(app: app, names: names) }
+                    if app.role != "owner" {
+                        SettingsGroup("More") { MenuRow(glyph: "flag", label: "Report \(app.name)", first: true) { reporting = true } }
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
@@ -242,6 +259,7 @@ struct AboutView: View {
         }
         .background(Color.library.ignoresSafeArea())
         .hubPage()
+        .sheet(isPresented: $reporting) { ReportAppForm(app: app) }
     }
 }
 
@@ -305,7 +323,7 @@ struct RunnerView: View {
         .overlay { AppPanel(app: app, open: $panelOpen) }
         .task {
             // For automated runs (sim screenshots): LineformAppScreen = panel | dial.
-            guard let screen = UserDefaults.standard.string(forKey: "LineformAppScreen") else { return }
+            guard let screen = testArgument("LineformAppScreen") else { return }
             try? await Task.sleep(for: .seconds(3))
             if screen == "panel" { withAnimation { panelOpen = true } }
             if screen.hasPrefix("switch:"), let target = host.cache.savedLibrary().first(where: { $0.slug == String(screen.dropFirst(7)) }) {
@@ -396,7 +414,7 @@ struct AccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var inviteLink = ""
     @State private var hexField = ""
-    @State private var deleting = UserDefaults.standard.string(forKey: "LineformScreen") == "account:delete"
+    @State private var deleting = testArgument("LineformScreen") == "account:delete"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -407,7 +425,9 @@ struct AccountView: View {
                     SettingsGroup("Signed in as") {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(session.me?.email ?? "…").font(.hub(size: 16, weight: .medium))
+                            #if DEBUG
                             Text(session.serverURL).font(.hub(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                            #endif
                         }
                         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
                     }

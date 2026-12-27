@@ -462,6 +462,9 @@ export function People() {
         ]}
       />
 
+      <H>Names and pictures</H>
+      <P>The first time someone opens an app another person made, {NAME} asks whether to share their name and picture with it. If they say no, <C>lineform.user.displayName</C> is null, and they're “Someone” in <C>lineform.members()</C> and on your server. They can change it in the app's menu. Apps never get email addresses.</P>
+
       <H>Blocking and reporting</H>
       <P>Both are in every app already, in {NAME}'s people screen. To put a Report button on a post, open the same screen from your app:</P>
       <Code lang="src/App.tsx">{`await lineform.people.report(post.ownerId, { collection: "posts", id: post.id });`}</Code>
@@ -470,7 +473,7 @@ export function People() {
           <><b>Blocking</b> covers all of {NAME}. Neither person sees what the other shares, or can find, ask or message them. Your queries leave it out for you, and the blocked person isn't told.</>,
           <><b>Groups are different.</b> What a group shares stays visible to everyone in it, so a chore list doesn't get holes. Someone who wants out leaves the group.</>,
           <><b>Reports</b> go to you and your app's admins, on your Requests page, with a copy of the item. You can remove the item, remove the person or dismiss it. You aren't told who sent it.</>,
-          <><b>{NAME} sees every report too.</b> One about you or your admins goes only to {NAME}.</>,
+          <><b>{NAME} sees every report too.</b> One about you or your admins goes only to {NAME}, and so does one about the app itself, from its menu.</>,
         ]}
       />
       <P>If your server uses its own rules, <C>ctx.people.blocked(id)</C> lists the people to keep apart from someone. <C>ctx.data.as(id)</C> already does it.</P>

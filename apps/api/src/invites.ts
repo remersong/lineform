@@ -92,7 +92,7 @@ export async function findInvite(db: D1Database, by: { token: string } | { code:
          a.name, a.icon, a.color, o.display_name as owner_name, o.email as owner_email
        from invites i join apps a on a.id = i.app_id left join spaces s on s.id = i.space_id
        join app_members m on m.app_id = a.id and m.role = 'owner' join accounts o on o.id = m.account_id
-       where ${"token" in by ? "i.token_hash" : "i.code_hash"} = ?`,
+       where ${"token" in by ? "i.token_hash" : "i.code_hash"} = ? and a.taken_down is null`,
     )
     .bind(hash)
     .first<InviteRow>();

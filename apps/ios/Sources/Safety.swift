@@ -26,6 +26,8 @@ struct Report: Decodable, Identifiable {
     let details: String?
     let item: Item?
     let aboutMakers: Bool
+    /// About the app itself; `person` is its owner.
+    let aboutApp: Bool?
     let status: String
     let at: String
     let reportedBy: String?
@@ -68,10 +70,10 @@ extension API {
         if let spaceId { body["spaceId"] = spaceId }
         let _: AnyCodable = try await send("POST", "/v1/apps/\(appId)/reports", body: body)
     }
-    func reports() async throws -> [Report] {
-        struct R: Decodable { let reports: [Report] }
+    func reports() async throws -> (moderator: Bool, reports: [Report]) {
+        struct R: Decodable { let moderator: Bool; let reports: [Report] }
         let r: R = try await send("GET", "/v1/reports")
-        return r.reports
+        return (r.moderator, r.reports)
     }
     func answer(_ r: Report, _ action: String) async throws { let _: AnyCodable = try await send("POST", "/v1/reports/\(r.id)", body: ["action": action]) }
 }
@@ -109,6 +111,41 @@ private func wideButton(_ label: String, color: Color, _ act: @escaping () async
     .buttonStyle(.plain)
 }
 
+/// What's wrong, in one of four reasons and words of your own.
+struct ReportFields: View {
+    let accent: Color
+    let note: String
+    let send: (_ reason: String, _ details: String) async -> Void
+    @State private var reason: String?
+    @State private var details = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What's wrong?").font(.hub(size: 16, weight: .semibold))
+            ForEach(reportReasons, id: \.id) { r in
+                Button { reason = r.id; NativeUI.selection(in: nil) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: reason == r.id ? "largecircle.fill.circle" : "circle").font(.system(size: 20)).foregroundStyle(reason == r.id ? accent : Color.primary.opacity(0.25))
+                        Text(r.label).font(.hub(size: 15.5)).foregroundStyle(Color.primary)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(reason == r.id ? .isSelected : [])
+            }
+            TextField("More, if you like", text: $details, axis: .vertical).font(.hub(size: 15.5)).lineLimit(2...5)
+                .padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            wideButton("Send report", color: accent) {
+                guard let reason else { return }
+                await send(reason, details.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            .opacity(reason == nil ? 0.4 : 1).disabled(reason == nil)
+            Text(note).font(.hub(size: 13)).foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// Report someone (and what of theirs), or block them. Without an app it's their profile.
 struct ReportForm: View {
     let api: API
@@ -120,8 +157,6 @@ struct ReportForm: View {
     let item: ReportedItem?
     let accent: Color
     let setReply: ([String: Any]) -> Void
-    @State private var reason: String?
-    @State private var details = ""
     @State private var reported = false
     @State private var blocked = false
     @State private var busy = false
@@ -134,33 +169,13 @@ struct ReportForm: View {
                 if reported {
                     Label("Report sent. Thanks.", systemImage: "checkmark").font(.hub(size: 16, weight: .semibold))
                 } else {
-                    Text("What's wrong?").font(.hub(size: 16, weight: .semibold))
-                    ForEach(reportReasons, id: \.id) { r in
-                        Button { reason = r.id; NativeUI.selection(in: nil) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: reason == r.id ? "largecircle.fill.circle" : "circle").font(.system(size: 20)).foregroundStyle(reason == r.id ? accent : Color.primary.opacity(0.25))
-                                Text(r.label).font(.hub(size: 15.5)).foregroundStyle(Color.primary)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(minHeight: 30).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(reason == r.id ? .isSelected : [])
-                    }
-                    TextField("More, if you like", text: $details, axis: .vertical).font(.hub(size: 15.5)).lineLimit(2...5)
-                        .padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    wideButton("Send report", color: accent) {
-                        guard let reason else { return }
-                        let more = details.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ReportFields(accent: accent, note: appId == nil ? "It goes to \(Brand.name), with a copy of their profile. They aren't told." : "It goes to the people who run \(appName), without your name\(item == nil ? "" : " and with a copy of what you're reporting"), and to \(Brand.name). If it's about one of them, only \(Brand.name) sees it.") { reason, more in
                         await run {
                             if let appId { try await api.report(personId, item: item, reason: reason, details: more, appId: appId, spaceId: space?.id) }
                             else { try await api.reportProfile(personId, reason: reason, details: more) }
                             reported = true
                         }
                     }
-                    .opacity(reason == nil ? 0.4 : 1).disabled(reason == nil)
-                    Text(appId == nil ? "It goes to \(Brand.name), with a copy of their profile. They aren't told." : "It goes to the people who run \(appName), without your name\(item == nil ? "" : " and with a copy of what you're reporting"), and to \(Brand.name). If it's about one of them, only \(Brand.name) sees it.")
-                        .font(.hub(size: 13)).foregroundStyle(.secondary)
                 }
             }
             .safetyCard()
@@ -235,6 +250,9 @@ struct ReportsSection: View {
     @State private var reports: [Report] = []
     @State private var error: String?
     @State private var removing: Report?
+    @State private var moderator = false
+    /// A moderator about to take an app down or close an account.
+    @State private var closing: (report: Report, action: String)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -252,28 +270,43 @@ struct ReportsSection: View {
         .alert("Remove \(removing?.person.name ?? "") from \(removing?.app?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { r in
             Button("Remove", role: .destructive) { Task { await act(r, "remove_person") } }
         } message: { _ in Text("Invite links won't let them back in. You can add them again yourself.") }
+        .alert(closing?.action == "close_account" ? "Close \(closing?.report.person.name ?? "")'s account?" : "Take down \(closing?.report.app?.name ?? "")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } })) {
+            Button(closing?.action == "close_account" ? "Close account" : "Take down", role: .destructive) { if let c = closing { Task { await act(c.report, c.action) } } }
+        } message: { Text(closing?.action == "close_account" ? "They're signed out everywhere and every app they own goes down. You can undo it on the website." : "Nobody will be able to open it. You can undo it on the website.") }
     }
 
     private func row(_ r: Report) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(r.person.name)\(r.app.map { " in \($0.name)" } ?? "'s profile"): \((reportReasons.first { $0.id == r.reason }?.label ?? r.reason).lowercased())").font(.hub(size: 16, weight: .semibold))
+            Text("\(about(r)): \((reportReasons.first { $0.id == r.reason }?.label ?? r.reason).lowercased())").font(.hub(size: 16, weight: .semibold))
             if let details = r.details { Text("“\(details)”").font(.hub(size: 15)) }
             if let item = r.item {
                 Text(item.data.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.text)" }.joined(separator: "\n"))
                     .font(.hub(size: 13)).lineLimit(8).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            Text([ago(r.at), r.app == nil ? "" : r.item.map { "from \($0.collection)" } ?? "", r.reportedBy.map { "sent by \($0)" } ?? "", r.aboutMakers ? "about someone who runs the app" : "", handled(r.status)]
+            Text([ago(r.at), r.app == nil || r.aboutApp == true ? "" : r.item.map { "from \($0.collection)" } ?? "", r.reportedBy.map { "sent by \($0)" } ?? "", r.aboutMakers && r.aboutApp != true ? "about someone who runs the app" : "", handled(r.status)]
                 .filter { !$0.isEmpty }.joined(separator: " · ")).font(.hub(size: 13)).foregroundStyle(.secondary)
             HStack(spacing: 18) {
-                if r.item != nil, r.status != "item_removed" { Button(r.app == nil ? "Clear their picture and about line" : "Remove the item") { Task { await act(r, "remove_item") } }.foregroundStyle(.red) }
-                if r.app != nil, r.status != "person_removed" { Button("Remove them") { removing = r }.foregroundStyle(.red) }
+                if r.item != nil, r.aboutApp != true, r.status != "item_removed" { Button(r.app == nil ? "Clear their picture and about line" : "Remove the item") { Task { await act(r, "remove_item") } }.foregroundStyle(.red) }
+                if r.app != nil, r.aboutApp != true, r.status != "person_removed" { Button("Remove them") { removing = r }.foregroundStyle(.red) }
                 Button("Dismiss") { Task { await act(r, "dismiss") } }.foregroundStyle(.secondary)
             }
             .font(.hub(size: 14, weight: .semibold)).buttonStyle(.plain).frame(minHeight: 34)
+            if moderator {
+                HStack(spacing: 18) {
+                    if r.app != nil { Button("Take down the app") { closing = (r, "take_down_app") } }
+                    Button("Close \(r.person.name)'s account") { closing = (r, "close_account") }
+                }
+                .foregroundStyle(.red).font(.hub(size: 14, weight: .semibold)).buttonStyle(.plain).frame(minHeight: 34)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
+    }
+
+    private func about(_ r: Report) -> String {
+        guard let app = r.app else { return "\(r.person.name)'s profile" }
+        return r.aboutApp == true ? "\(app.name), by \(r.person.name)" : "\(r.person.name) in \(app.name)"
     }
 
     private func handled(_ status: String) -> String {
@@ -286,7 +319,7 @@ struct ReportsSection: View {
     }
 
     private func load() async {
-        do { reports = try await session.api.reports() } catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do { (moderator, reports) = try await session.api.reports() } catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
 
     private func act(_ r: Report, _ action: String) async {

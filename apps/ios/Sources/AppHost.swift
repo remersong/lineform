@@ -164,11 +164,17 @@ final class AppHost: ObservableObject {
         var bridge: AppBridge?
         var offline = false
         do {
-            let launch = try await session.api.launch(appId: app.id)
+            var launch = try await session.api.launch(appId: app.id)
+            // Asked once per app, before any of it runs. The new answer changes what the launch says about them.
+            if launch.permissions.profile == nil, let share = await Ask.profile(app: app, me: session.me) {
+                try await session.api.setPermission("profile", share, appId: app.id)
+                launch = try await session.api.launch(appId: app.id)
+            }
             let cached = try await cache.install(appId: app.id, launch: launch, apiUrl: apiUrl, api: session.api)
-            bridge = AppBridge(appId: app.id, appName: app.name, role: launch.role, deploymentNumber: cached.number, user: session.me,
+            bridge = AppBridge(appId: app.id, appName: app.name, role: launch.role, deploymentNumber: cached.number, user: launch.user,
                                apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: launch.appToken, expiresAt: launch.appTokenExpiresAt)
             bridge?.space = launch.space
+            bridge?.permissions = launch.permissions
             bridge?.accent = app.design.fill.main
         } catch is CancellationError {
             return
@@ -179,8 +185,12 @@ final class AppHost: ObservableObject {
                 return
             }
             offline = true
-            bridge = AppBridge(appId: app.id, appName: app.name, role: app.role, deploymentNumber: cached.number, user: session.me,
+            bridge = AppBridge(appId: app.id, appName: app.name, role: app.role, deploymentNumber: cached.number, user: session.me.map { me in
+                let shares = app.role == "owner" || cached.permissions?.profile == true
+                return AppUser(id: me.id, displayName: shares ? me.displayName : nil, picture: shares ? me.picture : nil)
+            },
                                apiUrl: apiUrl, device: cached.capabilities?.device ?? [], api: session.api, token: "", expiresAt: "1970-01-01T00:00:00Z")
+            bridge?.permissions = cached.permissions ?? AppPermissions()
         } catch {
             openError = error.localizedDescription
             return
@@ -224,6 +234,7 @@ final class AppHost: ObservableObject {
         return runningApp
     }
 
+#if LIVE_PREVIEWS
     // MARK: Live preview (builds sent from the desktop app or web editor; preview data only)
 
     private var watchers: [String: Task<Void, Never>] = [:]
@@ -242,7 +253,7 @@ final class AppHost: ObservableObject {
         do {
             let build = try await session.api.devBuild(appId: app.id)
             _ = try cache.installDev(appId: app.id, build: build, apiUrl: session.serverURL)
-            let bridge = AppBridge(appId: app.id, appName: app.name, role: build.role, deploymentNumber: build.build, user: session.me,
+            let bridge = AppBridge(appId: app.id, appName: app.name, role: build.role, deploymentNumber: build.build, user: session.me.map { AppUser(id: $0.id, displayName: $0.displayName, picture: $0.picture) },
                                    apiUrl: session.serverURL, device: build.capabilities?.device ?? [], api: session.api,
                                    token: build.appToken, expiresAt: build.appTokenExpiresAt)
             bridge.env = "preview"
@@ -289,6 +300,7 @@ final class AppHost: ObservableObject {
             }
         }
     }
+#endif
 
     /// Accepts an invite (a link like …/invite/<token> or lineform://invite/<token>) and opens the app.
     func join(link: String, session: Session) async {
@@ -328,14 +340,21 @@ final class AppHost: ObservableObject {
     }
 
     func reload(_ app: RunningApp, session: Session) async {
+        #if LIVE_PREVIEWS
         let preview = app.previewBuild != nil
         close(app)
-        if preview { await openPreview(app.summary, session: session) } else { await open(app.summary, session: session) }
+        if preview { return await openPreview(app.summary, session: session) }
+        #else
+        close(app)
+        #endif
+        await open(app.summary, session: session)
     }
 
     /// Stops an app (frees its web view).
     func close(_ app: RunningApp) {
+        #if LIVE_PREVIEWS
         watchers.removeValue(forKey: app.id)?.cancel()
+        #endif
         app.webView.configuration.userContentController.removeScriptMessageHandler(forName: "lineform")
         running[app.id] = nil
         if presented?.id == app.id { presented = nil }

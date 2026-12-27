@@ -45,7 +45,8 @@ allows only the shell origins in config.
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
-| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
+| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, permissions, user: { id, displayName, picture }, appToken, appTokenExpiresAt }`. `user` is who the app may be told is using it. If `permissions.profile` is null, ask before starting the app, save the answer, and launch again. `403` if Lineform took it down. `409` if the version isn't `ready` |
+| `GET`, `PATCH /v1/apps/:appId/permissions` | What you let this app have (ADR-046): `{ profile, location, reminders }`, each true, false or null (not asked yet). `profile` is your name and picture, always true for the app's owner. PATCH takes any of them as booleans |
 | `POST /v1/apps/:appId/dev-token` | `{ manifest, server? }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after lineform.json changes. `server`: the preview's built server code, null for none, left out to keep what it had |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
@@ -132,7 +133,7 @@ Apps carry `capabilities: { connects, services, reads, device }` from their live
 
 ## Members, for apps (app token)
 `GET /v1/members` → `{ members: [{ id, name, role, isYou, picture, connection, mutual? }] }`: the people the caller can see in the token's app or group (see "Finding people"). `name` is the display
-name, or the part of the email before the @; emails aren't returned. SDK: `lineform.members()`, `useMembers()`.
+name, or the part of the email before the @; emails aren't returned. Someone who doesn't share their name with the app is "Someone", with no picture (ADR-046). SDK: `lineform.members()`, `useMembers()`.
 
 ## Errors (app token)
 `POST /v1/errors` with `{ message, stack?, context? }` → `202`. Rate limit (30/min per app per user) is planned, not yet enforced.
@@ -288,10 +289,15 @@ Friends are for all of Lineform, need both people, and don't open anyone's data 
 | `GET /v1/blocks` | who you've blocked: `{ blocked: [{ id, name, at }] }` |
 | `POST /v1/blocks` | `{ personId }`, someone you share an app with, know or were asked by (`404` otherwise) → `{ blocked: true }`. Ends every connection and request between you, in every app |
 | `DELETE /v1/blocks/:id` | → `204`. Doesn't reconnect you |
-| `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `other`. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
-| `GET /v1/reports` | open reports from apps you run, except about people who run them: `{ moderator, reports: [{ id, app, person, reason, details, item, aboutMakers, status, at }] }`. Moderators get every report Lineform hasn't closed, with `reportedBy` |
+| `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `other`. `{ app: true, reason, details? }` reports the app itself, and only moderators see it. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
+| `GET /v1/reports` | open reports from apps you run, except about people who run them: `{ moderator, reports: [{ id, app, person, reason, details, item, aboutMakers, aboutApp, status, at }] }`. Moderators get every report Lineform hasn't closed, with `reportedBy` |
 | `POST /v1/profiles/:id/reports` | `{ reason, details? }` → `{ reported: true }`. About a profile, so only moderators see it: `app` is null, `item` is a copy of the profile, and `remove_item` clears the picture and `about` |
-| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); accepting an invitation from the owner or an admin lets them back in |
+| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); accepting an invitation from the owner or an admin lets them back in. Moderators also have `take_down_app` and `close_account` |
+| `GET /v1/moderation` | moderators (`404` for others) → `{ apps: [{ id, name, owner, at }], accounts: [{ id, name, at }] }`: what's been taken down or closed |
+| `POST /v1/moderation/restore` | moderators: `{ appId }` or `{ accountId }` → `{ restored: true }` |
+
+A taken-down app answers `403` to everyone in it, except that its owner can still read, export and delete it (`takenDown: true`). Signing in
+to a closed account answers `403`. Names of people, apps and groups with a word on the list in `src/words.ts` answer `400`.
 
 Moderators are the accounts whose emails are in the `MODERATORS` secret (docs/deploy.md).
 

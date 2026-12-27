@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Account, AppEnv } from "./env";
 import { forbidden, notFound, parseJson, unauthorized } from "./errors";
 import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
+import { hasBadWords } from "./words";
 
 export const SESSION_COOKIE = "lf_session";
 
@@ -67,7 +68,11 @@ export const requireAccount: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** Closed by Lineform's moderators (ADR-046). */
+export const isClosed = async (db: D1Database, accountId: string) => !!(await db.prepare("select 1 from accounts where id = ? and closed_at is not null").bind(accountId).first());
+
 export async function createSession(db: D1Database, accountId: string, surface: "web" | "ios" | "cli") {
+  if (await isClosed(db, accountId)) throw forbidden("Lineform closed this account");
   const token = randomToken(SESSION_PREFIX);
   const expires = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
   await db
@@ -84,7 +89,7 @@ export async function findOrCreateAccount(db: D1Database, email: string, display
   const id = crypto.randomUUID();
   await db
     .prepare("insert into accounts (id, email, display_name) values (?, ?, ?)")
-    .bind(id, normalized, displayName ?? null)
+    .bind(id, normalized, displayName && !hasBadWords(displayName) ? displayName : null)
     .run();
   return id;
 }

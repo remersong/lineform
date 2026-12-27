@@ -105,7 +105,7 @@ export function Manage({ appId }: { appId: string }) {
       title={app.name}
       back="/"
       actions={
-        app.liveDeploymentId && (
+        app.liveDeploymentId && !app.takenDown && (
           <button className={buttonClass} onClick={() => navigate(`/apps/${appId}`)}>
             <Play className="size-4" /> Open
           </button>
@@ -114,6 +114,11 @@ export function Manage({ appId }: { appId: string }) {
     >
       <div className="space-y-10">
         {error && <Notice tone="error">{error}</Notice>}
+        {app.takenDown && (
+          <Notice tone="error">
+            {NAME} took this app down for breaking the <a href="/terms" className="font-medium underline">terms</a>, so nobody can open it. You can still download a copy or delete it. If you think it's a mistake, write to the address in the terms.
+          </Notice>
+        )}
 
         <section className="space-y-4">
           <div className="flex items-center justify-between">

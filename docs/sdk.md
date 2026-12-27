@@ -78,7 +78,7 @@ import { lineform } from "@lineform/sdk";
 await lineform.ready();                         // resolves after the shell's `init`. Data, server and service calls wait by themselves
 
 // Context
-lineform.user;        // { id, displayName, email, picture }: picture is an address for an <img>, or null
+lineform.user;        // { id, displayName, picture }: name and picture are null if the person doesn't share them with this app (ADR-046)
 lineform.app;         // { id, name, role: 'owner'|'admin'|'member', env: 'prod'|'preview', deploymentNumber }
 lineform.surface;     // 'ios' | 'web'
 
@@ -232,11 +232,11 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `theme.changed` | shell → app | `{ theme }` | |
 | `shell.home` | app → shell | none | |
 | `shell.setTitle` | app → shell | `{ title }` | |
-| `reminders.set` | app → shell | reminder rule (above) | Reply: `{ ok }`, or an error if the user denied notification permission |
+| `reminders.set` | app → shell | reminder rule (above) | Reply: `{ ok }`, or `permission_denied` if the person said no, to this app or to notifications |
 | `reminders.markDone` | app → shell | `{ id, date? }` | `date` defaults to today |
 | `reminders.remove` | app → shell | `{ id }` | |
 | `reminders.list` | app → shell | none | Reply: `{ supported, permission, reminders }` |
-| `device.location` | app → shell | none | Reply: `{ latitude, longitude, accuracy }`; needs `"device": ["location"]` |
+| `device.location` | app → shell | none | Reply: `{ latitude, longitude, accuracy }`; needs `"device": ["location"]`. The shell asks the first time, for this app (ADR-046) |
 | `haptics.impact` | app → shell | `{ style: 'light'|'medium'|'heavy'|'soft'|'rigid' }` | No reply. iPhone: UIKit haptics. Web: Android vibrate, else nothing |
 | `haptics.notification` | app → shell | `{ type: 'success'|'warning'|'error' }` | No reply |
 | `haptics.selection` | app → shell | none | No reply |

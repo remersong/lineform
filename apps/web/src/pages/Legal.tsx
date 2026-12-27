@@ -12,10 +12,14 @@ const PRIVACY: [string, ReactNode][] = [
     <p>What you give us: your profile and picture, your friends and connections, the apps you make with every saved version, and what you add in apps.</p>
     <p>What happens in the background: when you signed in, and errors apps run into, with the account they happened to.</p>
   </>],
+  ["What apps get about you", <>
+    <p>The first time you open an app someone else made, we ask whether to share your name and picture with it. It opens either way. An app also has to ask before it gets your location or sends you reminders. You can change your answers in the app's menu.</p>
+    <p>Apps never get your email address from us.</p>
+  </>],
   ["Who can see what you add to an app", <>
     <p>Each app decides which of the people in it see what you add. Some things are shared, and some are shown only to you.</p>
     <p><strong>The person who runs an app, and any admins they choose, can read everything saved in it</strong>, including what the app shows only to you. They also see your email address. Join apps from people you trust.</p>
-    <p>If you report someone, we get a copy of what you reported. For most reports, so do the app's owner and admins.</p>
+    <p>If you report someone, we get a copy of what you reported. For most reports about a person, so do the app's owner and admins. Reports about an app itself come only to us.</p>
   </>],
   ["Where it goes", <>
     <p>{NAME} runs on Cloudflare, which stores the data for us. Google handles signing in. We don't sell your data, show ads or use tracking.</p>
@@ -38,7 +42,8 @@ const TERMS: [string, ReactNode][] = [
   </>],
   ["What isn't allowed", <>
     <p>Breaking the law, harassing people, sexual content involving minors, pretending to be someone else, collecting passwords or payment details, spreading malware, sending spam, or trying to get into data that isn't yours.</p>
-    <p>We can remove an app or close an account that does any of this. You can report a person from inside any app they're in.</p>
+    <p>We can take down an app or close an account that does any of this. You can report an app from its menu, and a person from the app's people screen. We look at every report, the most serious first.</p>
+    <p>If your app or account was taken down and you think that's a mistake, write to us at the address below.</p>
   </>],
   ["What to expect from us", <>
     <p>{NAME} is new, free and run by a very small team. It can change, break or stop, and it comes without a warranty. Keep your own copy of anything you can't lose.</p>

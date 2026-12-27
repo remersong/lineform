@@ -12,7 +12,10 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     let appName: String
     let role: String
     var deploymentNumber: Int
-    let user: Me?
+    let user: AppUser?
+    /// What the person lets this app have (ADR-046). Previews don't save the answers.
+    var permissions = AppPermissions()
+    private var asking: Task<Bool, Never>?
     let apiUrl: String
     /// Device features the app declared in lineform.json; anything else is refused.
     let device: [String]
@@ -37,7 +40,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var onAppError: (String) -> Void = { _ in }
     var onConsole: (_ level: String, _ text: String) -> Void = { _, _ in }
 
-    init(appId: String, appName: String, role: String, deploymentNumber: Int, user: Me?, apiUrl: String, device: [String], api: API, token: String, expiresAt: String) {
+    init(appId: String, appName: String, role: String, deploymentNumber: Int, user: AppUser?, apiUrl: String, device: [String], api: API, token: String, expiresAt: String) {
         self.appId = appId
         self.appName = appName
         self.role = role
@@ -96,6 +99,9 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 return
             }
             Task {
+                guard await may(\.location, "location", "Let \(appName) use your location?") else {
+                    return reply(to: id, ["error": ["code": "permission_denied", "message": "Location is off for \(appName). It can be turned on in the app's settings."]])
+                }
                 do {
                     let l = try await locator.current()
                     reply(to: id, ["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude, "accuracy": l.horizontalAccuracy])
@@ -214,6 +220,9 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                 return reply(to: id, ["error": ["code": "invalid", "message": "That reminder rule isn't valid (see docs/sdk.md)"]])
             }
             Task {
+                guard await may(\.reminders, "reminders", "Let \(appName) send you reminders?") else {
+                    return reply(to: id, ["error": ["code": "permission_denied", "message": "Reminders are off for \(appName). They can be turned on in the app's settings."]])
+                }
                 do {
                     try await Reminders.shared.set(rule, appId: appId, appName: appName)
                     reply(to: id, ["ok": true])
@@ -239,14 +248,31 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// Whether the person lets this app do something, asking the first time. One question at a time.
+    private func may(_ key: WritableKeyPath<AppPermissions, Bool?>, _ name: String, _ question: String) async -> Bool {
+        if let asking { _ = await asking.value }
+        if let known = permissions[keyPath: key] { return known }
+        let task = Task { () -> Bool in
+            guard let answer = await Ask.permission(question, "You can change this later in the app's settings.", yes: "Allow", no: "Don't allow") else { return false }
+            permissions[keyPath: key] = answer
+            if env == "prod" { _ = try? await api.setPermission(name, answer, appId: appId) }
+            return answer
+        }
+        asking = task
+        defer { asking = nil }
+        return await task.value
+    }
+
     private func initPayload() -> [String: Any] {
         let insets = webView?.safeAreaInsets ?? .zero
         let dark = webView?.traitCollection.userInterfaceStyle == .dark
+        // No email: apps aren't given addresses (ADR-046).
+        let who: [String: Any] = ["id": user?.id ?? "", "displayName": user?.displayName ?? NSNull(), "email": "", "picture": user?.picture ?? NSNull()]
         return [
             "token": appToken,
             "tokenExpiresAt": tokenExpiresAt,
             "apiUrl": apiUrl,
-            "user": ["id": user?.id ?? "", "displayName": user?.displayName as Any, "email": user?.email ?? "", "picture": user?.picture ?? NSNull()],
+            "user": who,
             "app": ["id": appId, "name": appName, "role": role, "env": env, "deploymentNumber": deploymentNumber],
             "surface": "ios",
             "theme": dark ? "dark" : "light",
