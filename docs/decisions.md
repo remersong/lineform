@@ -8,7 +8,7 @@
 | 003 | External agents (Claude Code, Claude.ai via MCP) are the IDE; no browser IDE | Accepted |
 | 004 | Hosting: Cloudflare Workers + R2 + Queues; Supabase Postgres + Auth | Superseded by 016 for the $0 phase |
 | 005 | App data: document API over one shared table of JSON documents, isolated by `app_id` + `env` | Accepted (D1/SQLite JSON in the $0 phase, per 016; Postgres JSONB later) |
-| 006 | Builds happen on the server from source; one template, dependency allowlist | One template and allowlist still apply. Where builds run is superseded by 017 for the $0 phase |
+| 006 | Builds happen on the server from source; one template, dependency allowlist | One template still applies. The allowlist is superseded by 042, and where builds run by 017 for the $0 phase |
 | 007 | No service workers; the iOS hub caches bundles and serves them through `WKURLSchemeHandler` | Accepted (S1 passed on simulator; device check pending) |
 | 008 | Web app isolation: opaque-origin sandboxed iframes now, per-app subdomains on our own domain later | Accepted |
 | 009 | Apps can't call external APIs (CSP `connect-src` = API only) | Superseded by 025 |
@@ -41,6 +41,7 @@
 | 039 | Deleting your account deletes your apps for everyone in them, after offering a copy. Nothing is kept | Accepted (2026-12-26) |
 | 040 | Making apps with AI: our walkthrough teaches the person; the AI gets facts, tools that show it its own errors, and four rules | Accepted (2026-12-26) |
 | 041 | One name everywhere: Lineform replaces the working name in code, files and packages, with nothing kept for the old one | Accepted (2026-12-26) |
+| 042 | npm packages in apps: any package works, fetched and bundled on the developer's device, with exact versions locked in `lineform.lock.json`. What comes with Lineform is a default, not a limit. Cards and servers keep their short lists (supersedes ADR-006's allowlist; changes ADR-027's rule for apps) | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -71,7 +72,7 @@ heavy app can later move to a dedicated schema.
 **Context.** Claude.ai can't run a local build. We want deploys from a phone chat.
 **Decision.** Every deploy uploads source, and the platform builds it. One template with pinned dependencies.
 **Consequences.** Builds are deterministic and auditable, and the source of every deployment is stored. Users
-can't add arbitrary npm packages. The allowlist grows on request.
+can't add arbitrary npm packages. The allowlist grows on request. (Superseded by ADR-042: they can.)
 
 ### ADR-007: No service workers
 **Context.** Service workers in `WKWebView` need App-Bound Domains (max 10), which doesn't scale to per-app
@@ -285,7 +286,8 @@ e.g. Capacitor Swift snippets), or reimplemented from their ideas (Ionic's swipe
   shell at `/third-party-notices.txt` and linked from Account on web and iPhone. App bundles keep libraries' license
   comments (`legalComments: "eof"`).
 - **Pinning:** libraries bundled into apps (the builder's snapshot) use exact versions; the lockfile pins the rest.
-  Every library added to the app allowlist ships in every app, so additions need a size and license check.
+  Every library added to the app allowlist ships in every app, so additions need a size and license check. (ADR-042: packages developers add to their own apps are
+  their choice, and this policy doesn't cover them.)
 **Consequences.** Regenerate the notices when dependencies change (CI could later fail if they're stale). Copied
 code keeps its original license header.
 
@@ -565,6 +567,27 @@ new app added files with it. There were ten apps, all ours, and the iPhone app h
 carry the brand (`lineform.json`, not something neutral).
 **Consequences.** Versions from before can be read but not made live again. A later rename costs more the more apps other people have:
 what it takes, and what is permanent, is in `docs/renaming.md`.
+
+### ADR-042: npm packages in apps
+**Context.** Apps could import about ten libraries. Developers expect all of npm, and it was the limit they minded most. The list was there
+for builds that repeat exactly, small apps, licenses we'd checked, and a builder that runs in a browser without a file system. A test of 33
+popular packages in the real security rules (2026-12-26) found that 27 worked without changes.
+**Decision.** An app can import any package on npm.
+- **No install step.** Importing it is enough: the newest version is used and written to `lineform.lock.json`, with everything it needs and
+  their checksums. The lock is saved with the source, so the same code builds the same app later, whatever npm has by then. `"packages"` in
+  `lineform.json` picks a version. A version saved without a lock, as AI chats do, gets the one from its first build.
+- **Still on the developer's device** (ADR-017). `packages/builder/src/npm.ts` finds, checks and unpacks packages in memory, the same way in
+  the command line tools, the desktop app and the browser. Downloads are kept, so only the first build needs npm. Install scripts never run.
+- **A default, not a limit.** What comes with Lineform stays in the guide as the first choice: it's there offline, it's small, and AI tools
+  know it. React, the SDK and the kit are always ours (ADR-028), including for packages that ask for React.
+- **The security rules don't change.** Packages that need Node fail the build, once, with the reason and what to use instead. `eval`,
+  WebAssembly and background workers stay blocked, and a package that has them gets a warning, since many work without. On the web, where
+  asking for cookies or storage throws, apps with packages get empty ones that last until the app closes.
+- **Cards and servers keep their short lists.** A card is one small picture, and server code runs on our computers. Servers can come later.
+- **Licenses are the developer's to check,** like any app they'd ship. Bundles keep the license comments. ADR-027 still covers what we ship.
+**Consequences.** A package can be malicious, or a name an AI made up can belong to someone else. It can do what the app's own code can and
+no more: the app's data, for the person using it, and the hosts `lineform.json` declares. Apps can get big, so builds say what each package
+adds, and one file stops at 5 MB. Building an app with a new package needs `registry.npmjs.org`. Tailwind plugins don't work.
 
 ### ADR-043: The Mac app installs from a line in Terminal
 **Context.** The desktop app only ran from this repo. macOS blocks an ordinary download that isn't signed with a Developer ID ($99 a

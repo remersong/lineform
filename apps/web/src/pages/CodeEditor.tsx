@@ -1,12 +1,13 @@
 // The web code editor: VS Code's editor (Monaco) with an explorer, tabs, problems and a status bar.
 // ⌘S keeps your work in this browser and checks the build; "Save as draft" makes a new version.
-import { diffSource, findConflictMarkers, sourcePathError } from "@lineform/contracts";
+import type { PackageInfo } from "@lineform/builder";
+import { diffSource, findConflictMarkers, LOCK_FILE, sourcePathError } from "@lineform/contracts";
 import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Eye, FilePlus, Pencil, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type App } from "../api";
-import { buildInWorker, uploadBuild } from "../build/client";
+import { buildInWorker, findPackageTypes, uploadBuild } from "../build/client";
 import { buttonClass, Notice, Spinner, subtleButtonClass } from "../components";
-import { languageFor, loadTypes, monaco, themeFor, uriFor } from "../editor/monaco";
+import { languageFor, loadTypes, monaco, setPackageTypes, themeFor, uriFor } from "../editor/monaco";
 import { LivePreview } from "../editor/LivePreview";
 import { clearWorkingCopy, loadWorkingCopy, parseProblem, saveWorkingCopy, type WorkingCopy } from "../editor/working-copy";
 import { Link, navigate } from "../router";
@@ -22,6 +23,7 @@ const STARTER = (name: string): Record<string, string> => ({
   "src/index.css": `@import "tailwindcss";\n`,
 });
 
+const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const prefersDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 
 export default function CodeEditor({ appId, versionNumber }: { appId: string; versionNumber?: number }) {
@@ -50,6 +52,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
   const [quickOpen, setQuickOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [conflict, setConflict] = useState<{ id: string; number: number } | null>(null);
+  const [packages, setPackages] = useState<PackageInfo[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const currentFiles = useCallback(() => files.current, []);
 
@@ -57,18 +60,42 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
 
   const modelFor = (path: string) => monaco.editor.getModel(uriFor(path));
 
+  const addModel = useCallback((path: string, content: string) => {
+    const model = monaco.editor.createModel(content, languageFor(path), uriFor(path));
+    model.onDidChangeContent(() => {
+      files.current[path] = model.getValue();
+      setRev((r) => r + 1);
+    });
+    files.current[path] = content;
+  }, []);
+
   const setFileModels = useCallback((next: Record<string, string>) => {
     for (const m of monaco.editor.getModels()) if (m.uri.scheme === "file" && !m.uri.path.includes("node_modules")) m.dispose();
     files.current = { ...next };
-    for (const [path, content] of Object.entries(next)) {
-      const model = monaco.editor.createModel(content, languageFor(path), uriFor(path));
-      model.onDidChangeContent(() => {
-        files.current[path] = model.getValue();
-        setRev((r) => r + 1);
-      });
-    }
+    for (const [path, content] of Object.entries(next)) addModel(path, content);
     setRev((r) => r + 1);
-  }, []);
+  }, [addModel]);
+
+  // The npm packages the app was just built with (ADR-042): their exact versions are saved with the code, and their types help while typing.
+  const typesFor = useRef<string | null>(null);
+  const keepPackages = useCallback((lock: string | null, used: PackageInfo[]) => {
+    setPackages(used);
+    if ((files.current[LOCK_FILE] ?? null) !== lock) {
+      const model = modelFor(LOCK_FILE);
+      if (lock === null) {
+        model?.dispose();
+        delete files.current[LOCK_FILE];
+        setTabs((t) => t.filter((p) => p !== LOCK_FILE));
+        setActive((a) => (a === LOCK_FILE ? null : a));
+      } else if (model) model.setValue(lock);
+      else addModel(LOCK_FILE, lock);
+      setRev((r) => r + 1);
+    }
+    if (typesFor.current === lock) return;
+    typesFor.current = lock;
+    if (lock === null) setPackageTypes({});
+    else void findPackageTypes(lock).then((types) => typesFor.current === lock && setPackageTypes(types));
+  }, [addModel]);
 
   const open = useCallback((path: string, line?: number, column?: number) => {
     const model = modelFor(path);
@@ -199,6 +226,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
       return { path: path!, line: Number(line), column: 1, text: "Unresolved merge conflict", severity: "error" as const };
     });
     const result = await buildInWorker(snapshot, { runtime: true }); // this build is what Save as draft uploads
+    if (result.ok) keepPackages(result.lock, result.packages);
     const list: Problem[] = [
       ...markers,
       ...(result.ok ? [] : result.errors.map((e) => ({ ...parseProblem(e), severity: "error" as const }))),
@@ -207,7 +235,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
     applyProblems(list);
     setStatus(list.some((p) => p.severity === "error") ? "Build has problems" : "Build OK · saved in this browser");
     return { result, ok: result.ok && !markers.length };
-  }, [appId, base, applyProblems]);
+  }, [appId, base, applyProblems, keepPackages]);
 
   // --- save as draft ---
 
@@ -223,7 +251,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
       }
       const dep = await api.createDeployment(appId, {
         ...(base && { baseDeploymentId: base.id }),
-        files: base ? changes : files.current,
+        files: base ? diffSource(files.current, original) : files.current, // the check may have changed the package lock
         message: message.trim() || "Edited in the browser",
         ...(force && { force: true }),
       });
@@ -281,12 +309,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
     const path = newPath.trim();
     const err = sourcePathError(path) ?? (path in files.current ? `${path} already exists` : null);
     if (err) return setNotice({ tone: "error", text: err });
-    const model = monaco.editor.createModel("", languageFor(path), uriFor(path));
-    model.onDidChangeContent(() => {
-      files.current[path] = model.getValue();
-      setRev((r) => r + 1);
-    });
-    files.current[path] = "";
+    addModel(path, "");
     setRev((r) => r + 1);
     setCreating(false);
     setNewPath("src/");
@@ -301,12 +324,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
     const content = files.current[from]!;
     modelFor(from)?.dispose();
     delete files.current[from];
-    const model = monaco.editor.createModel(content, languageFor(to), uriFor(to));
-    model.onDidChangeContent(() => {
-      files.current[to] = model.getValue();
-      setRev((r) => r + 1);
-    });
-    files.current[to] = content;
+    addModel(to, content);
     setTabs((t) => t.map((p) => (p === from ? to : p)));
     setRev((r) => r + 1);
     open(to);
@@ -572,6 +590,7 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
               app={app}
               files={currentFiles}
               rev={rev}
+              onPackages={keepPackages}
               onBuilt={(errs, warns) => {
                 applyProblems([
                   ...errs.map((e) => ({ ...parseProblem(e), severity: "error" as const })),
@@ -589,6 +608,11 @@ export default function CodeEditor({ appId, versionNumber }: { appId: string; ve
         <span>{base ? `Version ${base.number}` : "New app"}</span>
         <span>{status || (changeCount ? "Unsaved changes are kept in this browser" : "")}</span>
         <span className="flex-1" />
+        {packages.length > 0 && (
+          <span title={packages.map((p) => `${p.name} ${p.version}: ${kb(p.bytes)}`).join("\n")}>
+            {packages.length} npm package{packages.length === 1 ? "" : "s"}, {kb(packages.reduce((n, p) => n + p.bytes, 0))}
+          </span>
+        )}
         {problems && <span>{errorCount ? `${errorCount} error${errorCount === 1 ? "" : "s"}` : "No errors"}</span>}
         {active && (
           <span>

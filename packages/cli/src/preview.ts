@@ -3,9 +3,8 @@
 import { watch } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { appCsp, contentTypeFor, SERVER_FILE, type Manifest } from "@lineform/contracts";
-import { collectSource, LocalError, type Api, type App, type Project } from "@lineform/local";
+import { buildFolder, LocalError, type Api, type App, type Project } from "@lineform/local";
 import CLIENT from "preview-client-code";
-import { buildSource } from "./site-host";
 
 // Unlike the real shells, the frame shares this page's origin: AI tools' browsers show nothing in an opaque-origin frame, and
 // can't read or press anything in it. All it could reach here is this process, which only hands out preview tokens.
@@ -35,7 +34,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
     if (running) return void (again = true);
     running = (async () => {
       const started = Date.now();
-      const result = await buildSource(collectSource(project.dir));
+      const { result } = await buildFolder(project.dir);
       if (result.ok) {
         ({ files, manifest, warnings } = result);
         errors = null;

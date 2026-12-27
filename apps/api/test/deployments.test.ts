@@ -95,6 +95,21 @@ describe("bundles, promote and launch", () => {
     return { ...user, app, dep, bundle, done };
   }
 
+  it("keeps the npm versions a build used with source that came without them (ADR-042)", async () => {
+    const { token } = await signIn();
+    const app = await newApp(token);
+    const dep = (await call("POST", `/v1/apps/${app.id}/deployments`, { token, body: { files: SOURCE } })).json;
+    const bundle = await fakeBundle();
+    for (const [p, data] of Object.entries(bundle.files)) await raw("PUT", `/v1/deployments/${dep.id}/bundle/files/${p}`, { token, body: data });
+    const lock = '{"version":1,"imports":{},"packages":{}}';
+    const complete = () => call("POST", `/v1/deployments/${dep.id}/bundle/complete`, { token, body: { files: bundle.filesJson, lock } });
+    expect((await complete()).json.status).toBe("ready");
+    const source = (await call("GET", `/v1/deployments/${dep.id}/source`, { token })).json.files;
+    expect(source).toEqual({ ...SOURCE, "lineform.lock.json": lock });
+    // Never after it's ready.
+    expect((await complete()).status).toBe(409);
+  });
+
   it("completes a bundle whose files match files.json", async () => {
     const { done } = await readyDeployment();
     expect(done.status).toBe(200);

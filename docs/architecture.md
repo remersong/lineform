@@ -74,7 +74,7 @@ The server stores and serves files but never builds or runs app code.
 3. **CLI:** builds and uploads right after creating the deployment. **MCP (Claude.ai):** nothing uploads at first.
    The next time an admin opens Develop in the web shell (or opens the preview), the shell builds in the browser
    and uploads. MCP's `deploy` returns
-   `source_only`, plus validation errors the server can check without building (paths, manifest, allowlisted
+   `source_only`, plus validation errors the server can check without building (paths, manifest, allowed
    imports).
 4. New deployments are previews. `POST /v1/apps/:appId/promote` moves `live_deployment_id` (it must be `ready`).
    Rollback is promoting an older deployment.
@@ -97,11 +97,16 @@ The server stores and serves files but never builds or runs app code.
 
 ## Build pipeline constraints
 - One template. Entry point `src/main.tsx` and `index.html`.
-- Dependency allowlist (`packages/builder/src/config.ts`): `react`, `react/jsx-runtime`, `react-dom`,
-  `react-dom/client`, `@lineform/sdk`, `@lineform/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
-  `zod/mini`. Weight matters: zod's `z` namespace adds 444 KB and recharts 243 KB, so the template
-  should use `zod/mini` and treat recharts as opt-in. Call `z.config({ jitless: true })`, otherwise zod's eval
-  probe logs CSP violations. Any other import fails the build with a clear message.
+- **What comes with Lineform** (`packages/builder/src/config.ts`): `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`,
+  `@lineform/sdk`, `@lineform/sdk/react`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`, `zod/mini`. Weight matters: zod's `z`
+  namespace adds 444 KB and recharts 243 KB, so the template should use `zod/mini` and treat recharts as opt-in. Call
+  `z.config({ jitless: true })`, otherwise zod's eval probe logs CSP violations.
+- **Any other npm package** (ADR-042, `packages/builder/src/npm.ts`). A quick pass finds which packages the app's code really uses. If they
+  match `lineform.lock.json`, it's used as it is. If not, versions are worked out from npm, keeping the ones already locked. Packages are
+  downloaded, checked against their checksums, unpacked in memory and resolved the way browser bundlers do it (`exports`, `browser`,
+  `module`). Every build returns `lock` for its caller to save. Downloads are kept in `~/.lineform/cache/npm` (the helper),
+  `~/.config/lineform/npm` (CLI and desktop app) or the browser's Cache storage. Cards and servers can't use them.
+- Types for editors and the code check come from the packages or `@types` (`npm-types.ts`). Builds don't depend on them.
 - Output: hashed assets, `index.html`, `files.json` (`[{ path, sha256, size, contentType }]`).
 - **CLI:** native esbuild with the pinned dependencies from `@lineform/template-deps` (about 0.2 s).
 - **Web shell:** esbuild-wasm (about 1.7 s) with the dependency snapshot from spike S2 (every file, resolution and

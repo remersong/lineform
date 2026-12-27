@@ -9,7 +9,8 @@ export const COMMAND = process.env.LINEFORM_COMMAND ?? "lineform";
 export class LocalError extends Error {}
 
 // Global: ~/.config/lineform/config.json. Env vars win, for scripts and CI.
-const CONFIG_PATH = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "lineform", "config.json");
+export const CONFIG_DIR = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "lineform");
+const CONFIG_PATH = path.join(CONFIG_DIR, "config.json");
 
 export type GlobalConfig = { apiUrl?: string; token?: string; email?: string };
 

@@ -10,6 +10,7 @@ import {
   browserSignIn,
   ConflictError,
   createProject,
+  describePackages,
   findProject,
   LocalChangesError,
   LocalError,
@@ -118,6 +119,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       const r = await push(project, remote, { message: values.message, force: values.force, promote: values.promote });
       if (!r.pushed) return console.log(`No changes since version ${r.base.number}. Use --force to deploy anyway.`);
       console.log(`Built in ${r.buildMs} ms (${(r.bytes / 1024).toFixed(0)} KB)`);
+      if (r.packages.length) console.log(`npm packages: ${describePackages(r.packages)}`);
       if (r.warnings.length) console.log(`${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}:\n${r.warnings.map((w) => `  ${w}`).join("\n")}`);
       console.log(
         r.rebuiltOnly

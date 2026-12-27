@@ -59,7 +59,7 @@ and gives `env=preview`.
 |---|---|
 | `POST /v1/apps/:appId/deployments` | `{ baseDeploymentId?, files: Record<path, string \| null>, message?, force? }` → `Deployment` (`source_only`). `400` with `details` if the merged source is invalid. `409` with `error.latest` if `baseDeploymentId` isn't the newest version (ADR-019), unless `force`. Until an app is first live, a Lucide `icon` in its `lineform.json` (other than the template's) becomes its tile if it has no design |
 | `PUT /v1/deployments/:id/bundle/files/<path>` | Raw file bytes → `{ path, sha256, size }`. One request per bundle file (keeps each request within the free plan's CPU limit). Admin+, only while `source_only` |
-| `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[], warnings?: string[] }` (files.json) → `Deployment` (`ready`). `warnings`: what the build noticed, kept as its `buildLog`. Every entry must match an uploaded file's sha256 and size; the server sets content types |
+| `POST /v1/deployments/:id/bundle/complete` | `{ files: FileEntry[], warnings?: string[], lock?: string }` (files.json) → `Deployment` (`ready`). `warnings`: what the build noticed, kept as its `buildLog`. Every entry must match an uploaded file's sha256 and size; the server sets content types. `lock`: the `lineform.lock.json` it was built with (ADR-042), added to the version's source if that didn't have it |
 | `POST /v1/deployments/:id/bundle/fail` | `{ buildLog }` → `204`, status `failed` |
 | `GET /v1/apps/:appId/deployments` | → `Deployment[]` (newest first), each with `live` and `wasLive` |
 | `GET /v1/deployments/:id` | → `Deployment & { buildLog, files }` (admin+) |

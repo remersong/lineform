@@ -26,7 +26,7 @@ const result = await esbuild.build({
   logLevel: "warning",
 });
 
-const snapshot: Snapshot = { version: 1, bare: {}, resolve: {}, files: {}, sideEffectFree: [], tailwind: {} };
+const snapshot: Snapshot = { version: 1, bare: {}, resolve: {}, files: {}, sideEffectFree: [], tailwind: {}, versions: {} };
 
 // esbuild reads "sideEffects" from package.json to tree-shake; the virtual FS has none, so record it per file.
 const pkgCache = new Map<string, { name?: string; sideEffects?: unknown } | null>();
@@ -59,6 +59,10 @@ for (const [file, input] of Object.entries(result.metafile.inputs)) {
     else snapshot.resolve[`${file}\0${imp.kind}\0${specifier}`] = imp.path;
   }
 }
+
+// So another part of one of these (date-fns/locale) comes from npm at the same version.
+for (const [name, version] of Object.entries((JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { devDependencies: Record<string, string> }).devDependencies))
+  if (/^\d/.test(version) && SPECIFIERS.some((s) => s === name)) snapshot.versions![name] = version;
 
 const twDir = path.dirname(fileURLToPath(import.meta.resolve("tailwindcss/package.json")));
 snapshot.tailwind["tailwindcss"] = readFileSync(path.join(twDir, "index.css"), "utf8");

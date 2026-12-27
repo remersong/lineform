@@ -2,10 +2,11 @@
 // typed errors; callers decide how to show them.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { diffSource, findConflictMarkers } from "@lineform/contracts";
+import { packageTypes, type BuildOptions, type BuildResult, type PackageInfo } from "@lineform/builder";
+import { diffSource, findConflictMarkers, LOCK_FILE } from "@lineform/contracts";
 import { Api, ApiCallError, type App, type Deployment } from "./api";
 import { COMMAND, LocalError, loadConfig, saveProject, type ProjectConfig } from "./config";
-import { buildSource, templateFiles } from "./host";
+import { buildSource, npmOptions, templateFiles } from "./host";
 import { collectSource, writeSource } from "./source";
 
 export type Project = { dir: string; config: ProjectConfig };
@@ -88,9 +89,50 @@ export async function status(project: Project, remote: Remote): Promise<Status> 
   };
 }
 
+/**
+ * Builds a folder, and keeps the exact npm packages it was built with next to the code (ADR-042), with their types if the folder has a place
+ * for types. `files`: the source as built.
+ */
+export async function buildFolder(dir: string, options: BuildOptions = {}): Promise<{ files: Record<string, string>; result: BuildResult }> {
+  const files = collectSource(dir);
+  const result = await buildSource(files, options);
+  if (!result.ok) return { files, result };
+  if ((files[LOCK_FILE] ?? null) !== result.lock) {
+    if (result.lock === null) {
+      rmSync(path.join(dir, LOCK_FILE), { force: true });
+      delete files[LOCK_FILE];
+    } else writeFileSync(path.join(dir, LOCK_FILE), (files[LOCK_FILE] = result.lock));
+  }
+  await writePackageTypes(dir, result.lock).catch(() => {}); // only hints for editors
+  return { files, result };
+}
+
+/** Adds the npm packages' own types next to the SDK's (writeTypeDefinitions), when the packages change. */
+async function writePackageTypes(dir: string, lock: string | null) {
+  const types = path.join(dir, ".lineform", "types");
+  if (!existsSync(path.join(types, "node_modules"))) return;
+  const note = path.join(types, "packages.json");
+  const before = existsSync(note) ? (JSON.parse(readFileSync(note, "utf8")) as { lock: string | null; folders: string[] }) : { lock: null, folders: [] };
+  if (before.lock === lock) return;
+  const files = Object.entries(await packageTypes(lock, npmOptions)).map(([uri, text]) => [uri.replace("file:///node_modules/", ""), text] as const);
+  const root = path.join(types, "node_modules");
+  const folders = [...new Set(files.map(([f]) => f.split("/").slice(0, f.startsWith("@") ? 2 : 1).join("/")))];
+  for (const f of before.folders) rmSync(path.join(root, f), { recursive: true, force: true });
+  for (const [f, text] of files) {
+    const file = path.join(root, f);
+    if (!file.startsWith(root + path.sep)) continue;
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  writeFileSync(note, JSON.stringify({ lock, folders }));
+}
+
+/** "zustand 5.1.1 (1 KB), three 0.188.0 (529 KB)" */
+export const describePackages = (packages: PackageInfo[]) => packages.map((p) => `${p.name} ${p.version} (${Math.max(1, Math.round(p.bytes / 1024))} KB)`).join(", ");
+
 export type PushResult =
   | { pushed: false; base: Deployment }
-  | { pushed: true; deployment: Deployment; changed: number; rebuiltOnly: boolean; buildMs: number; bytes: number; promoted: boolean; warnings: string[] };
+  | { pushed: true; deployment: Deployment; changed: number; rebuiltOnly: boolean; buildMs: number; bytes: number; promoted: boolean; warnings: string[]; packages: PackageInfo[] };
 
 export async function push(
   project: Project,
@@ -98,22 +140,21 @@ export async function push(
   opts: { message?: string; force?: boolean; promote?: boolean; onStep?: (step: string) => void } = {},
 ): Promise<PushResult> {
   const step = opts.onStep ?? (() => {});
-  const local = collectSource(project.dir);
   const list = await remote.deployments();
   // Changes are relative to the version this folder started from (ADR-019); a fresh folder starts from the newest.
   const base = list.find((d) => d.id === project.config.baseDeploymentId) ?? (project.config.baseDeploymentId ? undefined : list[0]);
   if (project.config.baseDeploymentId && !base) throw new LocalError("This folder's start version no longer exists. Pull with force to reset it.");
-  const changes = diffSource(local, base ? await remote.source(base.id) : {});
 
-  const markers = findConflictMarkers(local);
+  const markers = findConflictMarkers(collectSource(project.dir));
   if (markers.length) throw new UnresolvedConflictsError(markers);
 
   // Build first: a broken build never becomes a deployment.
   step("Building");
   const started = Date.now();
-  const result = await buildSource(local, { runtime: true });
+  const { files, result } = await buildFolder(project.dir, { runtime: true });
   if (!result.ok) throw new BuildFailedError(result.errors);
   const buildMs = Date.now() - started;
+  const changes = diffSource(files, base ? await remote.source(base.id) : {});
 
   // Same source can still build differently when Lineform's SDK or kit changed; only skip if the output is the same.
   let rebuiltOnly = false;
@@ -156,6 +197,7 @@ export async function push(
     bytes: result.filesJson.reduce((n, f) => n + f.size, 0),
     promoted: !!opts.promote,
     warnings: result.warnings,
+    packages: result.packages,
   };
 }
 
@@ -227,7 +269,7 @@ export async function buildVersion(remote: Remote, number: number) {
   for (const f of result.filesJson) {
     await remote.api.request("PUT", `/v1/deployments/${dep.id}/bundle/files/${f.path}`, undefined, result.files[f.path] as Uint8Array<ArrayBuffer>);
   }
-  await remote.api.post(`/v1/deployments/${dep.id}/bundle/complete`, { files: result.filesJson });
+  await remote.api.post(`/v1/deployments/${dep.id}/bundle/complete`, { files: result.filesJson, ...(result.lock && { lock: result.lock }) });
   return dep;
 }
 

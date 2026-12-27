@@ -1,4 +1,6 @@
 import {
+  LOCK_FILE,
+  MAX_LOCK_LENGTH,
   appCsp,
   capabilitiesOf,
   bundlePathError,
@@ -215,7 +217,7 @@ deploymentRoutes.post("/deployments/:id/bundle/complete", async (c) => {
   const { DB, FILES } = c.env;
   const row = await deploymentForAdmin(DB, c.req.param("id"), c.get("account").id);
   if (row.status !== "source_only") throw conflict(`Deployment is already ${row.status}`);
-  const { files, warnings } = await parseJson(c.req.raw, z.object({ files: FilesJson, warnings: z.array(z.string().max(1000)).max(50).optional() }));
+  const { files, warnings, lock } = await parseJson(c.req.raw, z.object({ files: FilesJson, warnings: z.array(z.string().max(1000)).max(50).optional(), lock: z.string().max(MAX_LOCK_LENGTH).optional() }));
   const errors = validateFilesJson(files);
 
   // Every listed file must have been uploaded with exactly these bytes.
@@ -227,6 +229,17 @@ deploymentRoutes.post("/deployments/:id/bundle/complete", async (c) => {
     else if (meta.sha256 !== f.sha256 || meta.size !== f.size) errors.push(`"${f.path}" doesn't match files.json`);
   }
   if (errors.length) throw invalid("The bundle doesn't match files.json", errors);
+
+  // A version that arrived without its npm packages' exact versions (from an AI chat): keep the ones it was just built with, so the next
+  // version starts from the same. The source can still change here because the version isn't ready yet.
+  if (lock) {
+    const source = await readSource(FILES, row.id);
+    if (!(LOCK_FILE in source) || source[LOCK_FILE] !== lock) {
+      const checked = validateSource({ ...source, [LOCK_FILE]: lock });
+      if (!checked.ok) throw invalid("The app's source has problems", checked.errors);
+      await FILES.put(sourceKey(row.id), JSON.stringify({ ...source, [LOCK_FILE]: lock }));
+    }
+  }
 
   // The server decides content types.
   const verified: FileEntry[] = files.map((f) => ({ ...f, contentType: contentTypeFor(f.path)! }));

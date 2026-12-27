@@ -9,7 +9,7 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { env as workerEnv } from "cloudflare:workers";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { sourceAdvice, type Manifest } from "@lineform/contracts";
+import { LOCK_FILE, sourceAdvice, type Manifest } from "@lineform/contracts";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./auth";
 import type { AppEnv, Env } from "./env";
@@ -94,7 +94,7 @@ function createServer() {
   server.registerResource(
     "app-guide",
     "lineform://docs/sdk",
-    { title: "How to build a Lineform app", description: "The app guide: files, lineform.json, the SDK, the UI kit, allowed imports and native feel.", mimeType: "text/markdown" },
+    { title: "How to build a Lineform app", description: "The app guide: files, lineform.json, the SDK, the UI kit, npm packages and native feel.", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: AGENT_GUIDE }] }),
   );
 
@@ -154,7 +154,7 @@ function createServer() {
   server.registerTool(
     "read_guide",
     {
-      description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, allowed imports. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
+      description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, npm packages. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
       inputSchema: z.object({ examples: z.boolean().default(false) }),
     },
     async ({ examples }) => result(examples ? `${AGENT_GUIDE}\n${EXAMPLES}` : AGENT_GUIDE),
@@ -170,7 +170,8 @@ function createServer() {
       try {
         const dep = await deploymentByNumber(appId, version);
         const { files } = await api<{ files: Record<string, string> }>("GET", `/v1/deployments/${dep.id}/source`);
-        return result({ appId, version: dep.number, status: dep.status, live: dep.live, files });
+        const { [LOCK_FILE]: _lock, ...own } = files; // Lineform's own notes: long, and nothing to change
+        return result({ appId, version: dep.number, status: dep.status, live: dep.live, files: own });
       } catch (e) {
         return failure(e);
       }

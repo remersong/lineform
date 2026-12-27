@@ -74,7 +74,7 @@ node lineform.mjs live                  # make it live`],
 ];
 
 export const SPECS: [string, string][] = [
-  ["App", "React, TypeScript and Tailwind, bundled with esbuild. Also available to import: our UI kit, zod, date-fns, recharts, clsx and lucide-react."],
+  ["App", "React, TypeScript and Tailwind, bundled with esbuild. It comes with our UI kit, zod, date-fns, recharts, clsx and lucide-react, and you can import other npm packages."],
   ["Data", "JSON documents in collections, stored in SQLite on Cloudflare D1. Filter, sort and page through queries. Test data and real data are separate."],
   ["Access", "Declared per collection: private, shared, sent, collect or readonly. Requests use 15-minute tokens limited to one app, one person and one role."],
   ["Live updates", "A WebSocket sends the name of the collection that changed, never the data. Each device then refetches under its own access rules."],
@@ -87,6 +87,6 @@ export const SPECS: [string, string][] = [
 
 export const LIMITS: [string, string][] = [["Documents", "10,000 per app"], ["Document size", "64 KB"], ["App source", "2 MB"], ["Built app", "10 MB"], ["Server time", "About 50 ms of CPU per request"]];
 
-export const NOT_FOR = ["Public websites. People sign in to use an app here.", "Large datasets, or work that needs SQL joins.", "Native Swift or Kotlin code, widgets, or your own App Store listing.", "npm packages outside the list above."];
+export const NOT_FOR = ["Public websites. People sign in to use an app here.", "Large datasets, or work that needs SQL joins.", "Native Swift or Kotlin code, widgets, or your own App Store listing.", "npm packages that need Node, WebAssembly or web workers."];
 
 export const ROLES: [string, string][] = [["Owner", "Everything, including deleting the app"], ["Admin", "Change the app, make versions live, manage people"], ["Member", "Use the app and ask for changes"]];

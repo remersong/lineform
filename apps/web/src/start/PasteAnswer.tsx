@@ -1,5 +1,5 @@
 // The copy-and-paste path's middle: paste what the chatbot answered; get either a draft or the next message to send it.
-import { missingImports, parseAnswer, placeFile, placeLoose, sourcePathError, validateSource } from "@lineform/contracts";
+import { LOCK_FILE, missingImports, parseAnswer, placeFile, placeLoose, sourcePathError, validateSource } from "@lineform/contracts";
 import { useRef, useState } from "react";
 import { api, type App } from "../api";
 import { buildInWorker, findProblems, uploadBuild } from "../build/client";
@@ -100,9 +100,9 @@ export function PasteAnswer({ app, onSaved, message }: { app: App | null; onSave
         setBusy("Saving");
         try {
           const target = app ?? (await api.createApp(checked.manifest.name));
-          const dep = await api.createDeployment(target.id, { baseDeploymentId: from.id, files: from.id ? files : all, message });
+          const dep = await api.createDeployment(target.id, { baseDeploymentId: from.id, files: { ...(from.id ? files : all), ...(built.lock && { [LOCK_FILE]: built.lock }) }, message });
           await uploadBuild(dep.id, built);
-          base.current = { appId: target.id, id: dep.id, files: all };
+          base.current = { appId: target.id, id: dep.id, files: { ...all, ...(built.lock && { [LOCK_FILE]: built.lock }) } };
           setGot({});
           setLoose([]);
           setSize(Object.values(all).reduce((n, f) => n + f.length, 0));
@@ -114,7 +114,7 @@ export function PasteAnswer({ app, onSaved, message }: { app: App | null; onSave
           setBusy(null);
         }
       };
-      const problems = await findProblems(all);
+      const problems = await findProblems(all, built.lock);
       if (problems.length) return setOutcome({ text: "It builds, but parts of it are likely to break when you use it. Send this back to the chatbot.", reply: problemsMessage(problems), keep: () => void save() });
       await save();
     } catch (e) {

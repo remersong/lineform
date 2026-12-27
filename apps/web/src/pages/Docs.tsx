@@ -119,7 +119,11 @@ src/data.ts      the app's data layer: types, hooks to read, functions to write
 src/App.tsx      the screens
 src/card.tsx     the library card (optional)
 server/index.ts  the app's backend (optional)`}</Code>
-      <P>Only <C>lineform.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind; imports are limited to React, <C>@lineform/sdk</C>, <C>@lineform/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C>.</P>
+      <P>Only <C>lineform.json</C>, <C>index.html</C>, <C>src/</C> and <C>server/</C> are uploaded. Styling is Tailwind.</P>
+      <H>npm packages</H>
+      <P>React, <C>@lineform/sdk</C>, <C>@lineform/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C> come with {NAME}. For anything else on npm, import it by name. There's nothing to install: the build gets it, and keeps the exact versions in <C>lineform.lock.json</C> so later builds are the same.</P>
+      <Code lang="lineform.json">{`"packages": { "three": "0.180.0" }`}</Code>
+      <P>Add <C>"packages"</C> only to pick a version. Without it you get the newest. Packages made for Node don't work, and neither do <C>eval</C>, WebAssembly or web workers. The build says when a package can't be used. The library card and <C>server/</C> can't use npm packages.</P>
       <H>lineform.json</H>
       <Code lang="lineform.json">{`{
   "name": "Turns",
@@ -686,7 +690,7 @@ function Help() {
           [<>The server answers 500</>, <>Your server code threw an error. The response's <C>x-lineform-error</C> header has the message; check what the handler does with that input.</>],
           [<C>server_failed</C>, <>The server ran past its limits (about 50 ms of computing, 20 outside calls) or couldn't load. Do less per request, or split the work.</>],
           [<>"This app didn't start"</>, <>Keep <C>import "@lineform/sdk"</C> in <C>src/main.tsx</C>. Otherwise it's a bug in that version: go back to the previous one from the app page.</>],
-          [<>A build error</>, <>The message has the file and line. Only the allowed imports work (<A to="/docs/files">An app's files</A>).</>],
+          [<>A build error</>, <>The message has the file and line. If it's about an npm package, it says why that one can't be used (<A to="/docs/files">An app's files</A>).</>],
           [<>The page scrolls and the console warns</>, <>A screen doesn't fit. Put the long part in a <C>Scroll</C> (<A to="/docs/kit">UI kit</A>).</>],
           [<>Data you changed doesn't show</>, <>Drafts use test data and live versions use real data. Check which one you're looking at.</>],
           [<C>quota_exceeded</C>, <>The app reached a limit (<A to="/docs/limits">Limits</A>).</>],

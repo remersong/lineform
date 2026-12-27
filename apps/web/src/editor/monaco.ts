@@ -29,17 +29,28 @@ ts.typescriptDefaults.setCompilerOptions({
   isolatedModules: true,
   lib: ["es2022", "dom", "dom.iterable"],
 });
-// Types are only bundled for the SDK and React; other allowed packages resolve to `any` rather than an error.
+// Types come with the SDK, the kit and React, and are fetched for npm packages. Anything else resolves to `any` rather than an error.
 // 2307: cannot find module (also covers `import "./index.css"`).
 ts.typescriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2307] });
 ts.typescriptDefaults.setEagerModelSync(true);
+
+let libs: Record<string, string> = {};
+let packageLibs: Record<string, string> = {};
+const setLibs = () => ts.typescriptDefaults.setExtraLibs(Object.entries({ ...packageLibs, ...libs }).map(([filePath, content]) => ({ filePath, content })));
+
+/** The types of the app's npm packages (ADR-042). */
+export function setPackageTypes(types: Record<string, string>) {
+  packageLibs = types;
+  setLibs();
+}
 
 let typesLoaded: Promise<void> | null = null;
 export function loadTypes() {
   typesLoaded ??= fetch("/editor/types.json")
     .then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : ({} as Record<string, string>)))
-    .then((libs: Record<string, string>) => {
-      ts.typescriptDefaults.setExtraLibs(Object.entries(libs).map(([filePath, content]) => ({ filePath, content })));
+    .then((own) => {
+      libs = own;
+      setLibs();
     })
     .catch(() => {});
   return typesLoaded;

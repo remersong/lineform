@@ -43,6 +43,14 @@ Integrations (ADR-025), all optional:
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
 ```
+npm packages (ADR-042), optional: versions of packages the app imports. Anything not listed uses the newest version from when it was first
+built. React, the SDK and the kit can't be listed.
+```jsonc
+  "packages": { "three": "0.180.0", "zustand": "^5.0.0" }
+```
+The build writes the exact versions and checksums to `lineform.lock.json`, which is saved with the source. Delete it to move everything to
+newer versions.
+
 SDK: `lineform.services.fetch(name, path, init?)` → `Response`; `lineform.apps.read(appId, collection, query?)` →
 `{ items, nextCursor? }` (no `ownerId`); `lineform.location.get()` → `{ latitude, longitude, accuracy }` (bridge
 message `device.location`; errors `not_declared`, `permission_denied`, `location_unavailable`).

@@ -5,14 +5,16 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build, type BuildOptions, type BuildResult, type Snapshot } from "@lineform/builder";
+import { build, type BuildOptions, type BuildResult, type NpmOptions, type Snapshot } from "@lineform/builder";
 import * as esbuild from "esbuild";
 import type { Api } from "./api";
-import { LocalError } from "./config";
+import { CONFIG_DIR, LocalError } from "./config";
+import { fileCache } from "./npm-cache";
 
 export async function buildSource(files: Record<string, string>, options: BuildOptions = {}): Promise<BuildResult> {
-  return build(esbuild, loadSnapshot(), files, options);
+  return build(esbuild, loadSnapshot(), files, { npm: npmOptions, ...options });
 }
+export const npmOptions: NpmOptions = { cache: fileCache(path.join(CONFIG_DIR, "npm")) };
 
 export const TEMPLATE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../templates/react");
 

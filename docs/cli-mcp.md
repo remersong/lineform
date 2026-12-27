@@ -14,7 +14,7 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.lineform/types`, and `.claude/launch.json` so Claude Code can show the preview |
 | `open <app> [--in <folder>]` | The same, for an app you already have |
 | `apps` | Your apps' short names |
-| `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Saves nothing |
+| `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Lists the app's npm packages and what each adds. Saves no version, but writes `lineform.lock.json` |
 | `look [--tap <name>] [--type <text>] [--dark]` | A picture of the app at phone size, `.lineform/look.png`, after tapping and typing in the order given, with the text on the screen. Uses the Chrome or Edge on the computer, hidden |
 | `preview [--port N]` | The app at `http://localhost:4321` with test data, rebuilt on every save. Prints what the app logs. Server code doesn't run here |
 | `save "<what changed>" [--force]` | Builds, then saves a draft |
@@ -22,7 +22,7 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
 
 - `GET /start.md` has the setup steps an AI follows, `GET /lineform.mjs` the helper with the site's address written in, and
-  `/helper.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`.
+  `/helper.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`. npm packages apps use (ADR-042) are kept there too, in `npm/`, until they go unused for 60 days.
 - The app's folder is the person's to keep, so it's always somewhere they can find: the folder they opened the AI in if that's
   empty, else a new one inside it with the app's name. If the AI was opened in a temporary or hidden folder, or inside another app, it
   goes in `Documents/Lineform`. It can be moved: the link to the app and the helper are inside it.
@@ -57,8 +57,8 @@ Not yet: `dev`, `logs`, `members`.
 | `lineform pull [n]` | Writes deployment `n`'s source to the current directory (how you recover or move machines) |
 
 The CLI builds locally with native esbuild before uploading (ADR-017), using the same builder package as the web
-shell, so CLI and browser builds must use the same template and dependency versions. The builder's allowlist is published as `@lineform/template-deps`, which the
-template depends on.
+shell, so CLI and browser builds must use the same template and dependency versions. What comes with Lineform is listed in the builder; npm packages are the
+same everywhere because of the app's lock (ADR-042).
 
 ## MCP server
 A remote server at `/mcp` (Streamable HTTP), in `apps/api/src/mcp.ts`. `node apps/api/scripts/mcp-e2e.mjs <base url>` plays a

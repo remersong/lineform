@@ -16,6 +16,7 @@
   "dependencies": {
     "@lineform/contracts": "workspace:*",
     "esbuild-wasm": "0.28.2",
+    "semver": "7.8.6",
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {
@@ -24,6 +25,7 @@
     "@lineform/server": "workspace:*",
     "@lineform/ui": "workspace:*",
     "@types/node": "^26.6.12",
+    "@types/semver": "7.8.0",
     "clsx": "2.1.1",
     "date-fns": "4.4.0",
     "esbuild": "0.28.2",

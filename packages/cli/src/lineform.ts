@@ -10,10 +10,11 @@ import { parseArgs } from "node:util";
 import {
   Api,
   browserSignIn,
+  buildFolder,
   BuildFailedError,
-  collectSource,
   ConflictError,
   createProject,
+  describePackages,
   downloadApp,
   findProject,
   LocalChangesError,
@@ -30,7 +31,7 @@ import {
 } from "@lineform/local";
 import { look, type Action } from "./look";
 import { startPreview } from "./preview";
-import { buildSource, HOME, ORIGIN, siteFiles, typeDefinitions, typeProblems } from "./site-host";
+import { HOME, ORIGIN, siteFiles, typeDefinitions, typeProblems } from "./site-host";
 
 declare const __VERSION__: string; // a hash of this file, set by build-helper.mjs
 const RUN = "node lineform.mjs";
@@ -219,12 +220,12 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
 
   async check() {
     const { project } = here();
-    const files = collectSource(project.dir);
-    const result = await buildSource(files);
+    const { files, result } = await buildFolder(project.dir);
     if (!result.ok) throw new BuildFailedError(result.errors);
     const problems = await typeProblems(files);
     if (problems.length) throw new LocalError(`It builds, but these are likely to break when it runs:\n${[...problems, ...result.warnings].map((p) => `  ${p}`).join("\n")}`);
     console.log("It builds, and the code checks out.");
+    if (result.packages.length) console.log(`npm packages: ${describePackages(result.packages)}`);
     list("Worth fixing:", result.warnings);
     console.log(`See it with: ${RUN} look`);
   },

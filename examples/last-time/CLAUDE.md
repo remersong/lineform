@@ -20,7 +20,8 @@ node lineform.mjs preview                # http://localhost:4321: the app with t
 node lineform.mjs save "Add reminders"   # save a draft. Prints a link to try it
 node lineform.mjs live                   # make the newest draft live
 ```
-There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit and React, and every icon's name, are in `.lineform/types`.
+There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit, React and the app's npm packages, and every icon's name, are
+in `.lineform/types`.
 
 The folder is the person's own copy of the app. They can move it anywhere, and the commands still work from there.
 
@@ -97,10 +98,18 @@ useLive(["chores", "done"], refresh);                    // for data read anothe
 - Use the person's own date for days: `format(new Date(), "yyyy-MM-dd")` from `date-fns`.
 - Change the screen first and save in the background; put it back if saving fails.
 
-## Allowed imports
-`react`, `react-dom`, `@lineform/sdk`, `@lineform/sdk/react`, `@lineform/ui`, `lucide-react`, `date-fns`, `clsx`, `recharts`, `zod`,
-`zod/mini`. Anything else fails the build. Prefer `zod/mini` (`zod` adds about 440 KB), and call `z.config({ jitless: true })`
-in the app. `recharts` adds about 240 KB, so use it only for real charts.
+## Imports
+**These come with Lineform; use them first:** `react`, `react-dom`, `@lineform/sdk`, `@lineform/sdk/react`, `@lineform/ui`, `lucide-react`, `date-fns`,
+`clsx`, `recharts`, `zod`, `zod/mini`. Prefer `zod/mini` (`zod` adds about 440 KB), and call `z.config({ jitless: true })` in the app. `recharts`
+adds about 240 KB, so use it only for real charts.
+
+**Any other npm package works too, when the app needs one** (a map, 3D, drag and drop, markdown). Import it by name and build: nothing to install.
+- The newest version is used and kept in `lineform.lock.json`, which the build writes. Don't edit or delete that file.
+- For a certain version, add it to `lineform.json`: `"packages": { "three": "0.180.0" }`.
+- `check` says how much each package adds. Everyone downloads it with the app, so import only the parts you use.
+- Packages made for Node don't work (databases, files, servers), and the build says so. `eval`, WebAssembly and web workers are blocked.
+- Be sure a package exists and is the one you mean before importing it. Don't add one for what a few lines or the list above can do.
+- `src/card.tsx` and `server/` can't use them, only their own short lists.
 
 ## Screens
 - **It's a phone app, not a web page.** The screen is about 390 by 844 points, held in one hand, opened from an icon by someone who

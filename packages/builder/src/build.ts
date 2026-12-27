@@ -1,11 +1,12 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, manifestWarnings, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@lineform/contracts";
+import { contentTypeFor, LOCK_FILE, manifestWarnings, MAX_BUNDLE_FILE_BYTES, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@lineform/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { CARD_FILE } from "@lineform/contracts";
-import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
+import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, NPM_DEFINE, NPM_PRELUDE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
 import { BASE_CSS, VIEWPORT } from "./native-feel";
+import { isNodeOnly, isPackageName, NpmError, openPackages, parseLock, splitSpecifier, type Npm, type NpmOptions, type PackageInfo } from "./npm";
 
 type Esbuild = { build: PluginBuild["esbuild"]["build"] };
 
@@ -16,10 +17,22 @@ export type Snapshot = {
   files: Record<string, string>;
   sideEffectFree: string[]; // files whose package declares "sideEffects": false
   tailwind: Record<string, string>; // stylesheet id → css
+  versions?: Record<string, string>; // library → its version, for the ones apps may import
 };
 
 export type BuildResult =
-  | { ok: true; files: Record<string, Uint8Array>; filesJson: FileEntry[]; manifest: Manifest; runtime: string | null; warnings: string[] }
+  | {
+      ok: true;
+      files: Record<string, Uint8Array>;
+      filesJson: FileEntry[];
+      manifest: Manifest;
+      runtime: string | null;
+      warnings: string[];
+      /** What lineform.lock.json should be (ADR-042), to keep with the source. Null: the app uses no npm packages, so no file. */
+      lock: string | null;
+      /** The npm packages the app uses, biggest first. */
+      packages: PackageInfo[];
+    }
   | { ok: false; errors: string[]; warnings: string[] };
 
 const RESOLVE_SUFFIXES = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.js"];
@@ -34,6 +47,8 @@ export type BuildOptions = {
    * of being bundled. For deployed versions; previews that pack everything into one page leave it off.
    */
   runtime?: boolean;
+  /** Where npm packages are kept between builds, and how to reach npm. */
+  npm?: NpmOptions;
 };
 
 export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<string, string>, options: BuildOptions = {}): Promise<BuildResult> {
@@ -44,9 +59,10 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   const sources = new Map(Object.entries(input).map(([p, c]) => [`/${p}`, c]));
   const candidates = tailwindCandidates(sources);
 
-  let result;
-  try {
-    result = await esbuild.build({
+  const wanted = await wantedPackages(esbuild, snapshot, sources, checked.manifest);
+  let npm: Npm | null = null;
+  const bundle = (npm: Npm | null) =>
+    esbuild.build({
       entryPoints: ["/src/main.tsx"],
       bundle: true,
       write: false,
@@ -59,13 +75,32 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       jsx: "automatic",
       minify: true,
       legalComments: "eof", // keep libraries' license comments in every app bundle (ADR-027)
-      define: DEFINE,
+      define: npm ? NPM_DEFINE : DEFINE,
+      ...(npm && { banner: { js: NPM_PRELUDE } }),
+      metafile: true,
       logLevel: "silent",
-      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false, allowed)],
+      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false, allowed, "app", npm)],
     });
+  let result;
+  try {
+    const open = (extra?: Map<string, string>) => openPackages(wanted, checked.manifest.packages ?? {}, npm?.lock ?? parseLock(input[LOCK_FILE]), options.npm ?? {}, extra);
+    if (wanted.size) npm = await open();
+    // A package may need one it only calls optional. That shows when it's used, so add it and go again.
+    for (const extra = new Map<string, string>(); ; ) {
+      try {
+        result = await bundle(npm);
+        break;
+      } catch (e) {
+        const more = [...(npm?.needsPeer ?? [])].filter(([n]) => !extra.has(n));
+        if (!more.length) throw e;
+        for (const [n, range] of more) extra.set(n, range);
+        npm = await open(extra);
+      }
+    }
   } catch (e) {
-    const failure = e as { errors?: Message[] };
-    return { ok: false, errors: (failure.errors ?? [{ text: String(e) }]).map(formatMessage), warnings: [] };
+    if (e instanceof NpmError) return { ok: false, errors: [whereImported(sources, [...wanted.keys()].find((n) => e.message.includes(n))) + e.message], warnings: [] };
+    const errors = (e as { errors?: Message[] }).errors ?? [{ text: String(e) }];
+    return { ok: false, errors: npm ? packageErrors(npm, sources, errors) : errors.map(formatMessage), warnings: [] };
   }
 
   const files: Record<string, Uint8Array> = {};
@@ -87,7 +122,109 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings: [...manifestWarnings(checked.manifest), ...result.warnings.map(formatMessage), ...sourceAdvice(input, checked.manifest)] };
+  const packages = npm ? npm.sizes(result.metafile.outputs) : [];
+  const tooBig = filesJson.find((f) => f.size > MAX_BUNDLE_FILE_BYTES);
+  if (tooBig && packages.length) {
+    const biggest = packages.slice(0, 3).map((p) => `${p.name} (${Math.round(p.bytes / 1024)} KB)`).join(", ");
+    return { ok: false, errors: [`The app is ${(tooBig.size / 1024 / 1024).toFixed(1)} MB, and the limit is 5 MB. The biggest packages: ${biggest}. Import only the parts you use, or use a smaller one.`], warnings: [] };
+  }
+  const used = Object.values(result.metafile.outputs).flatMap((o) => Object.entries(o.inputs)).filter(([p, i]) => p.startsWith("npm:") && i.bytesInOutput > 0).map(([p]) => p.slice(4));
+  const warnings = [
+    ...manifestWarnings(checked.manifest),
+    ...result.warnings.filter((w) => !w.location?.file.startsWith("npm:")).map(formatMessage), // nobody can fix what's inside a package
+    ...(npm?.warnings(used) ?? []).map((w) => (cantWork(w.split(":")[0]!) ? `${w} ${cantWork(w.split(":")[0]!)}` : w)),
+    ...sourceAdvice(input, checked.manifest),
+  ];
+  return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings, lock: npm ? `${JSON.stringify(npm.lock, null, 2)}\n` : null, packages };
+}
+
+// --- npm packages (ADR-042) ---
+
+const IMPORT_LIKE = /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\(|@import(?:\s+url\()?)\s*["']([^"'./][^"']*)["']/g;
+const OURS = /^(react|react-dom|@lineform\/[^/]+|tailwindcss)(\/|$)/;
+
+/** The npm packages the app's code uses (not the ones that come with Lineform), and the version lineform.json asks for. */
+async function wantedPackages(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, manifest: Manifest) {
+  const pinned = manifest.packages ?? {};
+  const fromNpm = (s: string) => !OURS.test(s) && isPackageName(splitSpecifier(s)[0]) && !isNodeOnly(s) && (!allowed.has(s) || Object.hasOwn(pinned, splitSpecifier(s)[0]));
+  const wanted = new Map<string, string | undefined>();
+  // Most apps have none, and reading the text is enough to know.
+  if (![...sources.values()].some((text) => [...text.matchAll(IMPORT_LIKE)].some(([, s]) => fromNpm(s!)))) return wanted;
+  // Then let esbuild say which are real: not in a comment, only a type, or in a file nothing uses.
+  await esbuild
+    .build({
+      entryPoints: ["/src/main.tsx"],
+      bundle: true,
+      write: false,
+      outdir: "/out",
+      format: "esm",
+      jsx: "automatic",
+      logLevel: "silent",
+      plugins: [
+        {
+          name: "lineform-find-packages",
+          setup(b) {
+            b.onResolve({ filter: /.*/ }, (args) => {
+              const found = appFile(sources, args.importer, args.path);
+              if (found) return { path: found, namespace: "app" };
+              if (args.kind !== "url-token" && !/^[./]/.test(args.path) && fromNpm(args.path)) {
+                const [name] = splitSpecifier(args.path);
+                wanted.set(name, pinned[name] ?? snapshot.versions?.[name]);
+              }
+              return { path: args.path, external: true };
+            });
+            b.onLoad({ filter: /.*/, namespace: "app" }, (args) => ({ contents: sources.get(args.path)!, loader: extensionOf(args.path) }));
+          },
+        },
+      ],
+    })
+    .catch(() => {}); // the real build reports mistakes in the code
+  return wanted;
+}
+
+/** "src/App.tsx:3:1: " for the line that imports a package, or nothing. */
+function whereImported(sources: Map<string, string>, name: string | undefined) {
+  if (!name) return "";
+  for (const [file, text] of sources) {
+    if (!/\.([jt]sx?|css)$/.test(file)) continue;
+    const lines = text.split("\n");
+    const i = lines.findIndex((l) => !/^\s*(\/\/|\*)/.test(l) && [`"${name}"`, `'${name}'`, `"${name}/`, `'${name}/`].some((s) => l.includes(s)));
+    if (i >= 0) return `${file.slice(1)}:${i + 1}:1: `;
+  }
+  return "";
+}
+
+/** What to use in place of packages that can't work in an app. */
+const CANT_WORK: [RegExp, string][] = [
+  [/^(pg|postgres|mysql2?|mongodb|mongoose|sqlite3|sql\.js|better-sqlite3|redis|ioredis|knex|sequelize|typeorm|drizzle-orm|@prisma\/.*|prisma)$/, "Lineform is the database: use lineform.data."],
+  [/^(express|fastify|koa|hono|socket\.io|ws)$/, "For code that runs on a server, use server/index.ts. Apps already update live."],
+  [/^(sharp|jimp|canvas|node-canvas)$/, "Use a <canvas> to change pictures."],
+  [/^(node-fetch|got|request|undici|superagent)$/, "Use fetch."],
+  [/^(dotenv|nodemailer|jsonwebtoken|bcrypt)$/, 'Keys and secrets can\'t be in an app. Use "services" in lineform.json.'],
+  [/^(ajv|joi)$/, "Use zod."],
+  [/^(next|next-.*|@remix-run\/.*|gatsby|nuxt)$/, "Apps have no pages or server rendering. Use Navigator from @lineform/ui to move between screens."],
+  [/^(react-native|react-native-.*|expo|expo-.*|@react-native.*)$/, "Lineform apps are React for the web. Use the controls in @lineform/ui."],
+  [/^(fs-extra|glob|chokidar|rimraf|execa)$/, "Apps can't use files on the device. Use lineform.data."],
+];
+
+const cantWork = (name: string) => CANT_WORK.find(([p]) => p.test(name))?.[1];
+
+/** One clear message per package that can't be used, at the line that imports it, instead of one per file inside it. */
+function packageErrors(npm: Npm, sources: Map<string, string>, messages: Message[]) {
+  const out = new Set<string>();
+  for (const m of messages) {
+    const file = m.location?.file ?? "";
+    if (!file.startsWith("npm:")) {
+      out.add(formatMessage(m));
+      continue;
+    }
+    const root = npm.rootOf(file.slice(4, file.indexOf("!/")));
+    if (npm.needsNode.has(root)) continue;
+    out.add(`${whereImported(sources, root)}"${root}" doesn't work in an app: ${m.text}.${cantWork(root) ? ` ${cantWork(root)}` : ""}`);
+  }
+  for (const [root, parts] of npm.needsNode)
+    out.add(`${whereImported(sources, root)}"${root}" can't run in an app: it's made for Node and needs ${[...parts].slice(0, 4).join(", ")}, which phones and browsers don't have. ${cantWork(root) ?? "Look for a version made for browsers."}`);
+  return [...out];
 }
 
 /**
@@ -232,7 +369,7 @@ addEventListener("message", (e) => { if (e.data?.lineformCardInput) draw(e.data.
 `;
 }
 
-/** What to use in place of packages apps often reach for. */
+/** What to use in place of packages people often reach for, in cards and servers, which only have what comes with Lineform. */
 const INSTEAD: [RegExp, string][] = [
   [/^(axios|ky|swr|@tanstack\/react-query)/, "Use fetch, or useQuery from @lineform/sdk/react for the app's own data."],
   [/^react-router/, "Use Navigator and TabBar from @lineform/ui to move between screens."],
@@ -250,10 +387,20 @@ function instead(specifier: string) {
   return hit ? ` ${hit[1]}` : "";
 }
 
+const extensionOf = (path: string) => path.slice(path.lastIndexOf(".") + 1) as "ts" | "tsx" | "js" | "jsx" | "css" | "json";
+
+/** The app's own file that "./x" or "/src/x" means. */
+function appFile(sources: Map<string, string>, importer: string, specifier: string) {
+  if (!/^[./]/.test(specifier)) return undefined;
+  const base = specifier.startsWith("/") ? specifier : joinPath(dirname(importer), specifier);
+  return RESOLVE_SUFFIXES.map((s) => base + s).find((p) => sources.has(p));
+}
+
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
-function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app"): Plugin {
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app", npm: Npm | null = null): Plugin {
   const pure = new Set(snapshot.sideEffectFree);
+  const pinned = (specifier: string) => !!npm && Object.hasOwn(npm.lock.imports, splitSpecifier(specifier)[0]);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
     name: "lineform-virtual-fs",
@@ -261,24 +408,45 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
       b.onResolve({ filter: /.*/ }, (args) => {
         // Shared runtime: these come from the shell, for the app and for libraries alike (one React, one SDK). The app's
         // code lives in assets/, so the runtime is one level up.
-        const shared = runtime ? RUNTIME_MODULES[args.path] : undefined;
-        if (shared) return { path: `../_runtime/${RUNTIME_MAJOR}/${shared}.js`, external: true };
+        if (args.namespace === "shared") return { path: args.path, external: true };
+        const shared = runtime && Object.hasOwn(RUNTIME_MODULES, args.path) ? RUNTIME_MODULES[args.path] : undefined;
+        if (shared) {
+          const url = `../_runtime/${RUNTIME_MAJOR}/${shared}.js`;
+          // There's no require() where apps run, so older libraries get it through a module that imports it.
+          return args.kind === "require-call" ? { path: url, namespace: "shared" } : { path: url, external: true };
+        }
         // Fonts and pictures written into the CSS (the apps' security policy allows them).
-        if (args.kind === "url-token" && args.path.startsWith("data:")) return { path: args.path, external: true };
+        if (args.kind === "url-token" && /^(data:|#)/.test(args.path)) return { path: args.path, external: true };
         if (args.namespace === "snap") {
           const hit = snapshot.resolve[`${args.importer}\0${args.kind}\0${args.path}`];
           return hit ? snap(hit) : { errors: [{ text: `Internal: unresolved "${args.path}" in ${args.importer}` }] };
         }
+        const inPackage = args.namespace === "npm";
+        if (args.path === "react/compiler-runtime" && kind === "app") return { path: args.path, namespace: "react-compiler" };
+        if (npm && (inPackage || (!allow.has(args.path) || pinned(args.path)))) {
+          // React and the SDK, for a package that asks: ours.
+          if (inPackage && OURS.test(args.path) && snapshot.bare[args.path]) return snap(snapshot.bare[args.path]!);
+          if (inPackage && /^react(-dom)?\//.test(args.path)) return { errors: [{ text: `it needs "${args.path}", which isn't part of apps` }] };
+          const hit = /^[./]/.test(args.path) && !inPackage ? null : npm.resolve(inPackage ? args.importer : null, args.path, args.kind);
+          if (hit) return hit;
+        }
         if (args.path.startsWith(".") || args.path.startsWith("/")) {
-          const base = args.path.startsWith("/") ? args.path : joinPath(dirname(args.importer), args.path);
-          const found = RESOLVE_SUFFIXES.map((s) => base + s).find((p) => sources.has(p));
+          const found = appFile(sources, args.importer, args.path);
           return found
             ? { path: found, namespace: "app" }
             : { errors: [{ text: `Can't find "${args.path}" imported from ${args.importer.slice(1) || "entry"}` }] };
         }
         if (!allow.has(args.path)) {
-          const list = kind === "card" ? CARD_IMPORTS : kind === "server" ? SERVER_IMPORTS : ALLOWED_IMPORTS;
-          const what = kind === "card" ? "cards" : kind === "server" ? "an app's server" : "Lineform apps";
+          if (kind === "app") {
+            const text = OURS.test(args.path)
+              ? `"${args.path}" isn't part of Lineform. These are: ${ALLOWED_IMPORTS.join(", ")}`
+              : isNodeOnly(args.path)
+                ? `"${args.path}" is part of Node, and apps run on phones and in browsers, which don't have it.`
+                : `"${args.path}" isn't a file or an npm package. For the app's own files use a path that starts with "./".`;
+            return { errors: [{ text }] };
+          }
+          const what = kind === "card" ? "cards" : "an app's server";
+          const list = kind === "card" ? CARD_IMPORTS : SERVER_IMPORTS;
           return { errors: [{ text: `"${args.path}" isn't available to ${what} (imported from ${args.importer.slice(1)}).${instead(args.path)} Allowed imports: ${list.join(", ")}` }] };
         }
         return snap(snapshot.bare[args.path]!);
@@ -289,11 +457,17 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         loader: SNAP_LOADERS[args.path.slice(args.path.lastIndexOf(".") + 1)] ?? "js",
       }));
 
+      b.onLoad({ filter: /.*/, namespace: "shared" }, (args) => ({ contents: `export * from ${JSON.stringify(args.path)};${/\/react[^/]*$/.test(args.path) ? `export { default } from ${JSON.stringify(args.path)};` : ""}`, loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "react-compiler" }, () => ({ contents: 'import * as React from "react"; export const c = React.__COMPILER_RUNTIME.c;', loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "npm" }, (args) => npm!.load(args.path));
+      b.onLoad({ filter: /.*/, namespace: "npm-none" }, () => ({ contents: "", loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "npm-missing" }, (args) => ({ contents: `throw new Error(${JSON.stringify(`"${args.path}" isn't available in this app`)});`, loader: "js" }));
+
       b.onLoad({ filter: /.*/, namespace: "app" }, async (args) => {
         const contents = sources.get(args.path)!;
-        const ext = args.path.slice(args.path.lastIndexOf(".") + 1) as "ts" | "tsx" | "js" | "jsx" | "css" | "json";
+        const ext = extensionOf(args.path);
         if (ext === "css" && /@import\s+["']tailwindcss["']/.test(contents)) {
-          return { contents: await compileTailwind(snapshot, contents, candidates), loader: "css" };
+          return { contents: await compileTailwind(snapshot, contents, candidates, npm), loader: "css" };
         }
         return { contents, loader: ext };
       });
@@ -301,16 +475,32 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
   };
 }
 
-async function compileTailwind(snapshot: Snapshot, css: string, candidates: string[]) {
-  const compiler = await compile(css, {
+const TAILWIND_CSS = /@(theme|utility|custom-variant|variant|apply|plugin|source|import\s+["']tailwindcss)\b/;
+
+async function compileTailwind(snapshot: Snapshot, css: string, candidates: string[], npm: Npm | null) {
+  // A package's stylesheet goes to Tailwind only if it's written for it. Any other is left to esbuild, which brings its pictures along.
+  const plain: string[] = [];
+  const rest = css.replace(/@import\s+(["'])([^"'./][^"':]*)\1[^;]*;/g, (whole, _q, id: string) => {
+    if (/^tailwindcss(\/|$)/.test(id)) return whole;
+    const sheet = npm?.stylesheet(null, id);
+    if (!sheet || TAILWIND_CSS.test(sheet.text)) return whole;
+    plain.push(whole);
+    return "";
+  });
+  const compiler = await compile(rest, {
     base: "/",
     loadStylesheet: async (id, base) => {
       const content = snapshot.tailwind[id];
-      if (content === undefined) throw new Error(`Can't load stylesheet "${id}"`);
-      return { path: id, base, content };
+      if (content !== undefined) return { path: id, base, content };
+      const sheet = npm?.stylesheet(base === "/" ? null : base, id);
+      if (!sheet) throw new Error(`Can't load stylesheet "${id}"`);
+      return { path: sheet.path, base: sheet.path, content: sheet.text }; // its own @imports are looked up from there
+    },
+    loadModule: async (id) => {
+      throw new Error(`Tailwind plugins ("${id}") don't work in Lineform apps. Write the styles in src/index.css.`);
     },
   });
-  return compiler.build(candidates);
+  return [...plain, compiler.build(candidates)].join("\n");
 }
 
 // Tailwind's native scanner isn't available in a browser. Over-collecting is fine: invalid candidates are ignored.

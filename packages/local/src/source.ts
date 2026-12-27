@@ -1,10 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { sourcePathError } from "@lineform/contracts";
+import { ROOT_FILES, sourcePathError } from "@lineform/contracts";
 
-const ROOT_FILES = ["lineform.json", "index.html"];
-
-/** The deployable files of a project: lineform.json, index.html, src/** and server/** (the backend) with source extensions. */
+/** The deployable files of a project: lineform.json, index.html, the package lock, src/** and server/** (the backend) with source extensions. */
 export function collectSource(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const name of ROOT_FILES) {

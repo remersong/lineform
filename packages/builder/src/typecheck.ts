@@ -3,17 +3,21 @@
 // Loose on purpose: it's for code that would misbehave, not for style.
 import ts from "typescript-js";
 
-/** Libraries apps may use whose types aren't shipped: anything imported from them is accepted. */
-const UNTYPED = ["date-fns", "clsx", "recharts", "zod", "zod/mini"];
+/**
+ * What TypeScript says about correct code when a package has no types: "Untyped function calls may not accept type arguments", "Namespace has
+ * no exported member" and "Cannot use namespace as a type".
+ */
+const NO_TYPES = new Set([2347, 2694, 2709]);
 const MAX = 25;
 
-/** `types`: types.json (apps/web/scripts/make-editor-types.mjs). `libs`: TypeScript's own lib.*.d.ts, by file name. */
+/** `types`: types.json (apps/web/scripts/make-editor-types.mjs), and those of the app's npm packages (packageTypes). `libs`: TypeScript's own lib.*.d.ts, by file name. */
 export function typecheck(source: Record<string, string>, types: Record<string, string>, libs: Record<string, string>): string[] {
   const files = new Map<string, string>();
   for (const [uri, text] of Object.entries(types)) files.set(uri.replace(/^file:\/\//, ""), text);
   for (const [name, text] of Object.entries(libs)) files.set(`/lib/${name}`, text);
   for (const [p, text] of Object.entries(source)) if (/\.(tsx?|jsx?|json)$/.test(p)) files.set(`/app/${p}`, text);
-  files.set("/app/untyped.d.ts", [...UNTYPED.map((m) => `declare module "${m}";`), 'declare module "*.css";'].join("\n"));
+  // Anything without types here (npm packages, CSS) is accepted: whatever is imported from it can be used in any way.
+  files.set("/app/untyped.d.ts", 'declare module "*";');
 
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
@@ -55,7 +59,7 @@ export function typecheck(source: Record<string, string>, types: Record<string, 
     const file = program.getSourceFile(root);
     if (!file) continue;
     for (const d of program.getSemanticDiagnostics(file)) {
-      if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined) continue;
+      if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || NO_TYPES.has(d.code)) continue;
       const at = file.getLineAndCharacterOfPosition(d.start);
       out.push(`${root.slice(5)}:${at.line + 1}:${at.character + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, " ").replace(/\s+/g, " ").slice(0, 300)}`);
     }

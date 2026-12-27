@@ -75,7 +75,9 @@ describe("build (native esbuild)", () => {
 
   it("fails with actionable messages", async () => {
     const cases: [Record<string, string>, RegExp][] = [
-      [{ ...meds, "src/App.tsx": `import _ from "lodash";\nconsole.log(_);\n` + meds["src/App.tsx"] }, /"lodash" isn't available/],
+      [{ ...meds, "src/App.tsx": `import fs from "node:fs";\nconsole.log(fs);\n` + meds["src/App.tsx"] }, /src\/App\.tsx:1:15: "node:fs" is part of Node/],
+      [{ ...meds, "src/App.tsx": `import { renderToString } from "react-dom/server";\nconsole.log(renderToString);\n` + meds["src/App.tsx"] }, /"react-dom\/server" isn't part of Lineform/],
+      [{ ...meds, "src/App.tsx": `import x from "@/components/x";\nconsole.log(x);\n` + meds["src/App.tsx"] }, /isn't a file or an npm package/],
       [{ ...meds, "src/App.tsx": `import { x } from "./nope";\nconsole.log(x);\n` + meds["src/App.tsx"] }, /Can't find "\.\/nope"/],
       [{ ...meds, "src/App.tsx": `import { Bread } from "lucide-react";\nconsole.log(Bread);\n` + meds["src/App.tsx"] }, /^src\/App\.tsx:1:\d+: lucide-react has no icon called "Bread"/m],
       [{ ...meds, "src/App.tsx": meds["src/App.tsx"] + "\nexport const = ;\n" }, /src\/App\.tsx:\d+:\d+: /],

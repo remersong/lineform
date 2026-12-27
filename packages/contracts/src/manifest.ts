@@ -52,6 +52,12 @@ const SharingObject = z
   .strict();
 export const Sharing = z.union([z.enum([...SHARING_KINDS, "together", "community", "circles", "friends", "pairs", "spaces", "solo"]), SharingObject]);
 export type Sharing = z.infer<typeof Sharing>;
+
+/** npm packages an app picks a version of (ADR-042): "zustand": "5.0.8", or a range. */
+const PACKAGE_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-zA-Z0-9~-][\w.~-]*$/;
+const COMES_WITH_LINEFORM = /^(react|react-dom|@lineform\/.*)$/;
+const PackageVersion = z.string().max(100).regex(/^[\w.^~<>=|*+ -]+$/, 'packages: give a version from npm, like "5.0.8" or "^5.0.0"');
+
 export const FIND_PEOPLE = ["none", "suggestions", "everyone"] as const;
 export type SharingRules = {
   groups: "one" | "spaces" | "none";
@@ -147,6 +153,8 @@ export const Manifest = z
     device: z.array(z.enum(DEVICE_FEATURES)).max(DEVICE_FEATURES.length).optional(),
     /** The library card (ADR-029): the data src/card.tsx reads. */
     card: CardSpec.optional(),
+    /** Versions of npm packages (ADR-042). Optional: any package the code imports works, at the newest version when it was added. */
+    packages: z.record(z.string(), PackageVersion).optional(),
     /** Who "shared" means (ADR-034): "everyone" (default), "groups" or "connections". */
     sharing: Sharing.optional(),
     /** Who people can find in the app (ADR-035). Connections apps: "none" unless set. Everyone apps: "everyone" unless set. */
@@ -154,6 +162,12 @@ export const Manifest = z
   })
   .strict()
   .superRefine((m, ctx) => {
+    for (const name of Object.keys(m.packages ?? {})) {
+      const message = COMES_WITH_LINEFORM.test(name)
+        ? `packages: ${name} comes with Lineform, which picks its version. Take it out`
+        : PACKAGE_NAME.test(name) ? null : `packages: "${name}" isn't a package name. Use one from npm, like zustand or @scope/name, without a path`;
+      if (message) ctx.addIssue({ code: "custom", path: ["packages", name], message });
+    }
     const rules = sharingOf(m);
     for (const [name, c] of Object.entries(m.collections)) {
       if (!c.on) continue;

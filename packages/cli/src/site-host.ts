@@ -6,10 +6,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { build, installFastZeroTimers, type BuildOptions, type BuildResult, type Snapshot } from "@lineform/builder";
+import { build, installFastZeroTimers, packageTypes, type BuildOptions, type BuildResult, type NpmOptions, type Snapshot } from "@lineform/builder";
+import { LOCK_FILE } from "@lineform/contracts";
 import * as esbuild from "esbuild-wasm/esm/browser.js";
 import type { Api } from "../../local/src/api";
 import { LocalError } from "../../local/src/config";
+import { fileCache } from "../../local/src/npm-cache";
 
 export const HOME = process.env.LINEFORM_HOME ?? path.join(homedir(), ".lineform");
 /** Written into the file when the site serves it (apps/api/src/start.ts). */
@@ -83,8 +85,9 @@ export async function buildSource(files: Record<string, string>, options: BuildO
     await esbuild.initialize({ wasmModule: await WebAssembly.compile(new Uint8Array(wasm)), worker: false });
     return JSON.parse(snapshot.toString("utf8")) as Snapshot;
   })();
-  return build(esbuild, await builder, files, options);
+  return build(esbuild, await builder, files, { npm: npmOptions, ...options });
 }
+export const npmOptions: NpmOptions = { cache: fileCache(path.join(cacheDir, "npm")) };
 
 export const templateFiles = async (api: Api) => (await api.get<{ files: Record<string, string> }>("/v1/template")).files;
 export const typeDefinitions = async () => JSON.parse((await siteFile("types")).toString("utf8")) as Record<string, string>;
@@ -92,5 +95,6 @@ export const typeDefinitions = async () => JSON.parse((await siteFile("types")).
 /** Mistakes that build but break when the app runs (packages/builder/src/typecheck.ts). */
 export async function typeProblems(files: Record<string, string>): Promise<string[]> {
   const { default: check } = (await import(pathToFileURL(await cached("typecheck")).href)) as { default: (files: Record<string, string>, types: Record<string, string>) => string[] };
-  return check(files, await typeDefinitions());
+  const packages = await packageTypes(files[LOCK_FILE] ?? null, npmOptions).catch(() => ({}));
+  return check(files, { ...packages, ...(await typeDefinitions()) });
 }

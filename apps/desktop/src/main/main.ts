@@ -18,7 +18,7 @@ import {
   loadConfig,
   collectSource,
   browserSignIn,
-  buildSource,
+  buildFolder,
   readTemplate,
   signInMethods,
   uploadDevBuild,
@@ -174,11 +174,10 @@ let buildCounter = 0;
 async function rebuildPreview(appId: string) {
   const started = Date.now();
   const project = projectFor(appId);
-  const files = collectSource(project.dir);
-  const markers = findConflictMarkers(files);
+  const markers = findConflictMarkers(collectSource(project.dir));
   const result = markers.length
     ? { ok: false as const, errors: markers.map((m) => `Unresolved merge conflict at ${m}`), warnings: [] }
-    : await buildSource(files);
+    : (await buildFolder(project.dir)).result;
   const event = result.ok
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       lastManifest.set(appId, result.manifest),

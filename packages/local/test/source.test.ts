@@ -18,6 +18,7 @@ describe("collectSource", () => {
     const dir = project({
       "lineform.json": "{}",
       "index.html": "<html>",
+      "lineform.lock.json": "{}",
       "package.json": "{}",
       "CLAUDE.md": "#",
       "src/main.tsx": "a",
@@ -29,7 +30,7 @@ describe("collectSource", () => {
       "server/notes.md": "#",
       ".lineform/project.json": "{}",
     });
-    expect(Object.keys(collectSource(dir)).sort()).toEqual(["index.html", "lineform.json", "server/index.ts", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
+    expect(Object.keys(collectSource(dir)).sort()).toEqual(["index.html", "lineform.json", "lineform.lock.json", "server/index.ts", "src/index.css", "src/lib/util.ts", "src/main.tsx"]);
   });
 });
 

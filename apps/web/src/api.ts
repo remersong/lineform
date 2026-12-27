@@ -242,7 +242,7 @@ export const api = {
   uploadFile: (deploymentId: string, path: string, bytes: Uint8Array) =>
     req<unknown>("PUT", `/v1/deployments/${deploymentId}/bundle/files/${path}`, undefined, bytes as Uint8Array<ArrayBuffer>),
   /** `warnings`: what the build noticed, for the AI that wrote it. */
-  complete: (deploymentId: string, files: FileEntry[], warnings: string[] = []) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files, warnings: warnings.slice(0, 40).map((w) => w.slice(0, 1000)) }),
+  complete: (deploymentId: string, files: FileEntry[], warnings: string[] = [], lock: string | null = null) => req<Deployment>("POST", `/v1/deployments/${deploymentId}/bundle/complete`, { files, warnings: warnings.slice(0, 40).map((w) => w.slice(0, 1000)), ...(lock && { lock }) }),
   /** Live preview on the phone: replaces this person's preview build (files as base64). */
   devBuild: (appId: string, manifest: unknown, files: { path: string; base64: string }[]) =>
     req<{ build: number; updatedAt: string }>("PUT", `/v1/apps/${appId}/dev-build`, { manifest, files }),

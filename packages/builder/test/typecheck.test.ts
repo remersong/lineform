@@ -15,6 +15,9 @@ describe("typecheck", () => {
     expect(check('import { pick } from "@lineform/ui";\npick({ value: "a", onChange() {}, wobble: 1 });')[0]).toContain("wobble");
     expect(check('import { nope } from "@lineform/ui";\nnope();')[0]).toContain("nope");
   });
+  it("accepts npm packages it has no types for, used as values, types and generics", () => {
+    expect(check('import L, { type LatLng } from "leaflet";\nimport { create, type Store } from "zustand";\nlet m: L.Map; let p: LatLng;\nexport const s: Store<{ a: 1 }> = create<{ a: 1 }>()((set) => ({ a: 1 }));\nm.fly(p.lat);')).toEqual([]);
+  });
   it("lets loose but working code through", () => {
     expect(check('import { icons } from "recharts";\nimport { pick } from "@lineform/ui";\nlet v: "a" | "b" = "a";\nconst set = (x: "a" | "b") => { v = x; };\npick({ value: v, onChange: set });\nexport function f(x) { try { return icons[x].y ?? document.title.at(-1); } catch (e) { return e.message; } }')).toEqual([]);
   });

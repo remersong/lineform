@@ -40,7 +40,7 @@ someone has to run.
 - **Apps cannot call external APIs.** Network access is limited to the Lineform API. (Revisit after M3.)
 - **No offline writes.** Apps open offline from cache; saving needs a connection. (Revisit after M3.)
 - **Mini apps can't be monetized.** This also sidesteps App Store in-app purchase rules.
-- **One template:** Vite + React + TypeScript + Tailwind, with an allowlist of dependencies.
+- **One template:** Vite + React + TypeScript + Tailwind. Any npm package that works in a browser can be added (ADR-042).
 - **No browser IDE.** External agents and editors are the IDE.
 - **No public marketplace.** Sharing is by invite only.
 

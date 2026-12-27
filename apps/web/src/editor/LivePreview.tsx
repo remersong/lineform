@@ -1,4 +1,5 @@
 import { NAME } from "../brand";
+import type { PackageInfo } from "@lineform/builder";
 import type { Manifest } from "@lineform/contracts";
 import { hostBridge, previewDocument, type Token } from "@lineform/shell-kit";
 import { CardWorkbench, localDate } from "@lineform/shell-kit/card";
@@ -27,10 +28,14 @@ export function LivePreview(props: {
   rev: number;
   /** Each build's errors (empty when it builds), so the editor's Problems stay current while previewing. */
   onBuilt?: (errors: string[], warnings: string[]) => void;
+  /** The app's npm packages, after each build that works. `lock`: what lineform.lock.json should be. */
+  onPackages?: (lock: string | null, packages: PackageInfo[]) => void;
 }) {
   const { app, files, rev } = props;
   const onBuilt = useRef(props.onBuilt);
   onBuilt.current = props.onBuilt;
+  const onPackages = useRef(props.onPackages);
+  onPackages.current = props.onPackages;
   const iframe = useRef<HTMLIFrameElement>(null);
   const [me, setMe] = useState<Account | null>(null);
   const [doc, setDoc] = useState<{ html: string; key: number; ms: number } | null>(null);
@@ -91,6 +96,7 @@ export function LivePreview(props: {
       onBuilt.current?.(result.ok ? [] : result.errors, result.warnings);
       if (!result.ok) return setErrors(result.errors);
       setErrors(null);
+      onPackages.current?.(result.lock, result.packages);
       setManifest(JSON.stringify(result.manifest));
       lastBuild.current = { files: result.files, manifest: result.manifest };
       setCardScript(result.files["card.html"] ? new TextDecoder().decode(result.files["card.html"]) : null);
