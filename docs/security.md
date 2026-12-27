@@ -23,6 +23,8 @@ every change against them.
 5. **Apps are isolated from each other and from the shell by origin** (see the architecture isolation table).
    The web shell never adds `allow-same-origin` to an app iframe while apps and the shell share a host.
 6. **Deployments are immutable**, so a promoted bundle can't be changed underneath its users.
+7. **An app's server isolate is shared by everyone using that version**, so nothing about a caller (who, which group) is part of
+   it. The API passes a Lineform object fixed to that caller with each call (`runServer`; `test/server-callers.test.ts`).
 
 ## Content Security Policy for app bundles
 ```

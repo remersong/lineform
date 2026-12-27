@@ -124,5 +124,5 @@ export default new OAuthProvider<McpEnv>({
 });
 
 // The server-code runtime's entrypoints (ADR-031); the Worker Loader reaches them through ctx.exports.
-export { LineformBinding, Outbound } from "./server-runtime";
+export { Outbound } from "./server-runtime";
 export { LiveHub } from "./live";

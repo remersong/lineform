@@ -1,9 +1,9 @@
 // App backends (ADR-031, docs/backends.md): an app's server code runs in its own isolate, loaded with the Worker Loader.
-// It gets no bindings except the Lineform object below, whose app and env are fixed by the API when the isolate is
-// called (never chosen by the code), and every outbound fetch comes back through Outbound, which allows only the
+// It gets no bindings except the Lineform object below, whose app, env and caller are fixed by the API for each call
+// (never chosen by the code), and every outbound fetch comes back through Outbound, which allows only the
 // app's declared hosts.
 import type { Manifest } from "@lineform/contracts";
-import { WorkerEntrypoint } from "cloudflare:workers";
+import { RpcTarget, WorkerEntrypoint } from "cloudflare:workers";
 import { groupMembers, introduce, appSharing, connect } from "./connections";
 import { blockedWith } from "./blocks";
 import { serverData } from "./data";
@@ -19,7 +19,17 @@ import type { Env } from "./env";
 export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string; space?: string; user?: string; origin?: string };
 
 /** The server code's only way into Lineform. Each method is an RPC back into the API, scoped by `ctx.props`. */
-export class LineformBinding extends WorkerEntrypoint<Env, ServerScope> {
+export class LineformBinding extends RpcTarget {
+  private ctx: { props: ServerScope; waitUntil(p: Promise<unknown>): void };
+  constructor(
+    private env: Env,
+    ctx: ExecutionContext,
+    props: ServerScope,
+  ) {
+    super();
+    this.ctx = { props, waitUntil: (p) => ctx.waitUntil(p) };
+  }
+
   whoami() {
     return { appId: this.ctx.props.appId, env: this.ctx.props.env, space: this.ctx.props.space ?? null };
   }
@@ -218,28 +228,40 @@ export class Outbound extends WorkerEntrypoint<Env, OutboundProps> {
 }
 
 type Exports = {
-  LineformBinding: (opts: { props: ServerScope }) => Fetcher;
   Outbound: (opts: { props: OutboundProps }) => Fetcher;
 };
 
 /**
+ * What the isolate runs: hands the app's code the Lineform object that came with this call. Isolates are shared by everyone using a
+ * version, so nothing about a caller may be part of one.
+ */
+const ENTRY = `import { WorkerEntrypoint } from "cloudflare:workers";
+import app from "./server.js";
+export default class extends WorkerEntrypoint {
+  run(request, lineform) {
+    return app.fetch(request, { LINEFORM: lineform }, this.ctx);
+  }
+}`;
+
+/**
  * Runs a request through an app's server code. The runtime keeps isolates by id and calls `code` only when it needs to
- * load one, so the id covers everything baked into the isolate: the code and the scope (deployment id + env).
+ * load one, so the id covers everything baked into the isolate: the code and its declared hosts (deployment id + env). Cloudflare
+ * charges for each different one, so the id mustn't include the caller.
  */
 export function runServer(
   env: Env,
   ctx: ExecutionContext,
   server: { id: string; code: () => Promise<string>; connects: string[]; services?: Manifest["services"]; scope: ServerScope },
   request: Request,
-) {
+): Promise<Response> {
   const exports = (ctx as unknown as { exports: Exports }).exports;
   const worker = env.LOADER.get(`${server.id}:${server.scope.env}`, async () => ({
     compatibilityDate: "2026-12-01",
-    mainModule: "server.js",
-    modules: { "server.js": await server.code() },
-    env: { LINEFORM: exports.LineformBinding({ props: server.scope }) },
+    mainModule: "entry.js",
+    modules: { "entry.js": ENTRY, "server.js": await server.code() },
     globalOutbound: exports.Outbound({ props: { appId: server.scope.appId, connects: server.connects, services: server.services ?? {} } }),
     limits: { cpuMs: 50, subRequests: 20 },
   }));
-  return worker.getEntrypoint().fetch(request);
+  const entry = worker.getEntrypoint() as unknown as { run(request: Request, lineform: LineformBinding): Promise<Response> };
+  return entry.run(request, new LineformBinding(env, ctx, server.scope));
 }
