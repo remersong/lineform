@@ -99,10 +99,13 @@ const Collection = z
     on: CollectionName.optional(),
     /** Leave out: whoever added it. "anyone": anyone who can see it. */
     edit: z.literal("anyone").optional(),
+    /** "server": only the app's server adds, changes and deletes items (ADR-045). Not even the owner can from the app. */
+    write: z.literal("server").optional(),
   })
   .strict()
   .superRefine((c, ctx) => {
     if (!!c.access === !!c.on) ctx.addIssue({ code: "custom", message: 'give each collection either "access" or "on"' });
+    if (c.edit && c.write) ctx.addIssue({ code: "custom", path: ["write"], message: '"write": "server" means nobody edits from the app, so take out "edit"' });
     if (c.edit && c.access && c.access !== "shared" && c.access !== "sent") ctx.addIssue({ code: "custom", path: ["edit"], message: `"edit": "anyone" works with "shared", "sent" or "on", not "${c.access}"` });
   });
 export type Collection = z.infer<typeof Collection>;

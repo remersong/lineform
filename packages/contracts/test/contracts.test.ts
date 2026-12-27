@@ -123,6 +123,8 @@ describe("collections and sharing (ADR-034)", () => {
     expect(ok({ photos: {} })).toBe(false);
     expect(ok({ photos: { access: "shared" }, comments: { access: "shared", on: "photos" } })).toBe(false);
     expect(ok({ notes: { access: "private", edit: "anyone" } })).toBe(false);
+    expect(ok({ votes: { access: "private", write: "server" }, likes: { on: "votes", write: "server" } })).toBe(true);
+    expect(ok({ scores: { access: "shared", edit: "anyone", write: "server" } })).toBe(false);
     expect(ok({ comments: { on: "photos" } })).toBe(false);
     expect(ok({ comments: { on: "constructor" } })).toBe(false);
     expect(ok({ a: { on: "b" }, b: { on: "a" } })).toBe(false);

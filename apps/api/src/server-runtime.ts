@@ -22,6 +22,16 @@ const MAX_LINE = 2000;
  * the app); `origin`: the site, for invite links. */
 export type ServerScope = { appId: string; env: "prod" | "preview"; manifest: Manifest | null; space?: string; user?: string; origin?: string };
 
+/**
+ * A condition that wasn't met (ifUnchanged, ifMissing). An error keeps only its message on the way to the app's isolate, so these go as
+ * data, and @lineform/server throws them there as Conflict. Items never have fields starting with "_".
+ */
+const conflicts = <T>(write: Promise<T>) =>
+  write.catch((e: unknown) => {
+    if (e instanceof ApiError && (e.code === "changed" || e.code === "exists")) return { _conflict: e.code, message: e.message };
+    throw e;
+  });
+
 /** The server code's only way into Lineform. Each method is an RPC back into the API, scoped by `ctx.props`. */
 export class LineformBinding extends RpcTarget {
   private ctx: { props: ServerScope; waitUntil(p: Promise<unknown>): void };
@@ -70,14 +80,23 @@ export class LineformBinding extends RpcTarget {
   async count(collection: string, where?: unknown, person?: string) {
     return (await this.data()).count(collection, where, person);
   }
-  async insert(collection: string, doc: unknown, options?: { as?: string; on?: string; to?: string[] }) {
-    return (await this.data()).insert(collection, doc, options);
+  async aggregate(collection: string, options?: unknown, person?: string) {
+    return (await this.data()).aggregate(collection, options, person);
   }
-  async set(collection: string, id: string, doc: unknown, options?: { as?: string; on?: string; to?: string[] }) {
-    return (await this.data()).set(collection, id, doc, options);
+  async insert(collection: string, doc: unknown, options?: object) {
+    return conflicts((await this.data()).insert(collection, doc, options));
   }
-  async update(collection: string, id: string, patch: unknown, options?: { to?: string[] }) {
-    return (await this.data()).update(collection, id, patch, options);
+  async set(collection: string, id: string, doc: unknown, options?: object) {
+    return conflicts((await this.data()).set(collection, id, doc, options));
+  }
+  async update(collection: string, id: string, patch: unknown, options?: object) {
+    return conflicts((await this.data()).update(collection, id, patch, options));
+  }
+  async increment(collection: string, id: string, by: unknown) {
+    return (await this.data()).increment(collection, id, by);
+  }
+  async batch(writes: unknown) {
+    return conflicts((await this.data()).batch(writes));
   }
   async remove(collection: string, id: string) {
     return (await this.data()).remove(collection, id);

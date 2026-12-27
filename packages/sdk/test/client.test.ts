@@ -67,6 +67,22 @@ describe("handshake", () => {
     expect(lineform.surface).toBe("ios");
   });
 
+  it("sends conditions and increments, and never repeats them by itself", async () => {
+    let calls: unknown[] = [];
+    const fn = (async (_url: unknown, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)));
+      throw new Error("offline");
+    }) as typeof fetch;
+    const { data } = createLineform({ transport: fakeShell().transport, fetch: fn, errorTarget: null });
+    await expect(data.set("done", "dishes", { a: 1 }, { ifMissing: true })).rejects.toMatchObject({ code: "network" });
+    await expect(data.update("chores", "dishes", { by: "u1" }, { ifUnchanged: "2026-12-26T00:00:00.000Z" })).rejects.toMatchObject({ code: "network" });
+    await expect(data.increment("chores", "dishes", { times: 1 })).rejects.toMatchObject({ code: "network" });
+    expect(calls).toEqual([{ a: 1, _ifMissing: true }, { by: "u1", _ifUnchanged: "2026-12-26T00:00:00.000Z" }, { _add: { times: 1 } }]);
+    calls = [];
+    await expect(data.set("done", "dishes", { a: 1 })).rejects.toMatchObject({ code: "network" });
+    expect(calls.length).toBe(2); // a plain save is safe to repeat
+  });
+
   it("lets an app call its data, server and services before the shell has answered", async () => {
     const f = fakeFetch();
     const lineform = createLineform({ transport: fakeShell().transport, fetch: f.fn, errorTarget: null });

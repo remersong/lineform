@@ -10,16 +10,22 @@ What's built is described in the other documents. How it got here, with the old 
    Apple and a support contact come before anyone outside the team can test.
 3. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
    pick a look, three questions instead of a blank box, fewer permission prompts.
-4. **App backends** (`docs/backends.md`): `aggregate` and `batch` (B5), data ownership (B6).
+4. **App data and backends** (`docs/backends.md`): data ownership (B6).
 5. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
 
-## Later
-Don't build these early.
+## To do later
+The list of features we want. Add new ones here. Don't build these early.
+- A desktop app for Windows. The Mac app is Electron, so most of it carries over; it needs its own installer and updates (ADR-043)
+- Privacy for people's data in shared apps. Today an app's owner and admins can read everything saved in it, including items marked private.
+  The plan is `docs/data-privacy.md`
+- Results from an app's server that update by themselves, the way `useQuery` does. Today an app refetches with `useLive`
+- Sharing set per collection, like household chores beside a street-wide feed. It makes every sharing rule harder to follow, so wait for a
+  real app that needs it
+- GitHub integrations: connecting an app to a repo, so versions and working together go through Git (ADR-022)
 - Files and photos bigger than a picture, with the safety checks photos need in shared apps
 - Push notifications
 - Organizations that own apps
 - Writing while offline (ADR-010), and apps that keep their data on the person's own device
-- Connecting an app to a GitHub repo
 - Personal account links to other services (OAuth), beyond ADR-025
 - Android
 

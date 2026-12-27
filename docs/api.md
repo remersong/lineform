@@ -77,6 +77,9 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `PATCH /v1/data/:collection/:id` | partial `data` → `Doc` |
 | `DELETE /v1/data/:collection/:id` | → `204` |
 | (all writes) | `data` may also carry `_on: "<item id>"` ("on" collections, when creating) and `_to: ["<account id>"]` ("sent" collections). A `Doc` then has `on` or `to`. `404` if you can't see the item it's on, `403` if you can't send to someone (ADR-034) |
+| (`PUT`, `PATCH`) | `_ifUnchanged: "<updatedAt>"`: `409 changed` unless the item is still as you read it. `_ifMissing: true` (`PUT`): `409 exists` if the id is taken (ADR-045) |
+| (`PATCH`) | `{ _add: { field: amount } }`, alone: adds to number fields; a missing one starts at 0. `400` if the field isn't a number, `404` if there's no such item |
+| (all writes) | `403` in a collection with `"write": "server"`, whoever asks. `409 busy` if an item is being changed too fast to save; try again |
 | `POST /v1/data/:collection/query` | `{ where?, orderBy?, limit?, cursor? }` → `{ items, nextCursor? }` |
 
 ## Data viewer (owners and admins; account auth)
@@ -308,5 +311,5 @@ and not tied to an app.
 
 ## Error codes
 `unauthorized` 401 · `forbidden` 403 · `not_found` 404 · `invalid_request` 400 · `unknown_collection` 400 ·
-`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `no_server` 404 ·
+`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `changed` 409 · `exists` 409 · `busy` 409 · `no_server` 404 ·
 `missing_secret` 409 · `server_failed` 502.

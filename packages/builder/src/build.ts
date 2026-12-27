@@ -131,6 +131,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   const used = Object.values(result.metafile.outputs).flatMap((o) => Object.entries(o.inputs)).filter(([p, i]) => p.startsWith("npm:") && i.bytesInOutput > 0).map(([p]) => p.slice(4));
   const warnings = [
     ...manifestWarnings(checked.manifest),
+    ...(server.js ? [] : Object.entries(checked.manifest.collections).filter(([, c]) => c.write === "server").map(([name]) => `lineform.json: only the app's server can write "${name}", and this app has no server/index.ts, so nothing can`)),
     ...result.warnings.filter((w) => !w.location?.file.startsWith("npm:")).map(formatMessage), // nobody can fix what's inside a package
     ...(npm?.warnings(used) ?? []).map((w) => (cantWork(w.split(":")[0]!) ? `${w} ${cantWork(w.split(":")[0]!)}` : w)),
     ...sourceAdvice(input, checked.manifest),

@@ -4,6 +4,11 @@ import { sharingOf, type Collection, type Manifest } from "@lineform/contracts";
 export const plain = (collection: string) => collection.replaceAll("_", " ");
 
 export function whoSees(rule: Collection, m: Manifest): string {
+  if (rule.write !== "server") return readers(rule, m);
+  return `${rule.access === "readonly" ? "Everyone in the app" : readers(rule, m)}. Only the app's server changes it`;
+}
+
+function readers(rule: Collection, m: Manifest): string {
   if (rule.on) return `Whoever sees the ${plain(rule.on)} it's on`;
   switch (rule.access) {
     case "private": return "Only whoever added it";

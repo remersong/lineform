@@ -1,7 +1,8 @@
 # App backends (design, ADR-031)
 
 Status: accepted 2026-12-25 (ADR-031). B0–B4 are built: requests from the app, webhooks, secrets, schedules, logs, and
-servers in live previews (ADR-044). `aggregate`/`batch` and the ownership rules are next.
+servers in live previews (ADR-044). `aggregate`, `batch` and `increment` (B5) are built too (ADR-045). The
+ownership rules are next.
 Every write a server makes reaches everyone's screen live (ADR-032). Ballot (`examples/ballot`) is the worked example.
 
 ## What a maker writes
@@ -18,7 +19,7 @@ export default {
   requests: route({
     // Who has done how many chores this month, so the app can say whose turn is fair.
     "GET /tally": async (req, ctx) => {
-      return Response.json(await ctx.data.aggregate("done", { where: { date: { gte: monthAgo() } }, groupBy: "ownerId", count: true }));
+      return Response.json(await ctx.data.aggregate("done", { where: { date: { gte: monthAgo() } }, groupBy: "ownerId" }));
     },
     // Mark a chore done for today: once, by the person who did it.
     "POST /chores/:id/done": async (req, ctx) => {
@@ -66,9 +67,12 @@ const res = await lineform.server.fetch("/tally");
 - `ctx.data`: the document API acting as the app. It can read and write every document in the app and env.
   `insert`/`set` take `{ as: userId }` to write on someone's behalf (so it shows as theirs and they can edit it);
   otherwise the document belongs to the app's owner (every document needs an account; a separate "app" owner would
-  need a schema change). Also `{ on: id }` and `{ to: [ids] }`, as in the SDK. Plus, new and server-only at first:
-  - `aggregate(collection, { where?, groupBy?, count?, sum?, avg?, min?, max? })`
-  - `batch([...writes])`: all succeed or none do.
+  need a schema change). Also `{ on: id }` and `{ to: [ids] }`, as in the SDK. Plus, only for servers:
+  - `aggregate(collection, { where?, groupBy?, sum?, avg?, min?, max? })` → `[{ by, count, sum, … }]`, biggest count first. Over 1,000
+    groups is an error, never a part of the answer.
+  - `batch([...writes])`: all succeed or none do. Up to 50, each item once.
+- `increment`, and `ifUnchanged`/`ifMissing` on `set` and `update`, work as in the SDK. A condition that isn't met throws `Conflict`; uncaught in
+  a request, the app gets a 409.
 - `ctx.data.as(personId)`: `get`, `query` and `count` through one person's eyes, by the same rules as the app itself.
   Use it for anything sent back to someone (ADR-034, built).
 - `ctx.members(groupId?)`: the people in the caller's group ("groups" apps), else in the app: `[{ id, name, role }]`.

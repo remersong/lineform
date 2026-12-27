@@ -65,6 +65,8 @@ checks it on every read and write:
 
 People change only what they added (admins can change anything `shared`, except in "connections" apps). `"edit": "anyone"`
 on a `shared`, `sent` or `on` collection lets anyone who sees an item change it, like ticking off someone else's chore.
+`"write": "server"` means only the app's server adds, changes and deletes items, for scores, votes or anything with rules. Not even the
+owner can from the app.
 
 ## Data
 ```ts
@@ -82,6 +84,7 @@ const { data, loading, error } = useQuery<{ name: string; at: string }>("chores"
 const note = await lineform.data.insert("notes", { text: "Buy dish soap" });  // → the fields plus id, ownerId, createdAt, updatedAt
 await lineform.data.set("done", "dishes-2026-12-25", { choreId: "dishes" });  // create or replace, with your own id
 await lineform.data.update("notes", note.id, { done: true });                 // change some fields
+await lineform.data.increment("chores", "dishes", { timesDone: 1 });           // add to numbers; every one counts
 await lineform.data.remove("notes", note.id);
 
 const page = await lineform.data.query("done", {
@@ -92,6 +95,9 @@ const page = await lineform.data.query("done", {
 useLive(["chores", "done"], refresh);                    // for data read another way, like through the server
 ```
 - Conditions: a plain value means equal, or `ne`, `gt`, `gte`, `lt`, `lte`, `in`.
+- **When people act at once:** changes to different fields both stay. Use `increment` for anything counted (the item has to exist), never read, add and save. For "first
+  one gets it", `update(…, { takenBy }, { ifUnchanged: item.updatedAt })` throws code `"changed"` if someone was faster, and
+  `set(…, { ifMissing: true })` throws `"exists"` if the id is taken. Tell the person and show the new state.
 - Items are JSON objects up to 64 KB. `id`, `ownerId`, `createdAt`, `updatedAt` and names starting with `_` are reserved.
 - **Items outlive versions.** Old items keep their old fields when the code changes, so handle missing ones.
 - No localStorage or IndexedDB: they don't sync, and on the web they aren't kept.
@@ -271,11 +277,16 @@ From the app: `const res = await lineform.server.fetch("/chores/dishes/done", { 
   `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` (Lineform tells them both), `ctx.people.connections(id)`
   and `ctx.people.blocked(id)` (who to keep apart from someone; don't tell them). People only join through invites they
   accept, and it all shows in Lineform's own People pages.
-- `ctx.data` has `get`, `query`, `count`, `insert`, `set`, `update`, `remove`. It acts as the app: it sees and can
+- `ctx.data` has `get`, `query`, `count`, `aggregate`, `insert`, `set`, `update`, `increment`, `remove`, `batch`. It acts as the app: it sees and can
   change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
   When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
   may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
   app's owner. Collections must still be declared in lineform.json.
+- **Totals:** `await ctx.data.aggregate("done", { where, groupBy: "ownerId", sum: "minutes" })` → `[{ by: { ownerId }, count, sum: { minutes } }]`,
+  biggest count first, over every item. Also `avg`, `min`, `max`. Never add up one page of `query`.
+- **All or nothing:** `await ctx.data.batch([{ set: "done", id, data, as: ctx.user.id, ifMissing: true }, { increment: "chores", id: choreId, by: { timesDone: 1 } }])`,
+  up to 50 writes (`insert`, `set`, `update`, `increment`, `remove`), each item once. A condition that isn't met saves nothing and throws `Conflict`
+  (from `@lineform/server`; `code` is `"changed"` or `"exists"`). Uncaught, the app gets a 409.
 - `fetch` works for hosts in `connects`, and for a declared service's URL: fetch it directly (e.g.
   `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
   appears in code. Until the owner sets it, those calls answer 409 `missing_key`.

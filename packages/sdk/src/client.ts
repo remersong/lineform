@@ -45,7 +45,17 @@ export type Query = { where?: Record<string, Condition>; orderBy?: string; limit
 export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
 /** Where a new item goes: `on` the item it belongs to ("on" collections), or `to` people by id ("sent" collections). */
 export type Placement = { on?: string; to?: string[] };
-const withPlacement = (doc: Record<string, unknown>, p?: Placement) => ({ ...doc, ...(p?.on !== undefined && { _on: p.on }), ...(p?.to !== undefined && { _to: p.to }) });
+/** Save only if the item is still as you read it (`ifUnchanged: item.updatedAt`). Else a LineformError with code "changed". */
+export type IfUnchanged = { ifUnchanged?: string };
+/** Save only if there's no item with this id yet. Else a LineformError with code "exists". */
+export type IfMissing = { ifMissing?: boolean };
+const withOptions = (doc: Record<string, unknown>, o?: Placement & IfUnchanged & IfMissing) => ({
+  ...doc,
+  ...(o?.on !== undefined && { _on: o.on }),
+  ...(o?.to !== undefined && { _to: o.to }),
+  ...(o?.ifUnchanged !== undefined && { _ifUnchanged: o.ifUnchanged }),
+  ...(o?.ifMissing && { _ifMissing: true }),
+});
 /** Someone in this app. `id` matches documents' `ownerId`; `connection` is how the person using the app stands with them. */
 export type Member = {
   id: string;
@@ -300,7 +310,7 @@ export function createLineform(opts: CreateOptions = {}) {
   const data = {
     /** `insert("comments", { text }, { on: photo.id })`, `insert("chats", { title }, { to: [sam.id] })` */
     async insert<T extends Record<string, unknown>>(collection: string, doc: T, place?: Placement) {
-      const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, withPlacement(doc, place));
+      const out = await api<Doc<T>>("POST", `/v1/data/${enc(collection)}`, withOptions(doc, place));
       changed(collection);
       return out;
     },
@@ -308,14 +318,20 @@ export function createLineform(opts: CreateOptions = {}) {
       return api<Doc<T>>("GET", `/v1/data/${enc(collection)}/${enc(id)}`, undefined, true);
     },
     /** Create or replace a document with an id you choose (e.g. one per date). */
-    async set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, place?: Placement) {
-      const out = await api<Doc<T>>("PUT", `/v1/data/${enc(collection)}/${enc(id)}`, withPlacement(doc, place), true);
+    async set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, options?: Placement & IfUnchanged & IfMissing) {
+      const out = await api<Doc<T>>("PUT", `/v1/data/${enc(collection)}/${enc(id)}`, withOptions(doc, options), !options?.ifUnchanged && !options?.ifMissing); // repeated, a save that worked would look like a conflict
       changed(collection);
       return out;
     },
     /** Shallow-merge fields into a document. `{ to }` replaces who it's sent to; people it was sent to can only take themselves off. */
-    async update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, place?: Pick<Placement, "to">) {
-      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, withPlacement(patch, place));
+    async update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, options?: Pick<Placement, "to"> & IfUnchanged) {
+      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, withOptions(patch, options));
+      changed(collection);
+      return out;
+    },
+    /** Add to number fields: `increment("chores", id, { times: 1 })`. Every one counts, however many people do it at once. */
+    async increment<T = Record<string, unknown>>(collection: string, id: string, by: Record<string, number>) {
+      const out = await api<Doc<T>>("PATCH", `/v1/data/${enc(collection)}/${enc(id)}`, { _add: by });
       changed(collection);
       return out;
     },

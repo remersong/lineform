@@ -14,12 +14,47 @@ export type Page<T> = { items: Doc<T>[]; nextCursor?: string };
  * people it's sent to ("sent" collections).
  */
 export type WriteOptions = { as?: string; on?: string; to?: string[] };
+/** Save only if the item is still as you read it (`ifUnchanged: item.updatedAt`), else throw Conflict "changed". */
+export type IfUnchanged = { ifUnchanged?: string };
+/** Save only if there's no item with this id yet, else throw Conflict "exists". */
+export type IfMissing = { ifMissing?: boolean };
+
+/** One write in ctx.data.batch(). */
+export type Write =
+  | ({ insert: string; data: Record<string, unknown> } & WriteOptions)
+  | ({ set: string; id: string; data: Record<string, unknown> } & WriteOptions & IfUnchanged & IfMissing)
+  | ({ update: string; id: string; data: Record<string, unknown>; to?: string[] } & IfUnchanged)
+  | { increment: string; id: string; by: Record<string, number> }
+  | { remove: string; id: string };
+
+/** Someone else got there first: the item changed since you read it, or already exists. Nothing was saved. */
+export class Conflict extends Error {
+  constructor(
+    readonly code: "changed" | "exists",
+    message: string,
+  ) {
+    super(message);
+    this.name = "Conflict";
+  }
+}
+
+export type Totals = { where?: Query["where"]; groupBy?: string | string[]; sum?: string | string[]; avg?: string | string[]; min?: string | string[]; max?: string | string[] };
+/** `by`: the group's values, like { ownerId: "…" }. `sum`, `avg`, `min` and `max` hold the fields you asked for. */
+export type TotalsRow = {
+  by: Record<string, Scalar>;
+  count: number;
+  sum: Record<string, number>;
+  avg: Record<string, number | null>;
+  min: Record<string, Scalar>;
+  max: Record<string, Scalar>;
+};
 
 /** Reading as one person: only what they may see. Use it for anything you send back to someone. */
 export type DataView = {
   get<T = Record<string, unknown>>(collection: string, id: string): Promise<Doc<T> | null>;
   query<T = Record<string, unknown>>(collection: string, query?: Query): Promise<Page<T>>;
   count(collection: string, where?: Query["where"]): Promise<number>;
+  aggregate(collection: string, totals?: Totals): Promise<TotalsRow[]>;
 };
 
 /** The app's documents, acting as the app: every document in this app and env, whatever the collection's access mode. */
@@ -29,9 +64,18 @@ export type Data = {
   get<T = Record<string, unknown>>(collection: string, id: string): Promise<Doc<T> | null>;
   query<T = Record<string, unknown>>(collection: string, query?: Query): Promise<Page<T>>;
   count(collection: string, where?: Query["where"]): Promise<number>;
+  /**
+   * Counts and totals over every matching item, not a page of them: aggregate("done", { groupBy: "ownerId", sum: "minutes" }) gives
+   * [{ by: { ownerId }, count, sum: { minutes } }], biggest count first. Without groupBy, one row. Up to 1,000 groups.
+   */
+  aggregate(collection: string, totals?: Totals): Promise<TotalsRow[]>;
   insert<T extends Record<string, unknown>>(collection: string, doc: T, options?: WriteOptions): Promise<Doc<T>>;
-  set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, options?: WriteOptions): Promise<Doc<T>>;
-  update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, options?: Pick<WriteOptions, "to">): Promise<Doc<T>>;
+  set<T extends Record<string, unknown>>(collection: string, id: string, doc: T, options?: WriteOptions & IfUnchanged & IfMissing): Promise<Doc<T>>;
+  update<T = Record<string, unknown>>(collection: string, id: string, patch: Record<string, unknown>, options?: Pick<WriteOptions, "to"> & IfUnchanged): Promise<Doc<T>>;
+  /** Add to number fields: increment("chores", id, { timesDone: 1 }). Every one counts, however many come at once. A missing field starts at 0; a missing item is an error. */
+  increment<T = Record<string, unknown>>(collection: string, id: string, by: Record<string, number>): Promise<Doc<T>>;
+  /** Up to 50 writes that all happen, or none do. Each item once. Returns the items, with null for removed ones. */
+  batch(writes: Write[]): Promise<(Doc | null)[]>;
   remove(collection: string, id: string): Promise<void>;
 };
 
@@ -158,7 +202,8 @@ export function route(table: Record<string, Handler>): Handler {
 
 // --- Used by the builder's generated entry; not for app code ---
 
-type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
+type Binding = Omit<Data, "as" | "get" | "query" | "count" | "aggregate"> & {
+  aggregate(collection: string, totals?: Totals, person?: string): Promise<TotalsRow[]>;
   get<T>(collection: string, id: string, person?: string): Promise<Doc<T> | null>;
   query<T>(collection: string, query?: Query, person?: string): Promise<Page<T>>;
   count(collection: string, where?: Query["where"], person?: string): Promise<number>;
@@ -179,6 +224,14 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
   peopleBlocked(personId: string): Promise<string[]>;
 };
 
+/** A condition that wasn't met comes back as data, since errors keep only their message on the way here. */
+async function saved<T>(write: Promise<T>): Promise<T> {
+  const out = await write;
+  const c = out as { _conflict?: "changed" | "exists"; message?: string } | null;
+  if (c?._conflict) throw new Conflict(c._conflict, c.message ?? "");
+  return out;
+}
+
 async function contextFor(e: Binding, user: User | null): Promise<Context> {
   const scope = await e.whoami();
   const group = scope.space ? { id: scope.space } : null;
@@ -197,14 +250,18 @@ async function contextFor(e: Binding, user: User | null): Promise<Context> {
         get: (collection, id) => e.get(collection, id, person),
         query: (collection, query) => e.query(collection, query, person),
         count: (collection, where) => e.count(collection, where, person),
+        aggregate: (collection, totals) => e.aggregate(collection, totals, person),
       };
     },
     get: (collection, id) => e.get(collection, id),
     query: (collection, query) => e.query(collection, query),
     count: (collection, where) => e.count(collection, where),
+    aggregate: (collection, totals) => e.aggregate(collection, totals),
     insert: (collection, doc, options) => e.insert(collection, doc, options),
-    set: (collection, id, doc, options) => e.set(collection, id, doc, options),
-    update: (collection, id, patch, options) => e.update(collection, id, patch, options),
+    set: (collection, id, doc, options) => saved(e.set(collection, id, doc, options)),
+    update: (collection, id, patch, options) => saved(e.update(collection, id, patch, options)),
+    increment: (collection, id, by) => e.increment(collection, id, by),
+    batch: (writes) => saved(e.batch(writes)),
     remove: (collection, id) => e.remove(collection, id),
   };
   return {
@@ -250,6 +307,8 @@ export function serve(server: Server) {
         }
         return new Response("Unknown call", { status: 400 });
       } catch (e) {
+        // Not a mistake in the app: tell the caller, who can read again and retry.
+        if (e instanceof Conflict && kind === "request") return Response.json({ error: { code: e.code, message: e.message } }, { status: 409 });
         console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
         return new Response("The app's server hit an error", { status: 500, headers: { "x-lineform-error": e instanceof Error ? e.message.slice(0, 500) : "error" } });
       }

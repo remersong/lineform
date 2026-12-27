@@ -117,6 +117,15 @@ describe("native feel (ADR-026)", () => {
     expect(style).toBeLessThan(html.indexOf('rel="stylesheet"'));
   });
 
+  it("warns when only the server can write a collection and there's no server", async () => {
+    const json = JSON.parse(meds["lineform.json"]!);
+    const files = { ...meds, "lineform.json": JSON.stringify({ ...json, collections: { ...json.collections, scores: { access: "shared", write: "server" } } }) };
+    const r = await build(native, snapshot, files);
+    expect(r.warnings.join("\n")).toMatch(/only the app's server can write "scores"/);
+    const withServer = await build(native, snapshot, { ...files, "server/index.ts": 'import type { Server } from "@lineform/server";\nexport default {} satisfies Server;' });
+    expect(withServer.warnings.join("\n")).not.toMatch(/scores/);
+  });
+
   it("warns about webby patterns with file and line, ignoring comments", async () => {
     const files: Record<string, string> = {
       ...meds,

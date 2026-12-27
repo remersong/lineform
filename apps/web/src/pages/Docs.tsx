@@ -220,6 +220,18 @@ await lineform.data.remove("chores", "dishes");`}</Code>
   limit: 50,
 });`}</Code>
       <P>A plain value means equal; or use <C>ne</C>, <C>gt</C>, <C>gte</C>, <C>lt</C>, <C>lte</C>, <C>in</C>. Sort with <C>-</C> for newest first. Up to 100 at a time, with <C>page.nextCursor</C> for more.</P>
+      <H>When people act at once</H>
+      <P>Two people changing different fields of one document both keep their change. For the rest there are two tools:</P>
+      <Code lang="ts">{`// Add to a number on an item that exists. Every one counts, however many come at once.
+await lineform.data.increment("chores", "dishes", { timesDone: 1 });
+
+// Change it only if nobody has since you read it, like taking a chore nobody has yet.
+try {
+  await lineform.data.update("chores", chore.id, { takenBy: lineform.user.id }, { ifUnchanged: chore.updatedAt });
+} catch (e) {
+  if ((e as LineformError).code === "changed") show("Someone got there first");
+}`}</Code>
+      <P><C>set</C> also takes <C>{"{ ifMissing: true }"}</C>, which saves only if nothing has that id yet. Otherwise the error's code is <C>exists</C>.</P>
       <H>Real data and test data</H>
       <Figure caption="Trying a draft never touches what people rely on">
         <div className="mx-auto grid max-w-[520px] grid-cols-2 gap-3 text-center">
@@ -346,13 +358,11 @@ export default {
   requests: route({
     // Who has done how many chores this month, so the app can say whose turn is fair
     "GET /tally": async (request, ctx) => {
-      const page = await ctx.data.query("done", {
+      const tally = await ctx.data.aggregate("done", {
         where: { date: { gte: "2026-12-01" } },
-        limit: 100,
+        groupBy: "ownerId",
       });
-      const counts: Record<string, number> = {};
-      for (const d of page.items) counts[d.ownerId] = (counts[d.ownerId] ?? 0) + 1;
-      return Response.json(counts);
+      return Response.json(tally);
     },
     // Mark a chore done for today: once, by the person who did it
     "POST /chores/:id/done": async (request, ctx) => {
@@ -372,13 +382,13 @@ export default {
 } satisfies Server;`}</Code>
       <P>Call it from the app:</P>
       <Code lang="ts">{`const res = await lineform.server.fetch("/tally");
-const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
+const tally = await res.json();   // [{ by: { ownerId: "<person id>" }, count: 9 }, …]`}</Code>
       <H>What the server gets</H>
       <Table
         head={["", "What it is"]}
         rows={[
           [<C>ctx.user</C>, `who called: id, name and role, checked by ${NAME}`],
-          [<C>ctx.data</C>, "get, query, count, insert, set, update, remove: every document in the app, whatever the access mode. ctx.data.as(id) reads only what that person may see"],
+          [<C>ctx.data</C>, "get, query, count, aggregate, insert, set, update, increment, remove, batch: every document in the app, whatever the access mode. ctx.data.as(id) reads only what that person may see"],
           [<C>ctx.params</C>, <>the <C>:name</C> parts of the path</>],
           [<C>fetch</C>, <>sites listed in <C>connects</C>, and <C>services</C> with their keys</>],
         ]}
@@ -399,10 +409,22 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
         items={[
           <><b>Once each:</b> save with an id made from what it's about, like <C>{"`${chore.id}-${date}`"}</C> for once a day, or <C>{"`${pollId}_${ctx.user.id}`"}</C> for once per person. Saving again replaces it.</>,
           <><b>Private data, shared totals:</b> keep entries in a <C>private</C> collection; the server counts them all and returns only the totals. Ballot keeps votes secret this way.</>,
-          <><b>Rules before saving:</b> check the input and the caller, then write with <C>{"{ as: ctx.user.id }"}</C>. Writes from the app itself can't be stopped by the server, so for strict rules have the app write only through the server.</>,
+          <><b>Rules before saving:</b> check the input and the caller, then write with <C>{"{ as: ctx.user.id }"}</C>. Add <C>"write": "server"</C> to the collection, so the app can't write there any other way. That goes for owners and admins too.</>,
           <><b>Cleaning up:</b> when something is deleted, the server can delete what belongs to it, even other people's private documents.</>,
         ]}
       />
+      <H>Totals</H>
+      <P><C>ctx.data.aggregate</C> counts and adds up every matching document, however many there are. It returns a row for each group, biggest first, or one row without <C>groupBy</C>.</P>
+      <Code lang="ts">{`await ctx.data.aggregate("done", { groupBy: "choreId", sum: "minutes" });
+// [{ by: { choreId: "dishes" }, count: 24, sum: { minutes: 360 } }, …]`}</Code>
+      <P>There's also <C>avg</C>, <C>min</C> and <C>max</C>. Each takes a field or a list of them.</P>
+      <H>Several writes at once</H>
+      <P>With <C>ctx.data.batch</C>, all the writes are saved or none are. Marking a chore done and counting it can't end up half finished:</P>
+      <Code lang="ts">{`await ctx.data.batch([
+  { set: "done", id: \`\${chore.id}-\${date}\`, data: { choreId: chore.id, date }, as: ctx.user.id, ifMissing: true },
+  { increment: "chores", id: chore.id, by: { timesDone: 1 } },
+]);`}</Code>
+      <P>If that chore was already done today, <C>ifMissing</C> stops the whole batch, so it isn't counted twice. The app gets a <C>409</C>. To handle it in the server, catch <C>Conflict</C> from <C>@lineform/server</C>.</P>
       <H>Seeing what it does</H>
       <P>Anything the server prints with <C>console.log</C> shows in the preview's console, and in the Log on the app page under Server. Errors show there too, with the line they came from. The newest 500 calls that printed something, failed, or came from a webhook or a job are kept.</P>
       <H>Webhooks</H>

@@ -68,7 +68,8 @@ person's local date) and `{me}` (their account id):
 
 Validated with Zod by the builder. `name` is at most 40 chars. Collection names match `^[a-z][a-z0-9_]{0,39}$`.
 Each collection has either `access` (`private | shared | sent | collect | readonly`) or `on` (the collection its items
-belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` collections (see `data-model.md`).
+belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` collections, or
+`"write": "server"` for any (see `data-model.md`).
 
 ## SDK: `@lineform/sdk`
 ```ts
@@ -103,6 +104,11 @@ await lineform.data.insert("swaps", { text: "Trade days?" }, { to: [sam.id] }); 
 await lineform.data.update("swaps", id, {}, { to: [sam.id, alex.id] });            // its author; others may only take themselves off
 
 await lineform.data.set("done", "dishes-2026-12-25", { choreId: "dishes", date: "2026-12-25" });  // create-or-replace with your own id
+
+// When people act at once (ADR-045)
+await lineform.data.increment("chores", "dishes", { timesDone: 1 });                                  // every one counts
+await lineform.data.update("chores", c.id, { takenBy: me }, { ifUnchanged: c.updatedAt });            // else LineformError "changed"
+await lineform.data.set("done", "dishes-2026-12-25", { choreId: "dishes" }, { ifMissing: true });     // else LineformError "exists"
 
 // Reminders (iOS only; on web, lineform.reminders.supported === false and calls are no-ops)
 await lineform.reminders.set({

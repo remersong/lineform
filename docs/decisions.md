@@ -42,6 +42,9 @@
 | 040 | Making apps with AI: our walkthrough teaches the person; the AI gets facts, tools that show it its own errors, and four rules | Accepted (2026-12-26) |
 | 041 | One name everywhere: Lineform replaces the working name in code, files and packages, with nothing kept for the old one | Accepted (2026-12-26) |
 | 042 | npm packages in apps: any package works, fetched and bundled on the developer's device, with exact versions locked in `lineform.lock.json`. What comes with Lineform is a default, not a limit. Cards and servers keep their short lists (supersedes ADR-006's allowlist; changes ADR-027's rule for apps) | Accepted (2026-12-26) |
+| 043 | The Mac app installs from a line in Terminal and updates itself from the site | Accepted (2026-12-26) |
+| 044 | Webhooks, scheduled jobs, secrets and logs for app servers, and servers in live previews | Accepted (2026-12-26) |
+| 045 | Writing when people act at once: conditions, increments and all-or-nothing batches; `"write": "server"`; totals in the server | Accepted (2026-12-26) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -608,3 +611,13 @@ and set on the app's page. *Logs* keep the newest 500 calls worth keeping per ap
 that changed it and run it on test data, so all four editors behave alike.
 **Consequences.** Still inside the $5 a month. Each edited server a preview runs counts as one loaded Worker (1,000 a month included, then
 $0.002 each). When apps have their own domains, webhooks can move there and answer freely.
+
+### ADR-045: Writing when people act at once, and collections only the server writes
+**Context.** `PATCH` read an item, merged, and wrote all of it back, so of eight people changing different fields at once, seven lost their
+change and were told it worked. There was no safe way to count or to give the last slot to one person. An app's rules lived in its server,
+but the app could write around it. Totals meant adding up pages.
+**Decision.** *Every write* saves only if the item is still as it was read, and starts over if not; `updatedAt` always moves forward, so it can
+serve as the version. Apps can use it too: `ifUnchanged`, and `ifMissing` for a new id. *`increment`* adds where the item is stored. *`batch`* and
+*`aggregate`* are for servers. *`"write": "server"`* refuses everyone else, the owner included, since a rule with an exception isn't one.
+**Consequences.** One way to save for apps and servers. A very busy item can answer `409 busy`. Totals in the app itself wait for a real app that
+needs them without a server. Sharing set per collection stays out: it makes every sharing rule harder to follow.

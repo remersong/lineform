@@ -285,6 +285,11 @@ Instead of `access`, a collection can be `"on"` another one. Its items are read,
 they're on; their author changes them, and the parent's author can also delete them. Chains can be 4 collections long.
 
 `"edit": "anyone"` (on `shared`, `sent` and `on` collections) lets anyone who can read an item change and delete it.
+`"write": "server"` (on any collection) means only the app's server creates, updates and deletes, whatever the mode; members, admins and the
+owner get `403`. Reading still follows the mode. Deleting an item still takes the ones on it along.
+
+A write saves only if the item is still as it was read, and starts over if not, so two changes at once both stay (ADR-045). `updated_at`
+always moves forward, so it tells an item's versions apart.
 In "groups" apps, "all docs" means the group's, and admin+ means the group's owner and admins.
 
 The mode comes from the manifest of the deployment the token was issued for. An undeclared collection is

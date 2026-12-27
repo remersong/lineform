@@ -46,6 +46,8 @@ type Rule = {
   /** Whether people who blocked each other are kept apart here. Not in what a group shares: leaving the group does that. */
   blocks: boolean;
   edit: boolean;
+  /** Only the app's server writes here (ADR-045). */
+  serverOnly: boolean;
   /** This collection and those on it: what may look different after a change here. */
   dependents: string[];
 };
@@ -65,6 +67,7 @@ function ruleFor(manifest: Pick<Manifest, "collections" | "sharing"> | null, col
     on: c.on ?? null,
     root,
     edit: c.edit === "anyone",
+    serverOnly: c.write === "server",
     dependents: withDependents(collections, collection),
   };
 }
@@ -158,6 +161,13 @@ async function ruleOf(db: D1Database, claims: AppTokenClaims, collection: string
   return ruleFor(await manifestFor(db, claims), collection);
 }
 
+/** The same, for a write from the app itself. Nobody may, not even the owner, where only the app's server writes. */
+async function ruleToWrite(db: D1Database, claims: AppTokenClaims, collection: string): Promise<Rule> {
+  const rule = await ruleOf(db, claims, collection);
+  if (rule.serverOnly) throw forbidden(`Only the app's server can change "${collection}" ("write": "server" in lineform.json)`);
+  return rule;
+}
+
 // --- Live data (ADR-032): tell everyone with the app open that a collection changed ---
 
 /** "*" means everything (test data was reset). Runs after the response; never fails a write. */
@@ -189,13 +199,33 @@ const DocData = z.record(z.string(), z.unknown());
 export const MAX_SENT_TO = 50;
 const Placement = z.object({ _on: z.string().optional(), _to: z.array(z.string().min(1).max(64)).max(MAX_SENT_TO, `An item can be sent to at most ${MAX_SENT_TO} people`).optional() });
 type Placement = { on?: string; to?: string[] };
+/** When a write may go ahead (ADR-045): only if the item is still as the caller read it, or doesn't exist yet. */
+const When = z.object({ _ifUnchanged: z.string().max(40).optional(), _ifMissing: z.boolean().optional() });
+type When = { ifUnchanged?: string; ifMissing?: boolean };
+/** Amounts to add to number fields. */
+const Amounts = z
+  .record(z.string(), z.number())
+  .refine((a) => Object.keys(a).length >= 1 && Object.keys(a).length <= 20, "Add to between 1 and 20 fields")
+  .refine((a) => Object.keys(a).every((k) => FIELD.test(k) && !RESERVED.has(k)), "Only an item's own fields can be added to");
+type Amounts = z.infer<typeof Amounts>;
 
-/** A write's body: the item's own fields, plus `_on` (what it belongs to) and `_to` (who it's sent to). */
-function splitBody(body: Record<string, unknown>): { data: Record<string, unknown>; place: Placement } {
-  const { _on, _to, ...data } = body;
-  const parsed = Placement.safeParse({ _on, _to });
+/**
+ * A write's body: the item's own fields, plus `_on` (what it belongs to), `_to` (who it's sent to), `_ifUnchanged`, `_ifMissing` and
+ * `_add`. `allow`: the ones this kind of write takes.
+ */
+function splitBody(body: Record<string, unknown>, allow: readonly string[] = ["_on", "_to"]): { data: Record<string, unknown>; place: Placement; when: When; add?: Amounts } {
+  const { _on, _to, _ifUnchanged, _ifMissing, _add, ...data } = body;
+  for (const [k, v] of Object.entries({ _on, _to, _ifUnchanged, _ifMissing, _add })) if (v !== undefined && !allow.includes(k)) throw invalid(`"${k}" can't be used here`);
+  const parsed = Placement.extend(When.shape).extend({ _add: Amounts.optional() }).safeParse({ _on, _to, _ifUnchanged, _ifMissing, _add });
   if (!parsed.success) throw invalid(parsed.error.issues[0]!.message);
-  return { data, place: { on: parsed.data._on, to: parsed.data._to && [...new Set(parsed.data._to)] } };
+  const p = parsed.data;
+  return { data, place: { on: p._on, to: p._to && [...new Set(p._to)] }, when: { ifUnchanged: p._ifUnchanged, ifMissing: p._ifMissing }, ...(p._add && { add: p._add }) };
+}
+
+/** Stops a write whose condition isn't met. Nothing is saved, and the caller can read the item again and decide. */
+function checkWhen(row: DocRow | null, when: When) {
+  if (when.ifMissing && row) throw new ApiError(409, "exists", "There's already an item with that id");
+  if (when.ifUnchanged !== undefined && row?.updated_at !== when.ifUnchanged) throw new ApiError(409, "changed", "Someone changed this since you read it");
 }
 
 function checkPlacement(rule: Rule, collection: string, data: Record<string, unknown>, place: Placement) {
@@ -298,43 +328,88 @@ async function checkRecipients(db: D1Database, scope: Scope, manifest: Manifest 
 const sentRow = (db: D1Database, scope: Scope, collection: string, id: string, person: string) =>
   db.prepare("insert or ignore into document_sent (app_id, env, space_id, collection, id, account_id) values (?, ?, ?, ?, ?, ?)").bind(scope.app, scope.env, scope.space ?? "", collection, id, person);
 
-async function insertDoc(db: D1Database, claims: Scope & { sub: string }, collection: string, id: string, text: string, parent: Parent | null = null, to: string[] = []) {
-  const count = await db
-    .prepare("select count(*) as n from documents where app_id = ? and env = ?")
-    .bind(claims.app, claims.env)
-    .first<{ n: number }>();
-  if (count!.n >= MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
-  await db.batch([
-    db
-      .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(claims.app, claims.env, claims.space ?? "", collection, id, claims.sub, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null),
-    ...to.map((person) => sentRow(db, claims, collection, id, person)),
-  ]);
-  return (await getRow(db, claims, collection, id))!;
+// --- Saving ---
+// Every write reads first (who may change it, what's there now), then saves only if nothing changed in between; if something
+// did, it starts over. So two people changing one item at the same moment both keep their change (ADR-045).
+
+/** Something changed between reading and saving. Nothing was saved. */
+class Raced extends Error {}
+
+async function retrying<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let i = 1; i <= 15; i++) {
+    try {
+      return await attempt();
+    } catch (e) {
+      if (!(e instanceof Raced)) throw e;
+    }
+    await new Promise((r) => setTimeout(r, Math.random() * 10 * i));
+  }
+  throw new ApiError(409, "busy", "Too many changes to this at once. Try again");
 }
 
-async function replaceData(db: D1Database, claims: Scope, collection: string, id: string, text: string, to?: string[]) {
-  await db.batch([
+/** Runs statements together: all of them count, or none. */
+async function save(db: D1Database, statements: D1PreparedStatement[]) {
+  try {
+    await db.batch(statements);
+  } catch (e) {
+    if (/malformed JSON|UNIQUE constraint failed: documents/.test(String(e))) throw new Raced();
+    throw e;
+  }
+}
+
+/** Goes after an update: fails the whole batch if that update found nothing to change (json() of a word that isn't JSON). */
+const mustChange = (db: D1Database) => db.prepare("select case when changes() = 0 then json('raced') end");
+
+/** Always later than before, even twice in a millisecond, so an item's updatedAt tells its versions apart. */
+const NEXT_UPDATED_AT = "max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'))";
+
+async function checkRoom(db: D1Database, scope: Scope, adding: number) {
+  const count = await db.prepare("select count(*) as n from documents where app_id = ? and env = ?").bind(scope.app, scope.env).first<{ n: number }>();
+  if (count!.n + adding > MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
+}
+
+const insertion = (db: D1Database, scope: Scope, author: string, collection: string, id: string, text: string, parent: Parent | null, to: string[]) => [
+  db
+    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(scope.app, scope.env, scope.space ?? "", collection, id, author, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null),
+  ...to.map((person) => sentRow(db, scope, collection, id, person)),
+];
+
+/** Replaces the fields of an item as it was read (`row`), and with `to`, who it's sent to. */
+const replacement = (db: D1Database, scope: Scope, collection: string, row: DocRow, text: string, to?: string[]) => [
+  db
+    .prepare(`update documents set data = ?, updated_at = ${NEXT_UPDATED_AT} where app_id = ? and env = ? and space_id = ? and collection = ? and id = ? and updated_at = ?`)
+    .bind(text, scope.app, scope.env, scope.space ?? "", collection, row.id, row.updated_at),
+  mustChange(db),
+  ...(to
+    ? [
+        db.prepare("delete from document_sent where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?").bind(scope.app, scope.env, scope.space ?? "", collection, row.id),
+        ...to.map((person) => sentRow(db, scope, collection, row.id, person)),
+      ]
+    : []),
+];
+
+/** Adds to number fields where the item is stored, so however many people do it at once, every one counts. */
+function addition(db: D1Database, scope: Scope, collection: string, row: DocRow, amounts: Amounts) {
+  const data = JSON.parse(row.data) as Record<string, unknown>;
+  for (const f of Object.keys(amounts)) if (data[f] !== undefined && data[f] !== null && typeof data[f] !== "number") throw invalid(`"${f}" isn't a number, so it can't be added to`);
+  checkData({ ...data, ...amounts });
+  const fields = Object.keys(amounts); // checked against FIELD, so safe to inline
+  return [
     db
       .prepare(
-        `update documents set data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?`,
+        `update documents set data = json_set(data, ${fields.map((f) => `'$.${f}', coalesce(json_extract(data, '$.${f}'), 0) + ?`).join(", ")}), updated_at = ${NEXT_UPDATED_AT}
+         where app_id = ? and env = ? and space_id = ? and collection = ? and id = ? ${fields.map((f) => `and coalesce(json_type(data, '$.${f}'), 'null') in ('null', 'integer', 'real')`).join(" ")}`,
       )
-      .bind(text, claims.app, claims.env, claims.space ?? "", collection, id),
-    ...(to
-      ? [
-          db.prepare("delete from document_sent where app_id = ? and env = ? and space_id = ? and collection = ? and id = ?").bind(claims.app, claims.env, claims.space ?? "", collection, id),
-          ...to.map((person) => sentRow(db, claims, collection, id, person)),
-        ]
-      : []),
-  ]);
-  return (await getRow(db, claims, collection, id))!;
+      .bind(...Object.values(amounts), scope.app, scope.env, scope.space ?? "", collection, row.id),
+    mustChange(db),
+  ];
 }
 
 /** Deletes an item and everything on it. */
-async function removeDoc(db: D1Database, scope: Scope, collection: string, id: string) {
+function removal(db: D1Database, scope: Scope, collection: string, id: string) {
   const space = scope.space ?? "";
-  await db
+  return db
     .prepare(
       `with recursive gone (collection, id) as (
          select ?, ?
@@ -343,8 +418,15 @@ async function removeDoc(db: D1Database, scope: Scope, collection: string, id: s
        )
        delete from documents where app_id = ? and env = ? and space_id = ? and (collection, id) in (select collection, id from gone)`,
     )
-    .bind(collection, id, scope.app, scope.env, space, scope.app, scope.env, space)
-    .run();
+    .bind(collection, id, scope.app, scope.env, space, scope.app, scope.env, space);
+}
+const removeDoc = async (db: D1Database, scope: Scope, collection: string, id: string) => void (await removal(db, scope, collection, id).run());
+
+/** An item just saved, or 404 if someone deleted it meanwhile. */
+async function savedRow(db: D1Database, scope: Scope, collection: string, id: string) {
+  const row = await getRow(db, scope, collection, id);
+  if (!row) throw notFound("No such document");
+  return row;
 }
 
 /** The new list for an item already sent: its author sets it; anyone else can only take themselves off. */
@@ -465,21 +547,35 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, rule: 
 export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
 
 /** Who a server write belongs to: someone in the app (`as`), else the app's owner. */
-async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string) {
+async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string | null) {
   if (!as) return scope.owner;
   const member = await db.prepare("select 1 from app_members where app_id = ? and account_id = ?").bind(scope.app, as).first();
   if (!member) throw invalid(`"as" must be someone in this app`);
   return as;
 }
 
-type ServerWrite = { as?: string; on?: string; to?: string[] };
+const ServerDoc = { data: DocData, as: z.string().nullish(), on: z.string().optional(), to: Placement.shape._to };
+const Conditions = { ifUnchanged: When.shape._ifUnchanged, ifMissing: When.shape._ifMissing };
+/** One write by an app's server. ctx.data.insert and the others are a batch of one. */
+const ServerWrite = z.union([
+  z.object({ insert: z.string(), ...ServerDoc }),
+  z.object({ set: z.string(), id: z.string(), ...ServerDoc, ...Conditions }),
+  z.object({ update: z.string(), id: z.string(), data: DocData, to: ServerDoc.to, ifUnchanged: Conditions.ifUnchanged }),
+  z.object({ increment: z.string(), id: z.string(), by: Amounts }),
+  z.object({ remove: z.string(), id: z.string() }),
+]);
+type ServerWrite = z.infer<typeof ServerWrite>;
+const MAX_BATCH = 50;
+
+const Fields = z.union([z.string(), z.array(z.string()).max(10)]).optional();
+const Aggregate = z.object({ where: Query.shape.where, groupBy: Fields, sum: Fields, avg: Fields, min: Fields, max: Fields }).strict();
+const MAX_GROUPS = 1000;
 
 export function serverData(db: D1Database, scope: ServerDataScope) {
   const rules = (raw: string) => {
     const collection = collectionName(raw);
     return { collection, rule: ruleFor(scope.manifest, collection) };
   };
-  const changed = (rule: Rule) => rule.dependents.forEach((c) => scope.onChange?.(c));
   /** What one person sees (ctx.data.as): their own access, by their role in the caller's group or the app. */
   const view = async (person: string) => {
     const row = await (scope.space
@@ -490,24 +586,74 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     return { sub: person, app: scope.app, role: row.role };
   };
   const seeAs = async (rule: Rule, person?: string) => (person === undefined ? null : visible(rule, await view(person)));
-  const place = (o: ServerWrite): Placement => splitBody({ _on: o.on, _to: o.to }).place;
+  /** A collection's items that match, as SQL to go after "from". */
+  const matching = async (collection: string, rule: Rule, where: z.infer<typeof Query>["where"], person?: string) => {
+    const { clauses, params } = buildWhere(where, rule);
+    const see = await seeAs(rule, person);
+    if (see) {
+      clauses.push(see.sql);
+      params.push(...see.params);
+    }
+    return { sql: `documents where app_id = ? and env = ? and space_id = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}`, params: [scope.app, scope.env, scope.space ?? "", collection, ...params] };
+  };
 
-  const create = async (collection: string, rule: Rule, id: string, doc: Record<string, unknown>, options: ServerWrite) => {
-    const at = place(options);
-    checkPlacement(rule, collection, doc, at);
-    const text = checkData(doc);
-    const author = await serverAuthor(db, scope, options.as);
+  type Planned = { collection: string; rule: Rule; id: string; adds: boolean; statements: D1PreparedStatement[] };
+
+  async function planCreate(collection: string, rule: Rule, id: string, w: { data: Record<string, unknown>; as?: string | null; on?: string; to?: string[] }): Promise<Planned> {
+    const at = { on: w.on, to: w.to && [...new Set(w.to)] };
+    checkPlacement(rule, collection, w.data, at);
+    const text = checkData(w.data);
+    const author = await serverAuthor(db, scope, w.as);
     const parent = await parentOf(db, scope, rule, collection, at.on);
     const to = await checkRecipients(db, scope, scope.manifest, author, at.to ?? [], true);
-    return docOf(rule, await insertDoc(db, { ...scope, sub: author }, collection, id, text, parent, to));
-  };
-  const replace = async (collection: string, rule: Rule, row: DocRow, doc: Record<string, unknown>, options: ServerWrite) => {
-    const at = place(options);
-    checkPlacement(rule, collection, doc, at);
+    return { collection, rule, id, adds: true, statements: insertion(db, scope, author, collection, id, text, parent, to) };
+  }
+
+  async function plan(w: ServerWrite): Promise<Planned> {
+    if ("insert" in w) {
+      const { collection, rule } = rules(w.insert);
+      return planCreate(collection, rule, ulid(), w);
+    }
+    const id = docId(w.id);
+    const { collection, rule } = rules("set" in w ? w.set : "update" in w ? w.update : "increment" in w ? w.increment : w.remove);
+    const done = (statements: D1PreparedStatement[]): Planned => ({ collection, rule, id, adds: false, statements });
+    if ("remove" in w) return done([removal(db, scope, collection, id)]);
+
+    const row = await getRow(db, scope, collection, id);
+    if ("set" in w) {
+      checkWhen(row, w);
+      if (!row) return planCreate(collection, rule, id, w);
+    }
+    if (!row) throw notFound("No such document");
+    if ("increment" in w) return done(addition(db, scope, collection, row, w.by));
+    checkWhen(row, w);
+    const at: Placement = { on: "on" in w ? w.on : undefined, to: w.to && [...new Set(w.to)] };
+    checkPlacement(rule, collection, w.data, at);
     if (at.on !== undefined && at.on !== row.on_id) throw invalid("What an item belongs to can't change");
     const to = at.to && (await checkRecipients(db, scope, scope.manifest, row.owner_id, at.to, true));
-    return docOf(rule, await replaceData(db, scope, collection, row.id, checkData(doc), to));
-  };
+    return done(replacement(db, scope, collection, row, checkData("update" in w ? { ...JSON.parse(row.data), ...w.data } : w.data), to));
+  }
+
+  /** Saves all of these writes, or none. Returns the items, with null for removed ones. */
+  async function write(raw: unknown[]) {
+    const writes = raw.map((w) => {
+      const parsed = ServerWrite.safeParse(w);
+      if (!parsed.success) throw invalid(z.prettifyError(parsed.error));
+      return parsed.data;
+    });
+    const planned = await retrying(async () => {
+      const all: Planned[] = [];
+      for (const w of writes) all.push(await plan(w));
+      if (new Set(all.map((p) => `${p.collection}/${p.id}`)).size < all.length) throw invalid("A batch can change each item only once");
+      const adding = all.filter((p) => p.adds).length;
+      if (adding) await checkRoom(db, scope, adding);
+      await save(db, all.flatMap((p) => p.statements));
+      return all;
+    });
+    for (const c of new Set(planned.flatMap((p) => p.rule.dependents))) scope.onChange?.(c);
+    return Promise.all(planned.map(async (p, i) => ("remove" in writes[i]! ? null : docOf(p.rule, await savedRow(db, scope, p.collection, p.id)))));
+  }
+  const one = async (w: Record<string, unknown>) => (await write([w]))[0];
 
   return {
     async get(raw: string, id: string, person?: string) {
@@ -522,44 +668,53 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     },
     async count(raw: string, where: unknown = {}, person?: string) {
       const { collection, rule } = rules(raw);
-      const { clauses, params } = buildWhere(Query.shape.where.parse(where), rule);
-      const see = await seeAs(rule, person);
-      if (see) {
-        clauses.push(see.sql);
-        params.push(...see.params);
-      }
-      const r = await db
-        .prepare(`select count(*) as n from documents where app_id = ? and env = ? and space_id = ? and collection = ? ${clauses.map((cl) => `and ${cl}`).join(" ")}`)
-        .bind(scope.app, scope.env, scope.space ?? "", collection, ...params)
-        .first<{ n: number }>();
+      const from = await matching(collection, rule, Query.shape.where.parse(where), person);
+      const r = await db.prepare(`select count(*) as n from ${from.sql}`).bind(...from.params).first<{ n: number }>();
       return r?.n ?? 0;
     },
-    async insert(raw: string, doc: unknown, options: ServerWrite = {}) {
+    /** Totals over every matching item: a row for each group, biggest first, or one row without groupBy. */
+    async aggregate(raw: string, options: unknown = {}, person?: string) {
       const { collection, rule } = rules(raw);
-      const out = await create(collection, rule, ulid(), DocData.parse(doc), options);
-      changed(rule);
-      return out;
+      const parsed = Aggregate.safeParse(options);
+      if (!parsed.success) throw invalid(z.prettifyError(parsed.error));
+      const { where, ...o } = parsed.data;
+      const list = (f: string | string[] | undefined) => [...new Set(f === undefined ? [] : typeof f === "string" ? [f] : f)];
+      const groups = list(o.groupBy);
+      const own = (f: string) => !COLUMN_FIELDS[f] && !(f === "on" && rule.on);
+      const select = ["count(*) as n"];
+      // JSON's true and false come out of SQLite as 1 and 0, so whether a group is one of them is kept beside it.
+      groups.forEach((f, i) => select.push(`${fieldSql(f, rule)} as g${i}`, `${own(f) ? `coalesce(json_type(documents.data, '$.${f}') in ('true', 'false'), 0)` : "0"} as b${i}`));
+      const totals = (["sum", "avg", "min", "max"] as const).flatMap((op) => list(o[op]).map((field) => ({ op, field, as: `${op}_${field}` })));
+      for (const t of totals) {
+        const sql = fieldSql(t.field, rule);
+        const numeric = t.op === "sum" || t.op === "avg";
+        if (numeric && !own(t.field)) throw invalid(`"${t.field}" isn't a number`);
+        select.push(`${t.op}(${numeric ? `case when json_type(documents.data, '$.${t.field}') in ('integer', 'real') then ${sql} end` : sql}) as ${t.as}`);
+      }
+      const from = await matching(collection, rule, where, person);
+      const by = groups.map((_, i) => `g${i}, b${i}`).join(", ");
+      const { results } = await db
+        .prepare(`select ${select.join(", ")} from ${from.sql}${groups.length ? ` group by ${by} order by n desc, ${by} limit ${MAX_GROUPS + 1}` : ""}`)
+        .bind(...from.params)
+        .all<Record<string, string | number | null>>();
+      // Never a part of the answer that looks like all of it.
+      if (results.length > MAX_GROUPS) throw invalid(`More than ${MAX_GROUPS} groups. Narrow it down with where`);
+      return results.map((r) => {
+        const row: Record<string, unknown> = { by: Object.fromEntries(groups.map((f, i) => [f, r[`b${i}`] ? r[`g${i}`] === 1 : r[`g${i}`]])), count: r.n };
+        for (const t of totals) ((row[t.op] ??= {}) as Record<string, unknown>)[t.field] = r[t.as] ?? (t.op === "sum" ? 0 : null);
+        return row;
+      });
     },
-    async set(raw: string, id: string, doc: unknown, options: ServerWrite = {}) {
-      const { collection, rule } = rules(raw);
-      const existing = await getRow(db, scope, collection, docId(id));
-      const data = DocData.parse(doc);
-      const out = existing ? await replace(collection, rule, existing, data, options) : await create(collection, rule, id, data, options);
-      changed(rule);
-      return out;
+    insert: (collection: string, data: unknown, options: object = {}) => one({ ...options, insert: collection, data }),
+    set: (collection: string, id: string, data: unknown, options: object = {}) => one({ ...options, set: collection, id, data }),
+    update: (collection: string, id: string, patch: unknown, options: object = {}) => one({ ...options, update: collection, id, data: patch }),
+    increment: (collection: string, id: string, by: unknown) => one({ increment: collection, id, by }),
+    async remove(collection: string, id: string) {
+      await write([{ remove: collection, id }]);
     },
-    async update(raw: string, id: string, patch: unknown, options: ServerWrite = {}) {
-      const { collection, rule } = rules(raw);
-      const existing = await getRow(db, scope, collection, docId(id));
-      if (!existing) throw notFound("No such document");
-      const out = await replace(collection, rule, existing, { ...JSON.parse(existing.data), ...DocData.parse(patch) }, options);
-      changed(rule);
-      return out;
-    },
-    async remove(raw: string, id: string) {
-      const { collection, rule } = rules(raw);
-      await removeDoc(db, scope, collection, docId(id));
-      changed(rule);
+    async batch(writes: unknown) {
+      if (!Array.isArray(writes) || writes.length > MAX_BATCH) throw invalid(`batch takes a list of up to ${MAX_BATCH} writes`);
+      return writes.length ? write(writes) : [];
     },
   };
 }
@@ -671,13 +826,15 @@ async function addDoc(db: D1Database, claims: AppTokenClaims, collection: string
   const manifest = await manifestFor(db, claims);
   const parent = await parentOf(db, claims, rule, collection, place.on, rule.on ? visible(ruleFor(manifest, rule.on), claims) : null);
   const to = await checkRecipients(db, claims, manifest, claims.sub, place.to ?? []);
-  return docOf(rule, await insertDoc(db, claims, collection, id, text, parent, to));
+  await checkRoom(db, claims, 1);
+  await save(db, insertion(db, claims, claims.sub, collection, id, text, parent, to));
+  return docOf(rule, await savedRow(db, claims, collection, id));
 }
 
 dataRoutes.post("/:collection", async (c) => {
   const claims = c.get("claims");
   const collection = collectionName(c.req.param("collection"));
-  const rule = await ruleOf(c.env.DB, claims, collection);
+  const rule = await ruleToWrite(c.env.DB, claims, collection);
   const { data, place } = splitBody(await parseJson(c.req.raw, DocData));
   checkPlacement(rule, collection, data, place);
   const doc = await addDoc(c.env.DB, claims, collection, rule, ulid(), data, place);
@@ -697,47 +854,57 @@ dataRoutes.put("/:collection/:id", async (c) => {
   const claims = c.get("claims");
   const collection = collectionName(c.req.param("collection"));
   const id = docId(c.req.param("id"));
-  const rule = await ruleOf(c.env.DB, claims, collection);
-  const { data, place } = splitBody(await parseJson(c.req.raw, DocData));
+  const rule = await ruleToWrite(c.env.DB, claims, collection);
+  const { data, place, when } = splitBody(await parseJson(c.req.raw, DocData), ["_on", "_to", "_ifUnchanged", "_ifMissing"]);
   checkPlacement(rule, collection, data, place);
   const text = checkData(data);
-  if (!(await getRow(c.env.DB, claims, collection, id))) {
-    const doc = await addDoc(c.env.DB, claims, collection, rule, id, data, place);
-    changed(c, claims, collection);
-    return c.json(doc, 201);
-  }
-  const existing = await getRow(c.env.DB, claims, collection, id, visible(rule, claims));
-  if (!existing) throw forbidden("That id belongs to someone else's document");
-  if (!canModify(rule, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
-  if (place.on !== undefined && place.on !== existing.on_id) throw invalid("What an item belongs to can't change");
-  const to = place.to && (await nextRecipients(c.env.DB, claims, existing, place.to));
-  const doc = docOf(rule, await replaceData(c.env.DB, claims, collection, id, text, to));
-  changed(c, claims, ...(to ? rule.dependents : [collection]));
-  return c.json(doc);
+  return retrying(async () => {
+    if (!(await getRow(c.env.DB, claims, collection, id))) {
+      checkWhen(null, when);
+      const doc = await addDoc(c.env.DB, claims, collection, rule, id, data, place);
+      changed(c, claims, collection);
+      return c.json(doc, 201);
+    }
+    const existing = await getRow(c.env.DB, claims, collection, id, visible(rule, claims));
+    if (!existing) throw forbidden("That id belongs to someone else's document");
+    checkWhen(existing, when);
+    if (!canModify(rule, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
+    if (place.on !== undefined && place.on !== existing.on_id) throw invalid("What an item belongs to can't change");
+    const to = place.to && (await nextRecipients(c.env.DB, claims, existing, place.to));
+    await save(c.env.DB, replacement(c.env.DB, claims, collection, existing, text, to));
+    changed(c, claims, ...(to ? rule.dependents : [collection]));
+    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id)));
+  });
 });
 
+// Changes some fields, or with `_add`, adds to numbers.
 dataRoutes.patch("/:collection/:id", async (c) => {
   const claims = c.get("claims");
   const collection = collectionName(c.req.param("collection"));
-  const rule = await ruleOf(c.env.DB, claims, collection);
-  const row = await visibleRow(c.env.DB, claims, rule, collection, docId(c.req.param("id")));
-  const { data: patch, place } = splitBody(await parseJson(c.req.raw, DocData));
+  const id = docId(c.req.param("id"));
+  const rule = await ruleToWrite(c.env.DB, claims, collection);
+  const { data: patch, place, when, add } = splitBody(await parseJson(c.req.raw, DocData), ["_on", "_to", "_ifUnchanged", "_add"]);
   checkPlacement(rule, collection, patch, place);
-  if (place.on !== undefined && place.on !== row.on_id) throw invalid("What an item belongs to can't change");
+  if (add && (Object.keys(patch).length || place.on !== undefined || place.to || when.ifUnchanged !== undefined)) throw invalid("Adding to a number is a write of its own");
   // Taking yourself off something sent to you isn't changing it, so it needs no right to.
-  const onlyRecipients = place.to !== undefined && !Object.keys(patch).length;
-  if (!onlyRecipients && !canModify(rule, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't change this document");
-  const to = place.to && (await nextRecipients(c.env.DB, claims, row, place.to));
-  const merged = { ...JSON.parse(row.data), ...patch };
-  const doc = docOf(rule, await replaceData(c.env.DB, claims, collection, row.id, checkData(merged), to));
-  changed(c, claims, ...(to ? rule.dependents : [collection]));
-  return c.json(doc);
+  const onlyRecipients = !add && place.to !== undefined && !Object.keys(patch).length;
+  return retrying(async () => {
+    const row = await visibleRow(c.env.DB, claims, rule, collection, id);
+    if (place.on !== undefined && place.on !== row.on_id) throw invalid("What an item belongs to can't change");
+    if (!onlyRecipients && !canModify(rule, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't change this document");
+    checkWhen(row, when);
+    const to = place.to && (await nextRecipients(c.env.DB, claims, row, place.to));
+    const text = add ? "" : checkData({ ...JSON.parse(row.data), ...patch });
+    await save(c.env.DB, add ? addition(c.env.DB, claims, collection, row, add) : replacement(c.env.DB, claims, collection, row, text, to));
+    changed(c, claims, ...(to ? rule.dependents : [collection]));
+    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id)));
+  });
 });
 
 dataRoutes.delete("/:collection/:id", async (c) => {
   const claims = c.get("claims");
   const collection = collectionName(c.req.param("collection"));
-  const rule = await ruleOf(c.env.DB, claims, collection);
+  const rule = await ruleToWrite(c.env.DB, claims, collection);
   const row = await visibleRow(c.env.DB, claims, rule, collection, docId(c.req.param("id")));
   if (!canModify(rule, claims.role, row.owner_id === claims.sub)) {
     // Your photo, your comments section: whoever added an item can also delete what others put on it.
@@ -863,7 +1030,7 @@ dataViewerRoutes.put("/:appId/data/:collection/:id", async (c) => {
   const text = checkData(await parseJson(c.req.raw, DocData));
   await c.env.DB.prepare(
     `insert into documents (app_id, env, collection, id, owner_id, data) values (?, 'preview', ?, ?, ?, ?)
-     on conflict (app_id, env, space_id, collection, id) do update set data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+     on conflict (app_id, env, space_id, collection, id) do update set data = excluded.data, updated_at = ${NEXT_UPDATED_AT}`,
   )
     .bind(appId, collection, id, c.get("account").id, text)
     .run();
