@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { NAME } from "../brand";
 
 const UPDATED = "December 26, 2026";
+const CONTACT = "remersong@gmail.com";
 
 const PRIVACY: [string, ReactNode][] = [
   ["What we keep", <>
@@ -63,6 +64,10 @@ export default function Legal() {
             {body}
           </section>
         ))}
+        <section className="mt-10 space-y-3">
+          <h2 className="text-[22px] font-semibold">Contact</h2>
+          <p>Email <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a>.</p>
+        </section>
         <p className="mt-14">{privacy ? <a href="/terms" className={link}>Terms</a> : <a href="/privacy" className={link}>Privacy</a>}</p>
       </div>
     </main>

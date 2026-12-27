@@ -107,6 +107,19 @@ export type Launch = {
   appTokenExpiresAt: string;
 };
 
+export type ServerCall = {
+  id: number;
+  kind: "request" | "hook" | "schedule";
+  name: string;
+  /** 0: it never answered. */
+  status: number;
+  ms: number;
+  error: string | null;
+  lines: { level: "log" | "info" | "warn" | "error"; text: string; at: number }[];
+  /** null: a live preview. */
+  version: number | null;
+  at: string;
+};
 export type DataEnv = "prod" | "preview";
 export type Member = { accountId: string; email: string; displayName: string | null; role: Role; addedAt: string };
 export type Invite = { id: string; role: "admin" | "member"; expiresAt: string; maxUses: number | null; uses?: number };
@@ -229,8 +242,9 @@ export const api = {
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
   /** Live preview: a preview-data token following a local lineform.json (admins only). */
-  devToken: (appId: string, manifest: unknown) =>
-    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/dev-token`, { manifest }),
+  /** `server`: the preview's server code, null for none, left out to keep what it had. */
+  devToken: (appId: string, manifest: unknown, server?: string | null) =>
+    req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/dev-token`, { manifest, server }),
   token: (appId: string, deploymentId?: string, spaceId?: string) =>
     req<{ appToken: string; appTokenExpiresAt: string }>("POST", `/v1/apps/${appId}/token`, { deploymentId, spaceId }),
   deployments: (appId: string) => req<Deployment[]>("GET", `/v1/apps/${appId}/deployments`),
@@ -256,6 +270,10 @@ export const api = {
   resetTestData: (appId: string) => req<{ deleted: number }>("DELETE", `/v1/apps/${appId}/data?env=preview`),
   devConsole: (appId: string, after: number) =>
     req<{ seq: number; lines: { seq: number; level: ConsoleLevel; text: string; at: string }[] }>("GET", `/v1/apps/${appId}/dev-build/console?after=${after}`),
+  /** The app's own server (ADR-044): where webhooks go, the live version's jobs, and what it printed. */
+  server: (appId: string) => req<{ live: boolean; hooks: string; schedules: { name: string; cron: string; timezone: string; nextAt: string }[] }>("GET", `/v1/apps/${appId}/server`),
+  serverCalls: (appId: string, env: DataEnv, after = 0) => req<{ calls: ServerCall[] }>("GET", `/v1/apps/${appId}/server/calls?env=${env}&after=${after}`),
+  runSchedule: (appId: string, name: string, deploymentId?: string) => req<{ ok: boolean; error: string | null }>("POST", `/v1/apps/${appId}/server/schedules/${name}/run`, { deploymentId }),
   errors: (appId: string) => req<{ errors: RecordedError[] }>("GET", `/v1/apps/${appId}/errors`),
   members: (appId: string) => req<{ members: Member[] }>("GET", `/v1/apps/${appId}/members`),
   /** These three invite: the person is in once they accept. */

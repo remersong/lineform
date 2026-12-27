@@ -14,7 +14,7 @@ export type ErrorCode =
   | "rate_limited"
   | "build_failed"
   | "conflict"
-  | "missing_key"
+  | "missing_key" | "missing_secret"
   | "too_large"
   | "no_server"
   | "server_failed"

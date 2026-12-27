@@ -48,6 +48,7 @@ const HELP = `Lineform helper: make an app and put it on phones. Run it from the
   ${RUN} look                  take a picture of it at phone size. First: --tap "Add", --type "Milk", --dark
   ${RUN} save "what changed"   save a new version as a draft. Nobody else sees it yet
   ${RUN} live                  make the newest draft live, for everyone in the app. Ask the person first
+  ${RUN} logs [--drafts]       what the app's server printed and its errors, live or for drafts
   ${RUN} pull [--force]        replace this folder's files with the newest version
   ${RUN} update                get the newest helper
 `;
@@ -245,10 +246,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const actions = tokens.flatMap((t): Action[] => (t.kind === "option" && (t.name === "tap" || t.name === "type") ? [{ do: t.name, text: t.value ?? "" }] : []));
     const { project, api: a } = here();
     const logs: string[] = [];
-    const p = await startPreview({ project, api: a, port: 0, portFixed: true, watching: false, print: (l) => void (l.startsWith("[app") && logs.push(l)) });
+    const p = await startPreview({ project, api: a, port: 0, portFixed: true, watching: false, print: (l) => void (/^\[(app|server)/.test(l) && logs.push(l)) });
     try {
       const file = path.resolve(values.out ?? path.join(project.dir, ".lineform", "look.png"));
       const { problem, text } = await look(p.url, file, actions, !!values.dark);
+      await p.printServerLog().catch(() => {});
       console.log(`Picture: ${file}\nOpen it to see the screen. It shows test data, which stays between looks.`);
       if (problem) console.log(`\n${problem}`);
       list("\nThe app logged:", logs);
@@ -280,6 +282,18 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const { remote, page } = here();
     const dep = await promote(remote, args[0] ? Number(args[0]) : undefined);
     console.log(`Version ${dep.number} is live: ${page}\nShare it from ${page}/manage`);
+  },
+
+  async logs(args) {
+    const { values } = parseArgs({ args, options: { drafts: { type: "boolean" } } });
+    const { project, api: a } = here();
+    type Call = { name: string; status: number; error: string | null; lines: { level: string; text: string }[]; version: number | null; at: string };
+    const { calls } = await a.get<{ calls: Call[] }>(`/v1/apps/${project.config.appId}/server/calls?env=${values.drafts ? "preview" : "prod"}`);
+    if (!calls.length) return console.log("Nothing yet. Webhooks, jobs, errors and what the server prints with console.log show up here.");
+    for (const c of calls.slice(0, 30).reverse()) {
+      console.log(`${c.at}  ${c.version ? `version ${c.version}` : "preview"}  ${c.name}  ${c.status || "no answer"}`);
+      for (const l of c.lines.length ? c.lines : c.error ? [{ level: "error", text: c.error }] : []) console.log(`  [${l.level}] ${l.text}`);
+    }
   },
 
   async versions() {

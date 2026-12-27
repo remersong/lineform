@@ -4,6 +4,7 @@
 // app's declared hosts.
 import type { Manifest } from "@lineform/contracts";
 import { RpcTarget, WorkerEntrypoint } from "cloudflare:workers";
+import { z } from "zod";
 import { groupMembers, introduce, appSharing, connect } from "./connections";
 import { blockedWith } from "./blocks";
 import { serverData } from "./data";
@@ -11,19 +12,22 @@ import { answerJoinRequest, createInvite, joinRequests } from "./invites";
 import { notifyChange, notifyPeople } from "./live";
 import { addToSpace, createSpace, spacesOf } from "./spaces";
 import { ApiError } from "./errors";
-import { applyServiceKey, serviceTarget } from "./integrations";
+import { applyServiceKey, serverSecret, serviceTarget } from "./integrations";
 import type { Env } from "./env";
 
-/** Fixed per call by the API: which app, env and version the server code is acting for. */
-/** `user`: who called (requests from the app); `origin`: the site, for invite links. */
-export type ServerScope = { appId: string; env: "prod" | "preview"; deploymentId: string; space?: string; user?: string; origin?: string };
+const MAX_LINES = 100;
+const MAX_LINE = 2000;
+
+/** Fixed per call by the API: the app and env the server code acts for, and its version's lineform.json. `user`: who called (requests from
+ * the app); `origin`: the site, for invite links. */
+export type ServerScope = { appId: string; env: "prod" | "preview"; manifest: Manifest | null; space?: string; user?: string; origin?: string };
 
 /** The server code's only way into Lineform. Each method is an RPC back into the API, scoped by `ctx.props`. */
 export class LineformBinding extends RpcTarget {
   private ctx: { props: ServerScope; waitUntil(p: Promise<unknown>): void };
   constructor(
     private env: Env,
-    ctx: ExecutionContext,
+    ctx: { waitUntil(p: Promise<unknown>): void },
     props: ServerScope,
   ) {
     super();
@@ -35,15 +39,25 @@ export class LineformBinding extends RpcTarget {
   }
 
   private async data() {
-    const { appId, env, deploymentId, space } = this.ctx.props;
-    const row = await this.env.DB.prepare(
-      "select d.manifest, a.owner_id from deployments d join apps a on a.id = d.app_id where d.id = ? and d.app_id = ?",
-    )
-      .bind(deploymentId, appId)
-      .first<{ manifest: string | null; owner_id: string }>();
-    if (!row?.manifest) throw new Error("This version has no lineform.json");
+    const { appId, env, manifest, space } = this.ctx.props;
+    if (!manifest) throw new Error("This version has no lineform.json");
+    const row = await this.env.DB.prepare("select owner_id from apps where id = ?").bind(appId).first<{ owner_id: string }>();
+    if (!row) throw new Error("This app was deleted");
     const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection, space));
-    return serverData(this.env.DB, { app: appId, env, space, manifest: JSON.parse(row.manifest) as Manifest, owner: row.owner_id, onChange });
+    return serverData(this.env.DB, { app: appId, env, space, manifest, owner: row.owner_id, onChange });
+  }
+
+  /** The same, inside one group: for webhooks and jobs, where nobody's group comes with the call. */
+  async inSpace(spaceId: string) {
+    await this.appSpace(spaceId);
+    return new LineformBinding(this.env, this.ctx, { ...this.ctx.props, space: spaceId });
+  }
+
+  async secret(name: string) {
+    if (!this.ctx.props.manifest?.secrets?.includes(name)) throw new ApiError(400, "invalid_request", `Add "${name}" to "secrets" in lineform.json`);
+    const value = await serverSecret(this.env, this.ctx.props.appId, name);
+    if (value === null) throw new ApiError(409, "missing_secret", `The app's owner hasn't set the secret "${name}" yet`);
+    return value;
   }
 
   /** `person`: only what they may see (ctx.data.as). Without it, everything in the app or the caller's group. */
@@ -232,36 +246,66 @@ type Exports = {
 };
 
 /**
- * What the isolate runs: hands the app's code the Lineform object that came with this call. Isolates are shared by everyone using a
- * version, so nothing about a caller may be part of one.
+ * What the isolate runs: hands the app's code the Lineform object that came with this call, and returns what it printed. Isolates are
+ * shared by everyone using a version, at the same time, so nothing about a caller may be part of one, and AsyncLocalStorage keeps
+ * each call's lines apart.
  */
-const ENTRY = `import { WorkerEntrypoint } from "cloudflare:workers";
+const ENTRY = `import { AsyncLocalStorage } from "node:async_hooks";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "./server.js";
+const calls = new AsyncLocalStorage();
+const show = (v) => {
+  if (typeof v === "string") return v;
+  if (v instanceof Error) return v.stack ?? v.message;
+  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }
+};
+for (const level of ["debug", "log", "info", "warn", "error"]) {
+  console[level] = (...args) => {
+    const lines = calls.getStore();
+    if (lines && lines.length < ${MAX_LINES}) lines.push({ level: level === "debug" ? "log" : level, text: args.map(show).join(" ").slice(0, ${MAX_LINE}), at: Date.now() });
+  };
+}
 export default class extends WorkerEntrypoint {
   run(request, lineform) {
-    return app.fetch(request, { LINEFORM: lineform }, this.ctx);
+    const lines = [];
+    return calls.run(lines, async () => {
+      try {
+        return { response: await app.fetch(request, { LINEFORM: lineform }, this.ctx), lines };
+      } catch (e) {
+        return { error: { message: String(e?.message ?? e).slice(0, 500), stack: String(e?.stack ?? "").slice(0, 5000) }, lines };
+      }
+    });
   }
 }`;
+const LINES = z.array(z.object({ level: z.enum(["log", "info", "warn", "error"]), text: z.string().max(MAX_LINE), at: z.number() })).max(MAX_LINES);
+export type LogLine = z.infer<typeof LINES>[number];
+
+export type ServerCode = { id: string; code: string; manifest: Manifest | null };
+export type ServerResult = { response?: Response; error?: { message: string; stack: string }; lines: LogLine[] };
 
 /**
- * Runs a request through an app's server code. The runtime keeps isolates by id and calls `code` only when it needs to
- * load one, so the id covers everything baked into the isolate: the code and its declared hosts (deployment id + env). Cloudflare
- * charges for each different one, so the id mustn't include the caller.
+ * Runs a request through an app's server code. The runtime keeps isolates by id and loads the code only when it has to, so the id
+ * covers everything baked into the isolate: the code and its declared hosts. Cloudflare charges for each different
+ * one, so the id mustn't include the caller. Never throws: going over a limit comes back as an error too.
  */
-export function runServer(
-  env: Env,
-  ctx: ExecutionContext,
-  server: { id: string; code: () => Promise<string>; connects: string[]; services?: Manifest["services"]; scope: ServerScope },
-  request: Request,
-): Promise<Response> {
+export async function runServer(env: Env, ctx: ExecutionContext, server: ServerCode, scope: Omit<ServerScope, "manifest">, request: Request): Promise<ServerResult> {
   const exports = (ctx as unknown as { exports: Exports }).exports;
-  const worker = env.LOADER.get(`${server.id}:${server.scope.env}`, async () => ({
-    compatibilityDate: "2026-12-01",
-    mainModule: "entry.js",
-    modules: { "entry.js": ENTRY, "server.js": await server.code() },
-    globalOutbound: exports.Outbound({ props: { appId: server.scope.appId, connects: server.connects, services: server.services ?? {} } }),
-    limits: { cpuMs: 50, subRequests: 20 },
-  }));
-  const entry = worker.getEntrypoint() as unknown as { run(request: Request, lineform: LineformBinding): Promise<Response> };
-  return entry.run(request, new LineformBinding(env, ctx, server.scope));
+  const { manifest } = server;
+  try {
+    const worker = env.LOADER.get(`${server.id}:${scope.env}`, () => ({
+      compatibilityDate: "2026-12-01",
+      compatibilityFlags: ["nodejs_als"],
+      mainModule: "entry.js",
+      modules: { "entry.js": ENTRY, "server.js": server.code },
+      globalOutbound: exports.Outbound({ props: { appId: scope.appId, connects: manifest?.connects ?? [], services: manifest?.services ?? {} } }),
+      limits: { cpuMs: 50, subRequests: 20 },
+    }));
+    const entry = worker.getEntrypoint() as unknown as { run(request: Request, lineform: LineformBinding): Promise<ServerResult> };
+    const result = await entry.run(request, new LineformBinding(env, ctx, { ...scope, manifest }));
+    // The app's code could have changed how lines are kept, so they're checked like any other input.
+    const lines = LINES.safeParse(result.lines);
+    return { response: result.response, error: result.error, lines: lines.success ? lines.data : [] };
+  } catch (e) {
+    return { error: { message: e instanceof Error ? e.message : String(e), stack: "" }, lines: [] };
+  }
 }

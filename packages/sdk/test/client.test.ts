@@ -67,6 +67,16 @@ describe("handshake", () => {
     expect(lineform.surface).toBe("ios");
   });
 
+  it("lets an app call its data, server and services before the shell has answered", async () => {
+    const f = fakeFetch();
+    const lineform = createLineform({ transport: fakeShell().transport, fetch: f.fn, errorTarget: null });
+    expect(lineform.isReady).toBe(false);
+    await Promise.all([lineform.data.insert("chores", { name: "Dishes" }), lineform.server.fetch("/tally"), lineform.services.fetch("maps", "/x")]);
+    expect(f.calls.map((c) => c.auth)).toEqual(Array(3).fill("Bearer tok-1"));
+    const outside = createLineform({ transport: null, errorTarget: null });
+    await expect(outside.server.fetch("/tally")).rejects.toMatchObject({ code: "not_in_shell" });
+  });
+
   it("rejects ready() outside Lineform and when the shell never answers", async () => {
     await expect(createLineform({ transport: null, errorTarget: null }).ready()).rejects.toMatchObject({ code: "not_in_shell" });
     const silent = createLineform({ transport: fakeShell({}, { silent: true }).transport, errorTarget: null, helloTimeoutMs: 10 });

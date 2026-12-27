@@ -8,7 +8,7 @@ import { bundleRoutes } from "./bundles";
 import { cardRoutes } from "./cards";
 import { cardDataRoutes, dataRoutes, dataViewerRoutes, errorRoutes, exportRoutes } from "./data";
 import { ideaRoutes } from "./ideas";
-import { serverRoutes } from "./server";
+import { hookRoutes, runDueSchedules, serverAdminRoutes, serverRoutes } from "./server";
 import { liveRoutes } from "./live";
 import { appSpaceRoutes, spaceRoutes } from "./spaces";
 import { connectionRoutes } from "./connections";
@@ -59,6 +59,8 @@ app.route("/v1", deploymentRoutes);
 app.route("/b", bundleRoutes);
 app.route("/v1/data", dataRoutes);
 app.route("/v1/server", serverRoutes);
+app.route("/v1/apps", serverAdminRoutes);
+app.route("/hooks", hookRoutes);
 app.route("/v1/live", liveRoutes);
 app.route("/v1/errors", errorRoutes);
 app.route("/v1/exports", exportRoutes);
@@ -110,7 +112,7 @@ app.route("/", authorizeRoutes as unknown as Hono<AppEnv>);
 setApiApp(app as unknown as Parameters<typeof setApiApp>[0]);
 
 // /mcp needs an OAuth token (docs/cli-mcp.md); every other request goes to the API above, unchanged.
-export default new OAuthProvider<McpEnv>({
+const provider = new OAuthProvider<McpEnv>({
   apiRoute: "/mcp",
   apiHandler: { fetch: (request, env, ctx) => mcpHandler(request, env, ctx) },
   defaultHandler: app as unknown as ExportedHandler<McpEnv>,
@@ -122,6 +124,12 @@ export default new OAuthProvider<McpEnv>({
   scopesSupported: ["apps"],
   resourceMetadata: { resource: (workerEnv as unknown as { MCP_RESOURCE: string }).MCP_RESOURCE },
 });
+
+export default {
+  fetch: (request, env, ctx) => provider.fetch(request, env, ctx),
+  // Every minute (wrangler.jsonc "triggers"): the apps' scheduled jobs.
+  scheduled: (_event, env, ctx) => runDueSchedules(env, ctx),
+} satisfies ExportedHandler<McpEnv>;
 
 // The server-code runtime's entrypoints (ADR-031); the Worker Loader reaches them through ctx.exports.
 export { Outbound } from "./server-runtime";

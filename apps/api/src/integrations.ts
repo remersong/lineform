@@ -38,10 +38,18 @@ async function decryptSecret(secret: string, appId: string, service: string, sto
 
 // --- Account routes (mounted at /v1/apps): keys and grants, owners and admins only ---
 
+/** A value the app's server reads itself (ctx.secret). Kept apart from service keys of the same name. */
+export async function serverSecret(env: Env, appId: string, name: string) {
+  const id = `secret:${name}`;
+  const row = await env.DB.prepare("select ciphertext from app_secrets where app_id = ? and service = ?").bind(appId, id).first<{ ciphertext: string }>();
+  return row && decryptSecret(env.SECRETS_KEY, appId, id, row.ciphertext);
+}
+
 export const integrationRoutes = new Hono<AppEnv>();
 integrationRoutes.use("*", requireAccount);
 
-const ServiceParam = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+/** A service in lineform.json, or "secret:<name>" for one of its "secrets". */
+const ServiceParam = z.string().regex(/^([a-z][a-z0-9-]{0,39}|secret:[a-z][a-z0-9_]{0,39})$/);
 
 // Which services have a key. Values are write-only: they never leave the server again.
 integrationRoutes.get("/:appId/secrets", async (c) => {
@@ -120,7 +128,7 @@ const FORWARD_RESPONSE_HEADERS = ["content-type", "content-language", "etag", "l
 
 // Best effort, per Worker instance: stops a runaway loop in an app from burning through the owner's API quota.
 const recentCalls = new Map<string, number[]>();
-function rateLimited(key: string, now = Date.now()) {
+export function rateLimited(key: string, now = Date.now()) {
   const calls = (recentCalls.get(key) ?? []).filter((t) => now - t < 60_000);
   calls.push(now);
   recentCalls.set(key, calls);

@@ -31,6 +31,8 @@ CLAUDE.md          agent instructions for building on Lineform (shipped with the
 Integrations (ADR-025), all optional:
 ```jsonc
   "connects": ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"], // fetch() these directly
+  "schedules": { "weekly-tally": { "cron": "0 9 * * 1", "timezone": "America/New_York" } }, // the server's jobs (ADR-044); a plain string is UTC
+  "secrets": ["dishwasher_key"],                 // read by the server with ctx.secret(); the owner sets the values on the app page
   "services": {                                  // called through Lineform, which adds the owner's key
     "maps": { "url": "https://maps.googleapis.com/maps/api", "key": { "query": "key" } },
     "weather": { "url": "https://api.example.com", "key": { "header": "Authorization", "prefix": "Bearer " } }
@@ -72,7 +74,7 @@ belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` coll
 ```ts
 import { lineform } from "@lineform/sdk";
 
-await lineform.ready();                         // resolves after the shell's `init`
+await lineform.ready();                         // resolves after the shell's `init`. Data, server and service calls wait by themselves
 
 // Context
 lineform.user;        // { id, displayName, email, picture }: picture is an address for an <img>, or null

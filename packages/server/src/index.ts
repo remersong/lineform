@@ -107,6 +107,13 @@ export type Context = {
   invites: Invites;
   people: People;
   data: Data;
+  /**
+   * The same context inside one group ("groups" apps). Webhooks and jobs start outside every group, so use it to read and write a
+   * group's data: for (const g of await ctx.groups.list()) await (await ctx.inGroup(g.id)).data.count("chores").
+   */
+  inGroup(groupId: string): Promise<Context>;
+  /** A value the owner set on the app's page, for a name listed under "secrets" in lineform.json. Throws if it isn't set yet. */
+  secret(name: string): Promise<string>;
   /** Path parameters from route() patterns like "GET /posts/:id". */
   params: Record<string, string>;
 };
@@ -117,7 +124,10 @@ export type Job = (ctx: Context) => void | Promise<void>;
 export type Server = {
   /** Requests from the app: lineform.server.fetch("/path"). */
   requests?: Handler;
-  /** Webhooks from other services: https://<lineform>/hooks/<appId>/<path>. Nobody is signed in. */
+  /**
+   * Webhooks from other services: https://<lineform>/hooks/<appId>/<path>, always the live version. Nobody is signed in and anyone can
+   * call it, so check the sender first (a secret in a header, or a signature of the body).
+   */
   hooks?: Handler;
   /** Scheduled jobs by the names in lineform.json "schedules". */
   schedules?: Record<string, Job>;
@@ -152,6 +162,8 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
   get<T>(collection: string, id: string, person?: string): Promise<Doc<T> | null>;
   query<T>(collection: string, query?: Query, person?: string): Promise<Page<T>>;
   count(collection: string, where?: Query["where"], person?: string): Promise<number>;
+  inSpace(spaceId: string): Promise<Binding>;
+  secret(name: string): Promise<string>;
   whoami(): Promise<{ appId: string; env: "prod" | "preview"; space?: string | null }>;
   members(spaceId?: string): Promise<Person[]>;
   spacesList(personId?: string): Promise<GroupSummary[]>;
@@ -167,6 +179,56 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count"> & {
   peopleBlocked(personId: string): Promise<string[]>;
 };
 
+async function contextFor(e: Binding, user: User | null): Promise<Context> {
+  const scope = await e.whoami();
+  const group = scope.space ? { id: scope.space } : null;
+  const groups: Groups = {
+    list: (personId) => e.spacesList(personId),
+    create: (name, ownerId) => e.spacesCreate(name, ownerId),
+    add: (groupId, personId, role) => e.spacesAdd(groupId, personId, role),
+    remove: (groupId, personId) => e.spacesRemove(groupId, personId),
+    rename: (groupId, name) => e.spacesRename(groupId, name),
+  };
+  const data: Data = {
+    as: (person) => {
+      // A missing id must never read as "no limit".
+      if (typeof person !== "string" || !person) throw new Error("ctx.data.as needs a person's id, like ctx.user.id");
+      return {
+        get: (collection, id) => e.get(collection, id, person),
+        query: (collection, query) => e.query(collection, query, person),
+        count: (collection, where) => e.count(collection, where, person),
+      };
+    },
+    get: (collection, id) => e.get(collection, id),
+    query: (collection, query) => e.query(collection, query),
+    count: (collection, where) => e.count(collection, where),
+    insert: (collection, doc, options) => e.insert(collection, doc, options),
+    set: (collection, id, doc, options) => e.set(collection, id, doc, options),
+    update: (collection, id, patch, options) => e.update(collection, id, patch, options),
+    remove: (collection, id) => e.remove(collection, id),
+  };
+  return {
+    user,
+    env: scope.env,
+    group,
+    space: group,
+    data,
+    params: {},
+    inGroup: async (groupId) => contextFor(await e.inSpace(groupId), user),
+    secret: (name) => e.secret(name),
+    members: (groupId) => e.members(groupId),
+    groups,
+    spaces: groups,
+    invites: {
+      create: ({ groupId, ...options } = {}) => e.invitesCreate({ ...options, ...(groupId !== undefined && { spaceId: groupId }) }),
+      requests: async (groupId) => (await e.invitesRequests(groupId)).map((r) => ({ ...r, groupId: r.spaceId })),
+      approve: async (id) => void (await e.invitesAnswer(id, true)),
+      decline: async (id) => void (await e.invitesAnswer(id, false)),
+    },
+    people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId), blocked: (personId) => e.peopleBlocked(personId) },
+  };
+}
+
 /**
  * Turns the app's Server into the isolate's fetch handler. Lineform calls it with the kind of call and the verified
  * user in headers it sets itself (callers' own x-lineform-* headers are stripped before they get here).
@@ -176,52 +238,7 @@ export function serve(server: Server) {
     async fetch(request: Request, env: { LINEFORM: Binding }) {
       const kind = request.headers.get("x-lineform-kind");
       const user = request.headers.get("x-lineform-user");
-      const scope = await env.LINEFORM.whoami();
-      const e = env.LINEFORM;
-      const group = scope.space ? { id: scope.space } : null;
-      const groups: Groups = {
-        list: (personId) => e.spacesList(personId),
-        create: (name, ownerId) => e.spacesCreate(name, ownerId),
-        add: (groupId, personId, role) => e.spacesAdd(groupId, personId, role),
-        remove: (groupId, personId) => e.spacesRemove(groupId, personId),
-        rename: (groupId, name) => e.spacesRename(groupId, name),
-      };
-      const data: Data = {
-        as: (person) => {
-          // A missing id must never read as "no limit".
-          if (typeof person !== "string" || !person) throw new Error("ctx.data.as needs a person's id, like ctx.user.id");
-          return {
-            get: (collection, id) => e.get(collection, id, person),
-            query: (collection, query) => e.query(collection, query, person),
-            count: (collection, where) => e.count(collection, where, person),
-          };
-        },
-        get: (collection, id) => e.get(collection, id),
-        query: (collection, query) => e.query(collection, query),
-        count: (collection, where) => e.count(collection, where),
-        insert: (collection, doc, options) => e.insert(collection, doc, options),
-        set: (collection, id, doc, options) => e.set(collection, id, doc, options),
-        update: (collection, id, patch, options) => e.update(collection, id, patch, options),
-        remove: (collection, id) => e.remove(collection, id),
-      };
-      const ctx: Context = {
-        user: user ? (JSON.parse(user) as User) : null,
-        env: scope.env,
-        group,
-        space: group,
-        data,
-        params: {},
-        members: (groupId) => e.members(groupId),
-        groups,
-        spaces: groups,
-        invites: {
-          create: ({ groupId, ...options } = {}) => e.invitesCreate({ ...options, ...(groupId !== undefined && { spaceId: groupId }) }),
-          requests: async (groupId) => (await e.invitesRequests(groupId)).map((r) => ({ ...r, groupId: r.spaceId })),
-          approve: async (id) => void (await e.invitesAnswer(id, true)),
-          decline: async (id) => void (await e.invitesAnswer(id, false)),
-        },
-        people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId), blocked: (personId) => e.peopleBlocked(personId) },
-      };
+      const ctx = await contextFor(env.LINEFORM, user ? (JSON.parse(user) as User) : null);
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });
         if (kind === "hook") return server.hooks ? await server.hooks(request, { ...ctx, user: null }) : new Response("Not found", { status: 404 });

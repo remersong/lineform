@@ -28,6 +28,23 @@ export async function startPreview({ project, api, port, portFixed, watching = t
   let errors: string[] | null = null;
   let warnings: string[] = [];
 
+  // The app's server code runs on Lineform, with test data: each build that changed it is sent before it's shown.
+  let sent: string | null = null;
+  async function sendServer(built: Record<string, Uint8Array>, forManifest: Manifest) {
+    const code = built[SERVER_FILE] ? new TextDecoder().decode(built[SERVER_FILE]) : null;
+    const session = JSON.stringify([forManifest, code]);
+    if (sent === session) return;
+    await api.post(`/v1/apps/${app.id}/dev-token`, { manifest: forManifest, server: code });
+    sent = session;
+  }
+  let lastCall = -1;
+  async function printServerLog() {
+    if (!(SERVER_FILE in files)) return;
+    const { calls } = await api.get<{ calls: { id: number; name: string; error: string | null; lines: { level: string; text: string }[] }[] }>(`/v1/apps/${app.id}/server/calls?env=preview&after=${Math.max(lastCall, 0)}`);
+    if (lastCall >= 0) for (const c of [...calls].reverse()) for (const l of c.lines.length ? c.lines : [{ level: "error", text: c.error ?? "" }]) print(`[server ${l.level}] ${c.name}: ${l.text}`);
+    lastCall = Math.max(lastCall, calls[0]?.id ?? 0); // the first check only finds where we are
+  }
+
   let running: Promise<void> | null = null;
   let again = false;
   async function rebuild(): Promise<void> {
@@ -36,6 +53,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
       const started = Date.now();
       const { result } = await buildFolder(project.dir);
       if (result.ok) {
+        await sendServer(result.files, result.manifest);
         ({ files, manifest, warnings } = result);
         errors = null;
         buildId++;
@@ -53,6 +71,8 @@ export async function startPreview({ project, api, port, portFixed, watching = t
     }
   }
   await rebuild();
+  await printServerLog().catch(() => {});
+  const serverLog = watching && setInterval(() => void printServerLog().catch(() => {}), 2000);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const watcher = watching && watch(project.dir, { recursive: true }, (_e, file) => {
@@ -92,7 +112,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
       if (req.headers["x-lineform"] !== "1") return void res.writeHead(403).end();
       if (url.pathname === "/state")
         return void json(res, 200, {
-          buildId, errors, warnings, apiUrl: api.baseUrl, device: manifest?.device ?? [], hasServer: SERVER_FILE in files,
+          buildId, errors, warnings, apiUrl: api.baseUrl, device: manifest?.device ?? [],
           user: { id: me.id, displayName: me.displayName, email: me.email, picture: me.picture },
           app: { id: app.id, name: app.name, role: app.role, env: "preview", deploymentNumber: 0 },
         });
@@ -122,7 +142,9 @@ export async function startPreview({ project, api, port, portFixed, watching = t
   }
   return {
     url: `http://localhost:${(server.address() as { port: number }).port}`,
+    printServerLog,
     close: () => {
+      if (serverLog) clearInterval(serverLog);
       if (watcher) watcher.close();
       clearTimeout(timer);
       server.closeAllConnections();

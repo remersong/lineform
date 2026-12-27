@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { appCsp, contentTypeFor, findConflictMarkers } from "@lineform/contracts";
+import { appCsp, contentTypeFor, findConflictMarkers, SERVER_FILE } from "@lineform/contracts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from "electron";
 import {
   Api,
@@ -171,6 +171,16 @@ async function sendToPhone(appId: string) {
 }
 let buildCounter = 0;
 
+/** What each preview session has: its server code runs on Lineform, so a build with new code sends it before it's shown. */
+const sentServer = new Map<string, string | null>();
+async function sendServer(appId: string, files: Record<string, Uint8Array>, manifest: unknown) {
+  const code = files[SERVER_FILE] ? new TextDecoder().decode(files[SERVER_FILE]) : null;
+  if (sentServer.get(appId) === code) return;
+  const project = projectFor(appId);
+  await new Api(project.config.apiUrl, loadConfig().token).post(`/v1/apps/${appId}/dev-token`, { manifest, server: code });
+  sentServer.set(appId, code);
+}
+
 async function rebuildPreview(appId: string) {
   const started = Date.now();
   const project = projectFor(appId);
@@ -178,11 +188,12 @@ async function rebuildPreview(appId: string) {
   const result = markers.length
     ? { ok: false as const, errors: markers.map((m) => `Unresolved merge conflict at ${m}`), warnings: [] }
     : (await buildFolder(project.dir)).result;
+  if (result.ok) await sendServer(appId, result.files, result.manifest).catch(() => {}); // offline: the next build tries again
   const event = result.ok
     ? (previews.set(appId, { files: result.files, apiUrl: project.config.apiUrl, connects: result.manifest.connects ?? [] }),
       lastManifest.set(appId, result.manifest),
       void sendToPhone(appId).catch(() => {}),
-      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest, card: result.files["card.html"] ? new TextDecoder().decode(result.files["card.html"]) : null })
+      { appId, ok: true as const, buildId: ++buildCounter, ms: Date.now() - started, manifest: result.manifest, server: SERVER_FILE in result.files, card: result.files["card.html"] ? new TextDecoder().decode(result.files["card.html"]) : null })
     : { appId, ok: false as const, errors: result.errors, ms: Date.now() - started };
   win?.webContents.send("preview-built", event);
   return event;
@@ -388,11 +399,14 @@ const handlers: DesktopApi = {
     wrap(() => {
       previewing.delete(appId);
       previews.delete(appId);
+      sentServer.delete(appId);
       onPhone.delete(appId);
       return null;
     }),
 
   devConsole: (appId, after) => wrap(() => signedIn().get(`/v1/apps/${appId}/dev-build/console?after=${after}`)),
+
+  serverCalls: (appId, after) => wrap(() => signedIn().get(`/v1/apps/${appId}/server/calls?env=preview&after=${after}`)),
 
   appErrors: (appId) => wrap(() => signedIn().get(`/v1/apps/${appId}/errors`)),
 

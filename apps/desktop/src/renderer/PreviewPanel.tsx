@@ -28,6 +28,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
   const [, tick] = useState(0);
   const [phone, setPhone] = useState<{ on: boolean; build?: number; error?: string }>({ on: false });
   const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const [hasServer, setHasServer] = useState(false);
   const lineKey = useRef(0);
   const addLine = (l: Omit<ConsoleLine, "key">) => setConsoleLines((all) => [...all.slice(-299), { ...l, key: String(++lineKey.current) }]);
 
@@ -43,6 +44,21 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
     }, 2000);
     return () => clearInterval(timer);
   }, [phone.on, app.id]);
+
+  // What the app's server prints.
+  useEffect(() => {
+    if (!hasServer) return;
+    let after = -1;
+    const check = async () => {
+      const r = await desktop.serverCalls(app.id, Math.max(after, 0));
+      if (!r.ok) return;
+      if (after >= 0) for (const c of [...r.value.calls].reverse()) for (const l of c.lines.length ? c.lines : c.error ? [{ level: "error" as const, text: c.error }] : []) addLine({ level: l.level, text: l.text, source: "server" });
+      after = Math.max(after, r.value.calls[0]?.id ?? 0); // the first check only finds where we are
+    };
+    void check();
+    const timer = setInterval(check, 2000);
+    return () => clearInterval(timer);
+  }, [hasServer, app.id]);
 
   useEffect(
     () =>
@@ -69,6 +85,7 @@ export function PreviewPanel({ app, account }: { app: LibraryApp; account: Accou
         setAppError(null);
         setManifest(JSON.stringify(e.manifest));
         setCardScript(e.card);
+        setHasServer(e.server);
       } else setErrors(e.errors);
     };
     const off = desktop.onPreviewBuilt(apply);

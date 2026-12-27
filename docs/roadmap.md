@@ -10,8 +10,7 @@ What's built is described in the other documents. How it got here, with the old 
    Apple and a support contact come before anyone outside the team can test.
 3. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
    pick a look, three questions instead of a blank box, fewer permission prompts.
-4. **App backends** (`docs/backends.md`): live preview for servers, webhooks and secrets (B3), schedules (B4), `aggregate` and `batch` (B5),
-   data ownership (B6), and showing server logs.
+4. **App backends** (`docs/backends.md`): `aggregate` and `batch` (B5), data ownership (B6).
 5. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
 
 ## Later

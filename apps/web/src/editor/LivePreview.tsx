@@ -1,6 +1,6 @@
 import { NAME } from "../brand";
 import type { PackageInfo } from "@lineform/builder";
-import type { Manifest } from "@lineform/contracts";
+import { SERVER_FILE, type Manifest } from "@lineform/contracts";
 import { hostBridge, previewDocument, type Token } from "@lineform/shell-kit";
 import { CardWorkbench, localDate } from "@lineform/shell-kit/card";
 import { Monitor, Smartphone, TabletSmartphone, TriangleAlert } from "lucide-react";
@@ -19,8 +19,8 @@ function base64(bytes: Uint8Array) {
 
 /**
  * The app as you type: the working copy is rebuilt in the background worker shortly after each pause, packed into
- * one self-contained page and shown in a sandboxed iframe. Nothing is uploaded. Data comes from a dev session: your
- * lineform.json as it is in the editor, preview data only.
+ * one self-contained page and shown in a sandboxed iframe. Data comes from a dev session: your
+ * lineform.json as it is in the editor, preview data only. The app's server code runs in the same session, on Lineform.
  */
 export function LivePreview(props: {
   app: App;
@@ -42,6 +42,9 @@ export function LivePreview(props: {
   const [errors, setErrors] = useState<string[] | null>(null);
   const [manifest, setManifest] = useState<string | null>(null);
   const [token, setToken] = useState<Token | null>(null);
+  const [hasServer, setHasServer] = useState(false);
+  /** The lineform.json and server code the session has. A build with others updates it before it's shown. */
+  const session = useRef("");
   const [device, setDevice] = useState<"phone" | "wide">("phone");
   // The app itself, or its library card (ADR-029) from the same build.
   const [view, setView] = useState<"app" | "card">("app");
@@ -67,6 +70,22 @@ export function LivePreview(props: {
     }, 2000);
     return () => clearInterval(timer);
   }, [phone.on, app.id]);
+  // What the app's server prints. Checked while this tab is in front.
+  useEffect(() => {
+    if (!hasServer) return;
+    let after = -1;
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const { calls } = await api.serverCalls(app.id, "preview", Math.max(after, 0));
+        if (after >= 0) for (const c of [...calls].reverse()) for (const l of c.lines.length ? c.lines : c.error ? [{ level: "error" as const, text: c.error }] : []) addLine({ level: l.level, text: l.text, source: "server" });
+        after = Math.max(after, calls[0]?.id ?? 0); // the first check only finds where we are
+      } catch {}
+    };
+    void check();
+    const timer = setInterval(check, 2000);
+    return () => clearInterval(timer);
+  }, [hasServer, app.id]);
   const phoneOn = useRef(false);
   const lastBuild = useRef<{ files: Record<string, Uint8Array>; manifest: unknown } | null>(null);
   const sendToPhone = async () => {
@@ -95,6 +114,19 @@ export function LivePreview(props: {
       setBuilding(false);
       onBuilt.current?.(result.ok ? [] : result.errors, result.warnings);
       if (!result.ok) return setErrors(result.errors);
+      const server = result.files[SERVER_FILE] ? new TextDecoder().decode(result.files[SERVER_FILE]) : null;
+      const wanted = JSON.stringify([result.manifest, server]);
+      if (session.current !== wanted) {
+        try {
+          const r = await api.devToken(app.id, result.manifest, server);
+          session.current = wanted;
+          setToken({ token: r.appToken, expiresAt: r.appTokenExpiresAt });
+        } catch (e) {
+          return setErrors([`Couldn't start a preview session: ${(e as Error).message}`]);
+        }
+        if (ticket !== latest.current) return;
+      }
+      setHasServer(server !== null);
       setErrors(null);
       onPackages.current?.(result.lock, result.packages);
       setManifest(JSON.stringify(result.manifest));
@@ -104,15 +136,7 @@ export function LivePreview(props: {
       setDoc((d) => ({ html: previewDocument(result.files, location.origin, result.manifest.connects), key: (d?.key ?? 0) + 1, ms: Math.round(performance.now() - started) }));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [rev, files]);
-
-  useEffect(() => {
-    if (!manifest) return;
-    api.devToken(app.id, JSON.parse(manifest)).then(
-      (r) => setToken({ token: r.appToken, expiresAt: r.appTokenExpiresAt }),
-      (e: Error) => setErrors([`Couldn't start a preview session: ${e.message}`]),
-    );
-  }, [app.id, manifest]);
+  }, [rev, files, app.id]);
 
   useEffect(() => {
     if (!doc || !token || !me || !iframe.current) return;

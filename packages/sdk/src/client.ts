@@ -166,6 +166,12 @@ export function createLineform(opts: CreateOptions = {}) {
     return init;
   }
 
+  /** For calls that answer later anyway: they wait for the shell, so apps can make them as they open. */
+  async function connected(): Promise<InitPayload> {
+    await readyPromise;
+    return requireInit();
+  }
+
   async function authToken() {
     if (tokenExpiresAt - now() < REFRESH_MARGIN_MS) {
       refreshing ??= request<TokenRefreshReply>("token.refresh")
@@ -182,7 +188,7 @@ export function createLineform(opts: CreateOptions = {}) {
   }
 
   async function api<R>(method: string, path: string, body?: unknown, retry = false): Promise<R> {
-    const { apiUrl } = requireInit();
+    const { apiUrl } = await connected();
     const attempt = async () =>
       doFetch(apiUrl + path, {
         method,
@@ -398,7 +404,7 @@ export function createLineform(opts: CreateOptions = {}) {
      * back as JSON `{ error: { code, message } }` with a 4xx status.
      */
     async fetch(name: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
-      const { apiUrl } = requireInit();
+      const { apiUrl } = await connected();
       try {
         return await doFetch(`${apiUrl}/v1/services/${enc(name)}${path.startsWith("/") ? path : `/${path}`}`, {
           ...init,
@@ -419,7 +425,7 @@ export function createLineform(opts: CreateOptions = {}) {
      * failed) come back as JSON `{ error: { code, message } }`.
      */
     async fetch(path: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
-      const { apiUrl, app } = requireInit();
+      const { apiUrl, app } = await connected();
       try {
         return await doFetch(`${apiUrl}/v1/server/${enc(app.id)}${path.startsWith("/") ? path : `/${path}`}`, {
           ...init,

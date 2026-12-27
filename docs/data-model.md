@@ -156,6 +156,15 @@ create table ideas (id text primary key, account_id text references accounts(id)
   text text, created_at text);                                              -- 1–1000 characters; private to the account
 ```
 
+### App servers (D1 migration 0020, ADR-044)
+```sql
+create table server_calls (id integer primary key, app_id text, env text, deployment_id text, kind text, name text, status integer, ms integer,
+  error text, lines text, created_at text);                  -- what each call printed; the newest 500 per app
+create table app_schedules (app_id text, name text, cron text, timezone text, next_at text, primary key (app_id, name)); -- the live version's jobs
+alter table dev_manifests add column server text;            -- the live preview's server code
+```
+Values for lineform.json `secrets` are in `app_secrets` as `secret:<name>`, encrypted like service keys.
+
 ### Connections (D1 migration 0011, ADR-033)
 ```sql
 create table connections (a text, b text, app_id text, created_at text, primary key (a, b), check (a < b));

@@ -1,12 +1,12 @@
 // The words on the landing page's longer lists (Landing.tsx).
 export const FEATURES: [string, string][] = [
   ["Accounts", "Everyone has one account that works in every app. Your app knows who's using it without a sign-up screen or passwords."],
-  ["A database", "Each app has its own. You decide who can see each kind of item in the app: only the person who added it, everyone, or the people it was sent to."],
+  ["A database", "Each app has its own. You decide who can see each kind of item in the app: only the person who added it, everyone, or the people it was sent to. The app's owner can look up anything saved in it."],
   ["Live updates", "When someone changes something, everyone else's screen updates by itself."],
   ["Sharing", "Invite people by link or email. An app can be shared by everyone in it, split into separate groups, or work between people who connect."],
   ["Versions", "Every save is kept. A new version is a draft with test data until you make it live, and you can go back to an old one at any time."],
   ["Reminders", "Coming with the iPhone app: daily reminders, with a Done button on the lock screen."],
-  ["Server code", "Some things shouldn't happen on people's phones, like counting secret votes. That code runs on our servers."],
+  ["Server code", "Some things shouldn't happen on people's phones, like counting secret votes. That code runs on our servers. It can also run on a schedule, or when another service calls it."],
   ["Keys kept private", "If your app uses another service, such as maps, we store its key and add it to each request. It never reaches anyone's phone."],
   ["Errors", "When the app breaks for someone, you see the error, the version, and how many people it affected."],
   ["A native feel", "Sheets, swipes and switches move the way iPhone controls do. The iPhone app, coming soon, adds full screen, haptics and system dialogs."],

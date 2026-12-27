@@ -282,6 +282,21 @@ function createServer() {
   );
 
   server.registerTool(
+    "get_server_log",
+    {
+      description: "What the app's own server (server/index.ts) printed with console.log, its errors, and each webhook and scheduled job, newest first.",
+      inputSchema: z.object({ appId: z.string(), env: z.enum(["prod", "preview"]).default("prod").describe("prod: the live version. preview: drafts and live previews") }),
+    },
+    async ({ appId, env }) => {
+      try {
+        return result((await api<{ calls: unknown[] }>("GET", `/v1/apps/${appId}/server/calls?env=${env}`)).calls.slice(0, 40));
+      } catch (e) {
+        return failure(e);
+      }
+    },
+  );
+
+  server.registerTool(
     "list_requests",
     {
       description:

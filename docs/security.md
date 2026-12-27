@@ -37,6 +37,7 @@ img-src … plus https://<each host in "connects">;
 connect-src ${LINEFORM_API_URL} plus https://<each host in "connects">;
 frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
+On the web, `'self'` is written as the site's address: Safari 26.5 blocks an app's own files in a sandboxed frame otherwise.
 Apps reach the Lineform API and the hosts their lineform.json declares, nothing else (ADR-025; built by `appCsp` in
 `@lineform/contracts`, so every surface uses the same policy). Web: response header on `/b/*` (plus
 `frame-ancestors 'self'`). iOS: the launch response's `csp`, sent as a header by the `WKURLSchemeHandler`. Desktop and
@@ -57,6 +58,9 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | Resource abuse | Quotas and rate limits (`data-model.md`), per-account app limit, build rate limit |
 | Reminder action used to write somewhere it shouldn't | The action's `set` runs with an app token for the **same** app and user that registered the rule, so it's subject to that app's access modes like any SDK call. Rule ids are namespaced by app id. The hub validates rules with Zod and caps them at 10 per app |
 | App steals an API key | Keys for `services` stay on the server (encrypted, write-only); apps only get the proxied response |
+| A webhook's answer acts as a page on our site (it shares the address people sign in at) | Only JSON or plain text goes out, with a sandboxing CSP and `nosniff`; cookies and redirects are dropped, and our cookies never reach the app (`hookRoutes`) |
+| App leaks a server secret | Values are encrypted, write-only for people, and readable only by that app's server for names it declares. An app's own code can still send one out, as with any server |
+| Runaway webhooks or jobs | 120 webhook calls a minute per app, jobs every 5 minutes at most and 10 per app, the same CPU limits as requests, 500 log entries kept |
 | Service proxy used to reach internal or arbitrary hosts | Only the declared https URL with a public hostname, path kept under its base, redirects not followed, request headers allowlisted, rate limited |
 | App reads another app's private data | Only `shared`/`readonly` collections can be exported (checked when deploying and again on every read); the provider's owner grants other owners' apps |
 | Agent damages data | No data write tools in MCP; deploys are previews; preview data is separate from prod |

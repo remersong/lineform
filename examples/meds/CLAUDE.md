@@ -280,9 +280,19 @@ From the app: `const res = await lineform.server.fetch("/chores/dishes/done", { 
   `fetch("https://www.omdbapi.com/?i=tt7660850")`) and Lineform adds the owner's key on the way out, so the key never
   appears in code. Until the owner sets it, those calls answer 409 `missing_key`.
 - Server imports: `@lineform/server`, `zod`, `date-fns`. No React, SDK or DOM.
-- A saved draft runs its server against test data. Previews don't run the server: save a draft to try it.
+- Previews and saved drafts run the server against test data.
+- `console.log` in the server shows in the preview's console, on the app's page, and with `node lineform.mjs logs` (`--drafts` for
+  previews and drafts). Errors it throws are recorded there and as the app's problems.
 - Keep each request quick (about 50 ms of CPU at most; waiting on data doesn't count).
-- Webhooks and scheduled jobs are coming; don't add them yet.
+- **Webhooks:** `hooks: route({ "POST /dishwasher": async (request, ctx) => … })` next to `requests` answers
+  `https://<lineform site>/hooks/<app id>/dishwasher` (the app's page shows the address), always in the live version. Anyone can call it and `ctx.user`
+  is null, so check the sender first: `if (request.headers.get("x-key") !== (await ctx.secret("dishwasher_key"))) return new Response("No", { status: 401 });`.
+- **Secrets:** list names in lineform.json, `"secrets": ["dishwasher_key"]`. The owner sets the values on the app's page; `ctx.secret(name)` reads
+  one, and throws until it's set. Never put a value in code, and never send one to the app. For an API key, prefer `services`.
+- **Scheduled jobs:** `"schedules": { "weekly-tally": { "cron": "0 9 * * 1", "timezone": "America/New_York" } }` in lineform.json (a plain
+  `"0 9 * * 1"` means UTC; numbers only, every 5 minutes at most, 10 jobs), and `schedules: { "weekly-tally": async (ctx) => { … } }` in the
+  server. They run once the version is live. To try one, the app's page has **Try with test data**. Ask the person which time zone they mean.
+- In `"sharing": "groups"` apps, webhooks and jobs start outside every group: `const g = await ctx.inGroup(groupId)`, then `g.data`, `g.members()`.
 
 ## Reminders (iPhone)
 Daily notifications that repeat until something is done, with a button on the lock screen. The hub schedules them;

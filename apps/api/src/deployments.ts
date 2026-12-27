@@ -10,6 +10,7 @@ import {
   Manifest,
   MAX_BUNDLE_FILE_BYTES,
   mergeSource,
+  SERVER_FILE,
   sha256Hex,
   validateFilesJson,
   validateSource,
@@ -24,6 +25,7 @@ import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { TEMPLATE_FILES } from "./generated/template";
 import { ApiError, conflict, invalid, notFound, parseJson } from "./errors";
+import { DevServer, MAX_DEV_SERVER_BYTES, saveDevServer, scheduleStatements } from "./server";
 import { sessionSpace, type Space } from "./spaces";
 import { APP_TOKEN_TTL_SECONDS, DEV_DEPLOYMENT, signAppToken } from "./tokens";
 
@@ -177,14 +179,15 @@ deploymentRoutes.post("/apps/:appId/promote", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
   const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string() }));
-  const dep = await c.env.DB.prepare("select status from deployments where id = ? and app_id = ?")
+  const dep = await c.env.DB.prepare("select status, manifest from deployments where id = ? and app_id = ?")
     .bind(deploymentId, app.id)
-    .first<{ status: string }>();
+    .first<{ status: string; manifest: string | null }>();
   if (!dep) throw invalid("Not a deployment of this app");
   if (dep.status !== "ready") throw conflict(`Only ready deployments can go live (this one is ${dep.status})`);
   await c.env.DB.batch([
     c.env.DB.prepare("update apps set live_deployment_id = ? where id = ?").bind(deploymentId, app.id),
     c.env.DB.prepare("update deployments set first_live_at = coalesce(first_live_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) where id = ?").bind(deploymentId),
+    ...scheduleStatements(c.env.DB, app.id, dep.manifest ? (JSON.parse(dep.manifest) as Manifest) : null),
   ]);
   return c.json({ appId: app.id, liveDeploymentId: deploymentId });
 });
@@ -354,13 +357,9 @@ deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
   const account = c.get("account");
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
   requireAdmin(app);
-  const { manifest } = await parseJson(c.req.raw, z.object({ manifest: Manifest }));
-  await c.env.DB.prepare(
-    `insert into dev_manifests (app_id, account_id, manifest) values (?, ?, ?)
-     on conflict (app_id, account_id) do update set manifest = excluded.manifest, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-  )
-    .bind(app.id, account.id, JSON.stringify(manifest))
-    .run();
+  // `server`: the preview's server code, or null for none. Left out (just refreshing the token), it stays as it was.
+  const { manifest, server } = await parseJson(c.req.raw, z.object({ manifest: Manifest, server: DevServer.optional() }));
+  await saveDevServer(c.env.DB, app.id, account.id, manifest, server);
   return c.json({ env: "preview", ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, "preview", DEV_DEPLOYMENT, await sessionSpace(c.env.DB, app.id, account.id))) });
 });
 
@@ -379,6 +378,7 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
   const body = await parseJson(c.req.raw, DevBuild);
   if (!body.files.some((f) => f.path === "index.html")) throw invalid("A build needs index.html");
   let total = 0;
+  let server: string | null = null;
   const files = [];
   for (const f of body.files) {
     const problem = bundlePathError(f.path);
@@ -391,6 +391,11 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
     }
     total += bytes.byteLength;
     if (total > MAX_DEV_BUILD_BYTES) throw new ApiError(413, "too_large", "Preview builds are limited to 8 MB");
+    if (f.path === SERVER_FILE) {
+      server = new TextDecoder().decode(bytes);
+      if (bytes.byteLength > MAX_DEV_SERVER_BYTES) throw new ApiError(413, "too_large", "A preview's server is limited to 1 MB");
+      continue;
+    }
     files.push({ path: f.path, contentType: contentTypeFor(f.path) ?? "application/octet-stream", sha256: await sha256Hex(bytes), base64: f.base64 });
   }
   const row = await c.env.DB.prepare(
@@ -401,12 +406,7 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
     .bind(app.id, account.id, JSON.stringify(files))
     .first<{ build: number; updated_at: string }>();
   // The preview's access rules follow this build's lineform.json, as for dev-token.
-  await c.env.DB.prepare(
-    `insert into dev_manifests (app_id, account_id, manifest) values (?, ?, ?)
-     on conflict (app_id, account_id) do update set manifest = excluded.manifest, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-  )
-    .bind(app.id, account.id, JSON.stringify(body.manifest))
-    .run();
+  await saveDevServer(c.env.DB, app.id, account.id, body.manifest, server);
   return c.json({ build: row!.build, updatedAt: row!.updated_at });
 });
 

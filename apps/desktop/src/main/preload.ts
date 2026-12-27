@@ -24,6 +24,7 @@ const methods: (keyof DesktopApi)[] = [
   "signInWithGoogle",
   "signInMethods",
   "devConsole",
+  "serverCalls",
   "appErrors",
   "devToken",
   "cardData",

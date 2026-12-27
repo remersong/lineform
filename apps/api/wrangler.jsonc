@@ -10,6 +10,8 @@
   ],
   // App backends (ADR-031): each app's server code runs in its own isolate.
   "worker_loaders": [{ "binding": "LOADER" }],
+  // Apps' scheduled jobs: each minute, whichever are due.
+  "triggers": { "crons": ["* * * * *"] },
   // Live data (ADR-032): one hub per app and env.
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }] },
   "migrations": [{ "tag": "v1-live", "new_sqlite_classes": ["LiveHub"] }],
@@ -23,7 +25,7 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/v1/*", "/b/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*", "/start.md", "/lineform.mjs", "/mac.sh"]
+    "run_worker_first": ["/v1/*", "/b/*", "/hooks/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*", "/start.md", "/lineform.mjs", "/mac.sh"]
   },
   "vars": {
     // "1" enables POST /v1/auth/dev-login. Never set it on a deployed Worker.
@@ -46,6 +48,7 @@
         { "binding": "DB", "database_name": "euclid", "database_id": "febb5a60-51e1-4f71-bbe8-56301b1b353d", "migrations_dir": "migrations" }
       ],
       "worker_loaders": [{ "binding": "LOADER" }],
+      "triggers": { "crons": ["* * * * *"] },
       "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }] },
       "kv_namespaces": [
         { "binding": "FILES", "id": "333eb513f700455b98802fb5535ddb11" },

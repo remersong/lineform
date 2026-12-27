@@ -30,7 +30,7 @@ export function ConsolePanel({ lines, onClear }: { lines: ConsoleLine[]; onClear
       </button>
       {open && (
         <div className="max-h-48 overflow-y-auto px-3 pb-2 font-mono">
-          {lines.length === 0 && <p className="py-2 text-slate-400">Nothing logged yet. console.log from the app shows up here, from the preview and from your iPhone.</p>}
+          {lines.length === 0 && <p className="py-2 text-slate-400">Nothing logged yet. console.log from the app shows up here, from the preview, its server and your iPhone.</p>}
           {lines.map((l) => (
             <div key={l.key} className={`flex gap-2 border-b border-slate-100 py-0.5 dark:border-[#2a2a2a] ${COLORS[l.level]}`}>
               <span className="shrink-0 text-slate-400">{l.source}</span>

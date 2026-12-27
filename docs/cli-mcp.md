@@ -16,9 +16,10 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | `apps` | Your apps' short names |
 | `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Lists the app's npm packages and what each adds. Saves no version, but writes `lineform.lock.json` |
 | `look [--tap <name>] [--type <text>] [--dark]` | A picture of the app at phone size, `.lineform/look.png`, after tapping and typing in the order given, with the text on the screen. Uses the Chrome or Edge on the computer, hidden |
-| `preview [--port N]` | The app at `http://localhost:4321` with test data, rebuilt on every save. Prints what the app logs. Server code doesn't run here |
+| `preview [--port N]` | The app at `http://localhost:4321` with test data, rebuilt on every save. Prints what the app and its server log |
 | `save "<what changed>" [--force]` | Builds, then saves a draft |
 | `live [n]` | Makes the newest built version (or `n`) live |
+| `logs [--drafts]` | What the app's server printed, its errors, webhooks and jobs, for the live version or for drafts and previews |
 | `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
 
 - `GET /start.md` has the setup steps an AI follows, `GET /lineform.mjs` the helper with the site's address written in, and
@@ -79,6 +80,7 @@ with a Client ID Metadata Document (needs `global_fetch_strictly_public`), other
 | `promote` | `{ appId, version }` | confirmation. Refuses versions that aren't built |
 | `list_versions` | `{ appId }` | number, status, message, where from, live |
 | `get_runtime_errors` | `{ appId }` | errors people hit in the last 30 days |
+| `get_server_log` | `{ appId, env? }` | What the app's server printed, its errors, webhooks and scheduled jobs, newest first |
 | `query_data` | `{ appId, env, collection }` | a **read-only** sample of documents |
 | `list_requests`, `resolve_request` | | changes people asked for |
 

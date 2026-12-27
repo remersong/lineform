@@ -46,7 +46,7 @@ allows only the shell origins in config.
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, appToken, appTokenExpiresAt }`. `409` if the version isn't `ready` |
-| `POST /v1/apps/:appId/dev-token` | `{ manifest }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after lineform.json changes |
+| `POST /v1/apps/:appId/dev-token` | `{ manifest, server? }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after lineform.json changes. `server`: the preview's built server code, null for none, left out to keep what it had |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
 | `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, newestVersion?, data: { collection: Doc[] } }`, prod documents only. `newestVersion` (same shape) is there when the newest version isn't the live one |
@@ -99,6 +99,9 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 | `POST /v1/apps/:appId/dev-build/console` | admin+ `{ lines: [{ level, text, at }] }` (≤ 100) → `{ seq }`; the last 200 lines are kept |
 | `GET /v1/apps/:appId/dev-build/console?after=N` | admin+ → `{ seq, lines: [{ seq, level, text, at }] }` |
 | `GET /v1/apps/:appId/errors` | admin+ → `{ errors: [{ message, count, people, firstSeen, lastSeen, versions, surface, stack }] }` (last 30 days, grouped by message) |
+| `GET /v1/apps/:appId/server` | admin+ → `{ live, hooks, schedules: [{ name, cron, timezone, nextAt }] }`: whether the live version has a server, where its webhooks go, and its jobs |
+| `GET /v1/apps/:appId/server/calls?env=prod\|preview&after=` | admin+ → `{ calls: [{ id, kind, name, status, ms, error, lines: [{ level, text, at }], version, at }] }`, newest first, up to 100. `kind`: `request`, `hook` or `schedule`; `version` null for live previews; `status` 0 if it never answered |
+| `POST /v1/apps/:appId/server/schedules/:name/run` | admin+ `{ deploymentId? }` → `{ ok, error }`. Runs a job now: the live version's, or a draft's against test data |
 
 Apps carry `devBuild: { build, updatedAt } | null` for admins.
 
@@ -108,7 +111,7 @@ Apps carry `devBuild: { build, updatedAt } | null` for admins.
 | `ANY /v1/services/:name/*path` | app token. Forwarded to the app's declared service URL + path + query, with the owner's key added. Returns the service's status, body and content type. `404` undeclared, `409 missing_key`, `413` over 1 MB, `429`, `502 service_unreachable` |
 | `POST /v1/exports/:appId/:collection/query` | app token. Query another app's exported collection (see ADR-025 for when it's allowed) → `{ items, nextCursor? }` |
 | `GET /v1/apps/:appId/secrets` | admin+ → `{ keys: [{ service, updatedAt }] }` (never values) |
-| `PUT /v1/apps/:appId/secrets/:service` | admin+ `{ value }` → `204` |
+| `PUT /v1/apps/:appId/secrets/:service` (a service, or `secret:<name>` for one of `secrets`) | admin+ `{ value }` → `204` |
 | `DELETE /v1/apps/:appId/secrets/:service` | admin+ → `204` |
 | `GET /v1/apps/:appId/grants` | admin+ → `{ grants: [{ appId, name, icon, color, createdAt }] }` |
 | `POST /v1/apps/:appId/grants` | admin+ `{ appId }` → `201` (that app may read this app's exports) |
@@ -162,7 +165,8 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 ## App backends (app token; ADR-031, built 2026-12-25)
 | Endpoint | Notes |
 |---|---|
-| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-lineform-kind: request` and `x-lineform-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-lineform-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). Returns the backend's response. `404 no_server` if the version has none, `409 no_server` for live-preview tokens, `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
+| `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-lineform-kind: request` and `x-lineform-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-lineform-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). What it prints and its errors go to the server log. Returns the backend's response. `404 no_server` if the version has none. Live-preview tokens run the server the editor sent last (`dev-token`), `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
+| `ANY /hooks/:appId/*path` | Webhooks (ADR-044): no sign-in. Runs the live version's server with `x-lineform-kind: hook`; the sender's `Authorization` stays, cookies and `x-lineform-*` headers are dropped. Answers are sent as JSON or plain text only, with no cookies, scripts or redirects, since the address is on the site itself. `404` if nothing live has a server, `429` over 120 a minute, `502` if it fails |
 
 ## Live data (app token; ADR-032, built 2026-12-25)
 `GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: lineform, <app token>` (browsers can't set headers
@@ -304,5 +308,5 @@ and not tied to an app.
 
 ## Error codes
 `unauthorized` 401 · `forbidden` 403 · `not_found` 404 · `invalid_request` 400 · `unknown_collection` 400 ·
-`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `no_server` 404/409 ·
-`server_failed` 502.
+`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `no_server` 404 ·
+`missing_secret` 409 · `server_failed` 502.

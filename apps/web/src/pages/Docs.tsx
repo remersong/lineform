@@ -403,6 +403,39 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
           <><b>Cleaning up:</b> when something is deleted, the server can delete what belongs to it, even other people's private documents.</>,
         ]}
       />
+      <H>Seeing what it does</H>
+      <P>Anything the server prints with <C>console.log</C> shows in the preview's console, and in the Log on the app page under Server. Errors show there too, with the line they came from. The newest 500 calls that printed something, failed, or came from a webhook or a job are kept.</P>
+      <H>Webhooks</H>
+      <P>Another service can tell your app that something happened. Say a dishwasher that can send a message when it's done:</P>
+      <Code lang="server/index.ts">{`export default {
+  hooks: route({
+    "POST /dishwasher": async (request, ctx) => {
+      if (request.headers.get("x-key") !== (await ctx.secret("dishwasher_key"))) {
+        return new Response("No", { status: 401 });
+      }
+      await ctx.data.set("done", \`dishes-\${today()}\`, { choreId: "dishes", date: today() });
+      return new Response("ok");
+    },
+  }),
+} satisfies Server;`}</Code>
+      <P>The app page shows the address to give the other service, under Server. It always reaches the live version. Anyone who knows the address can call it and <C>ctx.user</C> is null, so check the sender first, as above, or with the signature the service sends.</P>
+      <H>Secrets</H>
+      <P>List the names in <C>lineform.json</C>, like <C>{'"secrets": ["dishwasher_key"]'}</C>, and set the values on the app page. Only the server can read them, with <C>ctx.secret(name)</C>. If you're calling an API that needs a key, <C>services</C> is simpler: {NAME} adds the key for you.</P>
+      <H>Scheduled jobs</H>
+      <P>Give the job a time in <C>lineform.json</C> and write it under the same name in the server.</P>
+      <Code lang="lineform.json">{`"schedules": {
+  "weekly-tally": { "cron": "0 9 * * 1", "timezone": "America/New_York" }
+}`}</Code>
+      <Code lang="server/index.ts">{`export default {
+  schedules: {
+    "weekly-tally": async (ctx) => {
+      const done = await ctx.data.count("done");
+      await ctx.data.insert("weeks", { done });
+    },
+  },
+} satisfies Server;`}</Code>
+      <P>The five parts are minute, hour, day of the month, month and day of the week, so this is Mondays at 9:00. Without a time zone it's UTC. Jobs start when their version is live, run every 5 minutes at most, and an app can have 10. To try one first, use <b>Try with test data</b> on the app page.</P>
+      <P>In an app with groups, webhooks and jobs start outside every group. <C>await ctx.inGroup(id)</C> gives you the same <C>ctx</C> inside one, and <C>ctx.groups.list()</C> lists them.</P>
       <H>Rules to remember</H>
       <List
         items={[
@@ -411,9 +444,8 @@ const counts = await res.json();   // { "<person id>": 9, … }`}</Code>
           <>Collections must still be listed in <C>lineform.json</C>. <C>fetch</C> works only for hosts in <C>connects</C>.</>,
           <>Imports: <C>@lineform/server</C>, <C>zod</C> and <C>date-fns</C>. No React, SDK or browser APIs.</>,
           <>Each request gets about 50 ms of computing and 20 outside calls (waiting on data doesn't count), and a body up to 1 MB.</>,
-          <>Drafts run their server against test data. The editor's live preview doesn't run the server yet: save a draft and try it.</>,
+          <>Live previews and drafts run the server against test data.</>,
           <>Everything the server writes reaches everyone's screen live.</>,
-          <>Webhooks, scheduled jobs and secrets are coming next.</>,
         ]}
       />
     </>
@@ -686,8 +718,8 @@ function Help() {
           [<C>unknown_collection</C>, <>Add the collection to <C>"collections"</C> in <C>lineform.json</C> and save a new version.</>],
           [<>A site is blocked</>, <>Add its hostname to <C>"connects"</C>. For APIs with a key, use <C>"services"</C> instead.</>],
           [<C>missing_key</C>, <>The app uses a service whose key isn't set: add it on the app page under Connections.</>],
-          [<C>no_server</C>, <>This version has no <C>server/index.ts</C>, or you're in the editor's live preview, which doesn't run servers yet. Save a draft and try it.</>],
-          [<>The server answers 500</>, <>Your server code threw an error. The response's <C>x-lineform-error</C> header has the message; check what the handler does with that input.</>],
+          [<C>no_server</C>, <>This version has no <C>server/index.ts</C>.</>],
+          [<>The server answers 500</>, <>Your server code threw an error. The Log on the app page, under Server, has the message and the line.</>],
           [<C>server_failed</C>, <>The server ran past its limits (about 50 ms of computing, 20 outside calls) or couldn't load. Do less per request, or split the work.</>],
           [<>"This app didn't start"</>, <>Keep <C>import "@lineform/sdk"</C> in <C>src/main.tsx</C>. Otherwise it's a bug in that version: go back to the previous one from the app page.</>],
           [<>A build error</>, <>The message has the file and line. If it's about an npm package, it says why that one can't be used (<A to="/docs/files">An app's files</A>).</>],

@@ -9,7 +9,6 @@ type State = {
   warnings: string[];
   apiUrl: string;
   device: string[];
-  hasServer: boolean;
   user: InitPayload["user"];
   app: InitPayload["app"];
 };
@@ -37,7 +36,7 @@ async function show() {
   const state = await ask<State>("/state");
   $("name").textContent = state.app.name;
   document.title = `${state.app.name} (preview)`;
-  $("note").textContent = state.hasServer ? "Test data. The app's server code doesn't run here; save a draft to try it." : "Test data";
+  $("note").textContent = "Test data";
   if (state.errors) return void (shownErrors !== state.errors.join() && ((shownErrors = state.errors.join()), problem(shown ? "Doesn't build. Showing the last version that did." : "Doesn't build", state.errors)));
   if (state.buildId === shown && !shownErrors) return;
   $("problem").hidden = true;

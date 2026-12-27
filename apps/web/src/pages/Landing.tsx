@@ -1,4 +1,4 @@
-// The landing page: what people who aren't signed in see at / (see App.tsx). The iPhone and Mac apps aren't out, and it says so.
+// The landing page: what people who aren't signed in see at / (see App.tsx). The iPhone app isn't out, and it says so.
 // One white page with one line running through it (landing-line.tsx): out of the headline, into an app, through what
 // happens to the app, and into the logo. Lineform isn't an app builder, so the page starts where the AI stops.
 import type { IconDesign } from "@lineform/contracts";
@@ -459,7 +459,7 @@ function SharingAndCost() {
 function Downloads() {
   const places: [string, string, string, string][] = [
     ["iPhone", "For using your apps. Full screen, with reminders and the dial.", "Coming soon", "/download/iphone"],
-    ["Mac", "For working on the code. Your apps as folders, with a live preview.", "Coming soon", "/download/mac"],
+    ["Mac", "For working on the code. Your apps as folders, with a live preview.", "Get the Mac app", "/download/mac"],
     ["Any browser", "For everything else, on Windows and Android too. Nothing to install.", "Open in the browser", "/signin"],
   ];
   return (

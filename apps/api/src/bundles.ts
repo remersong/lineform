@@ -83,10 +83,11 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
     .first<{ connects: string | null }>();
   const connects: Manifest["connects"] = row?.connects ? JSON.parse(row.connects) : [];
 
+  const { origin } = new URL(c.req.url);
   return new Response(body, {
     headers: {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
-      "Content-Security-Policy": `${appCsp(new URL(c.req.url).origin, connects)}; frame-ancestors 'self'`,
+      "Content-Security-Policy": `${appCsp(origin, connects, origin as `http${string}`)}; frame-ancestors 'self'`,
       "X-Content-Type-Options": "nosniff",
       // Sandboxed app iframes have an opaque origin, so their module scripts and stylesheets load as CORS
       // requests. The signed, expiring URL is the access check; "*" never sends cookies.

@@ -15,7 +15,7 @@ export type Account = { id: string; email: string; displayName: string | null; p
 
 /** A live-preview rebuild, pushed after every save while the preview is open. */
 export type PreviewBuilt =
-  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown; /** card.html from this build (ADR-029), if the app has a card */ card: string | null }
+  | { appId: string; ok: true; buildId: number; ms: number; manifest: unknown; /** Whether the app has server code */ server: boolean; /** card.html from this build (ADR-029), if the app has a card */ card: string | null }
   | { appId: string; ok: false; errors: string[]; ms: number };
 export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 
@@ -50,6 +50,8 @@ export interface DesktopApi {
   previewStop(appId: string): Promise<Result<null>>;
   /** Console lines from the preview on your iPhone after `after` (sequence numbers). */
   devConsole(appId: string, after: number): Promise<Result<{ seq: number; lines: { seq: number; level: "log" | "info" | "warn" | "error"; text: string }[] }>>;
+  /** What the app's server printed in previews and drafts after `after`, newest first. */
+  serverCalls(appId: string, after: number): Promise<Result<{ calls: { id: number; error: string | null; lines: { level: "log" | "info" | "warn" | "error"; text: string }[] }[] }>>;
   /** Errors people hit in the last 30 days, grouped by message. */
   appErrors(appId: string): Promise<Result<{ errors: RecordedError[] }>>;
   /** Also send each preview build to the hub on your iPhone (or stop). */

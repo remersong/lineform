@@ -1,7 +1,7 @@
 # App backends (design, ADR-031)
 
-Status: accepted 2026-12-25 (ADR-031). B0–B2 built 2026-12-25 (requests from the app); webhooks, secrets, schedules,
-`aggregate`/`batch` and the ownership rules are next.
+Status: accepted 2026-12-25 (ADR-031). B0–B4 are built: requests from the app, webhooks, secrets, schedules, logs, and
+servers in live previews (ADR-044). `aggregate`/`batch` and the ownership rules are next.
 Every write a server makes reaches everyone's screen live (ADR-032). Ballot (`examples/ballot`) is the worked example.
 
 ## What a maker writes
@@ -51,7 +51,7 @@ export default {
 
 ```jsonc
 // lineform.json additions
-"schedules": { "weekly-tally": "0 9 * * 1" },     // cron, in the owner's time zone
+"schedules": { "weekly-tally": { "cron": "0 9 * * 1", "timezone": "America/New_York" } }, // a plain "0 9 * * 1" is UTC
 "secrets": ["dishwasher_key"]                     // values set on the app page, never in code
 ```
 
@@ -95,7 +95,8 @@ const res = await lineform.server.fetch("/tally");
 - `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or
   header, as the app-side proxy does). Everything else is refused.
 - `ctx.env`: `"prod"` or `"preview"`. Drafts' servers run against test data.
-- `console.log` (planned, not built yet): shows in the app page's console and the editor; uncaught errors become the app's recorded problems.
+- `ctx.inGroup(groupId)`: the same `ctx` inside a group. Webhooks and jobs start outside every group.
+- `console.log`: shows in the app page's Log, the preview's console and `lineform.mjs logs`; uncaught errors also become the app's recorded problems.
 
 ## How it runs
 ```
@@ -139,10 +140,6 @@ wrote, in every app.
 | B6 | Data ownership: member self-export, delete on leave, account deletion | Each rule has a test |
 
 ## Open
-- Server logs and errors: `console.log` output and uncaught errors aren't shown anywhere yet (a thrown error comes back
-  as a 500 with `x-lineform-error`). Next: send them to the app page's console and Problems.
-- Live preview: the web editor and desktop preview don't run `server/` yet (`/v1/server` answers 409 for
-  live-preview tokens). Next: send the preview build's server with each rebuild and run it against test data.
 - Whether apps (not just servers) get `aggregate`. Probably yes later, since it respects the same access rules.
 - Speed: documents are already stored in SQL (SQLite in D1). When a collection gets big, add indexes on the data
   fields it's queried by (SQLite expression indexes on `json_extract`), declared in lineform.json or added

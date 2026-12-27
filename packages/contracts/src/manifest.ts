@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CardSpec } from "./card";
+import { Schedule, SCHEDULE_NAME, SECRET_NAME } from "./schedule";
 
 // lineform.json, as documented in docs/sdk.md.
 export const ACCESS_MODES = ["private", "shared", "sent", "collect", "readonly"] as const;
@@ -159,6 +160,13 @@ export const Manifest = z
     sharing: Sharing.optional(),
     /** Who people can find in the app (ADR-035). Connections apps: "none" unless set. Everyone apps: "everyone" unless set. */
     findPeople: z.enum(FIND_PEOPLE).optional(),
+    /** When the server's jobs run (ADR-044): "0 9 * * 1" is Mondays at 9:00 UTC; { cron, timezone } for another zone. */
+    schedules: z
+      .record(z.string().regex(SCHEDULE_NAME, "Schedule names are lowercase letters, digits and -"), Schedule)
+      .refine((s) => Object.keys(s).length <= 10, "An app can have 10 schedules")
+      .optional(),
+    /** Names of values the server reads with ctx.secret(). The owner sets them on the app's page; they're never in the code. */
+    secrets: z.array(z.string().regex(SECRET_NAME, "Secret names are lowercase letters, digits and _")).max(20).optional(),
   })
   .strict()
   .superRefine((m, ctx) => {
@@ -230,16 +238,17 @@ export const capabilitiesOf = (m: Partial<Manifest> | null | undefined): Capabil
 
 /**
  * The security policy for an app's pages (docs/security.md). `self` is how the page refers to its own files: "'self'"
- * when they're served, or "inline" for single-file previews.
+ * when they're served, or "inline" for single-file previews. In a sandboxed frame on the web it has to be the site's address: Safari (26.5)
+ * takes 'self' there to mean the frame's own, opaque origin, and blocks every file.
  */
-export function appCsp(apiOrigin: string, connects: readonly string[] = [], self: "'self'" | "inline" = "'self'") {
+export function appCsp(apiOrigin: string, connects: readonly string[] = [], self: "'self'" | "inline" | `http${string}` = "'self'") {
   const hosts = connects.map((h) => `https://${h}`).join(" ");
-  const own = self === "inline" ? "" : "'self' ";
+  const own = self === "inline" ? "" : `${self} `;
   // Live data (ADR-032) is a WebSocket to the API, which CSP treats as its own scheme.
   const live = apiOrigin.replace(/^http/, "ws");
   return [
     "default-src 'none'",
-    self === "inline" ? "script-src 'unsafe-inline'" : "script-src 'self'",
+    self === "inline" ? "script-src 'unsafe-inline'" : `script-src ${self}`,
     `style-src ${own}'unsafe-inline'`,
     // People's pictures come from the API, and nothing else there does.
     `img-src ${own}data: blob: ${apiOrigin}/v1/pictures/${hosts && ` ${hosts}`}`,

@@ -12,6 +12,7 @@ import { AppMap } from "./AppMap";
 import { DataViewer } from "./DataViewer";
 import { People } from "./People";
 import { Problems } from "./Problems";
+import { ServerSection } from "./ServerSection";
 import { UploadDialog } from "./UploadDialog";
 
 
@@ -201,6 +202,8 @@ export function Manage({ appId }: { appId: string }) {
         <AppMap app={app} deployments={deployments} />
 
         <Problems app={app} />
+
+        <ServerSection app={app} deployments={deployments} onError={setError} />
 
         <People app={app} onError={setError} />
 

@@ -598,3 +598,13 @@ Terminal aren't quarantined, so macOS opens it. The app itself (7 MB) lives in A
 **Consequences.** It costs nothing and every deploy ships the matching app. The trust is in our site over HTTPS: whoever controls the
 site controls the app, as with the helper (ADR-040). Electron updates need the installer again. With a Developer ID, replace
 the line with a signed download and keep the updater.
+
+### ADR-044: Webhooks, scheduled jobs, secrets and logs for app servers
+**Context.** ADR-031 planned these. Until now a server only answered its app, ran only in saved versions, and nobody could see what it did.
+**Decision.** *Webhooks* are at `/hooks/<app id>/`, live version only, and the app checks the sender. Since that's the address people sign
+in at, answers go out as JSON or plain text and can't set cookies or redirect. *Jobs* are cron with an explicit time zone (UTC without
+one), because we don't know anyone's; one trigger a minute runs whichever are due, and a missed run isn't made up. *Secrets* are declared by name
+and set on the app's page. *Logs* keep the newest 500 calls worth keeping per app. *Previews* send their server code to Lineform with each build
+that changed it and run it on test data, so all four editors behave alike.
+**Consequences.** Still inside the $5 a month. Each edited server a preview runs counts as one loaded Worker (1,000 a month included, then
+$0.002 each). When apps have their own domains, webhooks can move there and answer freely.
