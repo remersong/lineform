@@ -1,0 +1,7 @@
+wait 3.5
+mark on
+wait 1
+tap Add a friend
+wait 2.6
+shot friend
+mark off

@@ -1,39 +1,37 @@
 // The landing page: what people who aren't signed in see at / (see App.tsx). The iPhone app isn't out, and it says so.
+// Everything shown running is a recording of the real thing (film.tsx). Nothing is redrawn.
 // One white page with one line running through it (landing-line.tsx): out of the headline, into an app, through what
 // happens to the app, and into the logo. Lineform isn't an app builder, so the page starts where the AI stops.
-import type { IconDesign } from "@lineform/contracts";
-import { ChevronDown } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Play } from "lucide-react";
+import { useEffect, type CSSProperties } from "react";
 import { NAME } from "../brand";
-import { DesignIcon } from "../icon";
-import { FEATURES, FILES, LIMITS, NOT_FOR, OWNED, ROLES, SPECS } from "./landing-content";
-import { HubDemo, ShareDemo, VersionsDemo } from "./landing-demos";
+import { Film, phoneFrame, useMoments, windowFrame } from "./film";
+import { FEATURES, OWNED, ROLES } from "./landing-content";
 import { EndMark, LinePage, MARK, PhoneLine, Point, Wire } from "./landing-line";
+import { button, focus, Fold, h2, h3, Header, lead, link, page } from "./landing-parts";
 
-const INK = "#17181b";
-const h2 = "max-w-[18ch] text-[clamp(34px,5vw,64px)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance";
-const h3 = "text-[26px] leading-tight font-semibold tracking-[-0.02em]";
-const lead = "mt-5 max-w-[60ch] text-[18px] lg:mt-6 lg:text-[20px] leading-[1.5] text-pretty";
-const focus = "focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#1d4ed8]";
-const button = `inline-flex h-13 items-center rounded-full bg-[#17181b] px-7 text-[17px] font-semibold text-white active:scale-[0.98] ${focus}`;
-const link = `font-semibold underline decoration-2 underline-offset-4 ${focus}`;
+/** The iPhone recordings. */
+const PHONE: [number, number] = [720, 1566];
 /** Sections with the line down their left side. */
 const beside = "relative pl-8 lg:pl-20";
 
 export default function Landing() {
+  // The page loads after the browser has looked for the part of it in the address.
+  useEffect(() => void (location.hash && document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" })), []);
   return (
-    <LinePage header={<Header />} className="h-full overflow-x-hidden overflow-y-auto scroll-smooth bg-white text-[17px] leading-[1.55] text-[#17181b] [color-scheme:light] motion-reduce:scroll-auto">
+    <LinePage header={<Header />} className={`${page} scroll-smooth motion-reduce:scroll-auto`}>
       <div className="relative mx-auto w-full max-w-[1200px] px-5 sm:px-8">
         <div className="relative max-lg:pb-24">
           <PhoneLine className="top-9 bottom-0 left-0" />
           <Hero />
+          <RealApps />
           <WhoDoesWhat />
-          <EveryApp />
           <Making />
+          <Sharing />
           <OnYourPhone />
+          <EveryApp />
           <Own />
-          <Developers />
-          <SharingAndCost />
+          <Cost />
           <Downloads />
         </div>
         <End />
@@ -42,34 +40,15 @@ export default function Landing() {
   );
 }
 
-/** Stays at the top. The line under it shows once there's something scrolled beneath. */
-function Header() {
-  return (
-    <header className="sticky top-0 z-40 border-b border-transparent bg-white transition-colors group-data-scrolled/page:border-black/10">
-      <nav className="mx-auto flex h-[60px] max-w-[1200px] items-center gap-4 px-5 text-[15px] font-medium sm:gap-7 sm:px-8 lg:h-[68px] lg:text-[16px]">
-        <a href="#top" className={`mr-auto flex items-center gap-2.5 text-[19px] font-semibold tracking-tight lg:text-[20px] ${focus}`}>
-          <img src="/logo.svg" alt="" className="size-7 lg:size-8" />
-          <span className="max-[359px]:sr-only">{NAME}</span>
-        </a>
-        <a href="#making" className={`hidden hover:underline md:block ${focus}`}>How it works</a>
-        <a href="#developers" className={`hidden hover:underline md:block ${focus}`}>Developers</a>
-        <a href="#cost" className={`hidden hover:underline md:block ${focus}`}>Cost</a>
-        <a href="/docs" className={`hover:underline ${focus}`}>Docs</a>
-        <a href="#download" className={`hover:underline ${focus}`}>Download</a>
-        <a href="/signin" className={`whitespace-nowrap hover:underline ${focus}`}>Sign in</a>
-      </nav>
-    </header>
-  );
-}
-
 function Hero() {
   return (
     <section id="top" className="relative">
       <div className="relative pl-8 lg:pl-0">
-        <h1 className="pt-7 text-[clamp(42px,8vw,102px)] max-sm:text-[10.6vw] leading-[0.98] font-semibold tracking-[-0.05em] lg:pt-10">
-          AI can make you <br />
-          an app. <br className="sm:hidden" />
-          Then what?
+        <h1 className="pt-7 text-[clamp(42px,7vw,92px)] max-sm:text-[10.6vw] leading-[0.98] font-semibold tracking-[-0.05em] lg:pt-10">
+          Making an app <br className="sm:hidden" />
+          is easy now. <br />
+          Give it a place <br className="sm:hidden" />
+          to live.
           <span className="relative hidden lg:inline"><Point className="top-[0.72em] left-[0.42em]" /></span>
         </h1>
         <Demo />
@@ -78,155 +57,95 @@ function Hero() {
   );
 }
 
-/** A name and what it means. On phones the text folds away under the name, or the page would be all lists. */
-function Fold({ title, dt, dd, children }: { title: string; dt: string; dd: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <dt className={`font-semibold ${dt}`}>
-        <span className="max-lg:hidden">{title}</span>
-        <button aria-expanded={open} onClick={() => setOpen(!open)} className={`flex min-h-12 w-full items-center justify-between gap-3 text-left lg:hidden ${focus}`}>
-          {title}
-          <ChevronDown aria-hidden className={`size-5 shrink-0 text-black/55 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
-        </button>
-      </dt>
-      <dd className={`text-pretty text-black/75 max-lg:pb-3 ${open ? "" : "max-lg:hidden"} ${dd}`}>{children}</dd>
-    </>
-  );
-}
+// --- What Lineform does for one app: each line runs into the phone, and is colored while the recording shows it ---
 
-// --- The demo: each thing Lineform does is a line plugged into the app. Pull one out to see what the app loses. On
-// phones there's no room for lines beside the app, so they're switches under it. ---
-
-type Key = "saves" | "people" | "shared" | "reminds" | "phone";
-const JOBS: [Key, string, string, string][] = [
-  ["reminds", "Sends reminders (soon)", "Without reminders, you only find out it's your turn if you open the app.", "#fdc20c"],
-  ["shared", "Shares it with other people", "Without sharing, you have your own copy. Joe and Eva can't see it.", "#faa52a"],
-  ["people", "Signs people in", "Without accounts, the app can't tell people apart, so it can't say whose turn it is.", "#f3863c"],
-  ["saves", "Stores the data", "Without a database, chores are gone the next time you open the app.", "#ee623b"],
-  ["phone", "Runs it on your phone", "This is what the AI gives you: code. It still has to be hosted before anyone can use it.", "#e93e3a"],
+/** What it does, what's happening, when that starts in the recording, and the line's color. */
+const JOBS: [string, string, number, string][] = [
+  ["Puts it on your phone", "This is Freezer, an app for one household. It opens full screen, like any other app.", 0, "#fdc20c"],
+  ["Saves what goes in", "You put soup in. It's still there tomorrow, on every phone and computer you use.", 3.9, "#f3863c"],
+  ["Shares it with your people", "Lola put ice cream in on her phone. It drops onto the shelf on yours.", 12.4, "#e93e3a"],
 ];
-const HOUSE = ["Joe", "You", "Eva"];
-const ALL_ON: Record<Key, boolean> = { saves: true, people: true, shared: true, reminds: true, phone: true };
 
 function Demo() {
-  const [on, setOn] = useState(ALL_ON);
-  const [turns, setTurns] = useState([0, 1, 2]);
-  const [last, setLast] = useState<Key | null>(null);
-  const flip = (k: Key) => {
-    setOn({ ...on, [k]: !on[k] });
-    setLast(on[k] ? k : null);
-  };
-  const off = JOBS.filter(([k]) => !on[k]);
-  const note = (last && off.find(([k]) => k === last)?.[2]) ?? off.at(-1)?.[2];
-
+  const { video, showing, onTime, show } = useMoments(JOBS.map((j) => j[2]));
   return (
-    <div className="mt-7 grid grid-cols-1 gap-y-8 lg:mt-14 lg:grid-cols-[1fr_1.42fr_290px]">
+    <div className="mt-7 grid grid-cols-1 gap-y-8 lg:mt-14 lg:grid-cols-[1fr_1.3fr_290px]">
       <div className="lg:pr-14">
         <p className="max-w-[36ch] text-[18px] lg:text-[20px] leading-[1.5] text-pretty">
-          {NAME} runs it. It puts the app on your phone, stores its data, signs in the people you share it with, and keeps every version. It costs $0.
+          Make one with any AI, or write it yourself. {NAME} puts it on your phone, saves its data, signs in the people you share it with, and keeps every version. It costs $0.
         </p>
         <a href="/start" className={`${button} mt-7`}>Get an app running</a>
+        <a href="/demo" className={`mt-5 flex w-fit items-center gap-2 text-[17px] ${link}`}><Play aria-hidden className="size-4 fill-current" /> Watch the demo</a>
       </div>
 
-      <div className="max-lg:order-3 max-lg:max-w-[340px] lg:pt-[52px]">
-        {JOBS.map(([k, label, , color]) => (
-          <button key={k} role="switch" aria-checked={on[k]} onClick={() => flip(k)} className={`group flex h-12 w-full items-center justify-between gap-4 text-left text-[17px] font-medium lg:h-[60px] lg:text-[18px] ${focus}`}>
-            <span className={`shrink-0 ${on[k] ? "" : "text-black/60 line-through"}`}>{label}</span>
-            <span className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors lg:hidden ${on[k] ? "" : "!bg-black/20"}`} style={{ background: color }}>
-              <span className={`absolute top-[3px] left-[3px] size-6 rounded-full bg-white transition-transform motion-reduce:transition-none ${on[k] ? "translate-x-5" : ""}`} />
-            </span>
-            {/* On wide screens, the line, and the socket on the phone's edge it pulls out of. */}
-            <span className="relative hidden h-4 min-w-10 flex-1 lg:block">
-              <span className="absolute inset-y-0 right-0 w-5 rounded-l-full bg-[#ecedef]" />
-              <span className={`absolute inset-y-0 left-0 rounded-l-full transition-[right] duration-300 ease-out motion-reduce:transition-none ${on[k] ? "right-0 group-hover:right-2" : "right-[max(45%,28px)] rounded-r-full"}`} style={{ background: color }} />
-            </span>
-          </button>
+      <ul className="max-lg:order-3 max-lg:max-w-[340px] lg:pt-16">
+        {JOBS.map(([label, what, , color], i) => (
+          <li key={label}>
+            <button aria-label={`Show: ${label}`} onClick={() => show(i)} className={`group block w-full py-3 text-left lg:min-h-[132px] lg:py-0 ${focus}`}>
+              <span className={`flex items-center gap-4 text-[20px] font-semibold tracking-[-0.015em] transition-opacity duration-300 group-hover:opacity-100 lg:text-[22px] ${showing === i ? "" : "opacity-65"}`}>
+                <span className="shrink-0">{label}</span>
+                {/* On wide screens, the line into the phone's edge. */}
+                <span className="relative hidden h-4 min-w-8 flex-1 overflow-hidden rounded-l-full bg-[#ecedef] lg:block">
+                  <span className={`absolute inset-0 origin-left rounded-l-full transition-transform duration-700 ease-out motion-reduce:transition-none ${showing === i ? "" : "scale-x-0"}`} style={{ background: color }} />
+                </span>
+              </span>
+              <span className={`mt-1 block max-w-[36ch] text-[17px] text-pretty transition-opacity duration-300 group-hover:opacity-100 ${showing === i ? "" : "opacity-65"}`}>{what}</span>
+            </button>
+          </li>
         ))}
-        <p aria-live="polite" className="mt-3 min-h-[106px] max-[340px]:min-h-[132px] max-w-[42ch] text-[17px] lg:mt-5 lg:min-h-[80px] lg:pr-8 text-pretty">
-          {note ?? <>This is Turns, an app for a house's chores. <span className="lg:hidden">Switch something off</span><span className="max-lg:hidden">Pull out a line</span> to see what the app loses, or tap a chore to mark it done.</>}
-        </p>
-      </div>
+      </ul>
 
       <div className="relative w-[290px] max-w-full max-lg:order-2">
         <Point across className="top-0 left-1/2 max-lg:hidden" />
-        {on.phone ? <Phone on={on} turns={turns} pass={(i) => setTurns(turns.map((t, j) => (j === i ? (t + 1) % 3 : t)))} /> : <JustCode />}
+        <Film name="ios-freezer" size={PHONE} video={video} onTime={onTime} label="The iPhone app: opening Freezer, putting soup in, and ice cream arriving from someone else's phone" className={phoneFrame} />
         <Point className="top-full left-1/2 max-lg:hidden" />
       </div>
+      <p className="order-last text-[16px] text-pretty text-black/70 lg:col-span-2 lg:-mt-14 lg:max-w-[60ch] lg:self-end">Recorded in the iPhone app, which is coming soon. The same apps already open in any browser.</p>
     </div>
   );
 }
 
-const TURNS = { v: 3, mark: { kind: "glyph", name: "repeat" }, layout: "center", fill: { kind: "solid", color: INK }, size: 0.52, weight: "regular", pattern: "none" } as IconDesign;
+// --- Real apps: one recording of three of them. The line runs out of the first phone and into this one ---
 
-function Phone({ on, turns, pass }: { on: Record<Key, boolean>; turns: number[]; pass: (chore: number) => void }) {
-  const chores = ["Dishes", "Trash", "Feed the cat"].map((name, i) => ({ name, i, who: HOUSE[turns[i]!]! })).filter((c) => on.shared || c.i === 1);
+/** Each app, what it's for, and when it opens in the recording. */
+const APPS: [string, string, number][] = [
+  ["Pedalboard", "Where every knob goes, for each song. For one guitarist.", 0],
+  ["Window Seat", "Which side of the plane gets the sunset. For one person with a flight to catch.", 4.7],
+  ["Et Tu", "Where to get a good Caesar wrap nearby. For a few friends who care a lot.", 7.95],
+];
+
+function RealApps() {
+  const { video, showing, onTime, show } = useMoments(APPS.map((a) => a[2]));
   return (
-    <div className="relative flex h-[410px] flex-col rounded-[44px] lg:h-[500px] border-[7px] bg-white" style={{ borderColor: INK }}>
-      <div className="mx-auto mt-2.5 h-[22px] w-[80px] shrink-0 rounded-full" style={{ background: INK }} />
-      <div className="h-[80px] shrink-0 px-3 pt-3">
-        {on.reminds && (
-          <div className="flex items-center gap-2.5 rounded-[16px] bg-[#f1f2f4] px-3 py-2.5 text-[13px] leading-tight">
-            <DesignIcon design={TURNS} size={32} />
-            <span><b className="block">Turns</b>{on.people ? "Trash is on you tonight" : "Someone should take the trash out"}</span>
-          </div>
-        )}
-      </div>
-      <div className="px-5 pt-2">
-        <p className="text-[30px] font-semibold tracking-[-0.03em]">Tonight</p>
-        <p className="text-[14px] text-black/65">{!on.shared ? "Just you" : on.people ? "Joe, Eva and you" : "3 people"}</p>
-      </div>
-      {on.saves ? (
-        <div className="mt-3 px-3">
-          {chores.map((c) => (
-            <button key={c.name} onClick={() => pass(c.i)} aria-label={`${c.name} is done`} className={`flex w-full items-center gap-3 rounded-[14px] px-2 py-2.5 text-left hover:bg-[#f1f2f4] active:scale-[0.98] ${focus}`}>
-              <span className={`grid size-10 shrink-0 place-items-center rounded-full border-[2.5px] text-[15px] font-semibold ${on.people && (!on.shared || c.who === "You") ? "border-[#17181b] bg-[#17181b] text-white" : "border-[#17181b]"}`}>
-                {on.people ? (on.shared ? c.who : "You")[0] : "?"}
-              </span>
-              <span className="leading-tight">
-                <b className="block text-[17px] font-semibold">{c.name}</b>
-                <span className="text-[14px] text-black/65">{!on.people ? "Turn unknown" : !on.shared || c.who === "You" ? "Your turn" : `${c.who}'s turn`}</span>
-              </span>
-            </button>
-          ))}
+    <section className={`${beside} pt-20 lg:pt-32 lg:pl-0`}>
+      <div className="grid grid-cols-1 items-center gap-x-20 gap-y-9 lg:grid-cols-[1fr_290px]">
+        <div>
+          <h2 className={h2}>An app can be this small.</h2>
+          <p className={lead}>The app you want is often too particular for anyone to sell. These were each made for a handful of people, and they run on {NAME}.</p>
+          <ul className="mt-7 lg:mt-10">
+            {APPS.map(([name, what], i) => (
+              <li key={name}>
+                <button
+                  aria-label={`Show ${name}`}
+                  onClick={() => show(i)}
+                  className={`block w-full py-2.5 text-left transition-opacity duration-300 hover:opacity-100 lg:py-3 ${showing === i ? "" : "opacity-65"} ${focus}`}
+                >
+                  <span className="block text-[clamp(28px,3.4vw,44px)] leading-tight font-semibold tracking-[-0.035em]">{name}</span>
+                  <span className="block max-w-[44ch] text-[17px] text-pretty lg:text-[18px]">{what}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-      ) : (
-        <div className="grid flex-1 place-items-center px-8 pb-14 text-center">
-          <p><b className="block text-[18px] font-semibold">No chores yet</b><span className="text-[14px] text-black/65">Add your first one</span></p>
+        <div className="relative w-[290px] max-w-full">
+          <Point className="top-0 left-1/2 max-lg:hidden" />
+          <Film name="ios-apps" size={PHONE} video={video} onTime={onTime} label="Three apps in the iPhone app, one after another: Pedalboard, Window Seat and Et Tu" className={phoneFrame} />
+          <Point className="top-full left-1/2 max-lg:hidden" />
         </div>
-      )}
-    </div>
+      </div>
+    </section>
   );
 }
-
-const JustCode = () => (
-  <div className="relative h-[410px] overflow-hidden lg:h-[500px] bg-[#f1f2f4] p-5">
-    <p className="mb-4 text-[14px] font-semibold">Here's the code for your chores app.</p>
-    <pre className="font-mono text-[11px] leading-[1.7] text-black/75">{`export function Tonight() {
-  const chores = useChores();
-  const next = (c) =>
-    people[(c.turn + 1) %
-      people.length];
-
-  return (
-    <Screen title="Tonight">
-      {chores.map((c) => (
-        <Row
-          key={c.id}
-          title={c.name}
-          subtitle={
-            c.who + "'s turn"
-          }
-          onTap={() =>
-            markDone(c, next(c))
-          }
-        />
-      ))}
-    </Screen>
-  );
-}`}</pre>
-  </div>
-);
 
 // --- Who does what: the line passes from you, to your AI, to us ---
 
@@ -265,8 +184,10 @@ function WhoDoesWhat() {
 
 function EveryApp() {
   return (
-    <section className="relative pt-20 lg:pt-36">
-      <div className="pl-8 lg:pl-0">
+    <section className="relative pt-20 lg:pt-44">
+      {/* Across above the heading, then down past its right side. */}
+      <Point className="top-20 left-1/2 max-lg:hidden" />
+      <div className="pl-8 lg:max-w-[46%] lg:pl-0">
         <h2 className={h2}>What every app comes with</h2>
         <p className={`${lead} lg:max-w-[40ch]`}>There's nothing to set up. An app uses the ones it needs.</p>
       </div>
@@ -291,7 +212,15 @@ function EveryApp() {
 
 // --- How an app changes: along here, the line is its history ---
 
+/** Each step of a change, and when it starts in the recording. */
+const STEPS: [string, string, number][] = [
+  ["Your AI makes a draft", "Here, labels that say how long each thing has been in there. Only you can see it.", 0],
+  ["You try it", "It opens with test data, so nothing you do changes what's really in the freezer.", 2.9],
+  ["Everyone gets it", "Nobody installs an update. If you change your mind, going back is one button.", 7.8],
+];
+
 function Making() {
+  const { video, showing, onTime, show } = useMoments(STEPS.map((x) => x[2]));
   return (
     <section id="making" className={`${beside} pt-20 lg:pt-44`}>
       <Point className="top-20 left-2 max-lg:hidden" />
@@ -300,14 +229,49 @@ function Making() {
         Every change your AI makes is saved here as a new version. You try it first, and everyone else stays where they are until you say so.
       </p>
       <div className="relative mt-8 lg:mt-14 lg:-ml-20 lg:pr-14 lg:pl-20">
-        {/* 108px: the middle of the demo's main track. */}
-        <Point className="top-[108px] left-2 max-lg:hidden" />
-        <Point className="top-[108px] right-2 max-lg:hidden" />
-        <VersionsDemo />
+        <Point className="top-1/2 left-2 max-lg:hidden" />
+        <Point className="top-1/2 right-2 max-lg:hidden" />
+        <Film name="web-versions" size={[1600, 1000]} video={video} onTime={onTime} label="The website: Freezer says version 2 is ready. Trying it shows how long each thing has been in there, and then it's made live" className={windowFrame} />
       </div>
+      <ol className="mt-6 grid gap-x-10 gap-y-2 md:grid-cols-3 lg:mt-8 lg:pr-14">
+        {STEPS.map(([step, what], i) => (
+          <li key={step}>
+            <button aria-label={`Show: ${step}`} onClick={() => show(i)} className={`block w-full py-2 text-left transition-opacity duration-300 hover:opacity-100 ${showing === i ? "" : "opacity-65"} ${focus}`}>
+              <span className="block text-[20px] font-semibold tracking-[-0.015em]">{step}</span>
+              <span className="mt-1 block max-w-[38ch] text-[17px] text-pretty">{what}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
       <p className="mt-8 max-w-[60ch] text-[17px] lg:mt-12 lg:text-[19px] text-pretty lg:pr-14">
         It works with Codex, Claude Code, Claude chat, or any chatbot if you copy and paste. <a href="/start" className={link}>Pick your AI</a>
       </p>
+    </section>
+  );
+}
+
+// --- Sharing ---
+
+function Sharing() {
+  return (
+    <section className={`${beside} pt-20 lg:pt-48`}>
+      <Point className="top-20 left-2 max-lg:hidden" />
+      <h2 className={h2}>Sharing an app takes one link.</h2>
+      <p className={lead}>
+        The people you invite accept, sign in, and have the app on their phone or in a browser. They don't need an AI, and they always get the live version. When one of them changes something, everyone's screen updates.
+      </p>
+      <div className="relative mt-8 lg:mt-14 lg:-ml-20 lg:pr-14 lg:pl-20">
+        <Point className="top-1/2 left-2 max-lg:hidden" />
+        <Point className="top-1/2 right-2 max-lg:hidden" />
+        {/* Two phones, joined by the line. */}
+        <div className="relative mx-auto max-w-[620px]">
+          <Film name="ios-share" size={[1232, 1202]} label="Two iPhones side by side. On the second, someone unwraps Freezer. When either takes something out, it's gone from both" />
+          <span aria-hidden className="absolute top-1/2 left-[46.1%] h-2.5 w-[7.8%] -translate-y-1/2 bg-[#ec4a3a] lg:h-4" />
+        </div>
+      </div>
+      <dl className="mt-9 grid gap-x-12 gap-y-5 md:grid-cols-3 lg:mt-12 lg:pr-14">
+        {ROLES.map(([t, d]) => <div key={t}><dt className="text-[20px] font-semibold">{t}</dt><dd className="text-black/75">{d}</dd></div>)}
+      </dl>
     </section>
   );
 }
@@ -318,13 +282,20 @@ function OnYourPhone() {
   return (
     <section className={`${beside} pt-20 lg:pt-48`}>
       <Point className="top-20 left-2 max-lg:hidden" />
-      <HubDemo>
-        <h2 className={h2}>One place for all of them</h2>
-        <p className={lead}>
-          Your apps, and the ones people share with you, open in any browser, on your phone or computer. Soon they'll have a home of their own: the {NAME} app for iPhone.
-        </p>
-        <a href="/download/iphone" className={`${button} mt-7`}>iPhone app, coming soon</a>
-      </HubDemo>
+      <div className="grid grid-cols-1 items-center gap-x-20 gap-y-9 lg:grid-cols-[1fr_290px] lg:pr-14">
+        <div>
+          <h2 className={h2}>One place for all of them</h2>
+          <p className={lead}>
+            Your apps, and the ones people share with you, open in any browser, on your phone or computer. Soon they'll have a home of their own: the {NAME} app for iPhone. Hold the icon in an app's corner, and slide to the next one.
+          </p>
+          <a href="/download/iphone" className={`${button} mt-7`}>iPhone app, coming soon</a>
+        </div>
+        <Film name="ios-hub" size={PHONE} label="The library on an iPhone, then going from Freezer to Pedalboard to Window Seat with the dial" className={`${phoneFrame} w-[290px] max-w-full`} />
+      </div>
+      <div className="mt-14 lg:mt-24 lg:pr-14">
+        <Film name="web-apps" size={[1600, 1000]} label="The library in a browser, and opening Pedalboard from it" className={windowFrame} />
+        <p className="mt-4 text-[16px] text-black/70">The same apps in a browser. This part is here now.</p>
+      </div>
     </section>
   );
 }
@@ -353,103 +324,29 @@ function Own() {
   );
 }
 
-// --- For developers ---
+// --- Cost, and the end ---
 
-function Developers() {
-  const [file, setFile] = useState(0);
-  const [, about, code] = FILES[file]!;
-  return (
-    <section id="developers" className="relative pt-20 pl-8 lg:pt-44 lg:pr-20 lg:pl-0">
-      <h2 className={h2}>For developers</h2>
-      <p className={lead}>
-        A {NAME} app is a React front end, a manifest that declares its data and access rules, and an optional server. You don't write auth, set up a database or configure hosting. Here is how those parts look in Turns.
-      </p>
-
-      <div className="mt-8 min-w-0 lg:mt-12">
-        <div role="tablist" aria-label="Files" className="flex gap-x-7 overflow-x-auto">
-          {FILES.map(([name], i) => (
-            <button key={name} role="tab" aria-selected={i === file} onClick={() => setFile(i)} className={`shrink-0 border-b-[3px] pb-2 font-mono text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1d4ed8] ${i === file ? "border-[#17181b]" : "border-transparent text-black/65 hover:text-black"}`}>{name}</button>
-          ))}
-        </div>
-        <div role="tabpanel">
-          <p className="mt-5 max-w-[62ch]">{about}</p>
-          <pre className="mt-4 overflow-x-auto bg-[#f5f5f6] px-4 py-4 font-mono text-[13px] lg:py-5 lg:text-[14px] leading-[1.7] sm:px-7 lg:min-h-[430px]">{code}</pre>
-        </div>
-      </div>
-
-      <h3 className={`${h3} mt-12 lg:mt-16`}>The details</h3>
-      <dl className="mt-3 grid gap-x-14 md:grid-cols-2 lg:mt-6 lg:gap-y-7 lg:grid-cols-3">
-        {SPECS.map(([t, d]) => (
-          <div key={t}><Fold title={t} dt="text-[18px]" dd="text-[16px] lg:mt-0.5">{d}</Fold></div>
-        ))}
-      </dl>
-
-      <div className="mt-10 grid gap-10 md:grid-cols-2 lg:mt-16 lg:gap-14">
-        <div>
-          <h3 className={h3}>Limits</h3>
-          <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-8 gap-y-2">
-            {LIMITS.map(([t, d]) => <div key={t} className="contents"><dt>{t}</dt><dd className="font-semibold">{d}</dd></div>)}
-          </dl>
-        </div>
-        <div>
-          <h3 className={h3}>When to use something else</h3>
-          <ul className="mt-5 space-y-2">{NOT_FOR.map((t) => <li key={t}>{t}</li>)}</ul>
-        </div>
-      </div>
-      <p className="mt-10 max-w-[64ch] lg:mt-12 text-pretty">
-        To move an app elsewhere, take the code and data with you. The React code is yours, and calls to {NAME} are kept in <code className="font-mono text-[0.9em]">src/data.ts</code>, so that's the part you'd replace. <a href="/docs" className={link}>Read the docs</a>
-      </p>
-      <p className="mt-6 max-w-[64ch] text-pretty">
-        The Mac app keeps your apps as folders, so you can use your own editor, with a live preview beside it. <a href="/download/mac" className={link}>Get the Mac app</a>
-      </p>
-      <Point className="right-2 -bottom-24 max-lg:hidden" />
-    </section>
-  );
-}
-
-// --- Sharing, cost, and the end ---
-
-function SharingAndCost() {
+function Cost() {
   const costs: [string, string, string][] = [
     [NAME, "$0", "For making apps and for using them."],
     ["ChatGPT, free plan", "$0", "Includes Codex with a lighter model. Good for small apps, with more back and forth."],
     ["ChatGPT Plus or Claude Pro", "About $20 a month", "Stronger models. Better first versions, fewer corrections, and room for larger apps."],
   ];
   return (
-    <section className={`${beside} pt-20 lg:pt-52`}>
-      <Point className="top-24 left-2 max-lg:hidden" />
-      <div className="grid gap-x-20 gap-y-7 lg:grid-cols-[1.25fr_1fr]">
-        <div>
-          <h2 className={h2}>Sharing an app takes one link.</h2>
-          <p className={lead}>
-            The people you invite accept, sign in, and have the app on their phone or in a browser. They don't need an AI, and they always get the live version. {NAME} suits apps for yourself, a household, a team or a group of friends, where the exact app you want doesn't exist.
-          </p>
-        </div>
-        <dl className="space-y-5 lg:self-end">
-          {ROLES.map(([t, d]) => <div key={t}><dt className="text-[20px] font-semibold">{t}</dt><dd className="text-black/75">{d}</dd></div>)}
-        </dl>
-      </div>
-
-      <div className="relative mt-8 lg:mt-14 lg:-ml-20 lg:pr-14 lg:pl-20">
-        <Point className="top-1/2 left-2 max-lg:hidden" />
-        <Point className="top-1/2 right-2 max-lg:hidden" />
-        <ShareDemo />
-      </div>
-
-      <div id="cost" className="relative pt-20 lg:-ml-20 lg:pt-36 lg:pl-20">
-        <Point className="top-16 left-2 max-lg:hidden" />
-        <h2 className={h2}>{NAME} costs $0.</h2>
-        <p className={lead}>A free AI is enough to make an app. Paid AI plans make better ones with less work, and you pay OpenAI or Anthropic for those directly.</p>
-        <dl className="mt-8 grid gap-x-14 gap-y-7 md:grid-cols-3 lg:mt-12">
-          {costs.map(([what, price, text]) => (
-            <div key={what} className="flex flex-col">
-              <dt className="text-[18px] font-semibold">{what}</dt>
-              <dd className="mt-1 text-[32px] leading-tight font-semibold tracking-[-0.03em]">{price}</dd>
-              <dd className="mt-2 max-w-[34ch] text-pretty text-black/75">{text}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+    <section id="cost" className={`${beside} pt-20 lg:pt-44`}>
+      <Point className="top-20 left-2 max-lg:hidden" />
+      <h2 className={h2}>{NAME} costs $0.</h2>
+      <p className={lead}>A free AI is enough to make an app. Paid AI plans make better ones with less work, and you pay OpenAI or Anthropic for those directly.</p>
+      <dl className="mt-8 grid gap-x-14 gap-y-7 md:grid-cols-3 lg:mt-12">
+        {costs.map(([what, price, text]) => (
+          <div key={what} className="flex flex-col">
+            <dt className="text-[18px] font-semibold">{what}</dt>
+            <dd className="mt-1 text-[32px] leading-tight font-semibold tracking-[-0.03em]">{price}</dd>
+            <dd className="mt-2 max-w-[34ch] text-pretty text-black/75">{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-10 max-w-[60ch] text-pretty lg:mt-14">Writing the code yourself? An app is React, a manifest and an optional server, and you can take all of it with you. <a href="/developers" className={link}>What's in an app, for developers</a></p>
     </section>
   );
 }
@@ -494,10 +391,12 @@ function End() {
         </div>
         <div>
           <h2 className={h2}>Start with something small.</h2>
-          <p className={lead}>A list your household shares, or something you track in a spreadsheet today, makes a good first app.</p>
+          <p className={lead}>Whose turn it is, what's in the freezer, or something you track in a spreadsheet today makes a good first app.</p>
           <div className="mt-7 flex flex-wrap items-center gap-x-7 gap-y-4">
             <a href="/start" className={button}>Get an app running</a>
+            <a href="/demo" className={link}>Demo</a>
             <a href="/docs" className={link}>Docs</a>
+            <a href="/developers" className={link}>Developers</a>
             <a href="/signin" className={link}>Sign in</a>
             <a href="/privacy" className={link}>Privacy</a>
             <a href="/terms" className={link}>Terms</a>

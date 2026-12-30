@@ -1,0 +1,11 @@
+wait 3.5
+tap Window Seat
+wait 2.5
+mark on
+wait 1
+tree seat
+shot seat
+drag 200 640 200 300 500
+wait 2
+shot seat2
+mark off

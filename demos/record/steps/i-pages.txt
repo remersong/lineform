@@ -1,0 +1,14 @@
+wait 3.5
+mark on
+wait 0.6
+tap Pages
+wait 1.2
+tap Requests
+wait 2
+shot requests
+tap Pages
+wait 1
+tap People
+wait 2.2
+shot ppl
+mark off

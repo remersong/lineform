@@ -1,0 +1,10 @@
+wait 3.5
+mark on
+wait 0.6
+at 150 222
+wait 0.6
+type A timer for proofing bread
+wait 0.6
+tap Save
+wait 2.4
+mark off

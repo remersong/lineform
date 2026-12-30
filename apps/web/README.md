@@ -24,6 +24,12 @@ saved a newer one meanwhile). Autocomplete types come from `public/editor/types.
 typing (a self-contained page in a sandboxed iframe, using a dev session: test data and the editor's lineform.json).
 While it's open, Problems follow its builds.
 
+## The front page and the demo
+Anyone can open these, signed in or not (`src/App.tsx`): the landing page (`/`, or `/landing` when signed in), `/demo` and `/developers`.
+Their recordings come from `demos/` at the repo's root. `scripts/copy-films.mjs` copies the ones that are used to `public/films/` at
+build time, and the API serves them (`apps/api/src/films.ts`), because Safari needs videos in pieces. To show another film, add it to that
+script. Nothing on these pages is a drawing of the product: film it instead. If a film is recorded again, check the seconds given for it in `src/pages/Demo.tsx` and `Landing.tsx`.
+
 ## Look and layout
 A website, kin to the iPhone hub but not a copy: Onest, the brand color (`--brand` in `src/index.css`, trying blue) as
 an accent on neutral surfaces (light and dark), and the logo (`public/logo.svg`). The name people see is `NAME` in

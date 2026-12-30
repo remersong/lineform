@@ -6,14 +6,15 @@ import { api, ApiError, type Account as AccountType } from "./api";
 // The site's front, for people who haven't signed in. Loads apart from the shell.
 const landing = () => import("./pages/Landing");
 const Landing = lazy(landing);
+const Demo = lazy(() => import("./pages/Demo"));
+const Developers = lazy(() => import("./pages/Developers"));
 const Download = lazy(() => import("./pages/Download"));
 const Legal = lazy(() => import("./pages/Legal"));
 const site = () => import("./Site");
 const Site = lazy(site);
 
 /** Pages anyone can open, signed in or not. */
-const isDownload = (path: string) => path === "/download/iphone" || path === "/download/mac";
-const isLegal = (path: string) => path === "/privacy" || path === "/terms";
+const OPEN: Record<string, typeof Landing> = { "/landing": Landing, "/demo": Demo, "/developers": Developers, "/download/iphone": Download, "/download/mac": Download, "/privacy": Legal, "/terms": Legal };
 
 /** Whether someone was signed in here last time, so a visitor gets the landing page at once instead of after asking the server. */
 const SIGNED_IN = "lineform.signed-in";
@@ -32,7 +33,7 @@ const remember = (yes: boolean) => {
 };
 const visitor = !remembered();
 // Start fetching the right part before the first render.
-void (visitor && location.pathname === "/" ? landing() : site());
+if (!OPEN[location.pathname]) void (visitor && location.pathname === "/" ? landing() : site());
 
 /** While the site finds out who's here: the logo drawing itself, which index.html has up already, so it carries on without a jump. */
 function Starting() {
@@ -63,8 +64,8 @@ export function App() {
     if (account !== undefined) remember(account !== null);
   }, [account]);
 
-  if (isDownload(path) || isLegal(path) || path === "/landing" || (path === "/" && (account === null || (account === undefined && visitor))))
-    return <Suspense fallback={<Starting />}>{isDownload(path) ? <Download /> : isLegal(path) ? <Legal /> : <Landing />}</Suspense>;
+  const Open = OPEN[path] ?? (path === "/" && (account === null || (account === undefined && visitor)) ? Landing : null);
+  if (Open) return <Suspense fallback={<Starting />}><Open /></Suspense>;
   if (error) {
     return (
       <div className="mx-auto max-w-md p-6">

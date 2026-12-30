@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* The inside of a freezer: cold white walls, wire shelves, frost creeping in at the top. */
+@theme {
+  --color-ink: #0f2a43;
+  --color-ice: #d9edf7;
+  --color-deep: #1668c7;
+  --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+}
+:root { color-scheme: light; background: #d9edf7; color: #0f2a43; font-family: var(--font-sans); font-weight: 700; --lineform-sheet: #f4fafd; --lineform-row: #fff; --lineform-accent: #1668c7; }
+body { padding: 0; font-family: var(--font-sans); }
+.inside { background: linear-gradient(90deg, #a9cde0 0, #d9edf7 9%, #eaf6fb 50%, #d9edf7 91%, #a9cde0 100%); }
+/* A wire shelf: the front rail, and the wires running back from it. */
+.shelf { height: 15px; margin: 0 -14px; border-radius: 4px; background: linear-gradient(#fff 0 6px, #0000 6px), repeating-linear-gradient(90deg, #8fb5c9 0 3px, #0000 3px 15px); box-shadow: 0 9px 12px -5px #0f2a4340; }
+.new { animation: drop 0.62s cubic-bezier(0.3, 0, 0.6, 1) backwards; transform-origin: 50% 100%; }
+@keyframes drop { 0% { transform: translateY(-560px) rotate(-9deg); } 58% { transform: none; } 70% { transform: scale(1.09, 0.88); } 84% { transform: translateY(-9px) scale(0.98, 1.03); } 100% { transform: none; } }
+.taken { animation: taken 0.35s ease-out; }
+@keyframes taken { 40% { transform: translateY(-14px) rotate(4deg); } }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--color-deep); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

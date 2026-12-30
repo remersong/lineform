@@ -27,6 +27,7 @@ import { invitationRoutes } from "./invitations";
 import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
 import { macRoutes } from "./mac-install";
+import { filmRoutes } from "./films";
 import { startRoutes } from "./start";
 import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
@@ -82,6 +83,7 @@ app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FIL
 
 app.route("/", startRoutes);
 app.route("/", macRoutes);
+app.route("/films", filmRoutes);
 
 // Connected tools and devices (CLI, desktop app, AI assistants via MCP): list and disconnect.
 app.get("/v1/tokens", requireAccount, async (c) => {

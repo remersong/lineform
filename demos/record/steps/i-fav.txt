@@ -1,0 +1,14 @@
+wait 3.5
+mark on
+wait 1
+tap Add favorites
+wait 1.4
+tap Add Marquee to Favorites
+wait 0.6
+tap Add Pedalboard to Favorites
+wait 0.6
+tap Add Good Dog to Favorites
+wait 0.6
+tap Add Window Seat to Favorites
+wait 1.6
+mark off

@@ -1,0 +1,13 @@
+{
+  "name": "Freezer",
+  "icon": "snowflake",
+  "color": "#1668c7",
+  "collections": {
+    "items": { "access": "shared", "edit": "anyone" }
+  },
+  "card": {
+    "data": {
+      "items": { "collection": "items", "orderBy": "-createdAt", "limit": 20 }
+    }
+  }
+}

@@ -42,6 +42,7 @@ allows only the shell origins in config.
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
 | `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus the guides AI tools read: `AGENTS.md` and `CLAUDE.md` (the same text) and `EXAMPLES.md`. For the helper and the web's "Download the template" |
 | `GET /start.md`, `GET /lineform.mjs` | No sign-in. Setup steps for an AI coding tool, and the helper it downloads (`cli-mcp.md`), with this site's address in them |
+| `GET /films/:file` | No sign-in. The recordings on the landing page and `/demo`. Answers `Range` requests, which Safari needs to play a video |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |

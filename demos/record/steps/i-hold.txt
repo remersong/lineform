@@ -1,0 +1,8 @@
+wait 3.5
+mark on
+wait 0.3
+hold 200 330 200 332
+wait 4
+shot hold
+tree hold
+mark off

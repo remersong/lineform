@@ -1,0 +1,12 @@
+wait 3
+tap Freezer
+wait 2.5
+touch $DEMO_WORK/a.go
+mark on
+until $DEMO_WORK/b.go
+wait 2.2
+tap Waffles
+wait 3.4
+touch $DEMO_WORK/c.go
+wait 4.5
+mark off

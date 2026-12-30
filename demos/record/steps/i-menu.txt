@@ -1,0 +1,10 @@
+wait 3.5
+mark on
+wait 1
+tap Good Dog
+wait 2
+tap Good Dog menu
+wait 1.6
+tap People
+wait 2.4
+mark off

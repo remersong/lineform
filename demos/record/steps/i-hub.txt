@@ -1,0 +1,18 @@
+wait 3.5
+mark on
+wait 0.8
+drag 200 640 200 420 260
+wait 0.9
+drag 200 420 200 660 260
+wait 0.6
+tap Freezer
+wait 1.8
+hold 368 84 161 112 170
+wait 1.6
+hold 368 84 192 199 170
+wait 1.6
+hold 368 84 257 264 170
+wait 1.6
+hold 368 84 161 112 170
+wait 1.8
+mark off

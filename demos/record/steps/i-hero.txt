@@ -1,0 +1,24 @@
+wait 3.5
+mark on
+wait 1.3
+mark open
+tap Freezer
+wait 2.4
+mark add
+tap Put something in
+wait 0.9
+tap What is it?
+wait 0.3
+type Soup
+wait 0.4
+shot typing
+tree typing
+tap Yellow
+wait 0.5
+tap Put it in
+mark saved
+wait 2.6
+mark lola
+touch $DEMO_WORK/lola.go
+wait 3.6
+mark off

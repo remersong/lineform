@@ -1,0 +1,21 @@
+wait 3
+tap Good Dog
+wait 2.5
+mark on
+wait 1.2
+hold 368 84 192 199 170
+mark d1
+wait 1.8
+hold 368 84 257 264 170
+mark d2
+wait 1.8
+hold 368 84 161 112 170
+mark d3
+wait 1.8
+hold 368 84 330 290 170
+mark d4
+wait 2.2
+hold 368 84 257 264 170
+mark d5
+wait 1.4
+mark off

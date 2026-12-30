@@ -1,0 +1,7 @@
+wait 3.5
+mark on
+wait 1.4
+drag 228 413 228 760 260
+wait 3
+shot gift2
+mark off

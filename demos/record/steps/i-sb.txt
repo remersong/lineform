@@ -1,0 +1,12 @@
+until $DEMO_WORK/a.go
+mark on
+wait 0.8
+tap Freezer
+wait 1.4
+drag 228 413 228 760 260
+wait 3
+touch $DEMO_WORK/b.go
+until $DEMO_WORK/c.go
+tap Peas
+wait 4
+mark off

@@ -1,0 +1,7 @@
+wait 3.5
+mark on
+wait 1.4
+tap Good Dog
+wait 4
+shot updated
+mark off

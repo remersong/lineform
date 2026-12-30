@@ -210,7 +210,6 @@ extension NativeUI {
     /// "Share with each other", for whoever opens an invite link. → whether to share, or nil if they closed it.
     @MainActor
     static func askToConnect(with name: String, app: String, alreadyIn: Bool) async -> Bool? {
-        guard let presenter = topViewController() else { return nil }
         return await withCheckedContinuation { reply in
             let alert = UIAlertController(
                 title: alreadyIn ? "Share with \(name)?" : "\(name) invited you to \(app)",
@@ -220,7 +219,7 @@ extension NativeUI {
             alert.addAction(UIAlertAction(title: alreadyIn ? "Just open \(app)" : "Join without sharing", style: .default) { _ in reply.resume(returning: false) })
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply.resume(returning: nil) })
             alert.preferredAction = yes
-            presenter.present(alert, animated: true)
+            present(alert) { shown in if !shown { reply.resume(returning: nil) } }
         }
     }
 

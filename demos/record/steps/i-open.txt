@@ -1,0 +1,14 @@
+wait 3.5
+mark on
+wait 1
+tap Good Dog
+wait 2.2
+tap Fed the dog
+wait 2.4
+hold 368 84 235 250 170
+wait 2.6
+shot dialA
+hold 368 84 330 290 170
+wait 2.6
+shot dialB
+mark off

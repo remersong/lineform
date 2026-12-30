@@ -103,6 +103,8 @@ struct LibraryView: View {
     @State private var deleting: AppSummary?
     @State private var editingIcon: AppSummary?
     @State private var unwrapping: AppSummary?
+    /// Unwrapped, and opened once the wrapping is off the screen.
+    @State private var unwrapped: AppSummary?
     @State private var showAccount = false
     /// The tile being held, with the hub's menu open beside it.
     @State private var held: Held?
@@ -254,11 +256,15 @@ struct LibraryView: View {
         .fullScreenCover(item: $editingIcon) { app in
             IconMakerView(app: app) { updated in replace(updated) }
         }
-        .fullScreenCover(item: $unwrapping) { app in
+        .fullScreenCover(item: $unwrapping, onDismiss: {
+            guard let app = unwrapped else { return }
+            unwrapped = nil
+            Task { await host.open(app, session: session) }
+        }) { app in
             UnwrapView(app: app) {
                 state.unwrap(app.id)
+                unwrapped = app
                 unwrapping = nil
-                Task { try? await Task.sleep(for: .milliseconds(350)); await host.open(app, session: session) }
             } onLater: { unwrapping = nil }
         }
         .alert("Delete \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { app in

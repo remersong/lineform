@@ -1,0 +1,7 @@
+wait 3.5
+mark on
+wait 1.4
+drag 200 700 200 250 500
+wait 2.4
+shot settings
+mark off

@@ -1,0 +1,11 @@
+wait 3.5
+tap Pedalboard
+wait 2.5
+mark on
+wait 0.8
+tree pedal
+at 87 330
+wait 2
+shot pedal
+tree pedal2
+mark off

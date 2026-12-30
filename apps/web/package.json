@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "node scripts/copy-builder-assets.mjs && node scripts/make-editor-types.mjs && node scripts/copy-helper.mjs && node ../desktop/scripts/pack.mjs",
+    "prebuild": "node scripts/copy-builder-assets.mjs && node scripts/make-editor-types.mjs && node scripts/copy-helper.mjs && node scripts/copy-films.mjs && node ../desktop/scripts/pack.mjs",
     "build": "tsc -p . && vite build",
     "dev": "vite build --watch",
     "typecheck": "tsc -p ."

@@ -1,0 +1,22 @@
+/* Adds Freezer to the recording server: Mike's app, shared with Lola, with food in it. Run again to start over. */
+import fs from "fs"; import { spawnSync } from "child_process";
+const S = process.env.DEMO_WORK, R = process.env.HOME + "/Desktop/Projects/Software/GitHub/euclid", B = "http://localhost:8798", home = S + "/rec/home";
+const J = JSON.parse(fs.readFileSync(S + "/rec/ids.json")), { ids, who } = J;
+const call = async (tok, method, path, body) => { const r = await fetch(B + path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + tok }, body: body && JSON.stringify(body) }); const t = await r.text(); if (!r.ok) throw new Error(`${method} ${path} ${r.status} ${t.slice(0, 200)}`); return t ? JSON.parse(t) : null; };
+const mike = who.mike.token, lola = who.lola.token;
+for (const a of (await call(mike, "GET", "/v1/apps")).owned.filter((a) => a.name === "Freezer")) await call(mike, "DELETE", "/v1/apps/" + a.id);
+const dir = S + "/rec/apps/freezer"; fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(R + "/examples/freezer", dir, { recursive: true, filter: (f) => !/node_modules|\.lineform$/.test(f) });
+const made = await call(mike, "POST", "/v1/apps", { name: "Freezer", icon: "snowflake", color: "#1668c7" }), id = (made.app ?? made).id; ids.freezer = id;
+const cli = (...a) => { const r = spawnSync("node", [R + "/packages/cli/bin/lineform.mjs", ...a], { cwd: dir, encoding: "utf8", env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home + "/.config" } }); if (r.status) throw new Error(a[0] + ": " + (r.stdout + r.stderr).slice(-600)); };
+cli("link", id); const pack = dir + "/src/Pack.tsx", now = fs.readFileSync(pack, "utf8");
+fs.writeFileSync(pack, now.replace(/<text x="56" y="91.5".*\n/, "").replace('y="77"', 'y="84"')); cli("deploy", "-m", "First version", "--promote", "--force");
+fs.writeFileSync(pack, now); cli("deploy", "-m", "Say how long each thing has been in there", ...(process.argv[2] === "draft" ? [] : ["--promote"]), "--force");
+for (const a of (await call(mike, "GET", "/v1/apps")).owned.filter((a) => a.name === "Marquee")) await call(mike, "DELETE", "/v1/apps/" + a.id);
+await call(mike, "POST", `/v1/apps/${id}/members`, { email: "lola@example.com", role: "member" });
+for (const v of Object.values(await call(lola, "GET", "/v1/invitations")).flat().filter((x) => x?.id)) await call(lola, "POST", `/v1/invitations/${v.id}`, { accept: true });
+const tok = async (t) => { const l = await call(t, "POST", `/v1/apps/${id}/launch`, {}); return l.appToken?.token ?? l.appToken; }, T = [await tok(mike), await tok(lola)];
+const food = [["Peas", "bag", 2, "#2f9e5b", 34], ["Chili", "tub", 3, "#e4572e", 18], ["Waffles", "box", 6, "#f2b632", 9], ["Dumplings", "bag", 4, "#e58aa9", 47], ["Stock", "tub", 2, "#9a6440", 124], ["Berries", "bag", 1, "#7a4fc0", 21], ["Pizza", "box", 1, "#e4572e", 3]];
+for (const [i, [name, kind, count, color, days]] of food.entries()) await call(T[i % 2], "PUT", "/v1/data/items/" + name.toLowerCase(), { name, kind, count, color, at: new Date(Date.now() - days * 864e5).toISOString() });
+const ds = await call(mike, "GET", `/v1/apps/${id}/deployments`), v2 = (ds.deployments ?? ds.items ?? ds)[0], dl = await call(mike, "POST", `/v1/apps/${id}/launch`, { deploymentId: v2.id }), dt = dl.appToken?.token ?? dl.appToken; if (dl.env === "preview") for (const [name, kind, count, color, days] of food) await call(dt, "PUT", "/v1/data/items/" + name.toLowerCase(), { name, kind, count, color, at: new Date(Date.now() - days * 864e5).toISOString() });
+await call(lola, "PATCH", `/v1/apps/${id}/permissions`, { profile: true });
+console.log("draft env", dl.env); fs.writeFileSync(S + "/rec/ids.json", JSON.stringify(J)); console.log("freezer", id, food.length, "items");
