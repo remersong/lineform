@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* Pedals to scale on an aluminium board, song names on tape. */
+@theme {
+  --font-sans: "Barlow Semi", system-ui, sans-serif;
+  --font-hand: "Grace", cursive;
+}
+:root { color-scheme: light; background: #fff; color: #17181a; font-family: var(--font-sans); font-weight: 600; --lineform-sheet: #fff; --lineform-row: #fff; --lineform-accent: #17181a; }
+body { padding: 0; font-family: var(--font-sans); }
+.board { background: repeating-linear-gradient(#f0f2f3 0 1px, #cfd4d8 2px 40px, #a4abb0 45px, #4a5055 47px 58px, #3b4045 59px 60px); }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 10px; background: #e6e9eb; font-size: 16px; }
+.btn:active { opacity: 0.6; }
+.btn:disabled { opacity: 0.4; }
+.field { display: block; width: 100%; height: 46px; padding: 0 12px; border: 2px solid #17181a; border-radius: 10px; background: #fff; font-size: 18px; font-weight: 600; }
+.field::placeholder { color: #8a9197; font-weight: 400; }
+.tile { border-radius: 10px; box-shadow: inset 0 0 0 1.5px #c6cbcf; padding-block: 4px; }
+.tile[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #17181a; }
+.swatch { width: 40px; height: 40px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px #0003; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #17181a; }
+.mark { background: #ffd21a; padding: 0 5px; margin: 0 -1px; }
+.turn { transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.5, 1); }
+.held .turn { transition: none; }
+.foot { cursor: pointer; }
+button:focus-visible, input:focus-visible, .foot:focus-visible, g[role="slider"]:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
+g[role="button"]:focus { outline: none; }
+g[role="button"]:focus-visible > circle:last-child { stroke: #1a73e8; stroke-width: 0.8; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

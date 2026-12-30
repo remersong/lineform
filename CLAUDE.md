@@ -33,7 +33,8 @@ packages/cli        `lineform` CLI, and the `lineform.mjs` helper AI tools downl
 
 templates/react     the only supported app template
 templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
-examples/           real apps built on the platform; use them to check platform changes
+examples/           real apps built on the platform; use them to check platform changes. Its README says what each one is for
+demos/              recordings of the real thing, for the landing page and /demo, and the scripts that make them
 docs/               product, architecture, contracts, decisions, roadmap, deploying, logo; docs/old is history, don't build from it
 ```
 

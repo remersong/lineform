@@ -18,10 +18,16 @@ built by a person or by an AI agent (Claude Code, or Claude.ai through an MCP co
 | [docs/sdk.md](docs/sdk.md) | App manifest, `@lineform/sdk`, bridge protocol |
 | [docs/api.md](docs/api.md) | HTTP API contracts |
 | [docs/cli-mcp.md](docs/cli-mcp.md) | CLI commands and MCP tools for agents |
+| [docs/people.md](docs/people.md) | Accounts, sharing, groups and connections |
+| [docs/backends.md](docs/backends.md) | Apps' own server code |
+| [docs/data-privacy.md](docs/data-privacy.md) | The plan for keeping people's data private from an app's owner |
+| [docs/renaming.md](docs/renaming.md) | What changing the name touches |
 | [docs/security.md](docs/security.md) | Isolation model and threat model |
 | [docs/decisions.md](docs/decisions.md) | Decision register and ADRs |
 | [docs/deploy.md](docs/deploy.md) | Production setup, deploying, Google sign-in |
 | [docs/roadmap.md](docs/roadmap.md) | What is next, and later |
+
+Apps built on Lineform are in [examples](examples/README.md), and recordings of it are in [demos](demos/README.md).
 
 Start with `product.md`, then `architecture.md`, then `roadmap.md`.
 

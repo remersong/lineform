@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* A Dalmatian's colors: cool white, black, and one red collar. */
+@theme {
+  --color-ink: #111417;
+  --color-fur: #f6f9fc;
+  --color-collar: #e5262b;
+  --color-steel: #bcd3e6;
+  --color-brass: #ffc629;
+  --color-soft: #4c5964;
+  --font-sans: "Atkinson Next", system-ui, sans-serif;
+}
+:root {
+  color-scheme: light;
+  background: #f6f9fc;
+  color: #111417;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  --lineform-sheet: #fff;
+  --lineform-row: #fff;
+  --lineform-accent: #e5262b;
+}
+body { padding: 0; font-family: var(--font-sans); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+
+.face { position: absolute; inset: 0 0 212px; width: 100%; height: calc(100% - 212px); overflow: visible; }
+.face g { transform-box: view-box; }
+.head { transform-origin: 195px 480px; transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.face-hungry .head { transform: scale(1.1) translateY(-6px); }
+.face-walk .head { animation: tilt 5s infinite; }
+.face-asleep .head { transform: translateY(18px) rotate(-3deg); }
+.face-asleep .muzzle { animation: breathe 4.5s ease-in-out infinite; transform-origin: 195px 520px; }
+.face-patted .head { transform: rotate(4deg) translateY(8px); }
+.ear { transition: transform 0.5s; }
+.ear-l { transform-origin: 20px 160px; } .ear-r { transform-origin: 370px 160px; }
+.face-walk .ear-l { transform: rotate(7deg); } .face-walk .ear-r { transform: rotate(-7deg); }
+.face-patted .ear-l { transform: rotate(-6deg); } .face-patted .ear-r { transform: rotate(6deg); }
+.lick { animation: lick 3.2s ease-in-out infinite; transform-origin: 236px 604px; }
+.tongue { animation: pant 0.55s ease-in-out infinite alternate; transform-origin: 196px 588px; }
+.eyes { animation: blink 5.5s infinite; transform-origin: 195px 340px; }
+@keyframes tilt { 0%, 38%, 100% { transform: rotate(0); } 46%, 84% { transform: rotate(-8deg); } }
+@keyframes breathe { 50% { transform: scale(1.025); } }
+@keyframes lick { 0%, 52%, 100% { transform: scale(0); } 62%, 88% { transform: none; } 75% { transform: rotate(-9deg); } }
+@keyframes pant { to { transform: scaleY(1.06); } }
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.06); } }
+
+/* The tags swing when you tap them */
+.tag { transform-origin: 50% -14px; }
+.tag.swing { animation: swing 1.1s ease-out; }
+@keyframes swing { 0% { transform: rotate(0); } 18% { transform: rotate(15deg); } 42% { transform: rotate(-10deg); } 66% { transform: rotate(5deg); } 84% { transform: rotate(-2deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

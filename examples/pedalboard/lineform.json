@@ -1,0 +1,15 @@
+{
+  "name": "Pedalboard",
+  "icon": "guitar",
+  "color": "#f2452b",
+  "collections": {
+    "pedals": { "access": "private" },
+    "songs": { "access": "private" }
+  },
+  "card": {
+    "data": {
+      "pedals": { "collection": "pedals", "orderBy": "order", "limit": 6 },
+      "songs": { "collection": "songs", "orderBy": "-updatedAt", "limit": 1 }
+    }
+  }
+}

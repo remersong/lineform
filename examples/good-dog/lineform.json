@@ -1,0 +1,16 @@
+{
+  "name": "Good Dog",
+  "icon": "bone",
+  "color": "#e5262b",
+  "collections": {
+    "dogs": { "access": "shared", "edit": "anyone" },
+    "log": { "access": "shared" }
+  },
+  "card": {
+    "data": {
+      "dogs": { "collection": "dogs", "limit": 1 },
+      "log": { "collection": "log", "orderBy": "-at", "limit": 20 },
+      "people": { "members": true }
+    }
+  }
+}

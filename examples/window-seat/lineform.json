@@ -1,0 +1,14 @@
+{
+  "name": "Window Seat",
+  "icon": "plane",
+  "color": "#f0401e",
+  "collections": {
+    "flights": { "access": "private" }
+  },
+  "connects": ["api.adsbdb.com", "api.open-meteo.com"],
+  "card": {
+    "data": {
+      "flights": { "collection": "flights", "orderBy": "-updatedAt", "limit": 1 }
+    }
+  }
+}
