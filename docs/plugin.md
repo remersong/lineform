@@ -6,7 +6,8 @@ review cases, `.mcp.json` the server and how it signs people in. OpenAI's rules:
 ## Before submitting
 - [x] **Google sign-in is open to everyone** (`deploy.md`).
 - [x] **An OpenAI Platform account with a verified identity.** The directory shows that name as the maker: Robert Glazer.
-- [ ] **A video of the review cases** in ChatGPT and Codex, on the web, a computer and a phone, at a link anyone can open. The link is `review.demo_recording_url`. Codex on a Mac is done (`demos/films/review-codex.mp4`); ChatGPT on the web and a phone are still to film.
+- [x] **A video of the review cases** in Codex on a Mac, and in ChatGPT on the web and an iPhone: `demos/films/review.mp4`, linked as `review.demo_recording_url`.
+- [ ] **The review account is back to its four demo apps.** Filming added apps and published the Freezer change that case 3 asks for. Delete the account from its Account page, then sign in as the reviewer again (`deploy.md`).
 - [x] The privacy, terms and support pages say who runs Lineform, by the same name (`MAKER` in `Legal.tsx`).
 
 ## Submitting

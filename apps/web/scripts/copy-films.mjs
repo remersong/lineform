@@ -2,7 +2,7 @@
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
-const FILMS = ["ios-freezer", "ios-apps", "ios-share", "ios-hub", "ios-dial", "ios-fav", "ios-icon", "ios-ideas", "web-versions", "web-apps", "web-editor", "web-start", "mac", "review-codex"];
+const FILMS = ["ios-freezer", "ios-apps", "ios-share", "ios-hub", "ios-dial", "ios-fav", "ios-icon", "ios-ideas", "web-versions", "web-apps", "web-editor", "web-start", "mac", "review"];
 const demos = path.resolve(import.meta.dirname, "../../../demos");
 const out = path.resolve(import.meta.dirname, "../public/films");
 rmSync(out, { recursive: true, force: true });
