@@ -1,34 +1,53 @@
 # Lineform
 
-> The name may change: see `docs/renaming.md`.
+Personal software, without infrastructure. Lineform is a place to build, run and share small apps. Each app gets storage, sign-in, sharing, live sync and hosting from the platform, and can be written by a person or by an AI agent.
 
-Personal software, without infrastructure. Lineform is a native iOS hub (plus a web shell for desktop) that runs
-small, user-owned web apps. Each app gets data storage, auth, sharing and hosting from the platform, and can be
-built by a person or by an AI agent (Claude Code, or Claude.ai through an MCP connector).
+**[Try it](https://lineform.remersong.workers.dev)** · [Architecture](docs/architecture.md) · [Security model](docs/security.md) · [Decisions](docs/decisions.md)
 
-## Docs
+![Pedalboard, an app built on Lineform, open in a browser](demos/stills/web-library.jpg)
 
-| Doc | What it covers |
+## What's in it
+
+| | |
 |---|---|
-| [docs/product.md](docs/product.md) | Vision, principles, users, scope, non-goals |
-| [docs/architecture.md](docs/architecture.md) | System overview, components, request flows, build pipeline, hosting |
-| [docs/ios.md](docs/ios.md) | App Store constraints and the iOS hub design |
-| [docs/app-store.md](docs/app-store.md) | Checklist for getting the iPhone hub through App Review |
-| [docs/data-model.md](docs/data-model.md) | Database schema (written for Postgres, mapped to D1) and the document model |
-| [docs/sdk.md](docs/sdk.md) | App manifest, `@lineform/sdk`, bridge protocol |
-| [docs/api.md](docs/api.md) | HTTP API contracts |
-| [docs/cli-mcp.md](docs/cli-mcp.md) | CLI commands and MCP tools for agents |
-| [docs/people.md](docs/people.md) | Accounts, sharing, groups and connections |
-| [docs/backends.md](docs/backends.md) | Apps' own server code |
-| [docs/data-privacy.md](docs/data-privacy.md) | The plan for keeping people's data private from an app's owner |
-| [docs/renaming.md](docs/renaming.md) | What changing the name touches |
-| [docs/security.md](docs/security.md) | Isolation model and threat model |
-| [docs/decisions.md](docs/decisions.md) | Decision register and ADRs |
-| [docs/deploy.md](docs/deploy.md) | Production setup, deploying, Google sign-in |
-| [docs/roadmap.md](docs/roadmap.md) | What is next, and later |
+| **API** | Hono on Cloudflare Workers, with D1 (SQLite), KV and Durable Objects |
+| **Web** | React, Vite, Tailwind. Includes a code editor and in-browser builds |
+| **iPhone** | SwiftUI, with each app in its own web view |
+| **Mac** | Electron, syncing apps to local folders with live preview |
+| **For AI tools** | A command line tool and an MCP server that create and publish apps |
 
-Apps built on Lineform are in [examples](examples/README.md), and recordings of it are in [demos](demos/README.md).
+## The interesting problems
 
-Start with `product.md`, then `architecture.md`, then `roadmap.md`.
+**Running code nobody has reviewed.** Apps are isolated from each other and from the shell. An app never holds an account credential, only a 15-minute token for one app, one user and one role. The server takes the app and user from that token, never from the request. The [threat model](docs/security.md) also lists what isn't solved.
 
-Working on the platform? `CLAUDE.md` has the repo layout, commands and conventions, for people as well as agents.
+**Never building on the server.** Builds run on the developer's own device: native esbuild in the command line tool, esbuild-wasm in the browser. The server only validates and stores the result. Published versions never change, so rolling back means pointing at an older one.
+
+**Live data that respects permissions.** A Durable Object per app tells clients only *which* collection changed. They then refetch through the normal access rules, so a live update can't leak an item.
+
+**Small bundles.** React, the SDK and the UI kit are built once and shared by every app.
+
+## Run it
+
+Needs pnpm and the Node version in `.nvmrc`.
+
+```sh
+pnpm install
+cp apps/api/.dev.vars.example apps/api/.dev.vars   # dev sign-in: any email works
+pnpm --filter @lineform/web build
+cd apps/api
+pnpm db:migrate:local
+pnpm dev                                           # http://localhost:8787
+```
+
+`pnpm typecheck && pnpm test` from the root runs the type checks and 360+ tests, as CI does.
+
+## Finding your way around
+
+- `apps/`: the API and the web, iPhone and Mac clients
+- `packages/`: the SDK, UI kit, builder, command line tool and shared contracts
+- `examples/`: real apps built on Lineform
+- `docs/`: start with [product](docs/product.md), then [architecture](docs/architecture.md) and the [roadmap](docs/roadmap.md)
+
+The name [may change](docs/renaming.md).
+
+Copyright © 2026 Rob Glazer. The code is here to read; no license is granted to reuse it.
