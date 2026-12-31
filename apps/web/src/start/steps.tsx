@@ -6,7 +6,7 @@ import { NAME } from "../brand";
 import { api, type Account, type Deployment } from "../api";
 import { Notice } from "../components";
 import { SignIn } from "../pages/Login";
-import { changeMessage, cloudMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
+import { changeMessage, cloudMessage, codexMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
 import { CopyButton, inputClass, Message, primary, secondary } from "./parts";
 import { PasteAnswer } from "./PasteAnswer";
 import type { PathId, Progress, Saved } from "./progress";
@@ -34,12 +34,15 @@ export type StepContext = { account: Account | null; onSignedIn: () => void; sav
 export const CLAUDE_PRICE = "$20 a month";
 
 export const PATHS: { id: PathId; name: string; cost: string; /** Under the price. */ costNote?: string; needs: string; about: string; /** A way to pay less. */ tip?: string; /** Works on a computer's files, and can see the app it's making. */ onComputer: boolean; /** Our judgment of the apps it makes, out of 4. */ level: 1 | 2 | 3 | 4; expect: string }[] = [
-  { id: "codex", name: "Codex", cost: "Free to try", needs: "A computer and a ChatGPT account. The free plan has a limit on use.", about: "Start here. It builds the app on your computer, checks it and fixes what's wrong, and you learn how this works without paying for anything.", onComputer: true, level: 3, expect: "Good results" },
-  { id: "claude-code", name: "Claude Code", cost: CLAUDE_PRICE, costNote: "only while you build", needs: "A computer and Claude Pro. You pay Anthropic for it, not us, and can cancel any time.", tip: "Know someone who pays for Claude? They may be able to give you a free week.", about: "Same steps, more polished apps. It's what we'd use for an app you plan to keep: it takes more care over how the app looks and feels to use.", onComputer: true, level: 4, expect: "Best results" },
+  { id: "codex", name: "Codex", cost: "Free to try", needs: "A computer and a ChatGPT account. The free plan has a limit on use.", about: "Start here. You connect it once, then ask for an app. It fixes what doesn't build, and you learn how this works without paying for anything.", onComputer: true, level: 3, expect: "Good results" },
+  { id: "claude-code", name: "Claude Code", cost: CLAUDE_PRICE, costNote: "only while you build", needs: "A computer and Claude Pro. You pay Anthropic for it, not us, and can cancel any time.", tip: "Know someone who pays for Claude? They may be able to give you a free week.", about: "More polished apps, because it looks at the app it's making. It's what we'd use for an app you plan to keep: it takes more care over how the app looks and feels to use.", onComputer: true, level: 4, expect: "Best results" },
   { id: "grok", name: "Grok", cost: "Paid plan", needs: "A Grok plan where it can use a computer of its own.", about: "It works on its own computer and sends you links, so this works from a phone too. New here: we haven't tried many apps with it yet.", onComputer: false, level: 2, expect: "Small apps" },
   { id: "mcp", name: "Claude chat", cost: "Free", needs: "Any Claude account.", about: `You add ${NAME} to Claude and ask in a normal chat. Good for small apps. It can't see the app, so you're the one who checks it.`, onComputer: false, level: 2, expect: "Small apps" },
   { id: "paste", name: "Copy and paste", cost: "Free", needs: "Any chatbot.", about: "You carry the code and any errors back and forth. The most work for you, and best kept to small apps.", onComputer: false, level: 1, expect: "Very small apps" },
 ];
+
+/** Codex and Claude Code need a computer. An iPad says it's a Mac, but has a touch screen. */
+export const onPhone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const LinkOut = ({ href, children, main = false }: { href: string; children: ReactNode; main?: boolean }) => (
@@ -56,8 +59,10 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   const ready = p.versions.filter((d) => d.status === "ready");
   const newest = p.versions[0];
   const idea = wants(saved.idea, saved.existing ? "" : saved.looks);
-  const message = path === "mcp" ? connectorMessage(idea, existing) : path === "grok" ? cloudMessage(idea, existing) : computerMessage(idea, existing);
+  const message = path === "mcp" ? connectorMessage(idea, existing) : path === "codex" ? codexMessage(idea, existing) : path === "grok" ? cloudMessage(idea, existing) : computerMessage(idea, existing);
   const tell = path === "mcp" ? "Claude" : path === "codex" ? "Codex" : path === "claude-code" ? "Claude" : path === "grok" ? "Grok" : "the chatbot";
+  /** Uses Lineform through its connector, so this page does the building. */
+  const connector = path === "mcp" || path === "codex";
   const Tell = tell[0]!.toUpperCase() + tell.slice(1);
 
   const signIn: Step = {
@@ -97,32 +102,32 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
 
   const draft: Step = {
     id: "draft",
-    title: path === "mcp" ? "Come back here and keep this page open" : `Let ${tell} work`,
+    title: connector ? "Come back here and keep this page open" : `Let ${tell} work`,
     body: (
       <div className="space-y-3">
         <p>
-          {path === "mcp"
-            ? "This page builds each version Claude sends. If one doesn't build, Claude reads why and sends another."
+          {connector
+            ? `This page builds each version ${tell} sends. If one doesn't build, ${tell} reads why and sends another.`
             : `It may ask you a question or two first. Then it writes the files, checks them and saves a draft. That takes a few minutes.`}
         </p>
         <Status progress={p} tell={Tell} startedAt={saved.existing ? saved.startedAt : null} />
       </div>
     ),
-    see: path === "mcp" ? "Version 1 below." : path === "grok" ? "A link to your app from Grok. Version 1 shows below too." : "A folder with your app in it opens on your computer. Then version 1 shows below.",
+    see: connector ? "Version 1 below." : path === "grok" ? "A link to your app from Grok. Version 1 shows below too." : "A folder with your app in it opens on your computer. Then version 1 shows below.",
     auto: true,
     isDone: saved.existing ? ready.some((d) => d.createdAt > saved.startedAt) : ready.length > 0,
     note:
-      path === "mcp"
+      connector
         ? { title: "Building", text: "Turning the files the AI wrote into an app a phone can open. It happens in your browser, so the page has to be open. It can be in another tab." }
         : path === "grok"
         ? { title: "Draft", text: "A version only you can open. Nobody else sees it until you make it live." }
-        : { title: "Your app's folder", text: `It has all of your app's code, and it's yours: move it wherever you like. To change the app later, open that folder in ${tell === "Codex" ? "Codex" : "Claude Code"}. What people type in the app isn't in there. That's in the app's database, which is like a sheet in Excel where each thing someone adds is a row.` },
+        : { title: "Your app's folder", text: `It has all of your app's code, and it's yours: move it wherever you like. To change the app later, open that folder in Claude Code. What people type in the app isn't in there. That's in the app's database, which is like a sheet in Excel where each thing someone adds is a row.` },
     help: [
       `If ${tell} says it's finished and nothing shows here, it hasn't saved a draft yet. Send it the message below.`,
-      ...(path === "mcp" || path === "grok" ? [] : [`Can't find the folder? Ask ${tell} where it is, or to move it somewhere else.`]),
+      ...(connector || path === "grok" ? [] : [`Can't find the folder? Ask ${tell} where it is, or to move it somewhere else.`]),
       account ? `Check that ${tell} is signed in as ${account.email}. A different account's apps don't show here.` : "Sign in on this page first.",
     ],
-    ask: path === "mcp" ? `Deploy what you have to ${NAME} as a draft, then use check_build and fix anything it reports.` : "Run node lineform.mjs check, fix what it says, then save a draft.",
+    ask: connector ? `Deploy what you have to ${NAME} as a draft, then use check_build and fix anything it reports.` : "Run node lineform.mjs check, fix what it says, then save a draft.",
   };
 
   const latest = ready[0];
@@ -145,7 +150,7 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   const change: Step = {
     id: "change",
     title: "Ask for one change",
-    body: path === "paste" ? <PasteChange c={c} /> : <p>Something small, like a word or a bigger button. Or the look: say what it reminds you of, and what you'd rather it felt like. Ask {tell} in the same chat{path === "mcp" ? ", with this page still open" : ""}.</p>,
+    body: path === "paste" ? <PasteChange c={c} /> : <p>Something small, like a word or a bigger button. Or the look: say what it reminds you of, and what you'd rather it felt like. Ask {tell} in the same chat{connector ? ", with this page still open" : ""}.</p>,
     see: "A new version. The one you tried is still there, on the app's page.",
     auto: true,
     isDone: changed || by("change"),
@@ -171,10 +176,39 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         id: "get",
         once: true,
         title: "Get the ChatGPT app",
-        body: <div className="space-y-3"><p>On your computer, not your phone. Codex is part of it, on the free plan too. Sign in to it once it's open.</p><LinkOut href="https://openai.com/codex/get-started">Get the app</LinkOut></div>,
+        body: <div className="space-y-3"><p>On your computer, not your phone. Codex is part of it. Sign in to it once it's open.</p><LinkOut href="https://openai.com/codex/get-started">Get the app</LinkOut></div>,
         see: "The app, open in its own window.",
         isDone: saved.setUp.includes(path) || by("get"),
         help: ["Already have it? Press Next.", "It runs on Mac and Windows.", "If you reach the free plan's limit partway, your app is safe. Wait for the limit to reset, or carry on with another AI."],
+      },
+      {
+        id: "connect",
+        once: true,
+        title: `Add ${NAME} to Codex`,
+        body: (
+          <div className="space-y-3">
+            <ol className="list-decimal space-y-1.5 pl-5">
+              <li>In the ChatGPT app, open <b>Settings</b>, then <b>MCP servers</b>.</li>
+              <li>Choose <b>Add server</b>, then <b>Streamable HTTP</b>.</li>
+              <li>Name it {NAME}, paste this address as its URL, and save.</li>
+              <li>Press <b>Restart</b>, then <b>Authenticate</b> next to {NAME}. Your browser opens: use the same account as here, and press <b>Allow</b>.</li>
+            </ol>
+            <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{location.origin}/mcp</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={`${location.origin}/mcp`} main>Copy the address</CopyButton>
+              <a href="codex://settings" className={secondary}>Open its settings</a>
+            </div>
+          </div>
+        ),
+        see: `${NAME} in the list of servers, turned on.`,
+        auto: true,
+        isDone: p.connected || (!saved.existing && !!app),
+        note: { title: "MCP servers", text: "Other services an AI can use. MCP is the name of the standard they follow." },
+        help: [
+          "No MCP servers in Settings? Update the ChatGPT app, and check that it's the one for your computer.",
+          "Leave the other boxes empty. It doesn't need a token or a key.",
+          "Is this a work or school computer? Whoever runs it may have turned this off. Copy and paste still works.",
+        ],
       },
       say,
       {
@@ -182,18 +216,25 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         title: "Open Codex and send the message",
         body: (
           <div className="space-y-3">
-            <p>This opens a new Codex chat with your message already typed. Press send there.</p>
+            <p>This opens a new Codex chat with your message already typed. Press send there, then come back here.</p>
             <Message text={message} main={false}>
               <a href={`codex://new?prompt=${encodeURIComponent(message)}`} className={primary}>Open Codex</a>
             </Message>
+            <details className="text-[14.5px]">
+              <summary className="cursor-pointer font-semibold text-muted hover:text-ink">Let Codex see the app, using the terminal</summary>
+              <div className="mt-2 space-y-2">
+                <p>Codex can take pictures of the app and fix how it looks, and you get a folder with its code. It needs Node, and asks your permission several times while it sets up and works.</p>
+                <CopyButton text={computerMessage(idea, existing)}>Copy that message</CopyButton>
+              </div>
+            </details>
           </div>
         ),
-        see: "Codex reads our setup page and says what it's going to do.",
+        see: `Codex uses ${NAME}. It shouldn't need the terminal or ask for network access.`,
         isDone: by("send"),
         note: { title: "Codex", text: "The part of ChatGPT that can work with files on your computer. Normal chats can't." },
-        help: ["If nothing opens, copy the message, open Codex yourself, start a new chat and paste it.", "If it asks for a folder, make a new empty one. Documents is a good place."],
+        help: ["If nothing opens, copy the message, open the ChatGPT app on your computer, switch to Codex and paste it there. A normal ChatGPT chat can't do this, and neither can the phone app.", "If it asks for a folder, any empty one will do. Your app is kept in " + NAME + ", not in the folder."],
+        ask: `Use the ${NAME} MCP server for this, not the terminal. Start with ${existing ? "get_app_source" : "create_app"}.`,
       },
-      helper,
       draft,
       tryIt,
       change,

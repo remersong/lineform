@@ -6,7 +6,7 @@ import { api, type App, type Deployment } from "../api";
 import { NAME } from "../brand";
 import { subtleButtonClass } from "../components";
 import { Link } from "../router";
-import { computerMessage, connectorMessage } from "../start/messages";
+import { codexMessage, computerMessage, connectorMessage } from "../start/messages";
 import { CopyButton } from "../start/parts";
 
 export function AppMap({ app, deployments }: { app: App; deployments: Deployment[] }) {
@@ -55,7 +55,8 @@ export function AppMap({ app, deployments }: { app: App; deployments: Deployment
         <h3 className="text-sm font-semibold">Change it with AI</h3>
         <p className="text-sm text-muted">Copy a message, add what you want to change, and send it. It works in a new chat, and with a different AI than before.</p>
         <div className="flex flex-wrap gap-2">
-          <CopyButton text={`${computerMessage("", app)}\n\nWhat I want to change:\n`}>For Codex or Claude Code</CopyButton>
+          <CopyButton text={`${codexMessage("", app)}\n\nWhat I want to change:\n`}>For Codex</CopyButton>
+          <CopyButton text={`${computerMessage("", app)}\n\nWhat I want to change:\n`}>For Claude Code</CopyButton>
           <CopyButton text={`${connectorMessage("", app)} What I want to change:\n`}>For Claude chat</CopyButton>
           <Link to={`/start?app=${app.id}`} className={subtleButtonClass}>Show me the steps</Link>
         </div>

@@ -54,7 +54,11 @@ const call = async (name, args = {}) => {
 };
 
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "0" } });
-const tools = (await rpc("tools/list")).result.tools.map((t) => t.name);
+const listed = (await rpc("tools/list")).result.tools;
+const tools = listed.map((t) => t.name);
+const unlabelled = listed.filter((t) => typeof t.annotations?.readOnlyHint !== "boolean").map((t) => t.name);
+if (unlabelled.length) fail(`tools that don't say what they do: ${unlabelled.join(", ")}`);
+if (listed.filter((t) => t.annotations.destructiveHint).map((t) => t.name).join() !== "promote") fail("only promote affects other people");
 step(`tools: ${tools.join(", ")}`);
 const guide = (await rpc("resources/read", { uri: "lineform://docs/sdk" })).result.contents[0].text;
 if (!guide.includes("@lineform/ui")) fail("guide resource");

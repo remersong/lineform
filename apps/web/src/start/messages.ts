@@ -5,16 +5,22 @@ import type { App } from "../api";
 
 const SITE = location.origin;
 
-const REACH = "If you can't open that address, your sandbox is blocking it: ask me for permission instead of working around it.";
+/** Not every chat can do this: a normal ChatGPT chat reads the page, then can't run anything. So it says where to go instead. */
+const REACH = (app?: App | null) =>
+  `If a command is blocked, use your own approval prompt so I can allow it. If you can't run commands here at all, don't ask me to: tell me, and send me to ${SITE}/start/paste${app ? `?app=${app.id}` : ""}`;
 /** For AI that works on files on a computer (Codex, Claude Code). */
 export const computerMessage = (idea: string, app?: App | null) =>
   app
-    ? `Set up ${NAME} on this computer so you can change my app "${app.name}" (its short name is ${app.slug}).\nThe instructions are at ${SITE}/start.md\n${REACH}${idea ? `\n\nWhat I want to change:\n${idea}` : ""}`
-    : `Set up ${NAME} on this computer so you can make an app for me.\nThe instructions are at ${SITE}/start.md\n${REACH}${idea ? `\n\nWhat I want:\n${idea}` : ""}`;
+    ? `Set up ${NAME} on this computer so you can change my app "${app.name}" (its short name is ${app.slug}).\nThe instructions are at ${SITE}/start.md\n${REACH(app)}${idea ? `\n\nWhat I want to change:\n${idea}` : ""}`
+    : `Set up ${NAME} on this computer so you can make an app for me.\nThe instructions are at ${SITE}/start.md\n${REACH()}${idea ? `\n\nWhat I want:\n${idea}` : ""}`;
 
 /** For AI with a computer of its own (Grok): the person signs in on theirs, from a link (ADR-049). */
 export const cloudMessage = (idea: string, app?: App | null) =>
   `Use the terminal on your own computer to ${app ? `change my ${NAME} app "${app.name}" (its short name is ${app.slug})` : `make me an app with ${NAME}`}.\nThe instructions are at ${SITE}/start.md\nTo sign in, run \`node lineform.mjs login --link\` and send me the link it prints. I'll open it myself: don't sign in for me.\nSend me the link to each draft you save.${idea ? `\n\nWhat I want${app ? " to change" : ""}:\n${idea}` : ""}`;
+
+/** For Codex, connected the same way. If it was sent to a chat that isn't connected, that should end in a link, not in terminal steps. */
+export const codexMessage = (idea: string, app?: App | null) =>
+  `${connectorMessage("", app)}\nIf you don't have ${NAME}'s tools in this chat, stop and send me to ${SITE}/start/codex${app ? `?app=${app.id}` : ""} instead of using the terminal.${idea ? `\n\nWhat I want${app ? " to change" : ""}:\n${idea}` : ""}`;
 
 /** For a chat connected to Lineform (MCP). */
 export const connectorMessage = (idea: string, app?: App | null) =>

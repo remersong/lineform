@@ -22,7 +22,9 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | `logs [--drafts]` | What the app's server printed, its errors, webhooks and jobs, for the live version or for drafts and previews |
 | `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
 
-- `GET /start.md` has the setup steps an AI follows, `GET /lineform.mjs` the helper with the site's address written in, and
+- `GET /start.md` has the setup steps an AI follows, starting with whether it can run commands at all. A normal chat can't, so it's told to send
+  the person to `/start/paste` instead of asking for permission or handing them commands. `/start` on a phone lists what works there first.
+- The site also serves `GET /lineform.mjs`, the helper with the site's address written in, and
   `/helper.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`. npm packages apps use (ADR-042) are kept there too, in `npm/`, until they go unused for 60 days.
 - The app's folder is the person's to keep, so it's always somewhere they can find: the folder they opened the AI in if that's
   empty, else a new one inside it with the app's name. If the AI was opened in a temporary or hidden folder, or inside another app, it
@@ -86,6 +88,9 @@ with a Client ID Metadata Document (needs `global_fetch_strictly_public`), other
 
 Builds happen in the person's browser (ADR-017), on the app's page or the walkthrough. Both build new versions as they arrive, also from
 a background tab, and save the errors for `check_build`.
+
+Codex and Claude chat both use this (ADR-056). Every tool says whether it only reads, adds a draft or goes live (`READS`, `ADDS` and `GOES_LIVE` in `mcp.ts`), which
+some AIs use to decide when to ask the person. Give a new tool one of them.
 
 ### Resource, prompt and instructions
 - Resource `lineform://docs/sdk`: the guide (`templates/react/CLAUDE.md`).

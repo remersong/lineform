@@ -94,7 +94,9 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
     try {
       const [{ tokens }, { owned, shared }] = await Promise.all([api.tokens(), api.apps()]);
       const recent = (t: (typeof tokens)[number]) => t.createdAt >= saved.startedAt || (t.lastUsedAt ?? "") >= saved.startedAt;
-      setConnected(tokens.some((t) => (saved.path === "mcp" ? t.kind === "mcp" : (t.kind === "cli" || saved.path === "grok") && recent(t))));
+      // A connector's sign-in is named after the AI. Codex's lasts from one app to the next; its helper's has to be a recent one.
+      const codex = (t: (typeof tokens)[number]) => t.kind === "mcp" && /codex|chatgpt|openai/i.test(t.label ?? "");
+      setConnected(tokens.some((t) => (saved.path === "mcp" ? t.kind === "mcp" && !codex(t) : (saved.path === "codex" && codex(t)) || ((t.kind === "cli" || saved.path === "grok") && recent(t)))));
 
       if (!saved.before && !saved.existing) return update({ before: owned.map((a) => a.id) });
       const mine = [...owned, ...shared].filter((a) => a.role !== "member");
@@ -121,6 +123,6 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
   }, [account, saved.path, saved.startedAt, saved.before, saved.appId, saved.existing, update]);
 
   useEffect(() => void refresh(), [refresh]);
-  useTicker(() => void refresh(), 4000, saved.path === "mcp" || saved.path === "grok");
+  useTicker(() => void refresh(), 4000, saved.path === "mcp" || saved.path === "codex" || saved.path === "grok");
   return { connected, app, versions, building, refresh: () => void refresh() };
 }

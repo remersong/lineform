@@ -17,7 +17,18 @@ These are instructions for an AI coding tool (like Codex or Claude Code) working
 Lineform runs small apps on phones and the web, with the database, sign-in and sharing already there. The person may not
 write code, so run these steps for them. It's a small independent service: its privacy policy is at ${origin}/privacy, its terms at ${origin}/terms.
 
-The commands use the network, and keep a sign-in and a cache in \`.lineform\` in
+## First, can you do this here?
+You need to run commands yourself, on the person's computer or one of your own, and those commands need to reach ${origin}. Being able to
+open this page doesn't mean you can. Check with step 1 before you say you're ready or ask for anything.
+
+**If you have no way to run commands** (most normal chats), or they can't reach ${origin} and you have no real way to get
+that allowed, stop here:
+- Don't ask the person for permission. Their yes in the chat can't change this.
+- Don't give them commands to run, and don't ask them to set up a computer for you.
+- Tell them in a sentence or two that this chat can't do it, and give them this link: ${origin}/start/paste (or the one in their message, if it
+  has one). It has a message to paste into any chat, this one included, and works on a phone. You write the app there and Lineform builds it.
+
+**If your tool can ask the person to allow a command**, use that, not a question in the chat. The commands use the network, and keep a sign-in and a cache in \`.lineform\` in
 the home folder, so your sandbox may need permission for that.
 
 1. Check for Node, version 18 or newer:

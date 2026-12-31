@@ -28,7 +28,7 @@ export function HowToDecide() {
         ))}
       </ul>
       <p><b>A chatbot</b> works inside a conversation. It writes the files out and has to keep all of them in mind. That's fine for a few. As the app grows it starts to lose track, and a change in one file breaks another.</p>
-      <p><b>Codex and Claude Code</b> were made for working in a folder of files. They open the ones they need, change only the lines that matter, then run the app, look at it and fix what they broke. So your app can keep growing and still work.</p>
+      <p><b>Codex and Claude Code</b> were made for working in a folder of files. They open the ones they need, change only the lines that matter, and fix what they broke. Claude Code also runs the app and looks at it. So your app can keep growing and still work.</p>
       <ul className="space-y-1.5">
         <li><b>Seeing if this is for you?</b> Codex. It's free to try.</li>
         <li><b>Making something you'll use every day?</b> Claude Code, for {CLAUDE_PRICE}.</li>

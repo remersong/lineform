@@ -10,6 +10,9 @@ describe("setting up an AI tool", () => {
     const text = await res.text();
     expect(text).toContain("https://api.test/lineform.mjs");
     expect(text).toContain("node lineform.mjs login");
+    // A chat that can't run commands is told so before the steps, with somewhere to send the person.
+    expect(text.indexOf("https://api.test/start/paste")).toBeGreaterThan(0);
+    expect(text.indexOf("https://api.test/start/paste")).toBeLessThan(text.indexOf("node --version"));
   });
 
   it("gives a new app the icon its maker chose, once, and never the template's", async () => {

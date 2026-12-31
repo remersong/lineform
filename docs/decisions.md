@@ -49,6 +49,7 @@
 | 047 | Guests: people who use an app from a link, without an account. The app says what they can see and change; the owner makes the links; getting in can be open, a code, or whatever the app's server decides. Changes "every app needs an account" (ADR-033) | Accepted (2026-12-30) |
 | 049 | Signing in an AI that works on another computer, from a link the person opens in their own browser. Grok in the walkthrough | Accepted (2026-12-30) |
 | 051 | Apps can use WebAssembly, background workers, audio and video, and carry the files libraries need. `eval` stays blocked. Changes "the security rules don't change" in ADR-042 | Accepted (2026-12-30) |
+| 056 | Codex uses the connector, not the terminal. The helper stays for Claude Code, and in Codex for people who want it. An AI that can't run commands sends the person somewhere that works. Changes how ADR-040 sets up Codex | Accepted (2026-12-31) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -764,3 +765,16 @@ as before, and a moderator's rating still comes on top. Someone's own copy of an
 apps with no rating.
 **Consequences.** An app can be 18+ from the page while its code says nothing, so the page shows which of the two said what. Ticking something shuts out
 people too young for it the next time they open the app.
+
+### ADR-056: Codex uses the connector, not the terminal
+**Context.** People got stuck setting up. Codex runs commands in a sandbox with no network, so our helper meant approving a download, a sign-in, files outside
+its folder, and Node if it was missing. One person's message ended up in a normal ChatGPT chat on a phone, which can't run commands at all. It asked for
+permission twice, because our message told it to, and then stopped.
+**Decision.** *Codex connects like Claude chat does.* The person adds `/mcp` once in its settings and signs in. Calls to it don't go through the
+command sandbox, so there's no terminal, Node or network permission. The walkthrough's page builds the versions. The tools say which of them only read,
+which add a draft and which go live (MCP annotations).
+*The helper is still there.* Claude Code uses it, and Codex can, for people who want it to take pictures of the app.
+*A chat that can't do it says so.* `start.md` starts by asking whether the AI can run commands, and the messages say where to send the person if not. On a phone,
+`/start` lists what works there first.
+**Consequences.** Adding the connector is a few steps in Codex's settings, done by hand. There's no link that does it. A plugin in OpenAI's directory would
+make it one button, and needs its review. Through the connector Codex can't see the app, so how it looks depends more on the person saying what's wrong.

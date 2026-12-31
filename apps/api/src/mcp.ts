@@ -85,6 +85,13 @@ const BUILD_WAIT_MS = 20_000;
 
 const pageLink = (appId: string) => `${(getMcpAuthContext()?.props as Props).origin}/apps/${appId}/manage`;
 
+// What each tool does, for AIs that decide from this whether to stop and ask the person. Codex asks before every
+// call to a tool that says nothing, and with these only before going live. Drafts are only ever added and nobody else sees
+// them, so they don't need a yes. Going live does.
+const READS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const ADDS = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const GOES_LIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+
 function createServer() {
   const server = new McpServer(
     { name: "lineform", version: "1.1.0" },
@@ -116,7 +123,7 @@ function createServer() {
 
   server.registerTool(
     "list_apps",
-    { description: "List the person's Lineform apps (theirs and shared with them) with their role and live version number." },
+    { annotations: READS, description: "List the person's Lineform apps (theirs and shared with them) with their role and live version number." },
     async () => {
       try {
         const r = await api<{ owned: App[]; shared: App[] }>("GET", "/v1/apps");
@@ -130,6 +137,7 @@ function createServer() {
   server.registerTool(
     "create_app",
     {
+      annotations: ADDS,
       description:
         "Create a new Lineform app. Its version 1 is the template (a small React + TypeScript + Tailwind app); the files are returned so you " +
         "can change them and deploy, along with the guide to building Lineform apps.",
@@ -154,6 +162,7 @@ function createServer() {
   server.registerTool(
     "read_guide",
     {
+      annotations: READS,
       description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, npm packages. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
       inputSchema: z.object({ examples: z.boolean().default(false) }),
     },
@@ -163,6 +172,7 @@ function createServer() {
   server.registerTool(
     "get_app_source",
     {
+      annotations: READS,
       description: "Every source file of an app version (default: the newest), to edit and deploy again.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
     },
@@ -181,6 +191,7 @@ function createServer() {
   server.registerTool(
     "deploy",
     {
+      annotations: ADDS,
       description:
         "Save a new version of an app as a DRAFT (people keep using the live version). Pass only changed files as { path: content }, or " +
         "null to delete a file; the rest carry over from baseVersion. Returns mistakes to fix. The draft then builds " +
@@ -215,6 +226,7 @@ function createServer() {
   server.registerTool(
     "check_build",
     {
+      annotations: READS,
       description:
         "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. If it's still waiting, the person needs to open the link; then call it again.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
@@ -239,7 +251,7 @@ function createServer() {
 
   server.registerTool(
     "list_versions",
-    { description: "An app's versions, newest first: number, status, message, where it came from, and which is live.", inputSchema: z.object({ appId: z.string() }) },
+    { annotations: READS, description: "An app's versions, newest first: number, status, message, where it came from, and which is live.", inputSchema: z.object({ appId: z.string() }) },
     async ({ appId }) => {
       try {
         const list = await api<Deployment[]>("GET", `/v1/apps/${appId}/deployments`);
@@ -253,6 +265,7 @@ function createServer() {
   server.registerTool(
     "promote",
     {
+      annotations: GOES_LIVE,
       description: "Make a built version live for everyone using the app. Ask the person first, and tell them who will be able to see what people add.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive() }),
     },
@@ -271,7 +284,7 @@ function createServer() {
 
   server.registerTool(
     "get_runtime_errors",
-    { description: "Errors people hit in the app in the last 30 days, grouped by message, with versions and stacks.", inputSchema: z.object({ appId: z.string() }) },
+    { annotations: READS, description: "Errors people hit in the app in the last 30 days, grouped by message, with versions and stacks.", inputSchema: z.object({ appId: z.string() }) },
     async ({ appId }) => {
       try {
         return result((await api<{ errors: unknown[] }>("GET", `/v1/apps/${appId}/errors`)).errors);
@@ -284,6 +297,7 @@ function createServer() {
   server.registerTool(
     "get_server_log",
     {
+      annotations: READS,
       description: "What the app's own server (server/index.ts) printed with console.log, its errors, and each webhook and scheduled job, newest first.",
       inputSchema: z.object({ appId: z.string(), env: z.enum(["prod", "preview"]).default("prod").describe("prod: the live version. preview: drafts and live previews") }),
     },
@@ -299,6 +313,7 @@ function createServer() {
   server.registerTool(
     "list_requests",
     {
+      annotations: READS,
       description:
         "Changes people asked for in the person's apps (anyone in an app can ask). Open ones by default, newest first. Offer to build one; after its version is live, mark it done with resolve_request.",
       inputSchema: z.object({ appId: z.string().optional().describe("One app, or omit for every app"), status: z.enum(["open", "done", "dismissed"]).default("open") }),
@@ -316,6 +331,7 @@ function createServer() {
   server.registerTool(
     "resolve_request",
     {
+      annotations: ADDS,
       description: "Mark a request done (it's built and live) or dismissed (not doing it). Only after the person agreed.",
       inputSchema: z.object({ appId: z.string(), requestId: z.string(), status: z.enum(["done", "dismissed", "open"]) }),
     },
@@ -331,6 +347,7 @@ function createServer() {
   server.registerTool(
     "query_data",
     {
+      annotations: READS,
       description: "Read-only sample of an app's saved documents (to see real data shapes). env 'prod' is live data, only what the person sees in the app: other people's private items are left out. 'preview' is test data.",
       inputSchema: z.object({ appId: z.string(), collection: z.string(), env: z.enum(["prod", "preview"]).default("prod") }),
     },

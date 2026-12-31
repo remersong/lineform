@@ -87,7 +87,8 @@ function Start() {
       <Table
         head={["With", "How it works"]}
         rows={[
-          [<b>Codex or Claude Code</b>, <>Give it one message. It reads <C>/start.md</C>, downloads a helper (<C>lineform.mjs</C>, one file, needs Node), and makes the app in a folder on your computer.</>],
+          [<b>Codex</b>, <>Add {NAME} as an MCP server at <C>{`${location.origin}/mcp`}</C>, in its settings. Codex writes the files, and the app's page builds them in your browser. It can also work the way Claude Code does.</>],
+          [<b>Claude Code</b>, <>Give it one message. It reads <C>/start.md</C>, downloads a helper (<C>lineform.mjs</C>, one file, needs Node), and makes the app in a folder on your computer.</>],
           [<b>Claude chat</b>, <>Add {NAME} as a connector (MCP) at <C>{`${location.origin}/mcp`}</C>. Claude writes the files, and the app's page builds them in your browser.</>],
           [<b>Any chatbot</b>, "Copy a message into it, and paste the answer back."],
         ]}

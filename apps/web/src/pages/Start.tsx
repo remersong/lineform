@@ -10,7 +10,7 @@ import { Link, navigate } from "../router";
 import { CopyButton, primary, secondary } from "../start/parts";
 import { HowToDecide } from "../start/HowToDecide";
 import { isPath, useProgress, useSaved, type Saved } from "../start/progress";
-import { add, CLAUDE_PRICE, PATHS, stepsFor, type Step } from "../start/steps";
+import { add, CLAUDE_PRICE, onPhone, PATHS, stepsFor, type Step } from "../start/steps";
 
 export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the address; without one, the comparison. */ ai?: string; account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
   const { saved, update, reset } = useSaved(isPath(ai) ? ai : null);
@@ -85,6 +85,15 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
       ) : (
         <>
           {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}{chosen.costNote && `, ${chosen.costNote}`}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " If you cancel, your app keeps running."}</p>}
+          {!finished && onPhone && chosen.onComputer && (
+            <div className="mt-5 rounded-[14px] bg-surface px-4 py-3.5 text-[15px] leading-snug ring-1 ring-line">
+              <p><b>{chosen.name} needs a computer.</b> Open this page on one. The {chosen.id === "codex" ? "ChatGPT" : "Claude"} app on a phone can't do these steps.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link to={`/start/paste${saved.existing && saved.appId ? `?app=${saved.appId}` : ""}`} className={primary}>Use any chatbot here instead</Link>
+                <Link to="/start" className={secondary}>See the others</Link>
+              </div>
+            </div>
+          )}
           {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={chosen.id === "claude-code" ? undefined : () => navigate(`/start/claude-code?app=${app.id}`)} />}
           {!finished && (
             <>
@@ -151,7 +160,7 @@ function Choose({ saved }: { saved: Saved }) {
             </span>
             <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}{p.costNote && <span className="block text-[13.5px] leading-tight font-normal text-muted">{p.costNote}</span>}</span>
             <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">
-              {p.about}
+              {onPhone ? p.about.replace("Start here. ", "") : p.about}
               <span className="mt-1 block text-muted">{saved.setUp.includes(p.id) ? "You've already set this up." : `You need: ${p.needs[0]!.toLowerCase() + p.needs.slice(1)}`}</span>
               {p.tip && !saved.setUp.includes(p.id) && <span className="mt-1 block">{p.tip}</span>}
             </span>
@@ -167,9 +176,21 @@ function Choose({ saved }: { saved: Saved }) {
       </button>
       {why && <HowToDecide />}
       <div className="mt-6" />
-      {rows(true)}
-      <h2 className="mt-9 mb-3 text-[18px] font-bold">Nothing to install</h2>
-      {rows(false)}
+      {/* On a phone, what works there comes first. */}
+      {onPhone ? (
+        <>
+          <h2 className="mb-3 text-[18px] font-bold">Works on this device</h2>
+          {rows(false)}
+          <h2 className="mt-9 mb-3 text-[18px] font-bold">Needs a computer</h2>
+          {rows(true)}
+        </>
+      ) : (
+        <>
+          {rows(true)}
+          <h2 className="mt-9 mb-3 text-[18px] font-bold">Nothing to install</h2>
+          {rows(false)}
+        </>
+      )}
       <p className="mt-4 text-[14.5px] text-muted">What an AI costs goes to the company that makes it, and prices are for the US. You can switch at any point: they all work on the same app.</p>
     </div>
   );
@@ -244,7 +265,7 @@ function Finished({ app, onAgain, onStepUp }: { app: Parameters<typeof AppIcon>[
         </div>
         {onStepUp && (
           <p className="mt-6 max-w-[520px] text-[15px] leading-relaxed">
-            <b>Want {app.name} to be better?</b> You know the steps now, and they're the same in Claude Code. It's what we'd use to turn a first version into something you open every day. It needs Claude Pro, {CLAUDE_PRICE}.{" "}
+            <b>Want {app.name} to be better?</b> Claude Code can carry on with the same app, and the steps are much like these. It's what we'd use to turn a first version into something you open every day. It needs Claude Pro, {CLAUDE_PRICE}.{" "}
             <button onClick={onStepUp} className="font-semibold text-brand hover:underline dark:text-blue-400">Continue {app.name} in Claude Code</button>
           </p>
         )}
