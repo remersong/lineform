@@ -27,8 +27,7 @@ https://claude.com/docs/connectors/building/review-criteria
 | Company | Robert Glazer, https://lineform.remersong.workers.dev |
 | Signing in | Required, OAuth. Claude identifies itself with a Client ID Metadata Document, or registers (DCR) |
 | Whose API | Our own |
-| Health data | Depends: we don't ask for any, but people could keep some in an app they make |
-| Sponsored content | No |
+| Health data, sponsored content | No |
 
 **Description:**
 
