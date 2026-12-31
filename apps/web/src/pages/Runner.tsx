@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, isAdmin, type Account, type App, type Launch, type Permissions } from "../api";
 import { hostBridge } from "@lineform/shell-kit";
 import { buildDeployment } from "../build/client";
-import { Avatar, buttonClass, CapabilityList, Notice, Spinner, subtleButtonClass, Switch } from "../components";
+import { AgeLine, Avatar, buttonClass, CapabilityList, Notice, PrivacyLines, Spinner, subtleButtonClass, Switch } from "../components";
 import { AppIcon } from "../icon";
 import { Link, navigate } from "../router";
 import { pendingVersion, previousVersion, recordOpened } from "../versions";
+import { Activity } from "./Copies";
 import { ReportAppSheet, usePeopleSheet } from "../people-sheet";
 
 const START_TIMEOUT_MS = 10_000;
@@ -17,7 +18,8 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
   const iframe = useRef<HTMLIFrameElement>(null);
   const [app, setApp] = useState<App | null>(null);
   const [launch, setLaunch] = useState<Launch | null>(null);
-  const [loadError, setLoadError] = useState<{ message: string; status?: number } | null>(null);
+  const [loadError, setLoadError] = useState<{ message: string; status?: number; changes?: string[] } | null>(null);
+  const failed = (e: Error) => setLoadError({ message: e.message, status: e instanceof ApiError ? e.status : undefined, ...(e instanceof ApiError && e.code === "privacy_changed" && { changes: e.details ?? [] }) });
   const [title, setTitle] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [didntStart, setDidntStart] = useState(false);
@@ -77,7 +79,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       },
       (e: Error) => {
         if (!live) return;
-        setLoadError({ message: e.message, status: e instanceof ApiError ? e.status : undefined });
+        failed(e);
         api.app(appId).then((a) => live && setApp(a), () => {});
       },
     );
@@ -109,7 +111,11 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
       apiUrl: location.origin,
       token: { token: launch.appToken, expiresAt: launch.appTokenExpiresAt },
       refreshToken: async () => {
-        const fresh = await api.token(app.id, previewDeploymentId, launch.space?.id);
+        const fresh = await api.token(app.id, previewDeploymentId, launch.space?.id).catch((e: Error) => {
+          // It went live while they had it open: the same question as on opening it.
+          if (e instanceof ApiError && e.code === "privacy_changed") (setLaunch(null), failed(e), void api.app(app.id).then(setApp, () => {}));
+          throw e;
+        });
         return { token: fresh.appToken, expiresAt: fresh.appTokenExpiresAt };
       },
       user: launch.user,
@@ -212,7 +218,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
         {showInfo && app && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setShowInfo(false)} />
-            <div className="absolute top-[52px] right-3 z-20 w-80 overflow-hidden rounded-3xl bg-menu shadow-[0_24px_60px_-20px_rgba(0,0,0,0.4),0_1px_3px_rgba(0,0,0,0.08)] ring-1 ring-line">
+            <div className="absolute top-[52px] right-3 z-20 max-h-[calc(100dvh-72px)] w-80 overflow-y-auto rounded-3xl bg-menu shadow-[0_24px_60px_-20px_rgba(0,0,0,0.4),0_1px_3px_rgba(0,0,0,0.08)] ring-1 ring-line">
               <div className="flex items-center gap-3 border-b border-line bg-brand/[0.08] px-5 py-4">
                 <AppIcon app={app} size={40} />
                 <div className="min-w-0">
@@ -229,7 +235,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
                 {isAdmin(app.role) && <MenuRow icon={<Code2 className="size-[17px]" />} label="Edit code" to={`/apps/${app.id}/code`} />}
                 {isAdmin(app.role) && <MenuRow icon={<SlidersHorizontal className="size-[17px]" />} label="App page" to={`/apps/${app.id}/manage`} />}
                 {app.role !== "owner" && <MenuRow icon={<LogOut className="size-[17px]" />} label="Remove from my apps" onClick={leave} />}
-                {app.role !== "owner" && <MenuRow icon={<Flag className="size-[17px]" />} label={`Report ${app.name}`} onClick={() => { setShowInfo(false); setReporting(true); }} />}
+                {(app.role !== "owner" || app.copy) && <MenuRow icon={<Flag className="size-[17px]" />} label={`Report ${app.name}`} onClick={() => { setShowInfo(false); setReporting(true); }} />}
               </div>
               {launch && permissions && !asking && (app.role !== "owner" || launch.capabilities.device.includes("location")) && (
                 <div className="space-y-3 border-t border-line px-5 py-4">
@@ -243,6 +249,13 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
                   <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
                     <Info className="size-3.5" /> About {app.name}
                   </p>
+                  <AgeLine app={app} />
+                  {app.privacy && <PrivacyLines lines={app.privacy.lines} />}
+                  <details className="text-sm">
+                    <summary className="cursor-pointer text-muted">What the people who run it did</summary>
+                    <div className="mt-2"><Activity appId={app.id} /></div>
+                  </details>
+                  <a href={api.myDataUrl(app.id)} download className="block text-sm text-muted underline">Download what you added</a>
                   <CapabilityList capabilities={launch.capabilities} appName={(id) => names[id]} />
                 </div>
               )}
@@ -276,7 +289,9 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
         </Banner>
       )}
 
-      {loadError ? (
+      {loadError?.changes && app ? (
+        <PrivacyChanged app={app} changes={loadError.changes} agreed={reload} leave={leave} />
+      ) : loadError ? (
         <div className="mx-auto w-full max-w-md p-6">
           <Notice tone={loadError.status === 404 ? "neutral" : "error"}>
             <p>{loadError.message}</p>
@@ -329,7 +344,7 @@ export function Runner({ appId, account, previewDeploymentId }: { appId: string;
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" />
           <div className="flex-1 space-y-2">
             <p>
-              Something went wrong in this app. {isAdmin(app?.role ?? "member") ? "It's been recorded for whoever builds it." : "The owner can see it."}
+              Something went wrong in this app. {isAdmin(app?.role ?? "member") ? "It's been recorded for whoever builds it." : app?.privacy?.sealed ? "The owner can see that it happened." : "The owner can see it."}
             </p>
             <p className="truncate text-xs text-slate-400">{appError}</p>
             <div className="flex gap-2">
@@ -386,12 +401,41 @@ function AskToShare({ app, account, answer }: { app: App; account: Account; answ
         </div>
         <p className="mt-4 text-[14.5px] text-muted">
           Without it, you're “Someone” in the app. You can change this later from the app's menu.
-          {app.ownerName && ` Either way, ${app.ownerName} made this app and can read what you save in it.`}
         </p>
+        {app.privacy && <div className="mt-4"><PrivacyLines lines={app.privacy.lines} /></div>}
         <div className="mt-6 space-y-2">
           <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={() => choose(true)}>Share and open</button>
           <button className={`${subtleButtonClass} w-full justify-center py-3`} disabled={busy} onClick={() => choose(false)}>Open without sharing</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The live version shows more than the last one they said yes to: it doesn't open until they've seen what changed (ADR-053). */
+function PrivacyChanged({ app, changes, agreed, leave }: { app: App; changes: string[]; agreed: () => void; leave: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const yes = () => {
+    setBusy(true);
+    api.agree(app.id, app.liveDeploymentId!).then(agreed, (e: Error) => (setError(e.message), setBusy(false)));
+  };
+  return (
+    <div className="grid flex-1 place-items-center overflow-y-auto p-6">
+      <div className="w-full max-w-[400px]">
+        <AppIcon app={app} size={56} />
+        <h1 className="mt-5 text-[24px] leading-tight font-bold text-balance">{app.name} changed who can see what you add</h1>
+        <div className="mt-5"><PrivacyLines title="From now on" lines={changes} /></div>
+        <p className="mt-4 text-[14.5px] text-muted">What you already added is still shown only to the people who could see it before.</p>
+        {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+        <div className="mt-6 space-y-2">
+          <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={yes}>That's fine, open it</button>
+          <button className={`${subtleButtonClass} w-full justify-center py-3`} onClick={() => navigate("/")}>Not now</button>
+        </div>
+        <p className="mt-5 flex justify-center gap-5 text-[13.5px] text-muted">
+          <a href={api.myDataUrl(app.id)} download className="underline">Download what you added</a>
+          <button className="underline" onClick={leave}>Remove from my apps</button>
+        </p>
       </div>
     </div>
   );

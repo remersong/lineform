@@ -2,6 +2,7 @@
   "name": "Meds",
   "icon": "pill",
   "color": "#3d5afe",
+  "contains": ["medical"],
   "collections": {
     "doses": {
       "access": "private"

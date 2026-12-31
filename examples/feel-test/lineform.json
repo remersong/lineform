@@ -2,6 +2,7 @@
   "name": "Feel Test",
   "icon": "flask-conical",
   "color": "#0f766e",
+  "contains": [],
   "collections": {
     "ratings": {
       "access": "private"

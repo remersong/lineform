@@ -1,3 +1,5 @@
+import type { AgeRating } from "@lineform/contracts";
+
 export interface Env {
   DB: D1Database;
   FILES: KVNamespace;
@@ -37,6 +39,8 @@ export type Account = {
   showApps: boolean | null;
   /** Whether people who can see them may ask to be friends. */
   friendRequests: boolean;
+  /** The highest age rating they may open (ADR-052), or null if we haven't asked how old they are. Apps are never told. */
+  ageGroup: AgeRating | null;
 };
 
 /** How the caller authenticated: a CLI token, or a shell session (web or iOS). Recorded as deployments.created_via. */

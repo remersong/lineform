@@ -121,7 +121,7 @@ final class CardRenderer: NSObject, WKScriptMessageHandler {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(WeakCardHandler(self), name: "card")
-        let view = WKWebView(frame: CGRect(x: -2000, y: -2000, width: 350, height: 236), configuration: config)
+        let view = AppWebView(frame: CGRect(x: -2000, y: -2000, width: 350, height: 236), configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false

@@ -68,6 +68,8 @@ struct RootView: View {
                 SignInView()
             case .signedIn where session.me?.needsName == true:
                 YourNameView()
+            case .signedIn where session.me?.needsAge == true:
+                YourAgeView()
             case .signedIn:
                 LibraryView()
                     .environment(\.zoomNamespace, zoom)

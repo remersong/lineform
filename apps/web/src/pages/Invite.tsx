@@ -2,7 +2,7 @@ import { NAME } from "../brand";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type InviteInfo, type InviteRef } from "../api";
-import { AppIcon, buttonClass, Notice, Page, Spinner, Switch } from "../components";
+import { AgeLine, AppIcon, buttonClass, Notice, Page, PrivacyLines, Spinner, Switch } from "../components";
 import { navigate } from "../router";
 
 /**
@@ -61,6 +61,7 @@ export function Invite({ by }: { by: InviteRef }) {
             <p className="text-muted">
               {info.invitedBy} invited you {info.role === "admin" ? "to help run this app" : "to use this app"}.
             </p>
+            <AgeLine app={info} />
           </div>
           {asked ? (
             <Notice>You've asked to join. You'll find {info.app.name} in your apps once someone lets you in.</Notice>
@@ -78,8 +79,11 @@ export function Invite({ by }: { by: InviteRef }) {
             <button className={buttonClass} onClick={() => navigate(`/apps/${info.app.id}`, { replace: true })}>
               You're already in. Open it
             </button>
+          ) : info.blocked ? (
+            <Notice>{info.ageRating ? `${info.app.name} is for people ${info.ageRating} and over.` : `${info.app.name} isn't open to people under 18 until its maker says what's in it.`}</Notice>
           ) : info.usable ? (
             <div className="space-y-3">
+              <PrivacyLines lines={info.privacy.lines} />
               {info.connectChoices && info.connectChoices.length > 0 && (
                 <div className="rounded-2xl bg-tile p-3 text-left ring-1 ring-line">
                   <p className="px-1 pb-2 text-[13.5px] text-muted">You'll share with {info.invitedBy}. Also share with:</p>
@@ -106,7 +110,7 @@ export function Invite({ by }: { by: InviteRef }) {
               <button className={`${buttonClass} w-full justify-center py-3`} disabled={busy} onClick={accept}>
                 {busy ? "Joining…" : info.needsApproval ? `Ask to join ${info.app.name}` : `Join ${info.app.name}`}
               </button>
-              {info.needsApproval && <p className="text-[13px] text-muted">Someone in {info.app.name} lets you in.</p>}
+              {info.needsApproval && <p className="text-[13px] text-muted">Someone in {info.app.name} lets you in. They'll see your name.</p>}
               {"token" in by && (
                 <a href={`lineform://invite/${by.token}`} className="block text-sm text-muted underline">
                   Open in the {NAME} iPhone app

@@ -30,7 +30,7 @@ final class HubState: ObservableObject {
     var lastAppId: String? { defaults.string(forKey: "hub.lastApp") }
 
     /// A shared app shows wrapped until it's unwrapped or has been opened on this phone.
-    func isWrapped(_ app: AppSummary) -> Bool { app.role != "owner" && !unwrapped.contains(app.id) && lastOpened[app.id] == nil }
+    func isWrapped(_ app: AppSummary) -> Bool { app.role != "owner" && app.blocked == nil && !unwrapped.contains(app.id) && lastOpened[app.id] == nil }
     func unwrap(_ appId: String) {
         unwrapped.insert(appId)
         defaults.set(Array(unwrapped), forKey: "hub.unwrapped")

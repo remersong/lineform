@@ -1,7 +1,7 @@
 // Live preview in the browser: a fresh build packed into one self-contained page (CSS and JS inlined) for a sandboxed
 // srcdoc iframe, so nothing is uploaded on each change. The page carries the app CSP as a meta tag; inline script is
 // allowed only because the page *is* the build (there's no other script to inject into it).
-import { appCsp, contentTypeFor } from "@lineform/contracts";
+import { appCsp, contentTypeFor, GUARD, withGuard } from "@lineform/contracts";
 
 const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -15,7 +15,8 @@ export function previewDocument(files: Record<string, Uint8Array>, apiUrl: strin
   html = html.replace(/<script type="module" src="(assets\/[^"]+\.js)"><\/script>/g, (_m, path: string) =>
     files[path] && rest.delete(path) ? `<script type="module">${textOf(files[path]).replace(/<\/script/gi, "<\\/script")}</script>` : "",
   );
-  return html.replace(/<head>/i, () => `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}">${rest.size ? `\n    ${besideScript(files, [...rest])}` : ""}`);
+  html = html.replace(/<head>/i, () => `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}">${rest.size ? `\n    ${besideScript(files, [...rest])}` : ""}`);
+  return withGuard(html, `<script>${GUARD}</script>`); // as in a saved version
 }
 
 /**

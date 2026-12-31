@@ -2,6 +2,7 @@
   "name": "Freezer",
   "icon": "snowflake",
   "color": "#1668c7",
+  "contains": [],
   "collections": {
     "items": { "access": "shared", "edit": "anyone" }
   },

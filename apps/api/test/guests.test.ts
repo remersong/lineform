@@ -221,7 +221,7 @@ const DOOR = `export default { async fetch(req, env) {
 } };`;
 
 describe("the app's own way in", () => {
-  const collections = { ...ITEMS, cleaners: { access: "private" } };
+  const collections = { ...ITEMS, cleaners: { access: "private", serverReads: true } };
   it("the server says who someone is, and they're the same person on any phone", async () => {
     const { owner, appId, o } = await setUp(collections, { guests: { enter: "server" } }, DOOR);
     await add(o, "cleaners", { name: "María", pin: "482913", house: "Beach" });

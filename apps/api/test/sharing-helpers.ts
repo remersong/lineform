@@ -42,10 +42,10 @@ export const server = async (t: string, appId: string, method: string, ...args: 
   (await exports.default.fetch(new Request(`${BASE}/v1/server/${appId}/x`, { method: "POST", headers: { Authorization: `Bearer ${t}` }, body: JSON.stringify({ method, args }) }))).json<any>();
 
 export const SNAPS = {
-  photos: { access: "shared" },
+  photos: { access: "shared", serverReads: true },
   comments: { on: "photos" },
   likes: { on: "comments" },
-  chats: { access: "sent" },
+  chats: { access: "sent", serverReads: true },
   messages: { on: "chats" },
   albums: { access: "shared", edit: "anyone" },
 };

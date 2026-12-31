@@ -4,7 +4,7 @@ import { api, type App, type DataEnv, type ViewerDoc } from "../api";
 import { Notice, subtleButtonClass } from "../components";
 import { relativeTime } from "../versions";
 
-const RESERVED = new Set(["id", "ownerId", "ownerEmail", "createdAt", "updatedAt"]);
+const RESERVED = new Set(["id", "ownerId", "ownerName", "createdAt", "updatedAt"]);
 type Declared = Record<string, { access?: string; on?: string }>;
 // Where an item belongs ("on") and who it's sent to ("to") are kept with it, not among its own fields.
 const fieldsOf = (doc: ViewerDoc, rule?: Declared[string]) =>
@@ -16,7 +16,7 @@ const fieldsOf = (doc: ViewerDoc, rule?: Declared[string]) =>
  */
 export function DataViewer({ app, declared = {} }: { app: App; declared?: Declared }) {
   const [env, setEnv] = useState<DataEnv>("prod");
-  const [collections, setCollections] = useState<{ name: string; count: number; lastUpdated: string }[] | null>(null);
+  const [collections, setCollections] = useState<{ name: string; count: number; hidden: number; lastUpdated: string }[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [docs, setDocs] = useState<{ items: ViewerDoc[]; nextCursor?: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string; isNew?: boolean } | null>(null);
@@ -27,7 +27,7 @@ export function DataViewer({ app, declared = {} }: { app: App; declared?: Declar
     try {
       const found = (await api.dataCollections(app.id, env)).collections;
       // Also show declared collections that have nothing yet, so there's somewhere to add test data.
-      const empty = Object.keys(declared).filter((name) => !found.some((c) => c.name === name)).map((name) => ({ name, count: 0, lastUpdated: "" }));
+      const empty = Object.keys(declared).filter((name) => !found.some((c) => c.name === name)).map((name) => ({ name, count: 0, hidden: 0, lastUpdated: "" }));
       setCollections([...found, ...empty].sort((a, b) => a.name.localeCompare(b.name)));
     } catch (e) {
       setError((e as Error).message);
@@ -103,7 +103,7 @@ export function DataViewer({ app, declared = {} }: { app: App; declared?: Declar
             </button>
           ))}
         </div>
-        <span className="flex-1 text-xs text-muted">{editable ? "Used by previews and live preview. Safe to change." : "Read-only here. People change it through the app."}</span>
+        <span className="flex-1 text-xs text-muted">{editable ? "Used by previews and live preview. Safe to change." : "What you can see in the app. Other people's private things are only counted."}</span>
         {editable && (
           <button className={subtleButtonClass} onClick={reset}>
             <RotateCcw className="size-4" /> Reset test data
@@ -119,7 +119,7 @@ export function DataViewer({ app, declared = {} }: { app: App; declared?: Declar
               <ChevronRight className={`size-4 text-muted transition-transform ${open === c.name ? "rotate-90" : ""}`} />
               <span className="flex-1 font-medium">{c.name}</span>
               <span className="text-sm text-muted">
-                {c.count ? `${c.count} · updated ${relativeTime(c.lastUpdated)}` : "empty"}
+                {[c.count && `${c.count} · updated ${relativeTime(c.lastUpdated)}`, c.hidden && `${c.hidden} only others can see`].filter(Boolean).join(" · ") || "empty"}
               </span>
             </button>
             {open === c.name && docs && (
@@ -134,7 +134,7 @@ export function DataViewer({ app, declared = {} }: { app: App; declared?: Declar
                   <div key={d.id} className="rounded-xl bg-white p-3 text-sm">
                     <div className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                       <code className="font-medium text-ink">{d.id}</code>
-                      <span>{d.ownerEmail ?? d.ownerId}</span>
+                      <span>{d.ownerName ?? "A guest"}</span>
                       <span className="flex-1">updated {relativeTime(d.updatedAt)}</span>
                       {editable && (
                         <>

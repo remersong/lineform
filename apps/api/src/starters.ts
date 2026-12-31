@@ -59,8 +59,8 @@ export async function addStarters(env: Pick<Env, "DB" | "STARTERS">, accountId: 
           db.prepare("insert into app_members (app_id, account_id, role) values (?, ?, 'owner')").bind(id, accountId),
           db
             .prepare(
-              `insert into deployments (id, app_id, number, status, message, manifest, files_json, created_by, created_via, created_at, ready_at, first_live_at)
-               values (?, ?, 1, 'ready', 'A demo app to start with', ?, ?, ?, 'web', ?, ?, ?)`,
+              `insert into deployments (id, app_id, number, status, message, manifest, files_json, created_by, created_via, created_at, ready_at, first_live_at, asks_server_reads)
+               values (?, ?, 1, 'ready', 'A demo app to start with', ?, ?, ?, 'web', ?, ?, ?, 1)`,
             )
             .bind(deployment, id, JSON.stringify(s.manifest), JSON.stringify(s.files), accountId, made, made, made),
           db.prepare("update apps set live_deployment_id = ? where id = ?").bind(deployment, id),

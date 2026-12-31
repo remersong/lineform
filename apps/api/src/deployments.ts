@@ -19,10 +19,12 @@ import {
 } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
+import { assertOldEnough } from "./ages";
 import { appForMember, requireAdmin, TAKEN_DOWN } from "./apps";
 import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment, storedAs } from "./bundles";
-import { exportDocuments } from "./data";
+import { exportDocuments, myDocuments } from "./data";
+import { activityIn, agree, assertAgreed, noteActivity } from "./privacy";
 import type { AppEnv, Env, Role } from "./env";
 import { TEMPLATE_FILES } from "./generated/template";
 import { ApiError, conflict, forbidden, invalid, notFound, parseJson } from "./errors";
@@ -79,8 +81,13 @@ const TEMPLATE_ICON = (JSON.parse(TEMPLATE_FILES["lineform.json"]!) as { icon: s
 const sourceKey = (deploymentId: string) => `src:${storedAs(deploymentId)}`;
 
 /** Deletes versions' code and builds from storage. Best effort, after their rows are gone and nothing can reach them. */
-export async function forgetFiles(kv: KVNamespace, ids: string[]) {
-  const deploymentIds = ids.filter((id) => storedAs(id) === id); // a demo app's files are everyone's
+export async function forgetFiles({ DB, FILES: kv }: Pick<Env, "DB" | "FILES">, ids: string[]) {
+  const deploymentIds: string[] = [];
+  for (const id of new Set(ids.map(storedAs))) {
+    if (id.startsWith("starter-")) continue; // a demo app's files are everyone's
+    // Someone's own copy may still run on them (copies.ts).
+    if (!(await DB.prepare("select 1 from deployments where id = ?1 or files_of = ?1 limit 1").bind(id).first())) deploymentIds.push(id);
+  }
   const inTens = async <T>(items: T[], work: (item: T) => Promise<unknown>) => {
     for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map((x) => work(x).catch((e: Error) => console.error("forgetFiles", e.message))));
   };
@@ -156,8 +163,8 @@ deploymentRoutes.post("/apps/:appId/deployments", async (c) => {
   const id = crypto.randomUUID();
   await FILES.put(sourceKey(id), JSON.stringify(files));
   await DB.prepare(
-    `insert into deployments (id, app_id, number, parent_id, status, message, manifest, created_by, created_via)
-     select ?, ?, coalesce(max(number), 0) + 1, ?, 'source_only', ?, ?, ?, ? from deployments where app_id = ?`,
+    `insert into deployments (id, app_id, number, parent_id, status, message, manifest, created_by, created_via, asks_server_reads)
+     select ?, ?, coalesce(max(number), 0) + 1, ?, 'source_only', ?, ?, ?, ?, 1 from deployments where app_id = ?`,
   )
     .bind(id, app.id, base?.id ?? null, body.message ?? null, JSON.stringify(checked.manifest), account.id, c.get("via"), app.id)
     .run();
@@ -183,15 +190,16 @@ deploymentRoutes.post("/apps/:appId/promote", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
   const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string() }));
-  const dep = await c.env.DB.prepare("select status, manifest from deployments where id = ? and app_id = ?")
+  const dep = await c.env.DB.prepare("select status, manifest, number from deployments where id = ? and app_id = ?")
     .bind(deploymentId, app.id)
-    .first<{ status: string; manifest: string | null }>();
+    .first<{ status: string; manifest: string | null; number: number }>();
   if (!dep) throw invalid("Not a deployment of this app");
   if (dep.status !== "ready") throw conflict(`Only ready deployments can go live (this one is ${dep.status})`);
   await c.env.DB.batch([
     c.env.DB.prepare("update apps set live_deployment_id = ? where id = ?").bind(deploymentId, app.id),
     c.env.DB.prepare("update deployments set first_live_at = coalesce(first_live_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) where id = ?").bind(deploymentId),
     ...scheduleStatements(c.env.DB, app.id, dep.manifest ? (JSON.parse(dep.manifest) as Manifest) : null),
+    ...noteActivity(c.env.DB, app.id, c.get("account").id, "live", String(dep.number)),
   ]);
   return c.json({ appId: app.id, liveDeploymentId: deploymentId });
 });
@@ -271,7 +279,7 @@ deploymentRoutes.post("/deployments/:id/bundle/fail", async (c) => {
   return c.body(null, 204);
 });
 
-// "Download my data": the live version's source plus every production document, as one JSON file.
+// "Download": the live version's source plus the documents this person sees in the app, as one JSON file.
 deploymentRoutes.get("/apps/:appId/export", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
@@ -280,14 +288,43 @@ deploymentRoutes.get("/apps/:appId/export", async (c) => {
     : null;
   // Work that isn't live yet belongs in a copy too.
   const newest = await c.env.DB.prepare("select id, number from deployments where app_id = ? order by number desc").bind(app.id).first<{ id: string; number: number }>();
+  const { data, hidden } = await exportDocuments(c.env.DB, app, c.get("account").id);
+  await c.env.DB.batch(noteActivity(c.env.DB, app.id, c.get("account").id, "download"));
   const body = {
     exportedAt: new Date().toISOString(),
     app: { id: app.id, name: app.name, slug: app.slug },
     liveVersion: live ? { number: live.number, source: await readSource(c.env.FILES, live.id) } : null,
     ...(newest && newest.id !== live?.id && { newestVersion: { number: newest.number, source: await readSource(c.env.FILES, newest.id) } }),
-    data: await exportDocuments(c.env.DB, app.id),
+    data,
+    // How many more there are that only other people can see. Each of them can download their own.
+    ...(Object.keys(hidden).length && { hidden }),
   };
   return c.json(body, 200, { "Content-Disposition": `attachment; filename="${app.slug}-export.json"` });
+});
+
+/** What you added to an app, whoever runs it. */
+deploymentRoutes.get("/apps/:appId/my-data", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  const body = { exportedAt: new Date().toISOString(), app: { id: app.id, name: app.name }, data: await myDocuments(c.env.DB, app.id, me) };
+  return c.json(body, 200, { "Content-Disposition": `attachment; filename="${app.slug}-my-data.json"` });
+});
+
+/** What the people who run it did: everyone in the app can see. */
+deploymentRoutes.get("/apps/:appId/activity", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  return c.json({ activity: await activityIn(c.env.DB, app.id, me) });
+});
+
+/** Yes to a version that shows more (the 409 "privacy_changed" from launch and token). */
+deploymentRoutes.post("/apps/:appId/agree", async (c) => {
+  const me = c.get("account").id;
+  const app = await appForMember(c.env.DB, c.req.param("appId"), me);
+  const { deploymentId } = await parseJson(c.req.raw, z.object({ deploymentId: z.string() }));
+  if (deploymentId !== app.live_deployment_id) throw conflict("There's an even newer version. Look at it first");
+  await agree(c.env.DB, app.id, me, deploymentId);
+  return c.body(null, 204);
 });
 
 /**
@@ -334,6 +371,8 @@ deploymentRoutes.post("/apps/:appId/launch", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
   const { deploymentId, spaceId } = await parseJson(c.req.raw, SpaceChoice);
   const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
+  assertOldEnough(app, dep.manifest);
+  if (env === "prod") await assertAgreed(c.env.DB, app, account.id, dep.id);
   const space = await sessionSpace(c.env.DB, app.id, account.id, spaceId);
   const segment = await signBundleSegment(c.env.APP_TOKEN_SECRET, dep.id, account.id);
   const origin = new URL(c.req.url).origin;
@@ -572,6 +611,8 @@ deploymentRoutes.post("/apps/:appId/token", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), account.id);
   const { deploymentId, spaceId } = await parseJson(c.req.raw, SpaceChoice);
   const { env, dep } = await tokenTarget(c.env.DB, app, deploymentId);
+  assertOldEnough(app, dep.manifest);
+  if (env === "prod") await assertAgreed(c.env.DB, app, account.id, dep.id);
   const space = await sessionSpace(c.env.DB, app.id, account.id, spaceId);
   return c.json({ env, deployment: { id: dep.id, number: dep.number }, ...(await issueAppToken(c.env.APP_TOKEN_SECRET, account.id, app, env, dep.id, space)) });
 });

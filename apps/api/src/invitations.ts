@@ -4,6 +4,7 @@
 import { sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
+import { ratedFor } from "./ages";
 import { requireAccount } from "./auth";
 import { isBlocked } from "./blocks";
 import { areConnectedIn, connectBoth, connectOnJoin, liveManifest } from "./connections";
@@ -12,6 +13,7 @@ import { ApiError, forbidden, notFound, parseJson } from "./errors";
 import { notifyPeople } from "./live";
 import { requireCanInvite } from "./members";
 import { NAME, pictureUrl } from "./person";
+import { privacyIn } from "./privacy";
 import { addToSpace, leaveSpace, spaceRole } from "./spaces";
 
 type Waiter = { waitUntil(p: Promise<unknown>): void };
@@ -45,7 +47,7 @@ async function offer(db: D1Database, i: Row) {
   const inApp = !!(await db.prepare("select 1 from app_members where app_id = ? and account_id = ?").bind(i.app_id, i.to_id).first());
   const alreadyIn = i.space_id ? inApp && !!(await spaceRole(db, i.space_id, i.to_id)) : inApp;
   const connectUs = !!i.connect_us && sharingOf(await liveManifest(db, i.app_id)).see === "connections" && !(await areConnectedIn(db, i.app_id, i.from_id, i.to_id));
-  return alreadyIn && !connectUs ? null : { alreadyIn, connectUs };
+  return alreadyIn && !connectUs ? null : { alreadyIn, connectUs, ageRating: (await ratedFor(db, i.app_id, i.to_id)).ageRating, privacy: await privacyIn(db, i.app_id) };
 }
 
 const appOf = (r: Row) => ({ id: r.app_id, name: r.app_name, icon: r.icon, color: r.color, iconDesign: r.icon_design ? JSON.parse(r.icon_design) : null });
@@ -89,6 +91,7 @@ invitationRoutes.post("/:id", async (c) => {
   }
   if (await isBlocked(db, me, i.from_id)) throw notFound("That invitation isn't there any more");
   const what = await offer(db, i);
+  if (what && !what.alreadyIn) (await ratedFor(db, i.app_id, me)).assert();
   if (what && !what.alreadyIn) {
     // Whoever sent it must still be able to: they may have been made a member, or the app changed how it's shared.
     const role = (await db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(i.app_id, i.from_id).first<{ role: Role }>())!.role;

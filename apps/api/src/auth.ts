@@ -1,6 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { ageGroup } from "./ages";
 import type { Account, AppEnv, Env } from "./env";
 import { ApiError, forbidden, notFound, parseJson, unauthorized } from "./errors";
 import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
@@ -16,8 +17,8 @@ function credential(c: Context<AppEnv>) {
   return getCookie(c, SESSION_COOKIE) ?? null;
 }
 
-const ACCOUNT = "a.id, a.email, a.display_name, a.about, a.picture, a.show_apps, a.friend_requests";
-type AccountRow = { id: string; email: string; display_name: string | null; about: string | null; picture: string | null; show_apps: number | null; friend_requests: number };
+const ACCOUNT = "a.id, a.email, a.display_name, a.about, a.picture, a.show_apps, a.friend_requests, a.born";
+type AccountRow = { id: string; email: string; display_name: string | null; about: string | null; picture: string | null; show_apps: number | null; friend_requests: number; born: string | null };
 const toAccount = (r: AccountRow): Account => ({
   id: r.id,
   email: r.email,
@@ -26,6 +27,7 @@ const toAccount = (r: AccountRow): Account => ({
   picture: r.picture,
   showApps: r.show_apps === null ? null : !!r.show_apps,
   friendRequests: !!r.friend_requests,
+  ageGroup: ageGroup(r.born),
 });
 
 async function accountForCredential(db: D1Database, token: string): Promise<Account | null> {
@@ -70,11 +72,17 @@ export const requireAccount: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-/** Closed by Lineform's moderators (ADR-046). */
+/** Closed, by a moderator or for being under 13. */
 export const isClosed = async (db: D1Database, accountId: string) => !!(await db.prepare("select 1 from accounts where id = ? and closed_at is not null").bind(accountId).first());
 
+/** Closed accounts can't sign in: by Lineform's moderators (ADR-046), or because they said they're under 13 (ADR-052). */
+async function assertNotClosed(db: D1Database, accountId: string) {
+  const row = await db.prepare("select closed_for from accounts where id = ? and closed_at is not null").bind(accountId).first<{ closed_for: string | null }>();
+  if (row) throw forbidden(row.closed_for === "age" ? "You need to be 13 or older to use Lineform" : "Lineform closed this account");
+}
+
 export async function createSession(db: D1Database, accountId: string, surface: "web" | "ios" | "cli") {
-  if (await isClosed(db, accountId)) throw forbidden("Lineform closed this account");
+  await assertNotClosed(db, accountId);
   const token = randomToken(SESSION_PREFIX);
   const expires = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
   await db

@@ -21,8 +21,8 @@ const MAX_LINES = 100;
 const MAX_LINE = 2000;
 
 /** Fixed per call by the API: the app and env the server code acts for, and its version's lineform.json. `user`: who called (requests from
- * the app); `origin`: the site, for invite links. */
-export type ServerScope = { appId: string; env: "prod" | "preview"; manifest: Manifest | null; space?: string; user?: string; origin?: string };
+ * the app); `caller`: the same, or the guest who did; `origin`: the site, for invite links. */
+export type ServerScope = { appId: string; env: "prod" | "preview"; manifest: Manifest | null; space?: string; user?: string; caller?: string; origin?: string };
 
 /**
  * A condition that wasn't met (ifUnchanged, ifMissing). An error keeps only its message on the way to the app's isolate, so these go as
@@ -51,12 +51,12 @@ export class LineformBinding extends RpcTarget {
   }
 
   private async data() {
-    const { appId, env, manifest, space } = this.ctx.props;
+    const { appId, env, manifest, space, caller } = this.ctx.props;
     if (!manifest) throw new Error("This version has no lineform.json");
     const row = await this.env.DB.prepare("select owner_id from apps where id = ?").bind(appId).first<{ owner_id: string }>();
     if (!row) throw new Error("This app was deleted");
     const onChange = (collection: string) => this.ctx.waitUntil(notifyChange(this.env, appId, env, collection, space));
-    return serverData(this.env.DB, { app: appId, env, space, manifest, owner: row.owner_id, onChange });
+    return serverData(this.env.DB, { app: appId, env, space, caller, manifest, owner: row.owner_id, onChange });
   }
 
   /** The same, inside one group: for webhooks and jobs, where nobody's group comes with the call. */

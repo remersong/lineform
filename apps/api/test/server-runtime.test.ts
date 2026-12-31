@@ -23,7 +23,10 @@ const SERVER = `export default {
 
 const WITH_SERVICE = JSON.stringify({ ...JSON.parse(MANIFEST), services: { movies: { url: "https://api.example-movies.com/v1", key: { query: "apikey" } } } });
 
-async function world(withServer = true, manifest = MANIFEST, code = SERVER) {
+// Its server counts everyone's private things, so it says so (ADR-053).
+const READS = JSON.stringify({ name: "Meds", collections: { doses: { access: "private", serverReads: true } } });
+
+async function world(withServer = true, manifest = READS, code = SERVER) {
   const owner = await signIn("owner");
   const alice = await signIn("alice");
   const bob = await signIn("bob");

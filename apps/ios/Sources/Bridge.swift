@@ -37,6 +37,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
     var onHome: () -> Void = {}
     var onTitle: (String) -> Void = { _ in }
     var onStarted: () -> Void = {}
+    var onPrivacyChanged: () -> Void = {}
     var onAppError: (String) -> Void = { _ in }
     var onConsole: (_ level: String, _ text: String) -> Void = { _, _ in }
 
@@ -79,6 +80,7 @@ final class AppBridge: NSObject, WKScriptMessageHandler {
                     tokenExpiresAt = fresh.appTokenExpiresAt
                     reply(to: id, ["token": appToken, "tokenExpiresAt": tokenExpiresAt])
                 } catch {
+                    if (error as? APIError)?.code == "privacy_changed" { onPrivacyChanged() }
                     reply(to: id, ["error": ["code": "token_refresh_failed", "message": error.localizedDescription]])
                 }
             }

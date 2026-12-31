@@ -493,18 +493,19 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "harassment", label: "Harassment or threats" },
   { value: "inappropriate", label: "Inappropriate content" },
   { value: "spam", label: "Spam or a scam" },
+  { value: "age", label: "Not right for its age rating" },
   { value: "other", label: "Something else" },
 ];
 
-/** What's wrong, in one of four reasons and words of your own. */
-function ReportFields({ busy, send, note }: { busy: boolean; send: (reason: ReportReason, details?: string) => void; note: string }) {
+/** What's wrong, in one of a few reasons and words of your own. */
+function ReportFields({ busy, send, note, app = false }: { app?: boolean; busy: boolean; send: (reason: ReportReason, details?: string) => void; note: string }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   return (
     <>
       <p className="text-[14.5px] font-semibold">What's wrong?</p>
       <div role="radiogroup" aria-label="What's wrong" className="mt-2 space-y-1">
-        {REASONS.map((r) => (
+        {REASONS.filter((r) => app || r.value !== "age").map((r) => (
           <button key={r.value} role="radio" aria-checked={reason === r.value} onClick={() => setReason(r.value)} className="flex w-full items-center gap-2.5 py-1 text-left text-[14px]">
             <span className={`size-[18px] shrink-0 rounded-full ${reason === r.value ? "border-[5px] border-[var(--accent)]" : "ring-2 ring-line"}`} />
             {r.label}
@@ -544,7 +545,7 @@ export function ReportAppSheet({ app, done, report = (body) => api.reportApp(app
           {state === "sent" ? (
             <p className="flex items-center gap-2 text-[14.5px] font-semibold"><Check className="size-4 text-emerald-600" /> Report sent. Thanks.</p>
           ) : (
-            <ReportFields busy={state === "busy"} send={send} note={`It goes to ${NAME}. The people who run ${app.name} aren't told.`} />
+            <ReportFields app busy={state === "busy"} send={send} note={`It goes to ${NAME}. The people who run ${app.name} aren't told.`} />
           )}
         </section>
         <button onClick={done} className="h-11 w-full rounded-xl bg-ink font-semibold text-surface">{state === "sent" ? "Done" : "Cancel"}</button>

@@ -2,7 +2,7 @@
 // process for short-lived preview tokens, so the account's own token never reaches a browser.
 import { watch } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { appCsp, contentTypeFor, SERVER_FILE, type Manifest } from "@lineform/contracts";
+import { appCsp, contentTypeFor, SERVER_FILE, type Manifest, GUARD, withGuard } from "@lineform/contracts";
 import { buildFolder, LocalError, type Api, type App, type Project } from "@lineform/local";
 import CLIENT from "preview-client-code";
 
@@ -99,6 +99,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
       if (url.pathname === "/favicon.ico") return void res.writeHead(204).end();
       if (url.pathname.startsWith("/app/")) {
         const p = decodeURIComponent(url.pathname.slice(5)) || "index.html";
+        if (p === "_guard.js") return void res.writeHead(200, { "Content-Type": "text/javascript" }).end(GUARD);
         const body = Object.hasOwn(files, p) ? files[p] : undefined;
         if (!body) return void res.writeHead(404).end();
         return void res
@@ -107,7 +108,7 @@ export async function startPreview({ project, api, port, portFixed, watching = t
             "Content-Security-Policy": appCsp(api.baseUrl, manifest?.connects ?? []), // the same policy as a saved version
             "Cache-Control": "no-store",
           })
-          .end(body);
+          .end(p.endsWith(".html") ? withGuard(Buffer.from(body).toString(), '<script src="/app/_guard.js"></script>') : body);
       }
       if (req.headers["x-lineform"] !== "1") return void res.writeHead(403).end();
       if (url.pathname === "/state")

@@ -3,6 +3,7 @@
   "icon": "repeat",
   "color": "#2563eb",
   "sharing": "groups",
+  "contains": [],
   "collections": {
     "chores": { "access": "shared", "edit": "anyone" }
   }

@@ -3,13 +3,14 @@
 import type { ReactNode } from "react";
 import { NAME } from "../brand";
 
-const UPDATED = "December 26, 2026";
+const UPDATED = "December 30, 2026";
 const CONTACT = "remersong@gmail.com";
 
 const PRIVACY: [string, ReactNode][] = [
   ["What we keep", <>
     <p>From Google, when you sign in: your email address, your name and an ID for your Google account. We never see your password, and we can't read your Gmail, files or contacts. If you sign in with Apple instead, we get the same from Apple, and you can hide your email address.</p>
     <p>What you give us: your profile and picture, your friends and connections, the apps you make with every saved version, and what you add in apps.</p>
+    <p>The month and year you were born, which we ask once, to keep apps for older people away from younger ones. After you turn 18 we keep only that you're an adult. Apps and other people never see it.</p>
     <p>What happens in the background: when you signed in, and errors apps run into, with the account they happened to.</p>
   </>],
   ["What apps get about you", <>
@@ -18,7 +19,11 @@ const PRIVACY: [string, ReactNode][] = [
   </>],
   ["Who can see what you add to an app", <>
     <p>Each app decides which of the people in it see what you add. Some things are shared, and some are shown only to you.</p>
-    <p><strong>The person who runs an app, and any admins they choose, can read everything saved in it</strong>, including what the app shows only to you. They also see your email address. Join apps from people you trust.</p>
+    <p>Before you join an app, and any time after in its info, we tell you who can see what you add. <strong>Whoever runs an app sees what's shared with them in it, like anyone else.</strong> We don't show them your private things, only how many there are. They don't see your email address, or your name unless you share it with the app or you know each other.</p>
+    <p>If an update would show more, we ask you before it opens, and what you added before stays as it was.</p>
+    <p>The app's code is written by its maker, though. When an app shares things, has a server or connects to other sites, its code could pass on what you type. When it can't do any of that, we say so. Join apps from people you trust.</p>
+    <p>We keep a list of what the people who run an app do, such as putting out a version or downloading data, and everyone in the app can see it.</p>
+    <p>The few people who run {NAME} can reach the database, to keep it working and to handle reports. We don't look through it otherwise.</p>
     <p>If you report someone, we get a copy of what you reported. For most reports about a person, so do the app's owner and admins. Reports about an app itself come only to us.</p>
   </>],
   ["Where it goes", <>
@@ -27,10 +32,10 @@ const PRIVACY: [string, ReactNode][] = [
   </>],
   ["Cookies", <p>One keeps you signed in. Another lasts up to ten minutes while you sign in with Google. Your browser also remembers a few settings for this site.</p>],
   ["Taking it with you, or deleting it", <>
-    <p>You can download the code and data of any app you own.</p>
+    <p>You can download what you added to any app, and the code of any app you own.</p>
     <p>You can delete your account from your Account page. That deletes your profile, your apps for everyone in them, and what you added to other people's apps. It happens right away and can't be undone. Copies can remain in Cloudflare's database history for up to 30 days.</p>
   </>],
-  ["Children", <p>{NAME} isn't for children under 13.</p>],
+  ["Children", <p>{NAME} isn't for children under 13. If someone tells us they're younger, we close the account right away, don't keep the date they gave, and delete the account after 14 days. If you think a child is using {NAME}, write to us.</p>],
   ["Changes", <p>If this changes, the date at the top changes too.</p>],
 ];
 
@@ -38,19 +43,24 @@ const TERMS: [string, ReactNode][] = [
   ["Your apps are yours", <p>You own the code and the data you put in {NAME}. You let us store, copy and show them only as needed to run the service for you and the people you invite.</p>],
   ["What you're responsible for", <>
     <p>You're responsible for the apps you make, including code an AI wrote for you, and for what you add to other people's apps.</p>
-    <p>If you invite people to an app, you can see what they save in it. Only use it for what they'd expect.</p>
+    <p>Don't use an app to get at what people were told is private. If it sends what they add somewhere, only use it for what they'd expect.</p>
   </>],
   ["What isn't allowed", <>
     <p>Breaking the law, harassing people, sexual content involving minors, pretending to be someone else, collecting passwords or payment details, spreading malware, sending spam, or trying to get into data that isn't yours.</p>
+    <p>Also not allowed, at any age rating: pornography or explicit sexual content, betting with real money, selling drugs or weapons, graphic violence meant to shock, and anything that encourages people to hurt themselves or others.</p>
     <p>We can take down an app or close an account that does any of this. You can report an app from its menu, and a person from the app's people screen. We look at every report, the most serious first.</p>
     <p>If your app or account was taken down and you think that's a mistake, write to us at the address below.</p>
+  </>],
+  ["Age ratings", <>
+    <p>If you make an app, you have to say what's in it, honestly. That decides whether it's for everyone, 16 and over, or 18 and over. People who are too young can't open it. An app that doesn't say is closed to people under 18, except its owner.</p>
+    <p>You can report a rating that seems wrong. We can raise one, and take down apps that hide what's in them.</p>
   </>],
   ["What to expect from us", <>
     <p>{NAME} is new, free and run by a very small team. It can change, break or stop, and it comes without a warranty. Keep your own copy of anything you can't lose.</p>
     <p>As far as the law allows, we aren't liable for losses from using it.</p>
     <p>Don't use it where a failure could hurt someone, such as for emergencies or medical decisions.</p>
   </>],
-  ["Age", <p>You need to be at least 13, or older if your country requires it for signing up on your own.</p>],
+  ["Age", <p>You need to be at least 13, or older if your country requires it for signing up on your own. Give your real birth month when we ask.</p>],
   ["Leaving", <p>You can delete your account at any time from your Account page.</p>],
 ];
 

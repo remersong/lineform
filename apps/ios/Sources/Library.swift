@@ -589,7 +589,7 @@ struct AppTileView: View {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 onHold?(frame)
             } onPressingChanged: { pressed = $0 }
-            .opacity(app.liveDeploymentId == nil ? 0.5 : 1)
+            .opacity(app.liveDeploymentId == nil || app.blocked != nil ? 0.5 : 1)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(wrapped ? "\(app.name), shared with you. Unwrap" : app.name)
@@ -629,6 +629,7 @@ struct AppTileView: View {
 
     private var meta: String? {
         if app.liveDeploymentId == nil { return "Not live yet" }
+        if app.blocked != nil { return "\(app.ageRating ?? 18)+" }
         if wrapped { return "New" }
         if let date = state.lastOpened[app.id], size == .wide { return date.formatted(.relative(presentation: .named)) }
         return app.role == "owner" ? nil : "Shared"
@@ -638,6 +639,8 @@ struct AppTileView: View {
         let _ = (snapshots.version[app.id], cards.version[app.id]) // redraw when a new picture arrives
         if wrapped {
             GiftWrap(design: app.design)
+        } else if app.blocked != nil {
+            Poster(design: app.design, size: size) // not an old picture of what's inside
         } else if let card = cards.card(app.id, size) {
             Image(uiImage: card).resizable().scaledToFill()
         } else if let image = snapshots.image(app.id) {

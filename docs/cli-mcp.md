@@ -81,7 +81,7 @@ with a Client ID Metadata Document (needs `global_fetch_strictly_public`), other
 | `list_versions` | `{ appId }` | number, status, message, where from, live |
 | `get_runtime_errors` | `{ appId }` | errors people hit in the last 30 days |
 | `get_server_log` | `{ appId, env? }` | What the app's server printed, its errors, webhooks and scheduled jobs, newest first |
-| `query_data` | `{ appId, env, collection }` | a **read-only** sample of documents |
+| `query_data` | `{ appId, env, collection }` | a **read-only** sample of the documents you can see in the app. Other people's private ones are only counted (ADR-053) |
 | `list_requests`, `resolve_request` | | changes people asked for |
 
 Builds happen in the person's browser (ADR-017), on the app's page or the walkthrough. Both build new versions as they arrive, also from

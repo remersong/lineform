@@ -1,4 +1,4 @@
-import { appCsp, contentTypeFor, type Manifest } from "@lineform/contracts";
+import { appCsp, contentTypeFor, GUARD, withGuard, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { forbidden, notFound } from "./errors";
@@ -41,9 +41,11 @@ async function verifyBundleSegment(secret: string, segment: string, deploymentId
   }
 }
 
-/** Where a version's files are kept: under its own ID, except that every copy of a demo app shares one set (ADR-050), named at the end of the ID. */
-export const storedAs = (deploymentId: string) => /-(starter-[0-9a-f]{16})$/.exec(deploymentId)?.[1] ?? deploymentId;
+/** Where a version's files are kept: under its own ID, except that copies share one set, named at the end of the ID: a demo app's (ADR-050), or the version someone's own copy came from (ADR-053). */
+export const storedAs = (deploymentId: string) => /-(starter-[0-9a-f]{16})$/.exec(deploymentId)?.[1] ?? /-from-([0-9a-f-]{36})$/.exec(deploymentId)?.[1] ?? deploymentId;
 export const bundleKey = (deploymentId: string, path: string) => `bundle:${storedAs(deploymentId)}:${path}`;
+
+const GUARD_PATH = "_guard.js";
 
 export const bundleRoutes = new Hono<AppEnv>();
 
@@ -70,6 +72,8 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
       },
     });
   }
+  // What runs first in every app's page (withGuard).
+  if (path === GUARD_PATH) return new Response(GUARD, { headers: { "Content-Type": "text/javascript; charset=utf-8", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600" } });
   // The app's backend (ADR-031) is stored with the bundle but only ever runs on Lineform's servers.
   if (path.startsWith("server/")) throw notFound();
   let body = await c.env.FILES.get(bundleKey(deploymentId, path), "arrayBuffer");
@@ -86,8 +90,13 @@ bundleRoutes.get("/:sig/:deploymentId/*", async (c) => {
   const connects: Manifest["connects"] = row?.connects ? JSON.parse(row.connects) : [];
 
   const { origin } = new URL(c.req.url);
-  return new Response(body, {
+  // Any page of the app's, not just the first: it can be opened at another one. Only when a browser opens it, which always asks for
+  // text/html: the iPhone app downloads the file, checks its hash, and has a guard of its own.
+  const page = path.endsWith(".html") && c.req.header("Accept")?.includes("text/html") ? withGuard(new TextDecoder().decode(body), `<script src="/b/${sig}/${deploymentId}/${GUARD_PATH}"></script>`) : null;
+  return new Response(page ?? body, {
     headers: {
+      "X-DNS-Prefetch-Control": "off",
+      Vary: "Accept",
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
       "Content-Security-Policy": `${appCsp(origin, connects, origin as `http${string}`)}; frame-ancestors 'self'`,
       "X-Content-Type-Options": "nosniff",

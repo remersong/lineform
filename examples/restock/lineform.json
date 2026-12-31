@@ -3,6 +3,7 @@
   "icon": "spray-can",
   "color": "#0b6e4f",
   "guests": { "enter": "server" },
+  "contains": [],
   "collections": {
     "items": { "access": "shared", "edit": "anyone", "guests": { "see": true, "change": ["low"] } },
     "cleaners": { "access": "collect" }

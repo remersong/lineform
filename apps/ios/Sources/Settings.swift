@@ -140,10 +140,12 @@ struct AppSettingsView: View {
                     }
 
                     PermissionsSection(app: app)
+                    PrivacySection(app: app)
+                    AgeSection(app: app)
 
                     SettingsGroup("Connections") { ConnectionRows(app: app, names: [:]) }
 
-                    if app.role != "owner" {
+                    if app.role != "owner" || app.copy != nil {
                         SettingsGroup("Safety") { MenuRow(glyph: "flag", label: "Report \(app.name)", first: true) { reporting = true } }
                     }
 

@@ -1,9 +1,12 @@
 // Invites (ADR-033): how people join an app or a space. A link (a secret token), optionally also a short code to type
 // in, optionally needing approval ("ask to join"). Used by the shells' routes (members.ts) and by app servers
 // (server-runtime.ts, ctx.invites), so both follow the same rules.
+import { ratedFor } from "./ages";
 import { appSharing, areConnectedIn, assertCanShare, connect, connectOnJoin, groupMembers, wasRemoved, type JoinChoice } from "./connections";
 import type { Env, Role } from "./env";
 import { forbidden, invalid, notFound } from "./errors";
+import { NAMELESS } from "./person";
+import { privacyIn } from "./privacy";
 import { notifyPeople } from "./live";
 import { addToSpace, spaceRole } from "./spaces";
 import { hashToken, INVITE_PREFIX, randomToken, tokenKind } from "./tokens";
@@ -129,10 +132,15 @@ export async function inviteView(db: D1Database, found: Awaited<ReturnType<typeo
     }
   }
   const sharer = await db.prepare("select display_name, email from accounts where id = ?").bind(invite.created_by).first<{ display_name: string | null; email: string }>();
+  const { ageRating, contains, blocked } = await ratedFor(db, invite.app_id, accountId);
   return {
     app: { id: invite.app_id, name: invite.name, icon: invite.icon, color: invite.color },
+    ageRating,
+    contains,
+    blocked,
+    privacy: await privacyIn(db, invite.app_id),
     ...(invite.space_name && { space: invite.space_name }),
-    invitedBy: sharer ? nameOf(sharer) : (invite.owner_name ?? invite.owner_email),
+    invitedBy: sharer ? nameOf(sharer) : (invite.owner_name ?? NAMELESS),
     role: invite.role,
     usable,
     reason: why,
@@ -181,6 +189,7 @@ export async function joinWithInvite(env: Env, ctx: Waiter, found: Awaited<Retur
   }
   if (current) return { status: "already", appId: invite.app_id, ...(space && { spaceId: space }), role: current }; // never lowers a role
   if (!usable) throw invalid(why!);
+  (await ratedFor(db, invite.app_id, accountId)).assert();
   await assertCanShare(db, invite.app_id, invite.role);
   if (await db.prepare("select 1 from app_bans where app_id = ? and account_id = ?").bind(invite.app_id, accountId).first()) throw forbidden("You were removed from this app, so a link can't let you back in");
   if (invite.needs_approval) {

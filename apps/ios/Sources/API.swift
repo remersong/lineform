@@ -6,6 +6,9 @@ struct APIError: LocalizedError {
     let status: Int
     let code: String
     let message: String
+    var details: [String] = []
+    /// With "privacy_changed": the version to say yes to.
+    var deploymentId: String?
     var errorDescription: String? { message }
     var isOffline: Bool { status == 0 }
 }
@@ -24,6 +27,9 @@ struct Me: Decodable {
     /// Whether apps show on your profile; nil until you've chosen (none do).
     let showApps: Bool?
     let friendRequests: Bool?
+    /// The highest age rating they may open (ADR-052); nil until they've said when they were born.
+    let ageGroup: Int?
+    var needsAge: Bool { ageGroup == nil }
     var needsName: Bool { (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var name: String { displayName ?? String(email.prefix { $0 != "@" }) }
 }
@@ -46,8 +52,18 @@ struct AppSummary: Codable, Identifiable, Hashable {
     var hasCard: Bool?
     /// Who made it.
     var ownerName: String?
+    /// Who it's for (nil: its maker hasn't said what's in it), what makes it so, and what keeps this person out of it.
+    var ageRating: Int?
+    var contains: [String]?
+    var raised: Bool?  // a moderator set it above what the maker said
+    var blocked: String?
+    /// nil from an older saved library, or before a version is live.
+    var privacy: AppPrivacy?
+    /// Set for your own copy of someone's app.
+    var copy: Copied?
+    struct Copied: Codable, Hashable {}
 
-    private enum CodingKeys: String, CodingKey { case id, slug, name, icon, color, role, liveDeploymentId, liveDeploymentNumber, capabilities, devBuild, iconDesign, hasCard, ownerName }
+    private enum CodingKeys: String, CodingKey { case id, slug, name, icon, color, role, liveDeploymentId, liveDeploymentNumber, capabilities, devBuild, iconDesign, hasCard, ownerName, ageRating, contains, raised, blocked, privacy, copy }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -64,6 +80,12 @@ struct AppSummary: Codable, Identifiable, Hashable {
         iconDesign = try? c.decodeIfPresent(IconDesign.self, forKey: .iconDesign)
         hasCard = try c.decodeIfPresent(Bool.self, forKey: .hasCard)
         ownerName = try c.decodeIfPresent(String.self, forKey: .ownerName)
+        ageRating = try c.decodeIfPresent(Int.self, forKey: .ageRating)
+        contains = try c.decodeIfPresent([String].self, forKey: .contains)
+        raised = try c.decodeIfPresent(Bool.self, forKey: .raised)
+        blocked = try c.decodeIfPresent(String.self, forKey: .blocked)
+        privacy = try? c.decodeIfPresent(AppPrivacy.self, forKey: .privacy)
+        copy = try? c.decodeIfPresent(Copied.self, forKey: .copy)
     }
 }
 
@@ -147,13 +169,14 @@ final class API {
         if status == 204 || status == 202, let empty = Empty() as? T { return empty }
         guard (200..<300).contains(status) else {
             let err = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
-            throw APIError(status: status, code: err?["code"] as? String ?? "http_error", message: err?["message"] as? String ?? "HTTP \(status)")
+            throw APIError(status: status, code: err?["code"] as? String ?? "http_error", message: err?["message"] as? String ?? "HTTP \(status)",
+                           details: err?["details"] as? [String] ?? [], deploymentId: err?["deploymentId"] as? String)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
 
     /// For routes that answer 204 with no body.
-    func sendNoContent(_ method: String, _ path: String) async throws { let _: Empty = try await send(method, path) }
+    func sendNoContent(_ method: String, _ path: String, body: [String: Any]? = nil) async throws { let _: Empty = try await send(method, path, body: body) }
 
     // MARK: Account
 
@@ -178,6 +201,12 @@ final class API {
     }
     #endif
     func me() async throws -> Me { try await send("GET", "/v1/me") }
+    /// `born`: a year and month, like 1990-05. False: they're under 13, and the account is closed.
+    func sayAge(born: String) async throws -> Bool {
+        struct R: Decodable { let open: Bool }
+        let r: R = try await send("POST", "/v1/me/age", body: ["born": born])
+        return r.open
+    }
     func deleteAccount(email: String) async throws { let _: Empty = try await send("DELETE", "/v1/me", body: ["email": email]) }
     /// An app's code and data as a file to keep.
     func exportApp(_ app: AppSummary) async throws -> URL {

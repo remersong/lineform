@@ -47,8 +47,8 @@ async function friendsWithApp(db: D1Database, v: Viewer) {
  * `friends` adds your Lineform friends who show this app on their profile, and marks friends (`friend`). Only the shell asks for it: apps don't learn
  * who anyone's friends are. `requestUrl` adds pictures.
  *
- * `forApp`: the answer goes to the app, so people who don't share their name with it are "Someone". Without it (the shell's own
- * screens) they're marked `nameHidden`, so the shell doesn't pass the name on.
+ * `forApp`: the answer goes to the app, so people who don't share their name with it are "Someone". The shell's own screens show the names of
+ * your friends, of people you're connected with here and of those asking you to be. They're marked `nameHidden`, so the shell doesn't pass them on.
  */
 export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, manifest: Manifest | null, opts: { friends?: boolean; requestUrl?: string; forApp?: boolean } = {}): Promise<Person[]> {
   const { results } = await db
@@ -70,13 +70,14 @@ export async function peopleFor(db: D1Database, v: Viewer, rules: SharingRules, 
   if (seen && friends) for (const [id, shown] of friends) if (shown) seen.add(id);
   return results
     .filter((r) => !blocked.has(r.account_id) && (!seen || status[r.account_id] !== "none" || seen.has(r.account_id) || mutual.has(r.account_id)))
+    .map((r) => ({ ...r, known: !!r.shares || (!opts.forApp && (r.account_id === v.sub || !!friends?.has(r.account_id) || status[r.account_id] === "connected" || status[r.account_id] === "incoming")) }))
     .map((r) => ({
       id: r.account_id,
-      name: opts.forApp && !r.shares ? NAMELESS : r.display_name?.trim() || r.email.split("@")[0]!,
+      name: !r.known ? NAMELESS : r.display_name?.trim() || r.email.split("@")[0]!,
       ...(!opts.forApp && !r.shares && { nameHidden: true as const }),
       role: r.role,
       isYou: r.account_id === v.sub,
-      ...(opts.requestUrl && { picture: pictureUrl(opts.requestUrl, opts.forApp && !r.shares ? null : r.picture) }),
+      ...(opts.requestUrl && { picture: pictureUrl(opts.requestUrl, r.known ? r.picture : null) }),
       connection: status[r.account_id]!,
       ...(friends?.has(r.account_id) && { friend: true as const }),
       ...(status[r.account_id] === "none" && mutual.has(r.account_id) && { mutual: mutual.get(r.account_id)! }),

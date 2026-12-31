@@ -3,6 +3,7 @@
   "icon": "book-open",
   "color": "#b45309",
   "sharing": "connections",
+  "contains": [],
   "collections": {
     "books": { "access": "shared" },
     "comments": { "on": "books" }

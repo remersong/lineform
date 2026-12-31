@@ -13,6 +13,7 @@ import { bundleKey } from "./bundles";
 import { requireAppTokenOrGuest, type DataEnv } from "./data";
 import type { AppEnv, Env } from "./env";
 import { ApiError, conflict, forbidden, notFound, parseJson } from "./errors";
+import { RULE_COLUMNS, versionRules, type RuleRow } from "./privacy";
 import { rateLimited } from "./rate";
 import { runServer, type ServerCode, type ServerResult, type ServerScope } from "./server-runtime";
 import { NAMELESS, SHARES_NAME } from "./person";
@@ -27,9 +28,9 @@ type Kind = "request" | "hook" | "schedule";
 async function serverOf(env: Env, appId: string, deploymentId: string): Promise<ServerCode | null> {
   const [code, row] = await Promise.all([
     env.FILES.get(bundleKey(deploymentId, SERVER_FILE)),
-    env.DB.prepare("select manifest from deployments where id = ? and app_id = ?").bind(deploymentId, appId).first<{ manifest: string | null }>(),
+    env.DB.prepare(`select ${RULE_COLUMNS("d")} from deployments d where d.id = ? and d.app_id = ?`).bind(deploymentId, appId).first<RuleRow>(),
   ]);
-  return code === null || !row ? null : { id: deploymentId, code, manifest: row.manifest ? (JSON.parse(row.manifest) as Manifest) : null };
+  return code === null || !row ? null : { id: deploymentId, code, manifest: versionRules(row).manifest };
 }
 
 /** The server in someone's live preview: whatever their editor built last. */
@@ -106,7 +107,7 @@ serverRoutes.all("/:appId/*", async (c) => {
     "x-lineform-kind": guest ? "guest-request" : "request",
     [guest ? "x-lineform-guest" : "x-lineform-user"]: guest ? await guestHeader(c.env.DB, claims.sub) : JSON.stringify({ id: claims.sub, name: account?.shares ? account.display_name?.trim() || account.email.split("@")[0] : NAMELESS, role: claims.role }),
   });
-  const scope = { appId: claims.app, env: claims.env, space: claims.space, ...(!guest && { user: claims.sub }), origin: new URL(c.req.url).origin };
+  const scope = { appId: claims.app, env: claims.env, space: claims.space, ...(!guest && { user: claims.sub }), caller: claims.sub, origin: new URL(c.req.url).origin };
   const { response, error } = await callServer(c.env, c.executionCtx as ExecutionContext, server, scope, { kind: "request", name: `${c.req.method} ${new URL(request.url).pathname}`, request });
   if (!response) throw new ApiError(502, "server_failed", `The app's server didn't finish: ${error?.message ?? "no response"}`);
   const headers = new Headers(response.headers);

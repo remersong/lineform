@@ -1,5 +1,6 @@
 // Integrations (ADR-025): owners' service keys, the service proxy that uses them, and grants that let other apps read
 // an app's exported collections. Declared connections (`connects`) need no server code: they're in the app's CSP.
+import { noteActivity } from "./privacy";
 import { isPublicHostname, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -73,6 +74,7 @@ integrationRoutes.put("/:appId/secrets/:service", async (c) => {
   )
     .bind(app.id, service, await encryptSecret(c.env.SECRETS_KEY, app.id, service, value))
     .run();
+  await c.env.DB.batch(noteActivity(c.env.DB, app.id, c.get("account").id, "secret", service.replace(/^secret:/, "")));
   return c.body(null, 204);
 });
 

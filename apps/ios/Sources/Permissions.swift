@@ -42,7 +42,7 @@ enum Ask {
     /// The first time you open an app someone else made.
     static func profile(app: AppSummary, me: Me?) async -> Bool? {
         let shown = me.map { "It would see “\($0.name)”\($0.picture == nil ? "" : " and your picture"). " } ?? ""
-        let maker = app.ownerName.map { " Either way, \($0) made it and can read what you save in it." } ?? ""
+        let maker = app.ownerName.map { " \($0) made it." } ?? ""
         return await permission("Share your name and picture with \(app.name)?", "\(shown)Without it, you're “Someone” there.\(maker)", yes: "Share", no: "Don't share")
     }
 }
@@ -113,7 +113,7 @@ struct ReportAppForm: View {
                     if sent {
                         Label("Report sent. Thanks.", systemImage: "checkmark").font(.hub(size: 16, weight: .semibold))
                     } else {
-                        ReportFields(accent: .brand, note: "It goes to \(Brand.name). The people who run \(app.name) aren't told.") { reason, details in
+                        ReportFields(accent: .brand, note: "It goes to \(Brand.name). The people who run \(app.name) aren't told.", aboutApp: true) { reason, details in
                             do {
                                 try await session.api.reportApp(app.id, reason: reason, details: details)
                                 sent = true

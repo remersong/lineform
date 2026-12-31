@@ -2,6 +2,7 @@
   "name": "Marquee",
   "icon": "popcorn",
   "color": "#f5b942",
+  "contains": [],
   "collections": {
     "titles": {
       "access": "private"

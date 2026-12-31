@@ -36,8 +36,9 @@ allows only the shell origins in config.
 | `POST /v1/auth/link/:code/answer` | Session only, not an access token. `{ allow }` |
 | `POST /v1/auth/link/token` | `{ secret }` → `{ status: "waiting" }`, or once, `{ status: "ready", token }` with an access token. `403` if they said no, `404` if it's old or used |
 | `GET /v1/auth/methods` | → `{ dev, google, apple, review }`: which sign-in options this server offers |
-| `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests }`. `picture` is an address or null. `showApps` is null until the person has chosen |
+| `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests, ageGroup }`. `ageGroup` is the highest age rating they may open (13, 16 or 18), or null: ask when they were born. `picture` is an address or null. `showApps` is null until the person has chosen |
 | `PATCH /v1/me` | any of `{ displayName, about, showApps, friendRequests }` → `Me`. Name up to 80 characters, `about` up to 160 or null |
+| `POST /v1/me/age` | `{ born: "1990-05" }` → `{ open: true, ageGroup }`, or `{ open: false }` for someone under 13, whose account is then closed. Answered once: `409` after that. Not with a CLI token (ADR-052) |
 | `PUT /v1/me/picture` | the image itself as the body: JPEG, PNG or WebP, up to 200 KB (shells send a 320 px square) → `Me`. `DELETE` removes it |
 | `GET /v1/pictures/:key` | no sign-in: the image. The key is random and changes with every new picture |
 | `POST /v1/tokens` | `{ label }` → `{ token }` (CLI PAT; shown once) |
@@ -54,15 +55,35 @@ allows only the shell origins in config.
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
 | `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
-| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, permissions, user: { id, displayName, picture }, appToken, appTokenExpiresAt }`. `user` is who the app may be told is using it. If `permissions.profile` is null, ask before starting the app, save the answer, and launch again. `403` if Lineform took it down. `409` if the version isn't `ready` |
+| `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, permissions, user: { id, displayName, picture }, appToken, appTokenExpiresAt }`. `user` is who the app may be told is using it. If `permissions.profile` is null, ask before starting the app, save the answer, and launch again. `403` if Lineform took it down, `403 age_needed` or `too_young` because of its age rating. `409` if the version isn't `ready` `409 privacy_changed` when the live version shows more than the one they agreed to (below) |
 | `GET`, `PATCH /v1/apps/:appId/permissions` | What you let this app have (ADR-046): `{ profile, location, reminders }`, each true, false or null (not asked yet). `profile` is your name and picture, always true for the app's owner. PATCH takes any of them as booleans |
 | `POST /v1/apps/:appId/dev-token` | `{ manifest, server? }` → `{ env: "preview", appToken, appTokenExpiresAt }`. Live preview (ADR-024): access rules from this manifest, preview data only, admins only. Call again to refresh or after lineform.json changes. `server`: the preview's built server code, null for none, left out to keep what it had |
 | `POST /v1/apps/:appId/token` | `{ deploymentId? }` → `{ env, deployment, appToken, appTokenExpiresAt }`. Refreshes a running app's token. Prod tokens always bind to the **current** live deployment (its manifest decides access rules); a specific deployment means preview and needs admin |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `204` (admin+; `env=prod` requires `confirm: app slug` in body) |
-| `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, newestVersion?, data: { collection: Doc[] } }`, prod documents only. `newestVersion` (same shape) is there when the newest version isn't the live one |
+| `GET /v1/apps/:appId/export` | → JSON download (admin+): `{ exportedAt, app, liveVersion: { number, source }, newestVersion?, data: { collection: Doc[] } }`, prod documents only, and only what you can see in the app; `hidden: { collection: count }` counts the rest. `newestVersion` (same shape) is there when the newest version isn't the live one |
 
 `launch` without `deploymentId` uses the live deployment and `env=prod`. With `deploymentId`, it needs admin+
 and gives `env=preview`.
+
+### Privacy (ADR-053)
+Apps, invites and invitations carry `privacy: { sealed, lines }`: who can see what people add, in words. `sealed`: nobody but you, whatever the app does.
+
+| Endpoint | |
+|---|---|
+| `POST /v1/apps/:appId/agree` | `{ deploymentId }` → `204`. The answer to `409 privacy_changed` from launch or token, whose `error` has `details` (what changes, in words) and `deploymentId`. `409` if there's an even newer version. The owner is never asked |
+| `GET /v1/apps/:appId/my-data` | any member → JSON download of what you added |
+| `GET /v1/apps/:appId/activity` | any member → `{ activity: [{ id, kind, detail, at, by }] }`: what the people who run it did, newest first. `kind`: `live`, `admin`, `not_admin`, `removed`, `download`, `secret` |
+| `POST /v1/apps/:appId/copy-links` | admin+ `{ expiresInDays? }` (1–365, default 30) → `{ id, url, expiresAt }`. `url` is shown once. At most 20 at a time |
+| `GET /v1/apps/:appId/copy-links`, `DELETE …/:id` | admin+ → `{ links: [{ id, createdAt, expiresAt }] }`, `204` |
+| `GET /v1/copies/:token` | signed in → `{ app, from, ageRating, contains, raised, blocked, privacy, needsKeys }`. `privacy` is lines of text |
+| `POST /v1/copies/:token` | → `App`: your own copy, without any data. Whoever made the link isn't told |
+| `POST /v1/apps/:appId/copy-update` | the copy's owner `{ deploymentId }` → `App`. Takes the maker's newer version, which the app's `copy.update: { deploymentId, message, changes }` offers |
+
+### Age ratings (ADR-052)
+Apps (`GET /v1/apps`, `/v1/apps/:appId`) and invites carry `{ ageRating, contains, raised, blocked }`. `ageRating` is 13, 16, 18, or null when the maker hasn't
+said what's in it. `contains` is why, in words. `raised`: a moderator set it above what the maker said. `blocked` is what keeps this person out: `age_needed`, `too_young` or null. Opening, refreshing a
+token, joining and accepting an invitation answer `403` with the same code. Cards of blocked apps are left out. Incoming invitations have `ageRating`.
+Guest links don't work for 16+ and 18+ apps. Live previews aren't checked: they're for the app's own admins, with test data.
 
 ## Deployments
 | Method & path | Body → Response |
@@ -95,8 +116,8 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 ## Data viewer (owners and admins; account auth)
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps/:appId/data?env=prod\|preview` | → `{ env, collections: [{ name, count, lastUpdated }] }` |
-| `GET /v1/apps/:appId/data/:collection?env=&cursor=` | → `{ items: [Doc + ownerEmail], nextCursor? }` (50 per page, newest change first) |
+| `GET /v1/apps/:appId/data?env=prod\|preview` | → `{ env, collections: [{ name, count, hidden, lastUpdated }] }`. `count` is what you can see in the app; `hidden` is how many more there are (ADR-053) |
+| `GET /v1/apps/:appId/data/:collection?env=&cursor=` | → `{ items: [Doc + ownerName], nextCursor? }` (50 per page, newest change first) |
 | `PUT /v1/apps/:appId/data/:collection/:id?env=preview` | `data` → `Doc` (test data only; live data is read-only here) |
 | `DELETE /v1/apps/:appId/data/:collection/:id?env=preview` | → `204` |
 | `DELETE /v1/apps/:appId/data?env=preview` | → `{ deleted }` ("Reset test data") |
@@ -150,8 +171,8 @@ name, or the part of the email before the @; emails aren't returned. Someone who
 ## Members & invites (built 2026-12-24)
 | Method & path | Body → Response |
 |---|---|
-| `GET /v1/apps/:appId/members` | admin+ → `{ members: [{ accountId, email, displayName, role, addedAt }] }` |
-| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'\|'member' }` → `201 { invited: true, members }`: sends an invitation (below); they're in once they accept. `members` (who's in now) is for admins only, since the list has email addresses. `404` if there's no account (send a link), `409` if already in. Inviting again replaces the unanswered one |
+| `GET /v1/apps/:appId/members` | admin+ → `{ members: [{ accountId, name, role, addedAt }] }`. `name` is "Someone" for people who don't share theirs with the app and whom you don't know. Never an email |
+| `POST /v1/apps/:appId/members` | admin+ `{ email, role: 'admin'\|'member' }` → `201 { invited: true, members }`: sends an invitation (below); they're in once they accept. `members` (who's in now) is for admins only. `404` if there's no account (send a link), `409` if already in. Inviting again replaces the unanswered one |
 | `GET /v1/apps/:appId/invitations` | admin+ → `{ invitations: [{ id, name, role, space, at }] }`: not answered yet |
 | `PATCH /v1/apps/:appId/members/:accountId` | admin+ `{ role }` → `{ members }` (the owner's role can't change) |
 | `DELETE /v1/apps/:appId/members/:accountId` | admin+, or yourself (`me`) to leave → `204` (the owner can't be removed). Also ends their groups, connections and requests in the app. What they added stays, and they can be invited again |
@@ -324,12 +345,13 @@ Friends are for all of Lineform, need both people, and don't open anyone's data 
 | `GET /v1/blocks` | who you've blocked: `{ blocked: [{ id, name, at }] }` |
 | `POST /v1/blocks` | `{ personId }`, someone you share an app with, know or were asked by (`404` otherwise) → `{ blocked: true }`. Ends every connection and request between you, in every app |
 | `DELETE /v1/blocks/:id` | → `204`. Doesn't reconnect you |
-| `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `other`. `{ app: true, reason, details? }` reports the app itself, and only moderators see it. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
+| `POST /v1/apps/:appId/reports` | any member: `{ personId, reason, details?, item?: { collection, id }, spaceId? }` → `{ reported: true }`. `reason`: `harassment`, `inappropriate`, `spam`, `age` (an app's rating is too low), `other`. `{ app: true, reason, details? }` reports the app itself, and only moderators see it. The item must be theirs and one you can see (`404` otherwise); the report keeps a copy |
 | `GET /v1/reports` | open reports from apps you run, except about people who run them: `{ moderator, reports: [{ id, app, person, reason, details, item, aboutMakers, aboutApp, status, at }] }`. Moderators get every report Lineform hasn't closed, with `reportedBy` |
 | `POST /v1/profiles/:id/reports` | `{ reason, details? }` → `{ reported: true }`. About a profile, so only moderators see it: `app` is null, `item` is a copy of the profile, and `remove_item` clears the picture and `about` |
-| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); accepting an invitation from the owner or an admin lets them back in. Moderators also have `take_down_app` and `close_account` |
-| `GET /v1/moderation` | moderators (`404` for others) → `{ apps: [{ id, name, owner, at }], accounts: [{ id, name, at }] }`: what's been taken down or closed |
-| `POST /v1/moderation/restore` | moderators: `{ appId }` or `{ accountId }` → `{ restored: true }` |
+| `POST /v1/reports/:id` | `{ action: "remove_item" \| "remove_person" \| "dismiss" }` → `{ status }`. Someone removed can't rejoin with a link (`403`); accepting an invitation from the owner or an admin lets them back in. Moderators also have `rate_16`, `rate_18`, `take_down_app` and `close_account` |
+| `GET /v1/moderation` | moderators (`404` for others) → `{ apps: [{ id, name, owner, at }], accounts: [{ id, name, at, why }], rated: [{ id, name, owner, age }] }`: what's been taken down, closed (`why: "age"`: under 13) or given a higher age rating |
+| `POST /v1/moderation/restore` | moderators: `{ appId }`, `{ accountId }`, or `{ ratedAppId }` to go back to its maker's rating → `{ restored: true }` |
+| `POST /v1/moderation/age` | moderators: `{ email }` → `{ asked: true }`. Someone gave the wrong birth month, so they're asked again |
 
 A taken-down app answers `403` to everyone in it, except that its owner can still read, export and delete it (`takenDown: true`). Signing in
 to a closed account answers `403`. Names of people, apps and groups with a word on the list in `src/words.ts` answer `400`.
@@ -352,5 +374,5 @@ and not tied to an app.
 
 ## Error codes
 `unauthorized` 401 · `forbidden` 403 · `not_found` 404 · `invalid_request` 400 · `unknown_collection` 400 ·
-`doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `changed` 409 · `exists` 409 · `busy` 409 · `no_server` 404 ·
+`privacy_changed` 409 · `age_needed` 403 · `too_young` 403 · `doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `changed` 409 · `exists` 409 · `busy` 409 · `no_server` 404 ·
 `missing_secret` 409 · `server_failed` 502 · `guest_ended` 401.

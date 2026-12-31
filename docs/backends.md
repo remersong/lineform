@@ -64,7 +64,8 @@ const res = await lineform.server.fetch("/tally");
 ## What `ctx` has
 - `ctx.user`: `{ id, name, role }` for requests from the app (verified from the app token); `null` for hooks and
   schedules.
-- `ctx.data`: the document API acting as the app. It can read and write every document in the app and env.
+- `ctx.data`: the document API acting as the app. It sees what's shared. In `private` and `sent` collections (and
+  `shared` ones in "connections" apps) it reads only what the caller can see, unless the collection has `"serverReads": true` (ADR-053).
   `insert`/`set` take `{ as: userId }` to write on someone's behalf (so it shows as theirs and they can edit it);
   otherwise the document belongs to the app's owner (every document needs an account; a separate "app" owner would
   need a schema change). Also `{ on: id }` and `{ to: [ids] }`, as in the SDK. Plus, only for servers:
@@ -128,8 +129,8 @@ cron trigger (every minute) ▶ API Worker: which schedules are due?
 ## Data ownership (same ADR)
 | Who | Can download |
 |---|---|
-| Owner, admin | everything in the app (today's export, plus server code in the source) |
-| Member | only documents they wrote (`ownerId` = them), in collections they can read. Never other people's |
+| Owner, admin | what they can see in the app, plus the code (ADR-053, built) |
+| Member | only documents they wrote (`ownerId` = them), in collections they can read. Never other people's. Built: `/my-data` |
 | App-owned documents (written by the server without `as`) | owners and admins only |
 
 Leaving an app deletes your `private` and `collect` documents in it. Deleting your account deletes every document you

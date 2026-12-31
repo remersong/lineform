@@ -3,6 +3,7 @@
   "icon": "shopping-basket",
   "color": "#15803d",
   "sharing": "groups",
+  "contains": [],
   "collections": {
     "items": {
       "access": "shared",

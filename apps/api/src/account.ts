@@ -39,5 +39,5 @@ export async function deleteAccount(env: Env, ctx: Waiter, id: string) {
     db.prepare("delete from invites where created_by = ?").bind(id),
     db.prepare("delete from accounts where id = ?").bind(id),
   ]);
-  ctx.waitUntil(forgetFiles(env.FILES, versions.map((v) => v.id)));
+  ctx.waitUntil(forgetFiles(env, versions.map((v) => v.id)));
 }

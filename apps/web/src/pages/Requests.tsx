@@ -101,16 +101,17 @@ export function Requests() {
             {reports.map((r) => <ReportRow key={r.id} r={r} moderator={!!down} reload={reload} />)}
           </Panel>
         )}
-        {down && down.apps.length + down.accounts.length > 0 && (
-          <Panel title="Taken down">
-            {[...down.apps.map((a) => ({ key: a.id, what: `${a.name}, by ${a.owner}`, at: a.at, undo: { appId: a.id } })), ...down.accounts.map((a) => ({ key: a.id, what: `${a.name}'s account`, at: a.at, undo: { accountId: a.id } }))].map((x) => (
+        {down && down.apps.length + down.accounts.length + down.rated.length > 0 && (
+          <Panel title="Moderated">
+            {[...down.apps.map((a) => ({ key: a.id, what: `${a.name}, by ${a.owner}`, at: a.at, undo: { appId: a.id } })), ...down.accounts.map((a) => ({ key: a.id, what: `${a.name}'s account${a.why === "age" ? ", under 13" : ""}`, at: a.at, undo: { accountId: a.id } })), ...down.rated.map((a) => ({ key: `${a.id}-age`, what: `${a.name}, by ${a.owner}: rated ${a.age}+`, at: null, undo: { ratedAppId: a.id } }))].map((x) => (
               <div key={x.key} className="flex items-center gap-3 border-t border-line py-3 first:border-0">
-                <p className="min-w-0 flex-1 text-[14.5px] font-semibold">{x.what} <span className="font-normal text-muted">{relativeTime(x.at)}</span></p>
+                <p className="min-w-0 flex-1 text-[14.5px] font-semibold">{x.what} <span className="font-normal text-muted">{x.at && relativeTime(x.at)}</span></p>
                 <button onClick={() => api.restore(x.undo).then(loadDown)} className="rounded-[9px] px-2.5 py-1.5 text-[13px] font-semibold text-brand hover:bg-brand/10">Put back</button>
               </div>
             ))}
           </Panel>
         )}
+        {down && <AskAgeAgain />}
         {requests.length > 0 && (
           <Panel title="Open">
             {requests.map((r) => <Row key={r.id} r={r} open />)}
@@ -126,8 +127,29 @@ export function Requests() {
   );
 }
 
-const REASON: Record<Report["reason"], string> = { harassment: "Harassment or threats", inappropriate: "Inappropriate content", spam: "Spam or a scam", other: "Something else" };
-const HANDLED: Record<Report["status"], string> = { open: "", item_removed: "The app removed the item", person_removed: "The app removed them", dismissed: "The app dismissed it", app_taken_down: "Taken down", account_closed: "Account closed" };
+/** For moderators: someone wrote to say they gave the wrong birth month (ADR-052). */
+function AskAgeAgain() {
+  const [email, setEmail] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
+  return (
+    <Panel title="Wrong birth month">
+      <form
+        className="flex flex-wrap items-center gap-2 py-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          api.askAgeAgain(email.trim()).then(() => (setSaid(`${email.trim()} will be asked again.`), setEmail("")), (err: Error) => setSaid(err.message));
+        }}
+      >
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Their email" placeholder="Their email" className="h-10 min-w-0 flex-1 rounded-[12px] bg-surface px-3.5 text-[14.5px] outline-none placeholder:text-muted focus:ring-2 focus:ring-brand" />
+        <button className="h-10 rounded-[12px] px-4 text-[14px] font-semibold text-brand hover:bg-brand/10">Ask again</button>
+        {said && <p role="status" className="w-full text-[13px] text-muted">{said}</p>}
+      </form>
+    </Panel>
+  );
+}
+
+const REASON: Record<Report["reason"], string> = { harassment: "Harassment or threats", inappropriate: "Inappropriate content", spam: "Spam or a scam", age: "Not right for its age rating", other: "Something else" };
+const HANDLED: Record<Report["status"], string> = { open: "", item_removed: "The app removed the item", person_removed: "The app removed them", dismissed: "The app dismissed it", app_taken_down: "Taken down", account_closed: "Account closed", rated: "Age rating raised" };
 
 /** One report. The app's owner and admins aren't told who sent it. */
 function ReportRow({ r, moderator, reload }: { r: Report; moderator: boolean; reload: () => void }) {
@@ -157,6 +179,7 @@ function ReportRow({ r, moderator, reload }: { r: Report; moderator: boolean; re
       <div className="flex flex-wrap gap-1">
         {r.item && !r.aboutApp && r.status !== "item_removed" && <button onClick={() => act("remove_item")} className={`${button} text-red-600 hover:bg-red-600/10`}>{r.app ? "Remove the item" : "Clear their picture and about line"}</button>}
         {r.app && !r.aboutApp && r.status !== "person_removed" && <button onClick={() => act("remove_person")} className={`${button} text-red-600 hover:bg-red-600/10`}>Remove {r.person.name}</button>}
+        {moderator && r.app && (["rate_16", "rate_18"] as const).map((a) => <button key={a} onClick={() => act(a)} className={`${button} text-ink hover:bg-ink/5`}>Rate {r.app!.name} {a.slice(5)}+</button>)}
         {moderator && r.app && <button onClick={() => act("take_down_app")} className={`${button} text-red-600 hover:bg-red-600/10`}>Take down {r.app.name}</button>}
         {moderator && <button onClick={() => act("close_account")} className={`${button} text-red-600 hover:bg-red-600/10`}>Close {r.person.name}'s account</button>}
         <button onClick={() => act("dismiss")} className={`${button} text-muted hover:bg-ink/5 hover:text-ink`}>Dismiss</button>

@@ -2,6 +2,7 @@
   "name": "Et Tu",
   "icon": "salad",
   "color": "#2f6b34",
+  "contains": [],
   "collections": {
     "wraps": { "access": "shared" },
     "cheers": { "access": "shared" },

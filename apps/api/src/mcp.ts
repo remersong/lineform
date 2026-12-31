@@ -331,13 +331,13 @@ function createServer() {
   server.registerTool(
     "query_data",
     {
-      description: "Read-only sample of an app's saved documents (to see real data shapes). env 'prod' is live data, 'preview' is test data.",
+      description: "Read-only sample of an app's saved documents (to see real data shapes). env 'prod' is live data, only what the person sees in the app: other people's private items are left out. 'preview' is test data.",
       inputSchema: z.object({ appId: z.string(), collection: z.string(), env: z.enum(["prod", "preview"]).default("prod") }),
     },
     async ({ appId, collection, env }) => {
       try {
         const r = await api<{ items: Record<string, unknown>[] }>("GET", `/v1/apps/${appId}/data/${collection}?env=${env}`);
-        return result(r.items.slice(0, 20).map(({ ownerEmail: _, ...doc }) => doc));
+        return result(r.items.slice(0, 20).map(({ ownerName: _, ...doc }) => doc));
       } catch (e) {
         return failure(e);
       }

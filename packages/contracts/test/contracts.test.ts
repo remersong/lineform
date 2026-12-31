@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, sharingOf, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
+import { ageRatingOf, appCsp, bundlePathError, capabilitiesOf, contentTypeFor, diffSource, mergeSource, parseManifest, manifestWarnings, sharingOf, type Manifest, selectSourceFiles, validateFilesJson, validateSource } from "../src";
 
 const manifest = JSON.stringify({ name: "Meds", collections: { doses: { access: "private" } } });
 const good = { "lineform.json": manifest, "src/main.tsx": "export {}" };
@@ -143,12 +143,30 @@ describe("collections and sharing (ADR-034)", () => {
     expect(ok({ a: { on: "b" }, b: { on: "a" } })).toBe(false);
   });
   it("takes the new names, and warns about the old ones", () => {
-    for (const sharing of ["everyone", "groups", "connections"]) expect(manifestWarnings((parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest)).toEqual([]);
+    for (const sharing of ["everyone", "groups", "connections"]) expect(manifestWarnings((parse({ collections: {}, contains: [], sharing }) as { manifest: Manifest }).manifest)).toEqual([]);
     expect(manifestWarnings((parse({ collections: {}, sharing: "circles" }) as { manifest: Manifest }).manifest)[0]).toContain('"connections"');
     // "friends" was the name for a day (ADR-034): the same rules, with a warning.
     const read = (sharing: string) => (parse({ collections: {}, sharing }) as { manifest: Manifest }).manifest;
     expect(sharingOf(read("friends"))).toEqual(sharingOf(read("connections")));
     expect(manifestWarnings(read("friends"))[0]).toContain('"connections"');
     expect(parse({ collections: {}, sharing: "friend" }).ok).toBe(false);
+  });
+});
+
+describe("age ratings", () => {
+  it("come from what's in the app: the oldest thing decides, and a moderator can only raise it", () => {
+    expect(ageRatingOf({ contains: [] })).toBe(13);
+    expect(ageRatingOf({ contains: ["medical"] })).toBe(16);
+    expect(ageRatingOf({ contains: ["medical", "alcohol"] })).toBe(18);
+    expect(ageRatingOf({ contains: [] }, 16)).toBe(16);
+    expect(ageRatingOf({ contains: ["alcohol"] }, 16)).toBe(18);
+  });
+  it("an app that doesn't say has none, and building it says so", () => {
+    expect(ageRatingOf({})).toBe(null);
+    expect(ageRatingOf(null, 18)).toBe(18);
+    const read = (m: object) => parseManifest(JSON.stringify({ name: "Snaps", collections: {}, ...m }));
+    const m = read({}) as { manifest: Manifest };
+    expect(manifestWarnings(m.manifest)[0]).toContain('"contains": []');
+    expect(read({ contains: ["nonsense"] }).ok).toBe(false);
   });
 });

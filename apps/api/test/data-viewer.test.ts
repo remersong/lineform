@@ -20,19 +20,21 @@ async function appWithData() {
 }
 
 describe("data viewer", () => {
-  it("lists collections and documents per env, with who wrote them", async () => {
+  it("lists collections and documents per env, and only counts other people's private ones", async () => {
     const { owner, member, app } = await appWithData();
     const prod = await call("GET", `/v1/apps/${app.id}/data`, { token: owner.token });
-    expect(prod.json.collections).toEqual([expect.objectContaining({ name: "notes", count: 1 })]);
+    // A member's private note: that it's there, and nothing else about it (ADR-053).
+    expect(prod.json.collections).toEqual([{ name: "notes", count: 0, hidden: 1, lastUpdated: "" }]);
     const notes = await call("GET", `/v1/apps/${app.id}/data/notes`, { token: owner.token });
-    expect(notes.json.items[0]).toMatchObject({ text: "real", ownerEmail: member.email });
+    expect(notes.json.items).toEqual([]);
+    expect(JSON.stringify([prod.json, notes.json])).not.toContain(member.email);
     const test = await call("GET", `/v1/apps/${app.id}/data/notes?env=preview`, { token: owner.token });
     expect(test.json.items.map((d: { text: string }) => d.text).sort()).toEqual(["test 1", "test 2"]);
   });
 
   it("only lets test data change, and resets it without touching live data", async () => {
     const { owner, app } = await appWithData();
-    const real = (await call("GET", `/v1/apps/${app.id}/data/notes`, { token: owner.token })).json.items[0];
+    const real = (await env.DB.prepare("select id from documents where app_id = ? and env = 'prod'").bind(app.id).first<{ id: string }>())!;
     expect((await call("PUT", `/v1/apps/${app.id}/data/notes/${real.id}`, { token: owner.token, body: { text: "edited" } })).status).toBe(403);
     expect((await call("DELETE", `/v1/apps/${app.id}/data/notes/${real.id}`, { token: owner.token })).status).toBe(403);
     expect((await call("DELETE", `/v1/apps/${app.id}/data`, { token: owner.token })).status).toBe(403);
@@ -42,7 +44,7 @@ describe("data viewer", () => {
     const reset = await call("DELETE", `/v1/apps/${app.id}/data?env=preview`, { token: owner.token });
     expect(reset.json.deleted).toBe(3);
     expect((await call("GET", `/v1/apps/${app.id}/data?env=preview`, { token: owner.token })).json.collections).toEqual([]);
-    expect((await call("GET", `/v1/apps/${app.id}/data`, { token: owner.token })).json.collections[0].count).toBe(1);
+    expect((await call("GET", `/v1/apps/${app.id}/data`, { token: owner.token })).json.collections[0].hidden).toBe(1);
   });
 
   it("is for owners and admins only", async () => {

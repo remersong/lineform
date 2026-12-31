@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTENT_KINDS } from "./ages";
 import { CardSpec } from "./card";
 import { Schedule, SCHEDULE_NAME, SECRET_NAME } from "./schedule";
 
@@ -114,10 +115,13 @@ const Collection = z
     edit: z.literal("anyone").optional(),
     /** "server": only the app's server adds, changes and deletes items (ADR-045). Not even the owner can from the app. */
     write: z.literal("server").optional(),
+    /** The app's server may read everyone's items here, not only the caller's (ADR-053). People see this before they join. */
+    serverReads: z.boolean().optional(),
     guests: Guests.optional(),
   })
   .strict()
   .superRefine((c, ctx) => {
+    if (c.serverReads && c.on) ctx.addIssue({ code: "custom", path: ["serverReads"], message: `"serverReads" goes on the collection these belong to ("${c.on}")` });
     const g = c.guests;
     if (g) {
       const no = (message: string) => ctx.addIssue({ code: "custom", path: ["guests"], message: `guests: ${message}` });
@@ -154,8 +158,10 @@ export function withDependents(collections: Record<string, Collection>, name: st
 
 /** Settings that still work but have a newer name, for build output. */
 export function manifestWarnings(m: Manifest): string[] {
-  if (typeof m.sharing !== "string" || !OLD_SHARING[m.sharing]) return [];
-  return [`lineform.json: "sharing": "${m.sharing}" is an old name. Use "${OLD_SHARING[m.sharing]}"${m.sharing === "solo" ? ' with "private" collections' : ""}`];
+  // Without an answer the app has no age rating, and people under 18 can't open it unless it's their own (ADR-052).
+  const unrated = m.contains ? [] : [`lineform.json: say what's in the app, for its age rating. "contains": [] if it has none of these: ${CONTENT_KINDS.join(", ")}`];
+  if (typeof m.sharing !== "string" || !OLD_SHARING[m.sharing]) return unrated;
+  return [`lineform.json: "sharing": "${m.sharing}" is an old name. Use "${OLD_SHARING[m.sharing]}"${m.sharing === "solo" ? ' with "private" collections' : ""}`, ...unrated];
 }
 
 export const Manifest = z
@@ -167,6 +173,8 @@ export const Manifest = z
       .regex(/^#[0-9a-fA-F]{6}$/, "color must be #rrggbb")
       .optional(),
     collections: z.record(CollectionName, Collection),
+    /** What's in it that isn't for everyone (ADR-052), which decides its age rating. []: nothing. Left out: its maker hasn't said. */
+    contains: z.array(z.enum(CONTENT_KINDS)).max(CONTENT_KINDS.length).optional(),
     /** Hosts the app calls directly from the device (added to its security policy). */
     connects: z.array(Host).max(20).optional(),
     /** APIs called through Lineform's server, which adds the owner's secret key so it never reaches devices. */

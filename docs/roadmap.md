@@ -14,7 +14,7 @@ What's built is described in the other documents. How it got here, with the old 
    Apple and a support contact come before anyone outside the team can test.
 5. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
    pick a look, three questions instead of a blank box, fewer permission prompts.
-6. **App data and backends** (`docs/backends.md`): data ownership (B6).
+6. **App data and backends** (`docs/backends.md`): what happens to your items when you leave an app (the rest of B6).
 7. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
 
 ## To do later
@@ -22,8 +22,8 @@ The list of features we want. Add new ones here. Don't build these early.
 - Making an app by hand, as a choice in New app next to the AIs, with its own walkthrough like theirs (`/start`): one thing to do per step, each
   ticked off when it worked. Today New app is about making one with an AI
 - A desktop app for Windows. The Mac app is Electron, so most of it carries over; it needs its own installer and updates (ADR-043)
-- Privacy for people's data in shared apps. Today an app's owner and admins can read everything saved in it, including items marked private.
-  The plan is `docs/data-privacy.md`
+- For companies, on top of ADR-053: workspaces the company owns, joining only with a company address, its own sign-in (SSO), a data processing
+  agreement, and an outside security review
 - Results from an app's server that update by themselves, the way `useQuery` does. Today an app refetches with `useLive`
 - Sharing set per collection, like household chores beside a street-wide feed. It makes every sharing rule harder to follow, so wait for a
   real app that needs it

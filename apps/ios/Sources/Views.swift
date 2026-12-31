@@ -298,8 +298,10 @@ struct AboutView: View {
                         }
                     }
                     PermissionsSection(app: app)
+                    PrivacySection(app: app)
+                    AgeSection(app: app)
                     SettingsGroup("Connections") { ConnectionRows(app: app, names: names) }
-                    if app.role != "owner" {
+                    if app.role != "owner" || app.copy != nil {
                         SettingsGroup("More") { MenuRow(glyph: "flag", label: "Report \(app.name)", first: true) { reporting = true } }
                     }
                 }

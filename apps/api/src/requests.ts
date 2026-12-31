@@ -3,6 +3,7 @@
 // through the MCP tools list_requests and resolve_request. docs/api.md
 import { Hono } from "hono";
 import { z } from "zod";
+import { NAMELESS, SHARES_NAME } from "./person";
 import { appForMember } from "./apps";
 import { requireAccount } from "./auth";
 import type { AppEnv } from "./env";
@@ -11,19 +12,19 @@ import { ApiError, forbidden, notFound, parseJson } from "./errors";
 const MAX_OPEN = 100;
 const Status = z.enum(["open", "done", "dismissed"]);
 
-type Row = { id: string; app_id: string; app_name: string; author_id: string; author_name: string | null; author_email: string; text: string; status: string; created_at: string; updated_at: string };
+type Row = { id: string; app_id: string; app_name: string; author_id: string; author_name: string | null; author_email: string; known: number; text: string; status: string; created_at: string; updated_at: string };
 const toRequest = (r: Row, me: string) => ({
   id: r.id,
   appId: r.app_id,
   appName: r.app_name,
   text: r.text,
   status: r.status,
-  author: { id: r.author_id, name: r.author_name ?? r.author_email.split("@")[0], isYou: r.author_id === me },
+  author: { id: r.author_id, name: r.known || r.author_id === me ? (r.author_name ?? r.author_email.split("@")[0]) : NAMELESS, isYou: r.author_id === me },
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
 
-const SELECT = `select r.id, r.app_id, a.name as app_name, r.author_id, acc.display_name as author_name, acc.email as author_email,
+const SELECT = `select r.id, r.app_id, a.name as app_name, r.author_id, acc.display_name as author_name, acc.email as author_email, ${SHARES_NAME("r.app_id", "r.author_id")} as known,
   r.text, r.status, r.created_at, r.updated_at
   from app_requests r join apps a on a.id = r.app_id join accounts acc on acc.id = r.author_id`;
 

@@ -2,6 +2,7 @@
   "name": "Pedalboard",
   "icon": "guitar",
   "color": "#f2452b",
+  "contains": [],
   "collections": {
     "pedals": { "access": "private" },
     "songs": { "access": "private" }

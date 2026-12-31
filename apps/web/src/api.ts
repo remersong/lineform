@@ -1,5 +1,5 @@
 // The shell's client for the Lineform API. Same origin, so the session cookie authenticates every call.
-import type { Capabilities, FileEntry, Manifest } from "@lineform/contracts";
+import type { AgeRating, Capabilities, FileEntry, Manifest, Privacy } from "@lineform/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -46,7 +46,11 @@ export type Account = {
   /** Whether apps show on your profile unless you say otherwise for one. Null: you haven't chosen, so none do. */
   showApps: boolean | null;
   friendRequests: boolean;
+  /** The highest age rating they may open (ADR-052); null: not asked yet. */
+  ageGroup: AgeRating | null;
 };
+/** An app's age rating (null: its maker hasn't said what's in it), what gives it that, and what keeps you out of it. */
+export type Rated = { ageRating: AgeRating | null; contains: string[]; raised: boolean; blocked: "age_needed" | "too_young" | null };
 export type Person = { id: string; name: string; picture: string | null };
 export type FriendStatus = "you" | "friends" | "requested" | "incoming" | "none";
 type ProfileIcon = { id: string; name: string; icon: string | null; color: string | null; iconDesign?: unknown };
@@ -59,7 +63,7 @@ export type Friends = {
   suggestions: (Person & { via: string | null })[];
 };
 /** Someone inviting you to an app (or, if you have it, to connect in it). `connectUs`: accepting can also connect you. */
-export type AppInvitation = { id: string; app: ProfileIcon; space: string | null; role: "admin" | "member"; from: Person; at: string; alreadyIn: boolean; connectUs: boolean };
+export type AppInvitation = { id: string; app: ProfileIcon; space: string | null; role: "admin" | "member"; from: Person; at: string; alreadyIn: boolean; connectUs: boolean; ageRating: AgeRating | null; privacy: Privacy };
 export type SentInvitation = { id: string; app: ProfileIcon; space: string | null; to: Person; at: string };
 /** `about` and `apps` are null unless you're friends. */
 export type Profile = Person & {
@@ -69,7 +73,7 @@ export type Profile = Person & {
   apps: (ProfileIcon & { ownerName: string | null; get: "have" | "ask" | "asked" | "closed" })[] | null;
 };
 export type ProfileChoice = ProfileIcon & { ownerName: string | null; allowed: boolean; shown: boolean };
-export type App = {
+export type App = Rated & {
   id: string;
   slug: string;
   name: string;
@@ -84,6 +88,10 @@ export type App = {
   liveDeploymentNumber: number | null;
   /** What the live version connects to (shown to everyone who uses it). */
   capabilities: Capabilities;
+  /** Who can see what people add to it, in words; null before a version is live. */
+  privacy: Privacy | null;
+  /** Your own copy of someone's app, with their newer version if there is one. */
+  copy?: { update: { deploymentId: string; message: string | null; changes: string[] } | null };
   ownerId: string;
   /** Who made it ("From Alex"), or null for an org. */
   ownerName: string | null;
@@ -138,7 +146,8 @@ export type ServerCall = {
   at: string;
 };
 export type DataEnv = "prod" | "preview";
-export type Member = { accountId: string; email: string; displayName: string | null; role: Role; addedAt: string };
+/** `name`: "Someone" if they don't share it with the app and you don't know each other. */
+export type Member = { accountId: string; name: string; role: Role; addedAt: string };
 export type Invite = { id: string; role: "admin" | "member"; expiresAt: string; maxUses: number | null; uses?: number };
 export type ConsoleLevel = "log" | "info" | "warn" | "error";
 export type AppRequest = {
@@ -154,9 +163,9 @@ export type AppRequest = {
 export type AppPerson = { id: string; name: string; role: Role; isYou: boolean; connection: "you" | "connected" | "requested" | "incoming" | "none"; mutual?: number; friend?: boolean; picture?: string | null; /** They don't share their name with this app: don't pass it on. */ nameHidden?: true };
 /** An app's server introduced you to someone, and you haven't seen it yet. */
 export type Introduction = { appId: string; app: string; id: string; name: string; at: string };
-export type ReportAction = "remove_item" | "remove_person" | "dismiss" | "take_down_app" | "close_account";
-export type TakenDown = { apps: { id: string; name: string; owner: string; at: string }[]; accounts: { id: string; name: string; at: string }[] };
-export type ReportReason = "harassment" | "inappropriate" | "spam" | "other";
+export type ReportAction = "remove_item" | "remove_person" | "dismiss" | "rate_16" | "rate_18" | "take_down_app" | "close_account";
+export type TakenDown = { apps: { id: string; name: string; owner: string; at: string }[]; accounts: { id: string; name: string; at: string; why: "age" | null }[]; rated: { id: string; name: string; owner: string; age: 16 | 18 }[] };
+export type ReportReason = "harassment" | "inappropriate" | "spam" | "age" | "other";
 export type Report = {
   id: string;
   /** Null when it's about someone's profile. */
@@ -169,7 +178,7 @@ export type Report = {
   aboutMakers: boolean;
   /** About the app itself; `person` is its owner. */
   aboutApp: boolean;
-  status: "open" | "item_removed" | "person_removed" | "dismissed" | "app_taken_down" | "account_closed";
+  status: "open" | "item_removed" | "person_removed" | "dismissed" | "app_taken_down" | "account_closed" | "rated";
   at: string;
   /** Only for Lineform's moderators. */
   reportedBy?: string | null;
@@ -177,8 +186,9 @@ export type Report = {
 export type ConnectionRequest = { id: string; name: string; appId?: string | null; app: string | null; at: string };
 export type InviteRef = { token: string } | { code: string };
 const inviteBase = (by: InviteRef) => ("token" in by ? `/v1/invites/${by.token}` : `/v1/invites/code/${encodeURIComponent(by.code)}`);
-export type InviteInfo = {
+export type InviteInfo = Rated & {
   app: Pick<App, "id" | "name" | "icon" | "color">;
+  privacy: Privacy;
   space?: string;
   invitedBy: string;
   role: Role;
@@ -195,7 +205,11 @@ export type JoinRequest = { id: string; appId: string; app: string; space: strin
 export type Connection = { id: string; name: string; since: string; via: string | null; apps: { id: string; name: string; icon: string | null; color: string | null }[] };
 export type Idea = { id: string; text: string; createdAt: string };
 export type RecordedError = { message: string; count: number; people: number; firstSeen: string; lastSeen: string; versions: number[]; surface: string | null; stack: string | null };
-export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerEmail: string | null; createdAt: string; updatedAt: string };
+export type ViewerDoc = Record<string, unknown> & { id: string; ownerId: string; ownerName: string | null; createdAt: string; updatedAt: string };
+
+export type CopyInfo = Omit<Rated, "raised"> & { raised: boolean; app: ProfileIcon; from: string; privacy: string[]; needsKeys: string[] };
+/** Something the people who run an app did. */
+export type Did = { id: number; kind: "live" | "admin" | "not_admin" | "removed" | "download" | "secret"; detail: string | null; at: string; by: string };
 
 export const isAdmin = (role: Role) => role === "owner" || role === "admin";
 
@@ -205,6 +219,8 @@ export const api = {
   logout: () => req<void>("POST", "/v1/auth/logout"),
   me: () => req<Account>("GET", "/v1/me"),
   updateMe: (patch: Partial<Pick<Account, "displayName" | "about" | "friendRequests"> & { showApps: boolean }>) => req<Account>("PATCH", "/v1/me", patch),
+  /** `born`: a year and month, like 1990-05. Not open: they're under 13, and the account is closed. */
+  sayAge: (born: string) => req<{ open: boolean }>("POST", "/v1/me/age", { born }),
   deleteAccount: (email: string) => req<void>("DELETE", "/v1/me", { email }),
   setPicture: (picture: Blob) => req<Account>("PUT", "/v1/me/picture", undefined, picture),
   removePicture: () => req<Account>("DELETE", "/v1/me/picture"),
@@ -260,6 +276,17 @@ export const api = {
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportApp: (id: string) =>
     req<{ liveVersion: { source: Record<string, string> } | null; newestVersion?: { number: number; source: Record<string, string> }; data: unknown }>("GET", `/v1/apps/${id}/export`),
+  /** What you added to an app, whoever runs it. */
+  myDataUrl: (id: string) => `/v1/apps/${id}/my-data`,
+  activity: (id: string) => req<{ activity: Did[] }>("GET", `/v1/apps/${id}/activity`),
+  /** Yes to a live version that shows more than the last one you said yes to. */
+  agree: (id: string, deploymentId: string) => req<void>("POST", `/v1/apps/${id}/agree`, { deploymentId }),
+  copyLinks: (id: string) => req<{ links: { id: string; createdAt: string; expiresAt: string }[] }>("GET", `/v1/apps/${id}/copy-links`),
+  createCopyLink: (id: string) => req<{ id: string; url: string; expiresAt: string }>("POST", `/v1/apps/${id}/copy-links`, {}),
+  removeCopyLink: (id: string, linkId: string) => req<void>("DELETE", `/v1/apps/${id}/copy-links/${linkId}`),
+  copyInfo: (token: string) => req<CopyInfo>("GET", `/v1/copies/${encodeURIComponent(token)}`),
+  takeCopy: (token: string) => req<App>("POST", `/v1/copies/${encodeURIComponent(token)}`),
+  takeCopyUpdate: (id: string, deploymentId: string) => req<App>("POST", `/v1/apps/${id}/copy-update`, { deploymentId }),
   exportUrl: (id: string) => `/v1/apps/${id}/export`,
   launch: (appId: string, deploymentId?: string, spaceId?: string) => req<Launch>("POST", `/v1/apps/${appId}/launch`, { deploymentId, spaceId }),
   /** Live preview: a preview-data token following a local lineform.json (admins only). */
@@ -288,7 +315,7 @@ export const api = {
   devBuildToken: (appId: string) => req<{ appToken: string; appTokenExpiresAt: string }>("GET", `/v1/apps/${appId}/dev-build/status?token=1`),
   sendConsole: (appId: string, lines: { level: ConsoleLevel; text: string; at: string }[]) => req<unknown>("POST", `/v1/apps/${appId}/dev-build/console`, { lines }),
   dataCollections: (appId: string, env: DataEnv) =>
-    req<{ collections: { name: string; count: number; lastUpdated: string }[] }>("GET", `/v1/apps/${appId}/data?env=${env}`),
+    req<{ collections: { name: string; count: number; hidden: number; lastUpdated: string }[] }>("GET", `/v1/apps/${appId}/data?env=${env}`),
   dataDocs: (appId: string, env: DataEnv, collection: string, cursor?: string) =>
     req<{ items: ViewerDoc[]; nextCursor?: string }>("GET", `/v1/apps/${appId}/data/${collection}?env=${env}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   saveTestDoc: (appId: string, collection: string, id: string, data: Record<string, unknown>) =>
@@ -332,7 +359,8 @@ export const api = {
   setPermissions: (appId: string, body: Partial<Record<keyof Permissions, boolean>>) => req<Permissions>("PATCH", `/v1/apps/${appId}/permissions`, body),
   /** Moderators only. */
   takenDown: () => req<TakenDown>("GET", "/v1/moderation"),
-  restore: (what: { appId: string } | { accountId: string }) => req<{ restored: true }>("POST", "/v1/moderation/restore", what),
+  askAgeAgain: (email: string) => req<{ asked: true }>("POST", "/v1/moderation/age", { email }),
+  restore: (what: { appId: string } | { ratedAppId: string } | { accountId: string }) => req<{ restored: true }>("POST", "/v1/moderation/restore", what),
   /** Reports waiting on you: from apps you run, or for a moderator, all of Lineform's. */
   reports: () => req<{ moderator: boolean; reports: Report[] }>("GET", "/v1/reports"),
   answerReport: (id: string, action: ReportAction) => req<{ status: string }>("POST", `/v1/reports/${id}`, { action }),

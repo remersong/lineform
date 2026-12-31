@@ -46,7 +46,7 @@ struct ReportedValue: Decodable {
 }
 
 let reportReasons: [(id: String, label: String)] = [
-    ("harassment", "Harassment or threats"), ("inappropriate", "Inappropriate content"), ("spam", "Spam or a scam"), ("other", "Something else"),
+    ("harassment", "Harassment or threats"), ("inappropriate", "Inappropriate content"), ("spam", "Spam or a scam"), ("age", "Not right for its age rating"), ("other", "Something else"),
 ]
 
 extension API {
@@ -111,10 +111,12 @@ private func wideButton(_ label: String, color: Color, _ act: @escaping () async
     .buttonStyle(.plain)
 }
 
-/// What's wrong, in one of four reasons and words of your own.
+/// What's wrong, in one of a few reasons and words of your own.
 struct ReportFields: View {
     let accent: Color
     let note: String
+    /// About an app itself, which can have the wrong age rating. A person can't.
+    var aboutApp = false
     let send: (_ reason: String, _ details: String) async -> Void
     @State private var reason: String?
     @State private var details = ""
@@ -122,7 +124,7 @@ struct ReportFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What's wrong?").font(.hub(size: 16, weight: .semibold))
-            ForEach(reportReasons, id: \.id) { r in
+            ForEach(reportReasons.filter { aboutApp || $0.id != "age" }, id: \.id) { r in
                 Button { reason = r.id; NativeUI.selection(in: nil) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: reason == r.id ? "largecircle.fill.circle" : "circle").font(.system(size: 20)).foregroundStyle(reason == r.id ? accent : Color.primary.opacity(0.25))
@@ -293,6 +295,13 @@ struct ReportsSection: View {
             }
             .font(.hub(size: 14, weight: .semibold)).buttonStyle(.plain).frame(minHeight: 34)
             if moderator {
+                HStack(spacing: 18) {
+                    if r.app != nil {
+                        Button("Rate 16+") { Task { await act(r, "rate_16") } }.foregroundStyle(Color.primary)
+                        Button("Rate 18+") { Task { await act(r, "rate_18") } }.foregroundStyle(Color.primary)
+                    }
+                }
+                .font(.hub(size: 14, weight: .semibold)).buttonStyle(.plain).frame(minHeight: 34)
                 HStack(spacing: 18) {
                     if r.app != nil { Button("Take down the app") { closing = (r, "take_down_app") } }
                     Button("Close \(r.person.name)'s account") { closing = (r, "close_account") }

@@ -1,7 +1,7 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env + space_id from the verified app token, never from the request. space_id is
 // '' in apps with one group; in "groups" apps it's the group (space) the token was issued for (ADR-034).
-import { fillCardQuery, rootCollection, sharingOf, withDependents, type AccessMode, type CardQuery, type Guests, type Manifest } from "@lineform/contracts";
+import { fillCardQuery, privacyOf, rootCollection, seenBy, serverReads, sharingOf, withDependents, type AccessMode, type CardQuery, type Guests, type Manifest } from "@lineform/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -13,6 +13,8 @@ import { guestIn, GUEST_ID } from "./guest-access";
 import { rateLimited } from "./rate";
 import { notifyChange } from "./live";
 import { peopleFor } from "./people";
+import { NAME, NAMELESS, SHARES_NAME } from "./person";
+import { liveVersion, RULE_COLUMNS, versionRules, type RuleRow } from "./privacy";
 import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
 
 export type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
@@ -53,6 +55,8 @@ type Rule = {
   edit: boolean;
   /** Only the app's server writes here (ADR-045). */
   serverOnly: boolean;
+  /** Whether the app's server may read items that aren't its caller's (ADR-053). */
+  serverReads: boolean;
   /** What guests may do here (ADR-047). Null: nothing. */
   guests: Guests | null;
   /** Whether guests see every item of the chain's first collection, or only the ones they added. */
@@ -72,11 +76,12 @@ function ruleFor(manifest: Pick<Manifest, "collections" | "sharing"> | null, col
   return {
     depth,
     blocks: access === "sent" || sharingOf(manifest).groups !== "spaces",
-    mode: access === "shared" && sharingOf(manifest).see === "connections" ? "connections" : access,
+    mode: seenBy(manifest, collection)!,
     on: c.on ?? null,
     root,
     edit: c.edit === "anyone",
     serverOnly: c.write === "server",
+    serverReads: serverReads(manifest, collection),
     guests: c.guests ?? null,
     guestsSeeRoot: !!collections[root]!.guests?.see,
     dependents: withDependents(collections, collection),
@@ -105,6 +110,27 @@ function visibleIn(mode: Mode, v: Viewer, t: string): Sql | null {
   return by(v, t);
 }
 
+/** What an item keeps with it: who could see it when it was added (documents.seen_by, ADR-053). Test data follows today's rules only. */
+const seenByNow = (rule: Rule, env: string) => (env === "prod" ? `${rule.mode}${rule.serverReads ? "+server" : ""}${rule.guestsSeeRoot ? "+guests" : ""}` : null);
+
+/** Whether the rules an item was added under let this person see it. Today's rules have to as well, so an update never opens old items. */
+function allowedThen(v: Viewer, t: string): Sql {
+  const mine = by(v, t);
+  if (v.role === "guest") return { sql: `(${t}.seen_by is null or ${mine.sql} or instr(${t}.seen_by, '+guests') > 0)`, params: mine.params };
+  const then = `substr(${t}.seen_by, 1, instr(${t}.seen_by || '+', '+') - 1)`;
+  const sent = visibleIn("sent", v, t)!;
+  const connections = visibleIn("connections", v, t)!;
+  return {
+    sql: `(${t}.seen_by is null or ${mine.sql} or ${then} in ('shared', 'readonly'${isAdmin(v.role) ? ", 'collect'" : ""}) or (${then} = 'sent' and ${sent.sql}) or (${then} = 'connections' and ${connections.sql}))`,
+    params: [...mine.params, ...sent.params, ...connections.params],
+  };
+}
+/** The same for the app's server, acting for `caller`, or for nobody (webhooks and jobs). */
+function serverAllowedThen(caller: string | undefined): Sql {
+  const mine = caller === undefined ? null : by({ sub: caller, role: GUEST_ID.test(caller) ? "guest" : "member", app: "" }, "documents");
+  return { sql: `(documents.seen_by is null or instr(documents.seen_by, '+server') > 0${mine ? ` or ${mine.sql}` : ""})`, params: mine?.params ?? [] };
+}
+
 const both = (...parts: (Sql | null)[]): Sql | null => {
   const some = parts.filter((p) => p !== null);
   return some.length ? { sql: some.map((p) => p.sql).join(" and "), params: some.flatMap((p) => p.params) } : null;
@@ -129,12 +155,13 @@ function visible(rule: Rule, v: Viewer): Sql | null {
   if (v.role === "guest") {
     if (!rule.guests) return { sql: "0", params: [] };
     const own = rule.guests.see ? null : by(v, "documents");
-    return rule.on ? both(own, onVisible(rule, rule.guestsSeeRoot ? null : by(v, "r"))) : own;
+    return rule.on ? both(own, onVisible(rule, rule.guestsSeeRoot ? allowedThen(v, "r") : by(v, "r"))) : (own ?? allowedThen(v, "documents"));
   }
   // What an app's makers post ("readonly") and collect stays visible: blocking is between people sharing with each other.
   const between = rule.blocks && rule.mode !== "readonly" && rule.mode !== "collect" && rule.mode !== "private";
-  if (!rule.on) return both(visibleIn(rule.mode, v, "documents"), between ? notBlocked(v, "documents") : null);
-  const root = both(visibleIn(rule.mode, v, "r"), between ? notBlocked(v, "r") : null);
+  const then = (t: string) => (rule.mode === "private" ? null : allowedThen(v, t)); // private is as narrow as it gets
+  if (!rule.on) return both(visibleIn(rule.mode, v, "documents"), then("documents"), between ? notBlocked(v, "documents") : null);
+  const root = both(visibleIn(rule.mode, v, "r"), then("r"), between ? notBlocked(v, "r") : null);
   return both(rule.blocks ? notBlocked(v, "documents") : null, rule.blocks ? chainNotBlocked(v, "documents", rule.depth - 1) : null, onVisible(rule, root));
 }
 
@@ -161,6 +188,12 @@ function canModify(rule: Rule, role: Role | "guest", isOwner: boolean, fields: s
 
 // --- Auth: app tokens only ---
 
+const stillIn = (db: D1Database, claims: AppTokenClaims) =>
+  db
+    .prepare(`select 1 from app_members m join apps a on a.id = m.app_id and a.taken_down is null where m.app_id = ?1 and m.account_id = ?2${claims.space ? " and exists (select 1 from space_members s where s.space_id = ?3 and s.account_id = ?2)" : ""}`)
+    .bind(claims.app, claims.sub, ...(claims.space ? [claims.space] : []))
+    .first();
+
 const appToken = (guests: boolean): MiddlewareHandler<DataEnv> => async (c, next) => {
   const header = c.req.header("Authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
@@ -172,6 +205,8 @@ const appToken = (guests: boolean): MiddlewareHandler<DataEnv> => async (c, next
     if (!guests) throw forbidden("Guests can't use this");
     if (!(await guestIn(c.env.DB, claims))) throw new ApiError(401, "guest_ended", "This link was turned off, or your visit ended");
   }
+  // Tokens last a while, so being removed, or the app being taken down, counts from the next call. A new token then says why.
+  if (claims.role !== "guest" && !(await stillIn(c.env.DB, claims))) throw unauthorized("You're no longer in this app");
   c.set("claims", claims);
   await next();
 };
@@ -182,11 +217,14 @@ export const requireAppTokenOrGuest = appToken(true);
 
 /** The lineform.json that governs a token: the deployment's, or for live-preview sessions the person's working copy. */
 export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promise<Manifest | null> {
+  return (await versionOf(db, claims)).manifest;
+}
+async function versionOf(db: D1Database, claims: AppTokenClaims) {
   const row =
     claims.dep === DEV_DEPLOYMENT
-      ? await db.prepare("select manifest from dev_manifests where app_id = ? and account_id = ?").bind(claims.app, claims.sub).first<{ manifest: string }>()
-      : await db.prepare("select manifest from deployments where id = ? and app_id = ?").bind(claims.dep, claims.app).first<{ manifest: string | null }>();
-  return row?.manifest ? JSON.parse(row.manifest) : null;
+      ? await db.prepare("select manifest, 1 as asks, server is not null as has_server from dev_manifests where app_id = ? and account_id = ?").bind(claims.app, claims.sub).first<RuleRow>()
+      : await db.prepare(`select ${RULE_COLUMNS("d")} from deployments d where d.id = ? and d.app_id = ?`).bind(claims.dep, claims.app).first<RuleRow>();
+  return row ? versionRules(row) : { manifest: null, server: false };
 }
 
 async function ruleOf(db: D1Database, claims: AppTokenClaims, collection: string): Promise<Rule> {
@@ -426,10 +464,10 @@ async function checkRoom(db: D1Database, scope: Scope, adding: number, forGuest 
   if (count!.n + adding > MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
 }
 
-const insertion = (db: D1Database, scope: Scope, author: Author, collection: string, id: string, text: string, parent: Parent | null, to: string[]) => [
+const insertion = (db: D1Database, scope: Scope, author: Author, collection: string, rule: Rule, id: string, text: string, parent: Parent | null, to: string[]) => [
   db
-    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id, guest_id, changed_by_guest) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(scope.app, scope.env, scope.space ?? "", collection, id, author.account, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null, author.guest ?? null, author.guest ?? null),
+    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id, guest_id, changed_by_guest, seen_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(scope.app, scope.env, scope.space ?? "", collection, id, author.account, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null, author.guest ?? null, author.guest ?? null, seenByNow(rule, scope.env)),
   ...to.map((person) => sentRow(db, scope, collection, id, person)),
 ];
 
@@ -599,11 +637,12 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, rule: 
 }
 
 // --- Server code (ADR-031) ---
-// An app's backend acts as the app: every document in its app and env, whatever the access mode. Scope (app, env,
+// An app's backend acts as the app: every document in its app and env, except that private, sent and connections items that aren't its
+// caller's take "serverReads" in lineform.json (ADR-053). Scope (app, env, caller,
 // manifest) is fixed by the API when it loads the isolate; collections must still be declared in lineform.json.
 
-/** `space`: the caller's space in "groups" apps (server code acts within it), else ''. */
-export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
+/** `space`: the caller's space in "groups" apps (server code acts within it), else ''. `caller`: who called, a guest too; nobody for webhooks and jobs. */
+export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; caller?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
 
 /** Who a server write belongs to: someone in the app (`as`), else the app's owner. */
 async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string | null): Promise<Author> {
@@ -657,7 +696,22 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     if (!row) throw invalid(`That person isn't in this ${scope.space ? "group" : "app"}`);
     return { sub: person, app: scope.app, role: row.role };
   };
-  const seeAs = async (rule: Rule, person?: string) => (person === undefined ? null : visible(rule, await view(person)));
+  const refused = (rule: Rule) =>
+    forbidden(`Only the person who added something to "${rule.root}" can have the server read it: use ctx.data.as(ctx.user.id). To read everyone's, add "serverReads": true to "${rule.root}" in lineform.json. People see that before they join`);
+  /** What the server may read: everything, or what one person sees. */
+  const seeAs = async (rule: Rule, person?: string) => {
+    const caller = person !== undefined && person === scope.caller;
+    const theirs = person === undefined ? null : visible(rule, await view(person));
+    if (!caller && !rule.serverReads) throw refused(rule);
+    return both(theirs, caller ? null : serverAllowedThen(scope.caller));
+  };
+  /** One item to read or change: anything the server may read, or the caller's own. */
+  const itemRow = async (collection: string, rule: Rule, id: string) => {
+    const mine = serverAllowedThen(scope.caller);
+    const row = await getRow(db, scope, collection, id, rule.serverReads ? mine : scope.caller === undefined ? { sql: "0", params: [] } : by({ sub: scope.caller, app: scope.app, role: GUEST_ID.test(scope.caller) ? "guest" : "member" }, "documents"));
+    if (!row && (await getRow(db, scope, collection, id))) throw rule.serverReads ? forbidden("This was added before the app's server could read it, so it still can't") : refused(rule);
+    return row;
+  };
   /** A collection's items that match, as SQL to go after "from". */
   const matching = async (collection: string, rule: Rule, where: z.infer<typeof Query>["where"], person?: string) => {
     const { clauses, params } = buildWhere(where, rule);
@@ -678,7 +732,7 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     const author = await serverAuthor(db, scope, w.as);
     const parent = await parentOf(db, scope, rule, collection, at.on);
     const to = await checkRecipients(db, scope, scope.manifest, author.account, at.to ?? [], true);
-    return { collection, rule, id, adds: true, statements: insertion(db, scope, author, collection, id, text, parent, to) };
+    return { collection, rule, id, adds: true, statements: insertion(db, scope, author, collection, rule, id, text, parent, to) };
   }
 
   async function plan(w: ServerWrite): Promise<Planned> {
@@ -689,9 +743,8 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     const id = docId(w.id);
     const { collection, rule } = rules("set" in w ? w.set : "update" in w ? w.update : "increment" in w ? w.increment : w.remove);
     const done = (statements: D1PreparedStatement[]): Planned => ({ collection, rule, id, adds: false, statements });
+    const row = await itemRow(collection, rule, id);
     if ("remove" in w) return done([removal(db, scope, collection, id)]);
-
-    const row = await getRow(db, scope, collection, id);
     if ("set" in w) {
       checkWhen(row, w);
       if (!row) return planCreate(collection, rule, id, w);
@@ -730,7 +783,7 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
   return {
     async get(raw: string, id: string, person?: string) {
       const { collection, rule } = rules(raw);
-      const r = await getRow(db, scope, collection, docId(id), await seeAs(rule, person));
+      const r = person === undefined ? await itemRow(collection, rule, docId(id)) : await getRow(db, scope, collection, docId(id), await seeAs(rule, person));
       return r ? docOf(rule, r) : null;
     },
     async query(raw: string, query: unknown = {}, person?: string) {
@@ -899,7 +952,7 @@ async function addDoc(db: D1Database, claims: AppTokenClaims, collection: string
   const parent = await parentOf(db, claims, rule, collection, place.on, rule.on ? visible(ruleFor(manifest, rule.on), claims) : null);
   const to = await checkRecipients(db, claims, manifest, claims.sub, place.to ?? []);
   await checkRoom(db, claims, 1, claims.role === "guest");
-  await save(db, insertion(db, claims, await authorFrom(db, claims), collection, id, text, parent, to));
+  await save(db, insertion(db, claims, await authorFrom(db, claims), collection, rule, id, text, parent, to));
   return docOf(rule, await savedRow(db, claims, collection, id), claims.role);
 }
 
@@ -997,6 +1050,9 @@ dataRoutes.delete("/:collection/:id", async (c) => {
 // collection (only shared/readonly ones can be); and both apps have the same owner, or the other app's owner granted
 // this app. Always the other app's production data, read-only, without who wrote each document.
 
+/** Only what was shared with everyone when it was added. */
+const SHARED_THEN: Sql = { sql: "(documents.seen_by is null or documents.seen_by like 'shared%' or documents.seen_by like 'readonly%')", params: [] };
+
 export const exportRoutes = new Hono<DataEnv>();
 exportRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["POST"], maxAge: 86400 }));
 exportRoutes.use("*", requireAppToken);
@@ -1027,7 +1083,7 @@ exportRoutes.post("/:appId/:collection/query", async (c) => {
     throw forbidden("That app's owner hasn't allowed this app to read its data yet");
   }
 
-  const page = await runQuery(c.env.DB, { app: providerId, env: "prod" }, collection, ruleFor(manifest, collection), q);
+  const page = await runQuery(c.env.DB, { app: providerId, env: "prod" }, collection, ruleFor(manifest, collection), q, SHARED_THEN);
   const items = page.items.map((r) => {
     const { ownerId: _, _guest: __, ...doc } = toDoc(r, false) as ReturnType<typeof toDoc> & { _guest?: unknown };
     return doc;
@@ -1037,20 +1093,67 @@ exportRoutes.post("/:appId/:collection/query", async (c) => {
 
 // --- Export (account route, admin-checked by the caller) ---
 
-/** Every production document of an app, grouped by collection. For "download my data" (users own their data). */
-export async function exportDocuments(db: D1Database, appId: string) {
-  const { results } = await db
-    .prepare(`select collection, ${DOC_COLUMNS} from documents where app_id = ? and env = 'prod' order by collection, created_at`)
-    .bind(appId)
-    .all<DocRow & { collection: string }>();
+/**
+ * What someone sees of an app's live data, from outside it: the same as inside, in every group they're in (ADR-053). Running the app
+ * shows its owner no more than anyone else. Collections the live version no longer has show them their own items.
+ */
+async function ownView(db: D1Database, app: { id: string; role: Role }, me: string) {
+  const { manifest } = await liveVersion(db, app.id);
+  const spaces = sharingOf(manifest).groups === "spaces";
+  const inGroups = (admins: boolean) => `documents.space_id in (select space_id from space_members where account_id = ? and role ${admins ? "!=" : "="} 'member')`;
+  return (collection: string): Sql => {
+    if (!manifest || !Object.hasOwn(manifest.collections, collection)) return by({ sub: me, app: app.id, role: "member" }, "documents");
+    const rule = ruleFor(manifest, collection);
+    const as = (role: Role) => visible(rule, { sub: me, app: app.id, role });
+    if (!spaces) return as(app.role) ?? { sql: "1", params: [] };
+    const [admin, member] = [as("admin"), as("member")];
+    return {
+      sql: `((${inGroups(true)}${admin ? ` and ${admin.sql}` : ""}) or (${inGroups(false)}${member ? ` and ${member.sql}` : ""}))`,
+      params: [me, ...(admin?.params ?? []), me, ...(member?.params ?? [])],
+    };
+  };
+}
+
+type Counted = { name: string; count: number; hidden: number; lastUpdated: string };
+/** Each collection, with how many of its items this person sees, and how many more there are. */
+async function countCollections(db: D1Database, app: { id: string; role: Role }, env: "prod" | "preview", me: string): Promise<Counted[]> {
+  const see = env === "prod" ? await ownView(db, app, me) : () => null;
+  const { results } = await db.prepare("select collection, count(*) as n from documents where app_id = ? and env = ? group by collection order by collection").bind(app.id, env).all<{ collection: string; n: number }>();
+  return Promise.all(
+    results.map(async ({ collection, n }) => {
+      const mine = see(collection);
+      const r = await db.prepare(`select count(*) as n, max(updated_at) as last from documents where app_id = ? and env = ? and collection = ?${mine ? ` and ${mine.sql}` : ""}`).bind(app.id, env, collection, ...(mine?.params ?? [])).first<{ n: number; last: string | null }>();
+      return { name: collection, count: r!.n, hidden: n - r!.n, lastUpdated: r!.last ?? "" };
+    }),
+  );
+}
+
+/** The production documents someone sees, grouped by collection, and how many of each they don't. */
+export async function exportDocuments(db: D1Database, app: { id: string; role: Role }, me: string) {
+  const see = await ownView(db, app, me);
+  const data: Record<string, ReturnType<typeof toDoc>[]> = {};
+  const hidden: Record<string, number> = {};
+  for (const c of await countCollections(db, app, "prod", me)) {
+    if (c.hidden) hidden[c.name] = c.hidden;
+    if (!c.count) continue;
+    const mine = see(c.name);
+    const { results } = await db.prepare(`select ${DOC_COLUMNS} from documents where app_id = ? and env = 'prod' and collection = ? and ${mine.sql} order by created_at`).bind(app.id, c.name, ...mine.params).all<DocRow>();
+    data[c.name] = results.map((r) => toDoc(r));
+  }
+  return { data, hidden };
+}
+
+/** Everything one person added to an app. */
+export async function myDocuments(db: D1Database, appId: string, me: string) {
+  const { results } = await db.prepare(`select collection, ${DOC_COLUMNS} from documents where app_id = ? and env = 'prod' and owner_id = ? and guest_id is null order by collection, created_at`).bind(appId, me).all<DocRow & { collection: string }>();
   const out: Record<string, ReturnType<typeof toDoc>[]> = {};
   for (const r of results) (out[r.collection] ??= []).push(toDoc(r));
   return out;
 }
 
 // --- Data viewer (account routes, mounted at /v1/apps; owners and admins) ---
-// Live data is read-only here: admins can already download all of it, but changing other people's private documents
-// would be new power. Test (preview) data can be edited, deleted and reset: it's the playground.
+// Live data is read-only here, and they see what they see in the app: other people's private things are only counted.
+// Test (preview) data can be edited, deleted and reset: it's the playground.
 
 type AccountEnv = AppEnv;
 export const dataViewerRoutes = new Hono<AccountEnv>();
@@ -1066,34 +1169,33 @@ async function viewerApp(c: Context<AccountEnv>) {
   if (!isAdmin(row.role)) throw forbidden("Only owners and admins can see an app's data");
   const env = ViewerEnv.safeParse(c.req.query("env") ?? "prod");
   if (!env.success) throw invalid("env must be prod or preview");
-  return { appId: c.req.param("appId")!, env: env.data };
+  return { appId: c.req.param("appId")!, env: env.data, role: row.role, me: c.get("account").id };
 }
 const testDataOnly = (env: string) => {
   if (env !== "preview") throw forbidden("Live data is read-only here; change it through the app");
 };
 
 dataViewerRoutes.get("/:appId/data", async (c) => {
-  const { appId, env } = await viewerApp(c);
-  const { results } = await c.env.DB.prepare("select collection, count(*) as n, max(updated_at) as last from documents where app_id = ? and env = ? group by collection order by collection")
-    .bind(appId, env)
-    .all<{ collection: string; n: number; last: string }>();
-  return c.json({ env, collections: results.map((r) => ({ name: r.collection, count: r.n, lastUpdated: r.last })) });
+  const { appId, env, role, me } = await viewerApp(c);
+  return c.json({ env, collections: await countCollections(c.env.DB, { id: appId, role }, env, me) });
 });
 
 dataViewerRoutes.get("/:appId/data/:collection", async (c) => {
-  const { appId, env } = await viewerApp(c);
+  const { appId, env, role, me } = await viewerApp(c);
   const collection = collectionName(c.req.param("collection"));
+  const see = env === "prod" ? (await ownView(c.env.DB, { id: appId, role }, me))(collection) : null;
   const offset = decodeCursor(c.req.query("cursor"));
   const limit = 50;
   const { results } = await c.env.DB.prepare(
-    `select ${DOC_COLUMNS}, a.email as owner_email from documents left join accounts a on a.id = documents.owner_id and documents.guest_id is null
-     where documents.app_id = ? and documents.env = ? and documents.collection = ? order by documents.updated_at desc, documents.id desc limit ? offset ?`,
+    `select ${DOC_COLUMNS}, case when documents.guest_id is null then iif(documents.owner_id = ? or ${SHARES_NAME("documents.app_id", "documents.owner_id")}, ${NAME("a")}, '${NAMELESS}') end as owner_name
+     from documents left join accounts a on a.id = documents.owner_id
+     where documents.app_id = ? and documents.env = ? and documents.collection = ?${see ? ` and ${see.sql}` : ""} order by documents.updated_at desc, documents.id desc limit ? offset ?`,
   )
-    .bind(appId, env, collection, limit + 1, offset)
-    .all<DocRow & { owner_email: string | null }>();
+    .bind(me, appId, env, collection, ...(see?.params ?? []), limit + 1, offset)
+    .all<DocRow & { owner_name: string | null }>();
   const more = results.length > limit;
   return c.json({
-    items: results.slice(0, limit).map((r) => ({ ...toDoc(r), ownerEmail: r.owner_email })),
+    items: results.slice(0, limit).map((r) => ({ ...toDoc(r), ownerName: r.owner_name })),
     ...(more && { nextCursor: encodeCursor(offset + limit) }),
   });
 });
@@ -1152,6 +1254,11 @@ errorRoutes.post("/", async (c) => {
   if (claims.role === "guest" && rateLimited(`guest-errors:${claims.sub}`, 20)) return c.body(null, 202);
   // Live-preview errors show up in the preview itself; there's no deployment to file them under.
   if (claims.dep === DEV_DEPLOYMENT) return c.body(null, 202);
+  // Its maker reads these. An app that isn't allowed to send anything out can't do it this way either: only that something went wrong.
+  if (claims.env === "prod" && claims.role !== "owner") {
+    const { manifest, server } = await versionOf(c.env.DB, claims);
+    if (privacyOf(manifest, server).sealed) Object.assign(body, { message: "Something went wrong (what it said isn't shared, because this app keeps people's things to themselves)", stack: undefined, context: undefined });
+  }
   await c.env.DB.prepare("insert into runtime_errors (app_id, deployment_id, account_id, message, stack, context) values (?, ?, ?, ?, ?, ?)")
     .bind(claims.app, claims.dep, claims.role === "guest" ? null : claims.sub, body.message, body.stack ?? null, body.context ? JSON.stringify(body.context) : null)
     .run();

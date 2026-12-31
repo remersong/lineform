@@ -2,6 +2,7 @@
   "name": "Lunch",
   "icon": "vote",
   "color": "#7c3aed",
+  "contains": [],
   "collections": {
     "places": { "access": "shared" },
     "votes": { "access": "private", "write": "server" }

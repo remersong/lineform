@@ -483,7 +483,7 @@ export function People() {
       <Talking />
 
       <H>Your own system</H>
-      <P>The settings are a shortcut, not a limit. If your app needs different rules, keep the data <C>private</C> and let your app's server decide who gets what. The server can read everything in your app, and it always knows who's asking.</P>
+      <P>The settings are a shortcut, not a limit. If your app needs different rules, keep the data <C>private</C> and let your app's server decide who gets what. With <C>{'"serverReads": true'}</C> on the collection the server can read all of it (people are told before they join), and it always knows who's asking.</P>
       <P>For example, here are public and private accounts, like Instagram's. Everyone sees photos from public accounts. Private accounts choose who can follow them.</P>
       <Code lang="lineform.json">{`"collections": {
   "photos":    { "access": "private" },

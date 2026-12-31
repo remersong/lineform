@@ -47,7 +47,7 @@ A personal app needs no fourth kind. If all its data is private, everyone who ha
 
 | | Who sees it | Example |
 |---|---|---|
-| `private` | only you | a journal entry |
+| `private` | only you, not even whoever runs the app (ADR-053) | a journal entry |
 | `shared` | everyone, your group or your connections, depending on `sharing` | a chore, a photo |
 | `sent` | you and the people you send it to | a direct message |
 | `on` another item | whoever can see that item | a comment on a photo |

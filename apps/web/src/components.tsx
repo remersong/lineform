@@ -2,6 +2,7 @@ import { NAME } from "./brand";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Capabilities } from "@lineform/contracts";
+import type { Rated } from "./api";
 import { Link } from "./router";
 
 export { AppIcon } from "./icon";
@@ -83,6 +84,33 @@ export const subtleButtonClass =
   "text-ink hover:bg-tile active:scale-[0.98]";
 
 const hasCapabilities = (c: Capabilities) => c.connects.length + c.services.length + c.reads.length + c.device.length > 0;
+
+/** "18+: dating". Who an app is for, and what makes it so (ADR-052). */
+export function AgeLine({ app }: { app: Pick<Rated, "ageRating" | "contains" | "raised"> }) {
+  return (
+    <p className="text-sm">
+      {app.ageRating === null ? (
+        <span className="text-muted">No age rating. Its maker hasn't said what's in it, so people under 18 can't open it.</span>
+      ) : (
+        <>
+          <span className="text-muted">Ages:</span> {app.ageRating}+{app.contains.length > 0 && `, for ${new Intl.ListFormat("en").format(app.contains)}`}
+          {app.raised && `. ${NAME} raised it after a report`}
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Who can see what you add to an app (ADR-053). */
+export function PrivacyLines({ lines, title = "Who can see what you add" }: { lines: string[]; title?: string }) {
+  if (!lines.length) return null;
+  return (
+    <div className="rounded-2xl bg-tile px-4 py-3 text-left text-[14px] ring-1 ring-line">
+      <p className="mb-1 font-semibold">{title}</p>
+      <ul className="space-y-1 text-muted">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    </div>
+  );
+}
 
 /**
  * What an app connects to, shown to everyone who uses it (ADR-025). Nobody is asked about these, so this is how people

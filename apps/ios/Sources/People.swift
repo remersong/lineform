@@ -56,6 +56,10 @@ struct InviteView: Decodable {
     let usable: Bool
     let alreadyIn: String?
     let connectUs: Bool?
+    let ageRating: Int?
+    let contains: [String]?
+    let blocked: String?
+    let privacy: AppPrivacy?
 }
 
 extension API {
@@ -105,12 +109,12 @@ extension API {
     func answerJoinRequest(_ r: JoinRequest, approve: Bool) async throws {
         let _: AnyCodable = try await send("POST", "/v1/apps/\(r.appId)/join-requests/\(r.id)", body: ["approve": approve])
     }
-    /// Joins with a typed code. → the app's name, and whether it only asked to join (the invite needs approval).
-    func joinWithCode(_ code: String) async throws -> (app: String, pending: Bool) {
-        struct View: Decodable { struct App: Decodable { let name: String }; let app: App }
+    /// Joins with a typed code. → the app's name, and whether it only asked to join (the invite needs approval); nil if they said no.
+    func joinWithCode(_ code: String) async throws -> (app: String, pending: Bool)? {
         struct Accepted: Decodable { let pending: Bool? }
         let clean = code.uppercased().filter { $0.isLetter || $0.isNumber }
-        let view: View = try await send("GET", "/v1/invites/code/\(clean)")
+        let view: InviteView = try await send("GET", "/v1/invites/code/\(clean)")
+        if view.usable, view.blocked == nil, view.alreadyIn == nil { guard await Ask.join(view) else { return nil } }
         let r: Accepted = try await send("POST", "/v1/invites/code/\(clean)/accept", body: [:])
         return (view.app.name, r.pending ?? false)
     }

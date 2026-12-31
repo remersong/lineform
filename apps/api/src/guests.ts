@@ -2,7 +2,7 @@
 // - /v1/apps/:appId/guest-links and /guests: for the app's owner and admins, on the app's page.
 // - /v1/guest/*: for the web shell's /g/<token> page. Nobody is signed in; the link and then the session say who's asking. Both are
 //   sent in the body, and only ever held by the shell: the app gets a 15-minute app token, like everyone else.
-import { appCsp, capabilitiesOf, hasGuests, type Manifest } from "@lineform/contracts";
+import { ageRatingOf, appCsp, capabilitiesOf, MIN_AGE, hasGuests, type Manifest } from "@lineform/contracts";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
@@ -104,6 +104,7 @@ guestLinkRoutes.post("/:appId/guest-links", async (c) => {
   const manifest = await manifestOf(DB, app.id, body.deploymentId ?? app.live_deployment_id);
   if (!manifest) throw body.deploymentId ? notFound("No such version") : conflict("This app has no live version yet");
   if (!hasGuests(manifest)) throw conflict(`Nothing in ${app.name} is open to guests yet. Its code says what they can see and change ("guests" in lineform.json)`);
+  if (forGrownUps(manifest, app.min_age)) throw conflict(`${app.name} is for people ${ageRatingOf(manifest, app.min_age)} and over, so it only opens with an account, where we know how old someone is`);
   const groups = manifest.sharing === "groups" || manifest.sharing === "spaces" || (typeof manifest.sharing === "object" && manifest.sharing.groups === "spaces");
   if (groups && !body.spaceId) throw invalid("Choose which group the link is for");
   // Being an admin of the app isn't enough: a link shows a group's things to others, so it takes someone in that group.
@@ -191,14 +192,16 @@ export const guestRoutes = new Hono<AppEnv>();
 
 type Link = {
   id: string; app_id: string; space_id: string | null; space_name: string | null; name: string; code_hash: string | null; draft: string | null;
-  app_name: string; icon: string | null; color: string | null; icon_design: string | null; dep_id: string; number: number; files_json: string; manifest: string | null;
+  app_name: string; icon: string | null; color: string | null; icon_design: string | null; dep_id: string; number: number; files_json: string; manifest: string | null; min_age: number | null;
 };
+
+const forGrownUps = (m: Manifest | null, floor: number | null) => (ageRatingOf(m, floor) ?? 0) > MIN_AGE;
 
 async function findLink(db: D1Database, token: string) {
   const link = token.startsWith(GUEST_LINK_PREFIX)
     ? await db
         .prepare(
-          `select l.id, l.app_id, l.space_id, s.name as space_name, l.name, l.code_hash, l.deployment_id as draft, a.name as app_name, a.icon, a.color, a.icon_design,
+          `select l.id, l.app_id, l.space_id, s.name as space_name, l.name, l.code_hash, l.deployment_id as draft, a.name as app_name, a.icon, a.color, a.icon_design, a.min_age,
              d.id as dep_id, d.number, d.files_json, d.manifest
            from guest_links l join apps a on a.id = l.app_id join deployments d on d.id = coalesce(l.deployment_id, a.live_deployment_id) and d.status = 'ready'
              left join spaces s on s.id = l.space_id
@@ -210,6 +213,8 @@ async function findLink(db: D1Database, token: string) {
   if (!link) throw notFound("This link doesn't work any more. Ask whoever sent it for a new one");
   const manifest = link.manifest ? (JSON.parse(link.manifest) as Manifest) : null;
   if (!hasGuests(manifest)) throw notFound(`${link.app_name} isn't open to guests right now`);
+  // Nobody asks a guest how old they are, so these need an account (ADR-052).
+  if (forGrownUps(manifest, link.min_age)) throw forbidden(`${link.app_name} is for people ${ageRatingOf(manifest, link.min_age)} and over, so you need a Lineform account to open it. Ask whoever sent this for an invite`);
   return { ...link, manifest, env: link.draft ? ("preview" as const) : ("prod" as const), door: manifest?.guests?.enter === "server" };
 }
 type Found = Awaited<ReturnType<typeof findLink>>;

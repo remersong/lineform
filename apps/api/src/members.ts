@@ -16,7 +16,8 @@ import { manifestFor, requireAppToken, type DataEnv } from "./data";
 import { cors } from "hono/cors";
 import type { AppEnv } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson } from "./errors";
-import { NAMELESS, SHARES_NAME } from "./person";
+import { NAME, NAMELESS, SHARES_NAME, SHOWS_NAME } from "./person";
+import { noteActivity } from "./privacy";
 
 const Role = z.enum(["admin", "member"]);
 
@@ -26,16 +27,17 @@ memberRoutes.use("/:appId/members/*", requireAccount);
 memberRoutes.use("/:appId/invites", requireAccount);
 memberRoutes.use("/:appId/invites/*", requireAccount);
 
-type MemberRow = { account_id: string; email: string; display_name: string | null; role: string; added_at: string };
-const toMember = (r: MemberRow) => ({ accountId: r.account_id, email: r.email, displayName: r.display_name, role: r.role, addedAt: r.added_at });
+type MemberRow = { account_id: string; name: string; known: number; role: string; added_at: string };
+// No emails, and names only of people who share theirs with the app or whom you know (ADR-053). Running an app doesn't say who uses it.
+const toMember = (r: MemberRow) => ({ accountId: r.account_id, name: r.known ? r.name : NAMELESS, role: r.role, addedAt: r.added_at });
 
-async function listMembers(db: D1Database, appId: string) {
+async function listMembers(db: D1Database, appId: string, me: string) {
   const { results } = await db
     .prepare(
-      `select m.account_id, a.email, a.display_name, m.role, m.added_at from app_members m join accounts a on a.id = m.account_id
-       where m.app_id = ? order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, m.added_at`,
+      `select m.account_id, ${NAME("a")} as name, ${SHOWS_NAME("m.app_id", "m.account_id", "?2")} as known, m.role, m.added_at from app_members m join accounts a on a.id = m.account_id
+       where m.app_id = ?1 order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, m.added_at`,
     )
-    .bind(appId)
+    .bind(appId, me)
     .all<MemberRow>();
   return results.map(toMember);
 }
@@ -43,7 +45,7 @@ async function listMembers(db: D1Database, appId: string) {
 memberRoutes.get("/:appId/members", async (c) => {
   const app = await appForMember(c.env.DB, c.req.param("appId"), c.get("account").id);
   requireAdmin(app);
-  return c.json({ members: await listMembers(c.env.DB, app.id) });
+  return c.json({ members: await listMembers(c.env.DB, app.id, c.get("account").id) });
 });
 
 // Inviting someone who already has an account. Otherwise, send them an invite link.
@@ -82,7 +84,7 @@ memberRoutes.post("/:appId/members", async (c) => {
     if (existing) throw new ApiError(409, "conflict", `They're already in this app (${existing.role})`);
   }
   await sendInvitation(c.env.DB, { appId: app.id, spaceId: space?.id, from: me, to: account.id, role, connectUs: body.connectUs !== false });
-  return c.json({ invited: true, ...(app.role !== "member" && { members: await listMembers(c.env.DB, app.id) }) }, 201); // the list has emails
+  return c.json({ invited: true, ...(app.role !== "member" && { members: await listMembers(c.env.DB, app.id, me) }) }, 201);
 });
 
 /** Invitations nobody has answered yet. */
@@ -100,7 +102,8 @@ memberRoutes.patch("/:appId/members/:accountId", async (c) => {
   if (!target) throw notFound("Not in this app");
   if (target.role === "owner") throw forbidden("The owner's role can't change");
   await c.env.DB.prepare("update app_members set role = ? where app_id = ? and account_id = ?").bind(role, app.id, c.req.param("accountId")).run();
-  return c.json({ members: await listMembers(c.env.DB, app.id) });
+  if (role !== target.role) await c.env.DB.batch(noteActivity(c.env.DB, app.id, c.get("account").id, role === "admin" ? "admin" : "not_admin"));
+  return c.json({ members: await listMembers(c.env.DB, app.id, c.get("account").id) });
 });
 
 // Admins remove people; anyone can remove themselves (leave). The owner can't be removed.
@@ -113,6 +116,7 @@ memberRoutes.delete("/:appId/members/:accountId", async (c) => {
   if (!target) throw notFound("Not in this app");
   if (target.role === "owner") throw forbidden("The owner can't leave or be removed. Delete the app instead.");
   await leaveApp(c.env, c.executionCtx, app.id, targetId);
+  if (targetId !== me) await c.env.DB.batch(noteActivity(c.env.DB, app.id, me, "removed"));
   return c.body(null, 204);
 });
 

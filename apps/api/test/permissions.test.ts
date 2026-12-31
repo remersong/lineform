@@ -27,9 +27,9 @@ describe("what apps get about you", () => {
     const j = await openOnly(joe, app);
     expect(await names(j)).toEqual(["Someone", "joe"]);
     expect(((await server(j, app, "members")) as Json[]).map((m) => m.name.split("-")[0]).sort()).toEqual(["Someone", "joe"]);
-    // Lineform's own screens still show who's in the app, marked so the name isn't passed on.
+    // Lineform's own screens don't say who they are either (ADR-053), until they do or the two know each other.
     const shell = (await call("GET", `/v1/apps/${app}/people`, { token: joe.token })).json.people as Json[];
-    expect(shell.find((p) => p.id === you.accountId)).toMatchObject({ name: "you", nameHidden: true });
+    expect(shell.find((p) => p.id === you.accountId)).toMatchObject({ name: "Someone", nameHidden: true, picture: null });
     expect(shell.find((p) => p.id === joe.accountId)).not.toHaveProperty("nameHidden");
 
     expect((await permit(you, app, { profile: true })).json.profile).toBe(true);

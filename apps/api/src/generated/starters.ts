@@ -4,7 +4,7 @@ import type { FileEntry, Manifest } from "@lineform/contracts";
 export const STARTERS: { slug: string; key: string; manifest: Manifest; files: FileEntry[] }[] = [
   {
     "slug": "good-dog",
-    "key": "starter-76c3bff2795c20a5",
+    "key": "starter-3ca6960168d90da5",
     "manifest": {
       "name": "Good Dog",
       "icon": "bone",
@@ -18,6 +18,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
           "access": "shared"
         }
       },
+      "contains": [],
       "card": {
         "data": {
           "dogs": {
@@ -64,7 +65,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
   },
   {
     "slug": "window-seat",
-    "key": "starter-115bd55a2282e1b9",
+    "key": "starter-377a3229cf5e94a3",
     "manifest": {
       "name": "Window Seat",
       "icon": "plane",
@@ -74,6 +75,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
           "access": "private"
         }
       },
+      "contains": [],
       "connects": [
         "api.adsbdb.com",
         "api.open-meteo.com"
@@ -117,7 +119,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
   },
   {
     "slug": "pedalboard",
-    "key": "starter-96e3209d8b34790f",
+    "key": "starter-ba9986428ef8e259",
     "manifest": {
       "name": "Pedalboard",
       "icon": "guitar",
@@ -130,6 +132,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
           "access": "private"
         }
       },
+      "contains": [],
       "card": {
         "data": {
           "pedals": {
@@ -174,7 +177,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
   },
   {
     "slug": "freezer",
-    "key": "starter-8a7547de149db4a9",
+    "key": "starter-6b691228c799370e",
     "manifest": {
       "name": "Freezer",
       "icon": "snowflake",
@@ -185,6 +188,7 @@ export const STARTERS: { slug: string; key: string; manifest: Manifest; files: F
           "edit": "anyone"
         }
       },
+      "contains": [],
       "card": {
         "data": {
           "items": {

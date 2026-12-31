@@ -5,10 +5,11 @@ import { api, type App, type Deployment } from "../api";
 import { buildDeployment } from "../build/client";
 import { useTicker } from "../build/ticker";
 import { downloadVersion } from "../code-transfer";
-import { AppIcon, buttonClass, CapabilityList, Notice, Page, Spinner, subtleButtonClass, Switch } from "../components";
+import { AgeLine, AppIcon, buttonClass, CapabilityList, Notice, Page, PrivacyLines, Spinner, subtleButtonClass, Switch } from "../components";
 import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { AppMap } from "./AppMap";
+import { Activity, CopyLinks, CopyUpdate } from "./Copies";
 import { DataViewer } from "./DataViewer";
 import { GuestLinks } from "./GuestLinks";
 import { People } from "./People";
@@ -115,6 +116,7 @@ export function Manage({ appId }: { appId: string }) {
     >
       <div className="space-y-10">
         {error && <Notice tone="error">{error}</Notice>}
+        <CopyUpdate app={app} onTaken={() => void reload()} onError={setError} />
         {app.takenDown && (
           <Notice tone="error">
             {NAME} took this app down for breaking the <a href="/terms" className="font-medium underline">terms</a>, so nobody can open it. You can still download a copy or delete it. If you think it's a mistake, write to the address in the terms.
@@ -213,6 +215,8 @@ export function Manage({ appId }: { appId: string }) {
 
         <People app={app} onError={setError} />
 
+        <CopyLinks app={app} onError={setError} />
+
         <GuestLinks app={app} deployments={deployments} onError={setError} />
 
         <Details app={app} onSaved={setApp} onError={setError} />
@@ -222,12 +226,18 @@ export function Manage({ appId }: { appId: string }) {
         <section className="space-y-3">
           <h2 className="text-sm font-medium text-muted">Data</h2>
           <p className="text-sm text-muted">
-            Download everything this app has saved, plus the code of the live version, as one file. It's yours.
+            Download the code of the live version and the data you can see in the app, as one file. Everyone in the app can download what they added themselves.
           </p>
           <a href={api.exportUrl(appId)} download className={subtleButtonClass}>
             <Download className="size-4" /> Download data
           </a>
           <DataViewer app={app} declared={deployments.find((d) => d.manifest)?.manifest?.collections} />
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-medium text-muted">What the people who run it did</h2>
+          <p className="text-sm text-muted">Everyone in the app can see this.</p>
+          <Activity key={app.liveDeploymentId} appId={app.id} />
         </section>
 
         <DangerZone app={app} onError={setError} />
@@ -282,6 +292,18 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
         </span>
         <Switch checked={app.onProfiles} label="Show on people's profiles" onChange={(on) => api.updateApp(app.id, { onProfiles: on }).then(onSaved, (err: Error) => onError(err.message))} />
       </label>
+      <div className="space-y-1 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
+        <p className="text-sm font-semibold">Age rating</p>
+        <AgeLine app={app} />
+        <p className="text-sm text-muted">
+          {app.raised ? (
+            <>If that's wrong, write to us at the address on the <a href="/terms" className="underline">Terms page</a>.</>
+          ) : (
+            <>It comes from what's in the app. Ask your AI to set <code>contains</code> in lineform.json to match, and save a new version.</>
+          )}
+        </p>
+      </div>
+      {app.privacy && <PrivacyLines lines={app.privacy.lines} title="What people are told before they join" />}
       <p className="text-xs text-muted">Design the icon in the {NAME} app on your iPhone: tap the app's icon in the library.</p>
     </section>
   );
@@ -437,7 +459,7 @@ function DangerZone({ app, onError }: { app: App; onError: (m: string) => void }
         <div className="space-y-3 rounded-2xl border border-red-200 p-4 dark:border-red-900">
           <p className="text-sm">
             This deletes <strong>{app.name}</strong>, every version and all of its data, for everyone. Download your data first if
-            you might want it. Type the app's name to confirm.
+            you might want it, and tell others in it to do the same. Type the app's name to confirm.
           </p>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full rounded-xl border border-line bg-transparent px-3 py-2" />
           <div className="flex gap-2">

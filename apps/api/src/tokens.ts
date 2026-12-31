@@ -6,6 +6,8 @@ import type { Role } from "./env";
 export const SESSION_PREFIX = "lf_ses_";
 export const PAT_PREFIX = "lf_pat_";
 export const INVITE_PREFIX = "lf_inv_";
+/** A link that gives someone their own copy of an app (copies.ts). */
+export const COPY_PREFIX = "lf_cpy_";
 /** Guests (ADR-047): the link someone was given, and the session it gave their browser. */
 export const GUEST_LINK_PREFIX = "lf_gln_";
 export const GUEST_SESSION_PREFIX = "lf_gst_";

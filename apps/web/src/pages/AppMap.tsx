@@ -43,7 +43,7 @@ export function AppMap({ app, deployments }: { app: App; deployments: Deployment
               </li>
             ))}
           </ul>
-          {collections.some(([, r]) => r.access === "private" || r.access === "sent") && <p className="mt-2 text-[13px] text-muted">That's who sees it in the app. Its owner and admins can see all of it under Data.</p>}
+          {collections.some(([, r]) => r.access === "private" || r.access === "sent") && <p className="mt-2 text-[13px] text-muted">You see only what the app shows you, even as its owner.</p>}
         </Row>
         <Row name="Used by">{people === null ? "…" : people === 1 ? "Just you" : `${people} people`}</Row>
         <Row name="Server">{server ? "Has code of its own that runs on our side" : "None. The app talks to its database directly"}</Row>

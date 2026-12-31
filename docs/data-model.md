@@ -183,6 +183,24 @@ alter table documents add column changed_by_guest text;  -- the guest who change
 ```
 Guests who left nothing are deleted once their visit runs out (daily).
 
+### Privacy (D1 migration 0026, ADR-053)
+An item is visible if today's rules allow it and the ones it was saved under did. Every query for documents applies both (`apps/api/src/data.ts`).
+```sql
+-- documents gains seen_by: who could see it when it was saved ('private', 'shared+server'…; '+server', '+guests'). Null for test data: today's rules only
+-- deployments gains asks_server_reads (0: from before serverReads, so a server counts as having asked for everything) and
+--   files_of: the version whose stored files this one uses, for copies. Files go only when no version uses them
+-- app_members gains agreed_deployment_id: the version whose privacy they said yes to (set on joining by a trigger)
+-- apps gains copied_from and copied_deployment_id
+create table copy_links (id text primary key, app_id text, token_hash text, created_by text, created_at text, expires_at text);
+create table app_activity (id integer primary key, app_id text, account_id text, kind text, detail text, at text); -- the last 200 per app
+```
+
+### Ages (D1 migration 0025, ADR-052)
+```sql
+-- accounts gains born ('YYYY-MM' while under 18, then 'adult'; null: not asked yet) and closed_for ('age': they said they're under 13, and the
+-- account is deleted 14 days after closed_at; null: a moderator closed it). apps gains min_age (16 or 18, when a moderator raised its rating).
+```
+
 ### Sign-in links (D1 migration 0024, ADR-049)
 ```sql
 create table sign_in_links (code text primary key, secret_hash text, label text, account_id text, refused integer, expires_at text); -- 15 minutes, used once

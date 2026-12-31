@@ -1,40 +1,23 @@
-# Privacy in shared apps
+# Privacy in apps
 
-Status: planned, not built (2026-12-26). It needs an ADR when it's built.
+Status: **built** (ADR-053, which has the decisions). This is what we can say to people, and what we can't.
 
-## The problem
-An app shows `private` items only to the person who added them, but the app's owner and admins can read them. The privacy page says so.
-People won't expect it.
+| | |
+|---|---|
+| Making someone an app | Give them their own copy (a link on the app's page). You aren't in it, can't see what they add, and aren't told they took it |
+| Making an app for friends or a team | You see what the app shows any member. Private items are only counted, and people are "Someone" until they share their name |
+| Changing an app later | Older items keep the rule they were saved under. If a version shows more, each person is asked before it opens |
+| The app's server | Reads others' private items only if lineform.json says `serverReads`, and people are told |
+| Getting out | Anyone can download what they added. Being removed works at once |
+| Looking over their shoulder | Everyone in an app can see what the people who run it did |
 
-What makes that possible today:
-- The data viewer, the data download and the `query_data` tool for AI show owners and admins everything.
-- Who can read an item is worked out from the live version's lineform.json each time. An update that changes a collection from `private` to
-  `shared` or `collect` shows everyone's old items straight away.
-- An app's server reads every item, and can print them to the log.
-
-## What to build
-1. **Owners don't see other people's private items.** The viewer, download and `query_data` give counts and sizes for `private` collections,
-   plus the owner's own items. The same goes for `sent` items the owner isn't part of. Each person can download their own (B6 in `docs/backends.md`).
-2. **Old items keep their privacy.** Each item remembers the access it was saved under. If an update opens a collection up, older items stay
-   as they were until their author agrees.
-3. **Servers ask first.** An app's server can read private items only in collections that lineform.json says it reads. We refuse the rest, so
-   nothing depends on spotting it in the code. Members see it in plain words.
-4. **Apps can choose owner access,** for a coach or a club organizer. `collect` already works this way. The join screen says "Sam can read
-   what you add here."
-5. **No emergency access** in the product. If we ever add one, it's logged and the person is told.
-
-Build 1 to 3 together: without 3, an owner can still read private items through the server.
-
-## What we can promise
-"Owners can't browse your private entries, and we'll tell you if an app changes who can see them." Not "owners can never see them": they
-control the code, and an update could copy what someone types somewhere the owner can read. Whoever runs Lineform can also reach the database.
-
-The privacy page changes when this ships, not before.
+## What we can't promise
+- The maker writes the code. An app that shares things, has a server or connects to other sites could pass on what someone types into it.
+  Only an app that can do none of those says "Only you can see what you add".
+- Whoever runs Lineform can reach the database, and moderators see a copy of what's reported.
+- A page can make the browser look up a site's name, which can carry a few characters (`docs/security.md`).
+- `collect` items are seen by the people who run the app. That's what it's for, and the join screen says so.
 
 ## Not doing
-End-to-end encryption by default. Servers couldn't use the data, losing an account would lose it, and the owner's code could still read
-what it decrypts. It could be an option later, for things like journals.
-
-## To decide
-- Backups: an owner's download would no longer hold everything in the app, and we tell people to download it before deleting their account.
-- Items already saved: treat them as private under today's rules, or tell people first.
+End-to-end encryption by default. Servers couldn't use the data, losing an account would lose it, and the app's code could still pass on what it
+decrypts. It could be an option later, for things like journals.

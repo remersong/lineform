@@ -2,6 +2,7 @@
   "name": "Last Time",
   "icon": "hourglass",
   "color": "#3fb68b",
+  "contains": [],
   "collections": {
     "things": {
       "access": "shared"

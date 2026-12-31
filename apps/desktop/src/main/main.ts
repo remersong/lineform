@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { appCsp, contentTypeFor, findConflictMarkers, SERVER_FILE } from "@lineform/contracts";
+import { appCsp, contentTypeFor, findConflictMarkers, SERVER_FILE, GUARD, withGuard } from "@lineform/contracts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from "electron";
 import {
   Api,
@@ -206,8 +206,10 @@ function servePreview(request: Request) {
   let path = decodeURIComponent(url.pathname.slice(1)) || "index.html";
   if (!preview.files[path] && !path.split("/").pop()!.includes(".")) path = "index.html"; // client-side routes
   const body = preview.files[path];
+  if (path === "_guard.js") return new Response(GUARD, { headers: { "Content-Type": "text/javascript" } });
   if (!body) return new Response("Not found", { status: 404 });
-  return new Response(body as Uint8Array<ArrayBuffer>, {
+  const page = path.endsWith(".html") && path !== "card.html" ? withGuard(new TextDecoder().decode(body), '<script src="/_guard.js"></script>') : null;
+  return new Response(page ?? (body as Uint8Array<ArrayBuffer>), {
     headers: {
       "Content-Type": contentTypeFor(path) ?? "application/octet-stream",
       // The same policy as a deployed app (docs/security.md). The library card carries its own, stricter one.

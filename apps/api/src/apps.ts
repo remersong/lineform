@@ -1,9 +1,11 @@
-import { capabilitiesOf, CARD_FILE, IconDesign } from "@lineform/contracts";
+import { capabilitiesOf, CARD_FILE, IconDesign, privacyOf, SERVER_FILE, widened } from "@lineform/contracts";
+import { versionRules, type RuleRow } from "./privacy";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv, Role } from "./env";
 import { forbidden, invalid, notFound, parseJson } from "./errors";
 import { requireAccount } from "./auth";
+import { standingWith } from "./ages";
 import { forgetFiles } from "./deployments";
 import { assertClean } from "./words";
 
@@ -26,15 +28,28 @@ type AppRow = {
   taken_down: string | null;
   live_number: number | null;
   live_manifest: string | null;
+  min_age: number | null;
+  born: string | null; // the caller's, for what they may open (ages.ts)
   owner_name: string | null; // the owning person's name, or null for an org
   live_note: string | null; // JSON { message, since } of the live version, when it has a message and isn't the first
+  live_server: number;
+  live_asks: number;
+  copied_from: string | null;
+  copied_deployment_id: string | null;
+  copy_update: string | null; // JSON of the live version of the app it was copied from, if that changed
   dev_build: string | null;
   pending: string | null; // JSON of the newest never-live deployment, if newer than every version that was live
 };
 
 type PendingDeployment = { id: string; number: number; status: string; message: string | null; createdVia: string; createdAt: string };
 
-const toApp = (r: AppRow) => ({
+/** For someone's own copy: a newer version from whoever it came from, and what it could do that this one can't. */
+function copyUpdate(r: AppRow) {
+  const { id, message, ...rules } = JSON.parse(r.copy_update!) as { id: string; message: string | null } & RuleRow;
+  return { deploymentId: id, message, changes: widened(versionRules({ manifest: r.live_manifest, asks: r.live_asks, has_server: r.live_server }), versionRules(rules)) };
+}
+
+export const toApp = (r: AppRow) => ({
   id: r.id,
   slug: r.slug,
   name: r.name,
@@ -43,7 +58,7 @@ const toApp = (r: AppRow) => ({
   // The icon maker's design (ADR-030), or null to draw icon + color.
   iconDesign: r.icon_design ? (JSON.parse(r.icon_design) as IconDesign) : null,
   // The live version has a library card (ADR-029): fetch its data from /v1/cards and its script from there too.
-  hasCard: r.has_card === 1,
+  hasCard: r.has_card === 1 && !standingWith(r, r.live_manifest).blocked,
   ownerType: r.owner_type,
   ownerId: r.owner_id,
   // Who made it, in words ("From Alex" for apps shared with you).
@@ -58,7 +73,13 @@ const toApp = (r: AppRow) => ({
   devBuild: ADMIN_ROLES.includes(r.role) && r.dev_build ? (JSON.parse(r.dev_build) as { build: number; updatedAt: string }) : null,
   // Only people who can change the app see unreleased versions (drives "new version ready").
   pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
+  // Who it's for (null: its maker hasn't said what's in it), why, and what keeps this person from opening it (ADR-052).
+  ...standingWith(r, r.live_manifest),
   createdAt: r.created_at,
+  // Who can see what people add to it (ADR-053).
+  privacy: r.live_manifest ? privacyOf(...(({ manifest, server }) => [manifest, server] as const)(versionRules({ manifest: r.live_manifest, asks: r.live_asks, has_server: r.live_server }))) : null,
+  // Your own copy of someone's app, and their newer version if there is one.
+  ...(r.role === "owner" && r.copied_deployment_id && { copy: { update: r.copy_update ? copyUpdate(r) : null } }),
   // Whether it may appear on people's profiles (ADR-036).
   onProfiles: !!r.on_profiles,
   role: r.role,
@@ -67,10 +88,16 @@ const toApp = (r: AppRow) => ({
 });
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
-  a.created_at, a.on_profiles, a.taken_down, m.role,
+  a.created_at, a.on_profiles, a.taken_down, a.min_age, m.role,
+  (select born from accounts where id = m.account_id) as born,
   (select coalesce(display_name, substr(email, 1, instr(email, '@') - 1)) from accounts where a.owner_type = 'account' and id = a.owner_id) as owner_name,
   (select number from deployments where id = a.live_deployment_id) as live_number,
   (select manifest from deployments where id = a.live_deployment_id) as live_manifest,
+  a.copied_from, a.copied_deployment_id,
+  coalesce((select asks_server_reads from deployments where id = a.live_deployment_id), 1) as live_asks,
+  exists(select 1 from deployments d, json_each(d.files_json) f where d.id = a.live_deployment_id and json_extract(f.value, '$.path') = '${SERVER_FILE}') as live_server,
+  (select json_object('id', d.id, 'message', d.message, 'manifest', d.manifest, 'asks', d.asks_server_reads, 'has_server', exists(select 1 from json_each(d.files_json) f where json_extract(f.value, '$.path') = '${SERVER_FILE}'))
+   from apps o join deployments d on d.id = o.live_deployment_id where o.id = a.copied_from and o.taken_down is null and d.id != a.copied_deployment_id) as copy_update,
   (select json_object('message', message, 'since', coalesce(first_live_at, created_at)) from deployments
    where id = a.live_deployment_id and number > 1 and message is not null and trim(message) != '') as live_note,
   exists(select 1 from deployments d, json_each(d.files_json) f where d.id = a.live_deployment_id and json_extract(f.value, '$.path') = '${CARD_FILE}') as has_card,
@@ -204,6 +231,6 @@ appRoutes.delete("/:appId", async (c) => {
   if (app.role !== "owner") throw forbidden("Only the owner can delete an app");
   const { results } = await c.env.DB.prepare("select id from deployments where app_id = ?").bind(app.id).all<{ id: string }>();
   await c.env.DB.prepare("delete from apps where id = ?").bind(app.id).run();
-  c.executionCtx.waitUntil(forgetFiles(c.env.FILES, results.map((r) => r.id)));
+  c.executionCtx.waitUntil(forgetFiles(c.env, results.map((r) => r.id)));
   return c.body(null, 204);
 });

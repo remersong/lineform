@@ -47,7 +47,7 @@ struct Friends: Decodable {
 
 /// Someone inviting you to an app (ADR-037), or if you have it, to share in it. `connectUs`: accepting can also start sharing.
 struct AppInvitation: Decodable, Identifiable {
-    let id: String; let app: ProfileApp; let space: String?; let role: String; let from: Person; let alreadyIn: Bool; let connectUs: Bool
+    let id: String; let app: ProfileApp; let space: String?; let role: String; let from: Person; let alreadyIn: Bool; let connectUs: Bool; let ageRating: Int?; let privacy: AppPrivacy?
 }
 struct SentInvitation: Decodable, Identifiable { let id: String; let app: ProfileApp; let space: String?; let to: Person }
 struct Invitations: Decodable { let incoming: [AppInvitation]; let outgoing: [SentInvitation] }
@@ -139,8 +139,11 @@ struct InvitationList: View {
             IconView(design: i.app.design, size: 48, depth: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(i.app.name).font(.hub(size: 16, weight: .semibold))
-                Text("\(i.from.name) \(i.alreadyIn ? "wants to share with you" : i.space.map { "invited you to \($0)" } ?? (i.role == "admin" ? "invited you to help run it" : "invited you"))")
+                Text("\(i.from.name) \(i.alreadyIn ? "wants to share with you" : i.space.map { "invited you to \($0)" } ?? (i.role == "admin" ? "invited you to help run it" : "invited you"))\((i.ageRating ?? 13) > 13 ? " · \(i.ageRating!)+" : "")")
                     .font(.hub(size: 14)).foregroundStyle(.secondary)
+                if !i.alreadyIn, let lines = i.privacy?.lines, !lines.isEmpty {
+                    Text(lines.joined(separator: "\n")).font(.hub(size: 13)).foregroundStyle(.secondary).padding(.top, 4)
+                }
                 if i.connectUs && !i.alreadyIn {
                     HStack {
                         Text("See each other's things in it").font(.hub(size: 14))
@@ -357,7 +360,7 @@ struct PeoplePage: View {
         let typed = code
         Task {
             do {
-                let r = try await session.api.joinWithCode(typed)
+                guard let r = try await session.api.joinWithCode(typed) else { return }
                 code = ""
                 codeResult = r.pending ? "You've asked to join \(r.app). It shows up in your library once someone lets you in." : "You joined \(r.app). It's in your library."
                 NativeUI.notification("success", in: nil)

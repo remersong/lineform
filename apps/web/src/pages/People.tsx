@@ -63,22 +63,23 @@ export function People({ app, onError }: { app: App; onError: (m: string) => voi
   return (
     <section className="space-y-4">
       <h2 className="text-sm font-medium text-muted">People</h2>
+      {members.some((m) => m.name === "Someone") && <p className="text-sm text-muted">“Someone” hasn't shared their name with {app.name}.</p>}
       <ul className="divide-y divide-line rounded-2xl border border-line">
         {members.map((m) => (
           <li key={m.accountId} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate">
-              {m.displayName ?? m.email}
-              {m.displayName && <span className="ml-2 text-sm text-muted">{m.email}</span>}
+              {m.name}
+              <span className="ml-2 text-sm text-muted">since {new Date(m.addedAt).toLocaleDateString()}</span>
             </span>
             {m.role === "owner" ? (
               <span className="text-sm text-muted">Owner</span>
             ) : (
               <>
-                <select aria-label={`Role for ${m.email}`} value={m.role} onChange={(e) => act(() => api.setRole(app.id, m.accountId, e.target.value as "admin" | "member"))} className={`${field} py-1 text-sm`}>
+                <select aria-label={`Role for ${m.name}`} value={m.role} onChange={(e) => act(() => api.setRole(app.id, m.accountId, e.target.value as "admin" | "member"))} className={`${field} py-1 text-sm`}>
                   <option value="member">Member</option>
                   <option value="admin">Admin</option>
                 </select>
-                <button aria-label={`Remove ${m.email}`} className={subtleButtonClass} onClick={() => window.confirm(`Remove ${m.email} from ${app.name}?`) && act(() => api.removeMember(app.id, m.accountId))}>
+                <button aria-label={`Remove ${m.name}`} className={subtleButtonClass} onClick={() => window.confirm(`Remove ${m.name} from ${app.name}?`) && act(() => api.removeMember(app.id, m.accountId))}>
                   <UserMinus className="size-4" />
                 </button>
               </>

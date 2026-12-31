@@ -2,12 +2,14 @@
   "name": "Ballot",
   "icon": "vote",
   "color": "#7c3aed",
+  "contains": [],
   "collections": {
     "polls": {
       "access": "shared"
     },
     "votes": {
-      "access": "private"
+      "access": "private",
+      "serverReads": true
     }
   },
   "card": {

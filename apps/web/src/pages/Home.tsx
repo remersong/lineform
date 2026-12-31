@@ -13,6 +13,7 @@ import { lastOpened, relativeTime } from "../versions";
 
 export function openedLabel(app: App) {
   const at = lastOpened()[app.id];
+  if (app.blocked) return `For people ${app.ageRating ?? 18} and over`;
   if (at) return `Opened ${relativeTime(new Date(at).toISOString())}`;
   if (app.role !== "owner" && app.ownerName) return `From ${app.ownerName}`;
   if (app.takenDown) return "Taken down";
@@ -179,7 +180,7 @@ function Activity() {
         out.push({ at: last, app, text: <><b>{app.name}</b> hit {errs.length} error{errs.length > 1 ? "s" : ""}</>, to: "/problems" });
       }
       for (const m of members[app.id] ?? []) {
-        if (m.role !== "owner" && m.accountId !== account.id) out.push({ at: m.addedAt, app, text: <><b>{m.displayName ?? m.email.split("@")[0]}</b> joined {app.name}</>, to: `/apps/${app.id}/manage` });
+        if (m.role !== "owner" && m.accountId !== account.id) out.push({ at: m.addedAt, app, text: <><b>{m.name}</b> joined {app.name}</>, to: `/apps/${app.id}/manage` });
       }
     }
     return out.filter((e) => Date.parse(e.at) > month).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
@@ -211,7 +212,7 @@ function People() {
       map.set(id, p);
     };
     for (const app of apps ? apps.owned.concat(apps.shared) : []) {
-      for (const m of members[app.id] ?? []) add(m.accountId, m.displayName ?? m.email.split("@")[0]!, app.name);
+      for (const m of members[app.id] ?? []) m.name !== "Someone" && add(m.accountId, m.name, app.name);
       if (app.role !== "owner" && app.ownerName) add(app.ownerId, app.ownerName, app.name);
     }
     return [...map.entries()].sort((a, b) => b[1].apps.length - a[1].apps.length).slice(0, 6);

@@ -3,6 +3,7 @@
   "icon": "sparkle",
   "color": "#c2410c",
   "sharing": "connections",
+  "contains": [],
   "collections": {
     "picks": {
       "access": "shared"

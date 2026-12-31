@@ -61,7 +61,7 @@ final class AppHost: ObservableObject {
         return cache.savedLibrary().first { $0.id == id && $0.liveDeploymentId != nil }
     }()
     private lazy var schemeHandler = SchemeHandler(cache: cache)
-    private var spare: WKWebView?
+    private var spare: AppWebView?
 
     /// Create the next app's web view ahead of time; the expensive part is the web content process starting.
     func prewarm() {
@@ -71,7 +71,7 @@ final class AppHost: ObservableObject {
         spare = view
     }
 
-    private func makeWebView() -> WKWebView {
+    private func makeWebView() -> AppWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(schemeHandler, forURLScheme: SchemeHandler.scheme)
         config.websiteDataStore = .default()
@@ -79,7 +79,7 @@ final class AppHost: ObservableObject {
         let reserve = "document.documentElement.style.setProperty('--lineform-capsule-width', '\(Int(AppCapsule.reservedWidth))px');" +
             "document.documentElement.style.setProperty('--lineform-capsule-height', '\(Int(AppCapsule.rowHeight))px');"
         config.userContentController.addUserScript(WKUserScript(source: reserve, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = AppWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .systemBackground
         view.scrollView.contentInsetAdjustmentBehavior = .never // apps lay out under the safe areas themselves
@@ -133,13 +133,19 @@ final class AppHost: ObservableObject {
 
     func open(_ app: AppSummary, session: Session, present: Bool = true, animated: Bool = true) async {
         openError = nil
-        noteOpened(app.id)
+        if app.blocked == nil { noteOpened(app.id) }
         if let existing = running[app.id] {
             existing.lastUsed = Date()
             // Reopening from the library: if a newer version went live since, start fresh on it (nobody is mid-task
             // here). A slow or failed check just reopens what's running.
-            if !existing.offline, let latest = try? await session.api.app(id: app.id, timeout: 2),
-               let live = latest.liveDeploymentNumber, live > existing.deploymentNumber {
+            let latest = existing.offline ? nil : try? await session.api.app(id: app.id, timeout: 2)
+            // Its age rating went up since it was opened.
+            if (latest ?? app).blocked != nil {
+                close(existing)
+                openError = app.closedForAge
+                return
+            }
+            if let latest, let live = latest.liveDeploymentNumber, live > existing.deploymentNumber {
                 log("updating \(app.slug) from version \(existing.deploymentNumber) to \(live)")
                 close(existing)
                 await open(latest, session: session)
@@ -164,7 +170,12 @@ final class AppHost: ObservableObject {
         var bridge: AppBridge?
         var offline = false
         do {
-            var launch = try await session.api.launch(appId: app.id)
+            var launch: LaunchResponse
+            do { launch = try await session.api.launch(appId: app.id) } catch let e as APIError where e.code == "privacy_changed" {
+                guard let changed = e.deploymentId, await Ask.wider(app: app, changes: e.details) else { return }
+                try await session.api.agree(appId: app.id, deploymentId: changed)
+                launch = try await session.api.launch(appId: app.id)
+            }
             // Asked once per app, before any of it runs. The new answer changes what the launch says about them.
             if launch.permissions.profile == nil, let share = await Ask.profile(app: app, me: session.me) {
                 try await session.api.setPermission("profile", share, appId: app.id)
@@ -180,6 +191,10 @@ final class AppHost: ObservableObject {
             return
         } catch let e as APIError where e.isOffline {
             // Offline: open the version saved on the phone. Without a token its data calls fail; the UI says so.
+            if app.blocked != nil {
+                openError = app.closedForAge
+                return
+            }
             guard let cached = cache.cached(appId: app.id) else {
                 openError = "You're offline and \(app.name) hasn't been opened on this phone yet."
                 return
@@ -203,6 +218,11 @@ final class AppHost: ObservableObject {
             guard let self, let runningApp else { return }
             await self.reload(runningApp, session: session)
         }
+        // It went live while they had it open, and it shows more: opening it again asks.
+        bridge?.onPrivacyChanged = { [weak self, weak runningApp] in
+            guard let self, let runningApp else { return }
+            if self.presented === runningApp { Task { await self.reload(runningApp, session: session) } } else { self.close(runningApp) }
+        }
         log("opened \(app.slug) (version \(runningApp.bridge?.deploymentNumber ?? 0)\(offline ? ", offline" : ""))")
     }
 
@@ -211,6 +231,7 @@ final class AppHost: ObservableObject {
     private func start(_ app: AppSummary, key: String, bridge: AppBridge?, offline: Bool, present: Bool = true) -> RunningApp {
         let view = spare ?? makeWebView()
         spare = nil
+        view.stay.host = key.lowercased() // URLs lowercase their host
         let runningApp = RunningApp(id: key, summary: app, webView: view, bridge: bridge, offline: offline)
         if let bridge {
             bridge.webView = view
@@ -312,7 +333,11 @@ final class AppHost: ObservableObject {
             // In a "connections" app the link also has you share with whoever sent it: say so, and let them turn it down.
             var connectUs = true
             let invite = try await session.api.invite(token: token)
-            if invite.connectUs == true, invite.usable {
+            // A link alone doesn't put them in. Someone too young gets the server's answer instead.
+            if invite.blocked == nil, invite.alreadyIn == nil, invite.usable {
+                guard await Ask.join(invite) else { return }
+            }
+            if invite.connectUs == true, invite.usable, invite.blocked == nil {
                 guard let choice = await NativeUI.askToConnect(with: invite.invitedBy, app: invite.app.name, alreadyIn: invite.alreadyIn != nil) else { return }
                 connectUs = choice
             }

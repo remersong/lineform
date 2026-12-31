@@ -20,6 +20,7 @@ import { appleRoutes } from "./apple";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
+import { copyLinkRoutes, copyRoutes } from "./copies";
 import { blockRoutes } from "./blocks";
 import { permissionRoutes } from "./permissions";
 import { appReportRoutes, moderationRoutes, profileReportRoutes, reportRoutes } from "./reports";
@@ -27,6 +28,7 @@ import { friendRoutes } from "./friends";
 import { invitationRoutes } from "./invitations";
 import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
+import { myAgeRoutes, tidyAges } from "./my-age";
 import { macRoutes } from "./mac-install";
 import { filmRoutes } from "./films";
 import { signInLinkRoutes } from "./sign-in-links";
@@ -56,6 +58,8 @@ app.route("/v1/blocks", blockRoutes);
 app.route("/v1/apps", appReportRoutes);
 app.route("/v1/apps", permissionRoutes);
 app.route("/v1/apps", guestLinkRoutes);
+app.route("/v1/apps", copyLinkRoutes);
+app.route("/v1/copies", copyRoutes);
 app.route("/v1/guest", guestRoutes);
 app.route("/v1/moderation", moderationRoutes);
 app.route("/v1/reports", reportRoutes);
@@ -77,6 +81,7 @@ app.route("/v1/errors", errorRoutes);
 app.route("/v1/exports", exportRoutes);
 app.route("/v1/services", serviceRoutes);
 
+app.route("/v1/me/age", myAgeRoutes);
 app.route("/v1/me", meRoutes);
 app.route("/v1/pictures", pictureRoutes);
 app.route("/v1/profiles", profileRoutes);
@@ -142,7 +147,7 @@ export default {
   // Every minute (wrangler.jsonc "triggers"): the apps' scheduled jobs.
   scheduled: (event, env, ctx) => {
     const at = new Date(event.scheduledTime);
-    if (at.getUTCHours() === 9 && at.getUTCMinutes() === 0) ctx.waitUntil(forgetGuests(env.DB));
+    if (at.getUTCHours() === 9 && at.getUTCMinutes() === 0) ctx.waitUntil(Promise.all([forgetGuests(env.DB), tidyAges(env, ctx)]));
     return runDueSchedules(env, ctx);
   },
 } satisfies ExportedHandler<McpEnv>;

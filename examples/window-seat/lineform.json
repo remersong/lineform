@@ -2,6 +2,7 @@
   "name": "Window Seat",
   "icon": "plane",
   "color": "#f0401e",
+  "contains": [],
   "collections": {
     "flights": { "access": "private" }
   },

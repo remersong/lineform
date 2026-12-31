@@ -1,7 +1,7 @@
 // Apps people have invited you to (ADR-037): on Home, Apps and People until you answer.
 import { useState } from "react";
 import { api, type AppInvitation } from "./api";
-import { Notice, Switch } from "./components";
+import { Notice, PrivacyLines, Switch } from "./components";
 import { AppIcon } from "./icon";
 import { Link } from "./router";
 import { useWorkspace } from "./shell";
@@ -50,6 +50,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
     void answer(accept, connectUs).finally(() => setBusy(false));
   };
   const what = i.alreadyIn ? "wants to share with you" : i.space ? `invited you to ${i.space}` : i.role === "admin" ? "invited you to help run it" : "invited you";
+  const older = i.ageRating !== null && i.ageRating > 13 ? ` · ${i.ageRating}+` : "";
   return (
     <li className="border-t border-line px-5 py-3.5 first:border-0">
       <div className="flex flex-wrap items-center gap-3">
@@ -57,7 +58,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
         <div className="min-w-0 flex-1 basis-40">
           <p className="truncate font-bold">{i.app.name}</p>
           <p className="text-[13px] text-muted">
-            <Link to={`/people/${i.from.id}`} className="font-semibold text-ink hover:underline">{i.from.name}</Link> {what}
+            <Link to={`/people/${i.from.id}`} className="font-semibold text-ink hover:underline">{i.from.name}</Link> {what}{older}
           </p>
         </div>
         <div className="flex items-center gap-1">
@@ -71,6 +72,7 @@ function Row({ invitation: i, accepted, answer }: { invitation: AppInvitation; a
           )}
         </div>
       </div>
+      {!accepted && !i.alreadyIn && <div className="mt-3"><PrivacyLines lines={i.privacy.lines} /></div>}
       {!accepted && i.connectUs && !i.alreadyIn && (
         <label className="mt-3 flex items-center gap-3 rounded-[14px] bg-surface px-3.5 py-2.5 text-[13.5px]">
           <span className="min-w-0 flex-1">See each other's things in {i.app.name}</span>

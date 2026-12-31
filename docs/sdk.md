@@ -21,6 +21,8 @@ CLAUDE.md          agent instructions for building on Lineform (shipped with the
   "name": "Turns",
   "icon": "repeat",              // a lucide icon name (an emoji works but shows as a monogram)
   "color": "#0d9488",
+  "contains": [],                // for the age rating (ADR-052): "medical", "mature" (16+), "alcohol", "sexual", "violence",
+                                 // "gambling", "dating" (18+). Left out: no rating, and closed to people under 18
   "collections": {
     "chores": { "access": "shared" },   // { name, at }: what needs doing and when
     "done": { "access": "shared" },     // one per chore per day: "dishes-2026-12-25"
@@ -80,6 +82,8 @@ Validated with Zod by the builder. `name` is at most 40 chars. Collection names 
 Each collection has either `access` (`private | shared | sent | collect | readonly`) or `on` (the collection its items
 belong to), and optionally `"edit": "anyone"` for `shared`, `sent` and `on` collections, or
 `"write": "server"` for any (see `data-model.md`).
+`"serverReads": true`, on a `private` or `sent` collection, lets the app's server read everyone's items there, not only the caller's. People are told
+before they join, and asked if a later version adds it (ADR-053). Nobody who runs an app sees others' `private` items either way.
 
 ## SDK: `@lineform/sdk`
 ```ts

@@ -14,6 +14,18 @@ The answers could change the design, so get them before building most of the lis
       If Apple refuses reminders for apps, make them a Lineform feature that people set up themselves
 - [ ] How does the index of all software (4.7.4) work when most apps are private to a few people?
 - [ ] Can people preview their own unpublished apps in the hub (2.5.2)?
+- [ ] Are our age ratings enough for 4.7.5 (ADR-052)?
+
+Book a 30-minute App Review appointment, or write, at developer.apple.com/contact. To send with the request:
+
+> Lineform (Apple ID 6854421306) is a hub for small HTML5 apps that people make and share, mostly with friends and family. We'd like to follow 4.7
+> correctly before submitting.
+> 1. 4.7.2: apps run in a WKWebView. With the person's permission, may they use these through our bridge: local notifications (reminders the person
+>    sets), location while the app is open, haptics, native dialogs and the share sheet? How do we ask for permission?
+> 2. 4.7.4: most apps are private to a few invited people. Should the index list only apps open to anyone, or private ones too? Where do we send it?
+> 3. 4.7.5: Lineform is 13+. Everyone gives a birth month at sign-up. Makers must say what's in an app, which rates it 13+, 16+ or 18+; our server
+>    keeps younger people out, and moderators can raise a rating. Is that enough, or do you also expect the Declared Age Range API?
+> 4. 2.5.2: may people preview their own unpublished app inside Lineform? For now our App Store build opens previews in Safari.
 
 ## Must do
 
@@ -26,9 +38,11 @@ The answers could change the design, so get them before building most of the lis
 ### Mini app rules
 - [x] Leave live previews out of the App Store build (2.5.2): they open in Safari there
 - [x] Ask for consent per app before sharing location or personal data (4.7.3): ADR-046
-- [ ] Give every app a universal link, name, description, maker and age rating (4.7.4, 4.7.5)
+- [x] Give every app an age rating people can see (4.7.5): ADR-052
+- [ ] Give every app a universal link and a description (4.7.4). It has a name and a maker
 - [ ] Build the index of apps and their metadata (4.7.4)
-- [ ] Restrict apps above the hub's age rating by verified or declared age (4.7.5)
+- [x] Restrict apps above the hub's age rating by verified or declared age (4.7.5): birth month, ADR-052
+- [ ] Use Apple's Declared Age Range on iOS 26. The account holder has to add the capability to the App ID and make a new profile first
 
 ### Accounts and safety
 - [x] Offer Sign in with Apple, or an equivalent private login, alongside Google (4.8): ADR-048
@@ -76,3 +90,23 @@ The answers could change the design, so get them before building most of the lis
 - [ ] Open that page from a QR code in the desktop app and web editor
 
 Never hide previews behind a remote switch during review. Concealing features can end the developer account.
+
+## Age rating answers
+For App Store Connect → App Information → Age Ratings. They describe Lineform itself and the apps open to everyone; apps above that are held back by
+age (4.7.5). Result: **13+**. Answer again when what Lineform does changes.
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental controls | No | A parent has nothing to set |
+| Age assurance | Yes | Everyone gives a birth month, and 16+ and 18+ apps are closed to younger people |
+| Unrestricted web access | No | Apps can open a link in Safari's view, but there's no address bar to type in |
+| User-generated content | Yes | People make apps and add things to them |
+| Social media | Yes | An app can be a feed for everyone in it, with likes and comments |
+| Social media disabled under 13 | No | Nobody under 13 can have an account, but Apple only counts apps that call its Declared Age Range |
+| Messaging and chat | Yes | Apps can have chats |
+| Shared location | Yes | An app can share a place with others, after asking |
+| Advertising | No | |
+| Profanity, horror, alcohol, mature themes, sexual content, medical, cartoon or realistic violence, weapons, simulated gambling | Infrequent at most | People write what's in apps; anything built around these is 16+ or 18+ |
+| Health or wellness topics; contests | Yes; infrequent | A habit tracker, or a score table among friends |
+| Dating, gambling, graphic content, loot boxes | None | Dating apps are 18+. The rest isn't allowed |
+| Override | 13+ or higher | The terms say 13 |

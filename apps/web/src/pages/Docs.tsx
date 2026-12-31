@@ -264,7 +264,7 @@ function Access() {
   type Mode = "private" | "shared" | "collect" | "readonly";
   const [mode, setMode] = useState<Mode>("shared");
   const ABOUT: Record<Mode, string> = {
-    private: "Each person's own: the app shows it to nobody else. The app's owner and admins can still find it in the app's saved data.",
+    private: "Each person's own: nobody else sees it, not even the app's owner. The app's server doesn't either, unless you ask for it with serverReads.",
     shared: "Everyone in the app sees everything; people change their own.",
     collect: "People add their own; only owners and admins see all of it. Forms and sign-ups.",
     readonly: "Owners and admins write it; everyone reads. A menu, a price list.",
@@ -319,7 +319,7 @@ function Access() {
       <List
         items={[
           <>In <C>readonly</C>, members can't write at all, so documents there come from owners and admins.</>,
-          <>An app's <A to="/docs/backend">server</A> acts as the app and can see everything, so it can count private votes or check rules. It's yours to keep honest.</>,
+          <>An app's <A to="/docs/backend">server</A> acts as the app. It sees everything people share, but other people's private things only if you add <C>{'"serverReads": true'}</C> to the collection, which people are told before they join.</>,
           <>Need finer rules ("only the person it's assigned to can tick it")? Write through the app's server, which checks before saving.</>,
         ]}
       />

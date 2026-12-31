@@ -15,8 +15,10 @@ import { Start } from "./pages/Start";
 import { Runner } from "./pages/Runner";
 import { People } from "./pages/PeoplePage";
 import { FriendLink, Profile } from "./pages/Profile";
+import { CopyApp } from "./pages/Copy";
 import { Requests } from "./pages/Requests";
 import { Drafts, Problems } from "./pages/Workbench";
+import { YourAge } from "./pages/YourAge";
 import { YourName } from "./pages/YourName";
 import { Mark, useWorkspace, Workspace, WorkspaceProvider } from "./shell";
 import { Link, match, navigate } from "./router";
@@ -44,6 +46,7 @@ export default function Site({ path, account, setAccount, loadAccount }: { path:
     );
   if (account === null) return <Login onSignedIn={loadAccount} />;
   if (!account.displayName?.trim()) return <YourName onSaved={setAccount} />;
+  if (account.ageGroup === null) return <YourAge onSaved={setAccount} onClosed={() => (navigate("/", { replace: true }), setAccount(null))} />;
 
   // Signed in: the address people came through isn't a page any more.
   if (path === "/signin") navigate("/", { replace: true });
@@ -80,6 +83,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
     );
   if ((m = match("/connect/:code", path))) return <Connect code={m.code!} account={account} />;
   if ((m = match("/invite/:token", path))) return <Invite by={{ token: m.token! }} />;
+  if ((m = match("/copy/:token", path))) return <CopyApp token={m.token!} />;
   if ((m = match("/join/:code", path))) return <Invite by={{ code: m.code! }} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;
   if ((m = match("/apps/:id/live", path)))

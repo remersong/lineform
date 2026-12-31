@@ -714,3 +714,43 @@ code. The limits stay (5 MB a file, 10 MB an app), so big models don't fit yet. 
 text only. On the iPhone these are WebKit's own features, not ones we add, so we don't expect 4.7.2 to cover them; App Review has the last word.
 Phone previews keep files too big for a database row in KV for a week. In the web editor's one-page preview, Chrome can't start a library's
 ready-made module worker; the saved app can.
+
+### ADR-052: Age ratings for apps, and asking people's age
+**Context.** Apple rates Lineform as a whole, but it hosts apps that anyone can write. Guideline 4.7.5 asks for a way to see which apps are above
+Lineform's own rating, and to keep younger people out by verified or declared age. The terms already said 13 and over, and nothing asked.
+**Decision.** *Lineform is 13+.* Everyone says which month they were born, once, after signing in. The screen gives no hint about which ages matter.
+Under 13, the account closes at once, the date isn't kept, and the account is deleted after 14 days. A grown-up's birth month isn't kept either,
+only that they're one. A wrong answer is fixed by writing to us, or trying again would be the way around it.
+*Apps are 13+, 16+ or 18+.* Makers don't pick an age. They list what's in the app (`contains` in lineform.json) and Lineform works it out, using
+Apple's levels at their "frequent" end. It's part of a version, like the code it describes. Some things aren't allowed at any age (the terms).
+*No answer means no rating.* People we know are under 18 can't open such an app unless it's theirs. Everyone else can, so apps from before keep working.
+*The API decides*, wherever an app opens or someone joins. Being too young counts for owners too, except in live previews of their own code.
+*Moderators can raise a rating* after a report, never lower what the maker said. *Guests* can't open 16+ or 18+ apps.
+**Consequences.** One more question for everyone. An older iPhone app doesn't ask, so there the server's message says to update. Declared age can be
+a lie; Apple accepts it. Next: Apple's Declared Age Range (iOS 26), where a parent's answer counts. It needs a capability only the Apple
+account holder can add. Makers aren't told that someone was too young. Laws about age checks in app stores differ by place, so ask a lawyer before
+a wide release.
+
+### ADR-053: Privacy the maker of an app can't get around
+**Context.** Whoever made an app could read everything saved in it, private items too, and saw everyone's email address. You couldn't make someone
+an app without being able to see their data, or make one for friends without seeing who they are. An update could also open up what people had saved
+as private, and an app could get data out past our security policy (WebRTC, or going to another page). None of that is good enough for a company.
+**Decision.**
+*Owners and admins see what the app shows them.* The data viewer, the download and `query_data` follow the app's own rules and only count the rest.
+`collect` is how an app says that the people who run it can see something.
+*Names, not emails.* People who run an app see a name if the person shares it with the app or they know each other, else "Someone". Never an email.
+*Items keep their rule.* An item is shown if today's rules allow it and the ones it was saved under did too (`documents.seen_by`). Changing the rules
+never opens up older items, and editing an item doesn't either.
+*Servers ask.* An app's server reads people's private and sent items only as the caller, unless the collection says `"serverReads": true`.
+*People agree to more.* Before joining, people see who can see what they add, in our words, worked out from lineform.json. When a new version shows more,
+sends it to more places or lets its server read more, it doesn't open until they've said yes. They can take their things and go instead.
+*Your own copy.* A link gives someone their own copy of an app: no data comes with it, its maker isn't in it and isn't told. Newer versions are
+offered, never pushed.
+*Leaving a page is closed off.* Pages of apps start with a guard script (`packages/contracts/src/guard.ts`) that takes away WebRTC, frames and link
+hints. On the web only our own site can load in the frame; on the iPhone the web view refuses to leave the app.
+*Everyone sees what was done.* New versions, downloads, role changes, removals and keys are listed for everyone in the app. Being removed works at once.
+**Consequences.** An app whose code can send something out can still pass on what its people type, so we only say "only you can see this" when an app
+has no way to do that (`privacyOf(...).sealed`). An owner's download no longer holds everything; each person downloads their own. Versions from before
+this with a server count as saying `serverReads`, so nothing breaks. A site's name can still be looked up by a page that tries to go there, which
+can carry a few characters; browsers give no way to stop it. Whoever runs Lineform can reach the database, and moderators see what's
+reported. Companies will also want workspaces, their own sign-in and contracts, which aren't built.

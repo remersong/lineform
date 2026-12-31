@@ -6,6 +6,10 @@ export const NAME = (t: string) => `coalesce(nullif(trim(${t}.display_name), '')
 export const SHARES_NAME = (app: string, account: string) =>
   `(exists (select 1 from app_permissions ap where ap.app_id = ${app} and ap.account_id = ${account} and ap.permission = 'profile' and ap.allowed = 1)
     or exists (select 1 from app_members om where om.app_id = ${app} and om.account_id = ${account} and om.role = 'owner'))`;
+/** SQL: whether `me` may be shown who this person is by Lineform's own screens (ADR-053): they share their name with this app, or the two know each other. */
+export const SHOWS_NAME = (app: string, account: string, me: string) =>
+  `(${account} = ${me} or ${SHARES_NAME(app, account)} or exists (select 1 from connections fr where fr.state = 'friends' and ((fr.a = ${me} and fr.b = ${account}) or (fr.b = ${me} and fr.a = ${account})))
+    or exists (select 1 from app_connections ac where ac.app_id = ${app} and ((ac.a = ${me} and ac.b = ${account}) or (ac.b = ${me} and ac.a = ${account}))))`;
 /** What apps see instead of the name of someone who doesn't share it with them. */
 export const NAMELESS = "Someone";
 export const nameSharedWith = async (db: D1Database, appId: string, accountId: string) =>

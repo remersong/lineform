@@ -2,6 +2,7 @@
   "name": "Good Dog",
   "icon": "bone",
   "color": "#e5262b",
+  "contains": [],
   "collections": {
     "dogs": { "access": "shared", "edit": "anyone" },
     "log": { "access": "shared" }

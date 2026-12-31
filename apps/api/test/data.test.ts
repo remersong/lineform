@@ -219,7 +219,7 @@ describe("runtime errors", () => {
 });
 
 describe("export", () => {
-  it("returns the live source and every prod document (never preview), admins only", async () => {
+  it("returns the live source and the prod documents this person sees (never preview), admins only", async () => {
     const fresh = await world();
     await add(fresh.alice.app, "notes", { text: "alice private" });
     await add(fresh.bob.app, "quotes", { total: 5 });
@@ -230,7 +230,8 @@ describe("export", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toMatch(/attachment; filename=".+-export\.json"/);
     expect(res.json.liveVersion.source["lineform.json"]).toContain("Data test");
-    expect(res.json.data.notes.map((d: { text: string }) => d.text)).toEqual(["alice private"]);
+    expect(res.json.data.notes).toBeUndefined(); // Alice's, and only counted (ADR-053)
+    expect(res.json.hidden).toEqual({ notes: 1 });
     expect(res.json.data.quotes[0].total).toBe(5);
     expect(res.json.data.board).toBeUndefined();
     expect((await call("GET", `/v1/apps/${fresh.app.id}/export`, { token: fresh.alice.token })).status).toBe(403);

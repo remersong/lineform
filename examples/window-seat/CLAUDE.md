@@ -44,6 +44,7 @@ The template is a small notes app that shows the pieces. Replace its screens, co
   "name": "Turns",           // up to 40 characters
   "icon": "repeat",          // a Lucide icon name
   "color": "#2563eb",
+  "contains": [],            // what's in it that isn't for everyone: see Age rating
   "sharing": "groups",       // who "shared" means: see People and sharing
   "collections": {            // every collection the app reads or writes must be here
     "chores": { "access": "shared", "edit": "anyone" },
@@ -51,12 +52,29 @@ The template is a small notes app that shows the pieces. Replace its screens, co
   }
 }
 ```
+**Age rating.** Always set `contains`, honestly, and check it again when the app changes. Lineform works out the rating from it and keeps younger
+people out. Without it, people under 18 can't open the app unless they own it.
+
+| In `contains` | When the app is about it or shows it often, not for a passing mention | Ages |
+|---|---|---|
+| nothing: `[]` | none of these | 13+, everyone on Lineform |
+| `"medical"` | medicine, treatment or diagnosis (tracking doses counts; a step counter doesn't) | 16+ |
+| `"mature"` | real crimes, war, trauma, or other upsetting subjects | 16+ |
+| `"alcohol"` | alcohol, tobacco or drugs | 18+ |
+| `"sexual"` | sexual content or nudity, not explicit | 18+ |
+| `"violence"` | realistic violence | 18+ |
+| `"gambling"` | betting without real money | 18+ |
+| `"dating"` | meeting people to date | 18+ |
+
+If people add their own content, go by what the app is for. Never build, at any age: pornography, betting with real money, selling drugs or
+weapons, gore meant to shock, or anything that encourages people to hurt themselves or others. Tell the person which rating their app got.
+
 Collection names: lowercase letters, digits and `_`, starting with a letter. Each says who sees its items, and Lineform
 checks it on every read and write:
 
 | | Who sees an item |
 |---|---|
-| `"access": "private"` | only the person who added it |
+| `"access": "private"` | only the person who added it. Not the owner, and not the app's server unless you add `"serverReads": true` |
 | `"access": "shared"` | everyone in the app (or their group, or their connections) |
 | `"access": "sent"` | the person who added it and the people they send it to |
 | `"access": "collect"` | the person who added it, and admins. For forms and sign-ups |
@@ -67,6 +85,12 @@ People change only what they added (admins can change anything `shared`, except 
 on a `shared`, `sent` or `on` collection lets anyone who sees an item change it, like ticking off someone else's chore.
 `"write": "server"` means only the app's server adds, changes and deletes items, for scores, votes or anything with rules. Not even the
 owner can from the app.
+**Privacy.** Before they join, people see who can see what they add, written by Lineform from this file. Keep things as private as the app allows:
+use `private` unless others need to see it. Each item keeps the rule it was saved under, so making a collection `shared` later never shows older
+items, and everyone is asked before they open that version. `"serverReads": true` on a `private` or `sent` collection lets the app's server read
+everyone's items, not just the caller's. Add it only if the app needs it, like counting secret votes, and tell the person why.
+For an app made for one other person, don't add them as a member: **Give someone their own copy** on the app's page makes a link to a copy of
+their own, which its maker isn't in.
 
 ## Data
 ```ts
@@ -256,7 +280,7 @@ Older apps may use `"together"`, `"spaces"`, `"circles"`, `"friends"`, `lineform
 
 ## Guests: a link that opens without an account
 For cleaners marking what's low, an RSVP, a menu. The owner makes the links on the app's page (**Guest links**), can give each a code, and turns
-them off there: don't build that. The app says what guests may do. Nothing, unless a collection has `"guests"`:
+them off there: don't build that. Apps rated 16+ or 18+ can't have them, since nobody knows a guest's age. The app says what guests may do. Nothing, unless a collection has `"guests"`:
 ```jsonc
 "items":   { "access": "shared", "guests": { "see": true, "change": ["low"] } },  // see all, change only `low`
 "rsvps":   { "access": "collect", "guests": { "add": true } },                     // send one in; they see and change only their own
@@ -317,8 +341,9 @@ From the app: `const res = await lineform.server.fetch("/chores/dishes/done", { 
   `approve(id)`/`decline(id)`; `ctx.people.connect(a, b)` (Lineform tells them both), `ctx.people.connections(id)`
   and `ctx.people.blocked(id)` (who to keep apart from someone; don't tell them). People only join through invites they
   accept, and it all shows in Lineform's own People pages.
-- `ctx.data` has `get`, `query`, `count`, `aggregate`, `insert`, `set`, `update`, `increment`, `remove`, `batch`. It acts as the app: it sees and can
-  change every document in the app, whatever the access mode, so check `ctx.user` before doing things for someone.
+- `ctx.data` has `get`, `query`, `count`, `aggregate`, `insert`, `set`, `update`, `increment`, `remove`, `batch`. It acts as the app: it sees
+  what's shared, and in `private` and `sent` collections only what the caller can see, unless the collection has `"serverReads": true` (without it,
+  scheduled jobs and webhooks find nothing there). Check `ctx.user` before doing things for someone.
   When returning documents to someone, read with `ctx.data.as(ctx.user.id)` (`get`, `query`, `count`): only what they
   may see. Writes also take `{ on: id }` and `{ to: [ids] }`. Pass `{ as: ctx.user.id }` to `insert`/`set` so the document belongs to that person; otherwise it belongs to the
   app's owner. Collections must still be declared in lineform.json.

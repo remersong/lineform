@@ -2,6 +2,7 @@
   "name": "Nudge",
   "icon": "hand",
   "color": "#f43f5e",
+  "contains": [],
   "collections": {
     "nudges": {
       "access": "shared"
