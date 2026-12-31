@@ -15,6 +15,15 @@ describe("setting up an AI tool", () => {
     expect(text.indexOf("https://api.test/start/paste")).toBeLessThan(text.indexOf("node --version"));
   });
 
+  it("shows OpenAI's token, only when there is one, and nothing else", async () => {
+    const { authorizeRoutes } = await import("../src/mcp");
+    const get = (env: object) => authorizeRoutes.request("/.well-known/openai-apps-challenge", {}, env);
+    expect((await get({})).status).toBe(404);
+    const res = await get({ OPENAI_CHALLENGE: "abc-123\n" });
+    expect(res.headers.get("Content-Type")).toContain("text/plain");
+    expect(await res.text()).toBe("abc-123");
+  });
+
   it("gives a new app the icon its maker chose, once, and never the template's", async () => {
     const me = await signIn();
     const app = (await call("POST", "/v1/apps", { token: me.token, body: { name: "Turns" } })).json;

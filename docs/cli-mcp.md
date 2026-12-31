@@ -89,8 +89,10 @@ with a Client ID Metadata Document (needs `global_fetch_strictly_public`), other
 Builds happen in the person's browser (ADR-017), on the app's page or the walkthrough. Both build new versions as they arrive, also from
 a background tab, and save the errors for `check_build`.
 
-Codex and Claude chat both use this (ADR-056). Every tool says whether it only reads, adds a draft or goes live (`READS`, `ADDS` and `GOES_LIVE` in `mcp.ts`), which
+Codex and Claude chat both use this (ADR-056). Every tool says whether it only reads, adds a draft or changes something others see (`READS`, `ADDS` and `CHANGES` in `mcp.ts`), which
 some AIs use to decide when to ask the person. Give a new tool one of them.
+
+The plugin for OpenAI's directory is this server with a listing around it: `docs/plugin.md`.
 
 ### Resource, prompt and instructions
 - Resource `lineform://docs/sdk`: the guide (`templates/react/CLAUDE.md`).

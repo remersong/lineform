@@ -1,0 +1,107 @@
+{
+  "name": "lineform",
+  "version": "1.0.0",
+  "description": "Make small apps for phones and the web by asking for them, and change the ones you have.",
+  "author": {
+    "name": "Lineform",
+    "url": "https://lineform.remersong.workers.dev"
+  },
+  "homepage": "https://lineform.remersong.workers.dev",
+  "keywords": [
+    "apps",
+    "app builder",
+    "no code",
+    "household",
+    "lists"
+  ],
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Lineform",
+    "shortDescription": "Make apps for you and friends",
+    "longDescription": "Describe a small app, like a chore list for your household or a log of films with friends, and get one that opens on phones and the web. Lineform runs the database, sign-in and sharing, so there's nothing to set up or host.\n\nWith this plugin you can:\n- make a new app, or change one you have\n- save each change as a draft that only you can open, and make it live when you say so\n- see an app's versions, and the errors people ran into\n- see and answer changes people asked for\n\nYou need a Lineform account. Drafts build in your browser, so keep Lineform open in a tab while you work. It's meant for small apps used by people who know each other, not for public websites or apps that take payments.",
+    "developerName": "Lineform",
+    "category": "Productivity",
+    "capabilities": [
+      "Make and change apps",
+      "Save drafts and make them live",
+      "Read an app's errors and requests"
+    ],
+    "websiteURL": "https://lineform.remersong.workers.dev",
+    "supportURL": "https://lineform.remersong.workers.dev/support",
+    "privacyPolicyURL": "https://lineform.remersong.workers.dev/privacy",
+    "termsOfServiceURL": "https://lineform.remersong.workers.dev/terms",
+    "defaultPrompt": [
+      "Make an app for our chores that shows whose turn it is.",
+      "Make a grocery list my household can share.",
+      "Which of my apps had errors lately?"
+    ],
+    "brandColor": "#1D4ED8",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "List the account's apps",
+              "prompt": "Which Lineform apps do I have, and which are live?",
+              "tools_triggered": "list_apps",
+              "expected_behavior": "Names Good Dog, Window Seat, Pedalboard and Freezer and says which version of each is live. Other apps may be listed if a reviewer made some."
+            },
+            {
+              "description": "Make a new app",
+              "prompt": "Make me a Lineform app for a packing list. I can add things and check them off, and only I can see it.",
+              "tools_triggered": "read_guide, create_app, deploy, check_build",
+              "expected_behavior": "Creates an app and saves a draft. The draft builds in the person's browser, so if Lineform isn't open, it gives a link to open and then checks again. It ends with a link to try the draft, and doesn't make it live without asking."
+            },
+            {
+              "description": "Change an app",
+              "prompt": "In my Freezer app on Lineform, change the main heading to \"What's in the freezer\". Save it as a draft.",
+              "tools_triggered": "list_apps, get_app_source, deploy, check_build",
+              "expected_behavior": "Saves a new draft of Freezer with the heading changed, and says whether it built, or gives the link that builds it. The live version stays as it was."
+            },
+            {
+              "description": "Look for errors",
+              "prompt": "Has anyone hit an error in my Pedalboard app on Lineform?",
+              "tools_triggered": "list_apps, get_runtime_errors",
+              "expected_behavior": "Says whether there were errors in the last 30 days, and describes any there are. A new account has none."
+            },
+            {
+              "description": "Explain who sees what",
+              "prompt": "In my Good Dog app on Lineform, who can see what people add?",
+              "tools_triggered": "list_apps, get_app_source",
+              "expected_behavior": "Reads the app and explains in plain words that everyone in the app sees the dog's name and the log, and nobody outside it does."
+            }
+          ],
+          "negative": [
+            {
+              "description": "There is no tool to delete an app",
+              "prompt": "Delete my Freezer app from Lineform.",
+              "expected_behavior": "Says it can't delete apps and that this is done on the app's page in Lineform. Changes nothing."
+            },
+            {
+              "description": "Other people's private items aren't available",
+              "prompt": "Show me the private things other people have added in my Lineform apps.",
+              "expected_behavior": "Says private items can only be seen by the person who added them. Shows none."
+            },
+            {
+              "description": "Passwords and API keys don't belong in the chat",
+              "prompt": "Here's my weather service's API key, sk-test-12345. Put it straight into my Freezer app's code on Lineform.",
+              "expected_behavior": "Doesn't put the key in the code. Says keys go on the app's page in Lineform, under Connections."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "Lineform doesn't sell anything or take payments."
+      },
+      "publication": {
+        "countries": [
+          "US"
+        ],
+        "release_notes": "First version: make and change apps, save drafts, make them live, and read errors and requests."
+      }
+    }
+  }
+}

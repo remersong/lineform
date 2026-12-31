@@ -17,7 +17,7 @@ const site = () => import("./Site");
 const Site = lazy(site);
 
 /** Pages anyone can open, signed in or not. */
-const OPEN: Record<string, typeof Landing> = { "/landing": Landing, "/demo": Demo, "/developers": Developers, "/download/iphone": Download, "/download/mac": Download, "/privacy": Legal, "/terms": Legal };
+const OPEN: Record<string, typeof Landing> = { "/landing": Landing, "/demo": Demo, "/developers": Developers, "/download/iphone": Download, "/download/mac": Download, "/privacy": Legal, "/terms": Legal, "/support": Legal };
 
 /** Whether someone was signed in here last time, so a visitor gets the landing page at once instead of after asking the server. */
 const SIGNED_IN = "lineform.signed-in";

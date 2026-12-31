@@ -1,7 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { ageGroup } from "./ages";
+import { ADULT, ageGroup } from "./ages";
 import type { Account, AppEnv, Env } from "./env";
 import { ApiError, forbidden, notFound, parseJson, unauthorized } from "./errors";
 import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
@@ -123,10 +123,10 @@ export async function accountForIdentity(env: Pick<Env, "DB" | "STARTERS">, colu
 
 export const authRoutes = new Hono<AppEnv>();
 
-/** The one account App Review signs in to (ADR-048). Nobody can own a .invalid address, so it can't be anyone else's. */
+/** The one account reviewers sign in to: Apple's (ADR-048) and OpenAI's (ADR-057). Nobody can own a .invalid address, so it can't be anyone else's. */
 export const REVIEW_EMAIL = "app-review@lineform.invalid";
 /** Off unless there's a password, and a short one doesn't count. */
-const reviewPassword = (env: AppEnv["Bindings"]) => (env.REVIEW_PASSWORD && env.REVIEW_PASSWORD.length >= 16 ? env.REVIEW_PASSWORD : null);
+export const reviewPassword = (env: { REVIEW_PASSWORD?: string }) => (env.REVIEW_PASSWORD && env.REVIEW_PASSWORD.length >= 16 ? env.REVIEW_PASSWORD : null);
 
 // Which sign-in methods this deployment offers (the shell shows the matching buttons).
 authRoutes.get("/methods", (c) => c.json({ dev: c.env.DEV_AUTH === "1", google: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET), apple: true, review: !!reviewPassword(c.env) }));
@@ -156,17 +156,22 @@ authRoutes.post("/dev-login", async (c) => {
   return c.json({ accountId, token: session.token, expiresAt: session.expires });
 });
 
-// App Review needs a way in without a Google or Apple account of ours.
+// Reviewers need a way in without a Google or Apple account of ours. On the web it's only offered where an AI connects (/authorize).
 authRoutes.post("/review-login", async (c) => {
   const password = reviewPassword(c.env);
   if (!password) throw notFound();
   if (rateLimited(`review-login:${c.req.header("CF-Connecting-IP") ?? ""}`, 10)) throw new ApiError(429, "rate_limited", "Too many tries. Wait a minute.");
-  const body = await parseJson(c.req.raw, z.object({ username: z.string().max(200), password: z.string().max(200) }));
+  const body = await parseJson(c.req.raw, z.object({ username: z.string().max(200), password: z.string().max(200), surface: z.enum(["web", "ios"]).default("ios") }));
   // Hashes, so how long the comparison takes says nothing about the password.
   const right = (await hashToken(body.password.trim())) === (await hashToken(password));
   if (!right || body.username.trim().toLowerCase() !== REVIEW_EMAIL) throw unauthorized("That username or password isn't right");
   const accountId = await findOrCreateAccount(c.env, REVIEW_EMAIL, "App Review");
-  const session = await createSession(c.env.DB, accountId, "ios");
+  const session = await createSession(c.env.DB, accountId, body.surface);
+  if (body.surface === "web") {
+    // It's nobody's account, and OpenAI turns down plugins that need more steps after signing in. So it isn't asked its age.
+    await c.env.DB.prepare("update accounts set born = ? where id = ? and born is null").bind(ADULT, accountId).run();
+    setCookie(c, SESSION_COOKIE, session.token, { httpOnly: true, secure: true, sameSite: "Lax", path: "/", expires: new Date(session.expires) });
+  }
   return c.json({ accountId, token: session.token, expiresAt: session.expires });
 });
 

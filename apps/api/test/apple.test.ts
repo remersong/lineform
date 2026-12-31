@@ -1,3 +1,4 @@
+import { SELF } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { hashToken } from "../src/tokens";
 import { call, signIn } from "./helpers";
@@ -72,6 +73,16 @@ describe("App Review's sign-in", () => {
     const ok = await call("POST", "/v1/auth/review-login", { body: { username: USERNAME, password: PASSWORD } });
     expect(ok.status).toBe(200);
     expect((await call("GET", "/v1/me", { token: ok.json.token })).json).toMatchObject({ email: USERNAME, displayName: "App Review" });
+  });
+
+  it("works on the page where an AI connects, with a cookie", async () => {
+    const page = await (await SELF.fetch("https://api.test/authorize?client_id=x")).text();
+    expect(page).toContain("Reviewer sign-in");
+    const login = (body: object) => SELF.fetch("https://api.test/v1/auth/review-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: USERNAME, password: PASSWORD, ...body }) });
+    expect((await login({ surface: "web" })).headers.get("Set-Cookie")).toMatch(/HttpOnly/);
+    expect((await login({})).headers.get("Set-Cookie")).toBeNull();
+    const { token } = await (await login({ surface: "web" })).json<{ token: string }>();
+    expect((await call("GET", "/v1/me", { token })).json.ageGroup).not.toBeNull(); // no questions before they can start
   });
 
   it("slows down guessing", async () => {

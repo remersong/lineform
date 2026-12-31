@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "lineform": {
+      "url": "https://lineform.remersong.workers.dev/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://lineform.remersong.workers.dev/authorize",
+            "tokenUrl": "https://lineform.remersong.workers.dev/oauth/token",
+            "registrationUrl": "https://lineform.remersong.workers.dev/oauth/register",
+            "baseScopes": [
+              "apps"
+            ],
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

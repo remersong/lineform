@@ -50,6 +50,7 @@
 | 049 | Signing in an AI that works on another computer, from a link the person opens in their own browser. Grok in the walkthrough | Accepted (2026-12-30) |
 | 051 | Apps can use WebAssembly, background workers, audio and video, and carry the files libraries need. `eval` stays blocked. Changes "the security rules don't change" in ADR-042 | Accepted (2026-12-30) |
 | 056 | Codex uses the connector, not the terminal. The helper stays for Claude Code, and in Codex for people who want it. An AI that can't run commands sends the person somewhere that works. Changes how ADR-040 sets up Codex | Accepted (2026-12-31) |
+| 057 | A plugin in OpenAI's directory, so Codex and ChatGPT connect with one button. Its reviewers use App Review's account, on the web too | Accepted (2026-12-31) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -778,3 +779,14 @@ which add a draft and which go live (MCP annotations).
 `/start` lists what works there first.
 **Consequences.** Adding the connector is a few steps in Codex's settings, done by hand. There's no link that does it. A plugin in OpenAI's directory would
 make it one button, and needs its review. Through the connector Codex can't see the app, so how it looks depends more on the person saying what's wrong.
+
+### ADR-057: A plugin in OpenAI's directory
+**Context.** Adding the connector by hand (ADR-056) takes several steps in Codex's settings. ChatGPT and Codex share a directory of plugins that install
+with a button, and a link can open a chat that offers to install one.
+**Decision.** *A listing around the same server.* `plugins/openai` has the name, texts, icons and review cases. It has no code or skills of its own, so there's
+nothing to keep in step: what the tools do is in `mcp.ts`.
+*Reviewers use App Review's account* (ADR-048), now on the page where an AI connects too. There it isn't asked its age, because OpenAI turns down plugins that need
+more steps after signing in.
+*Submitting is ours to do by hand.* It needs someone's identity checked and their agreement to OpenAI's terms. `docs/plugin.md` has the steps.
+**Consequences.** Anyone can find Lineform and sign up. OpenAI rescans our tools daily, and holds back changed ones until they pass, so old inputs have to keep
+working. Moving to our own domain means everyone who connected signs in again.

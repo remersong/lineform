@@ -1,4 +1,4 @@
-// /privacy and /terms, open to anyone. They describe what the code does: when that changes (what's stored, who can see it, who it's
+// /privacy, /terms and /support, open to anyone. They describe what the code does: when that changes (what's stored, who can see it, who it's
 // sent to), change them too.
 import type { ReactNode } from "react";
 import { NAME } from "../brand";
@@ -64,26 +64,44 @@ const TERMS: [string, ReactNode][] = [
   ["Leaving", <p>You can delete your account at any time from your Account page.</p>],
 ];
 
+const SUPPORT: [string, ReactNode][] = [
+  ["An AI says it can't use the terminal or the network", <p>Start again from <a href="/start" className="font-semibold underline decoration-2 underline-offset-4">Make an app</a> and pick the AI you're using. If you're in a normal chat, or on a phone, use copy and paste.</p>],
+  ["A version is waiting to build", <p>Apps build in your browser. Sign in to {NAME}, open the app's page and keep it open for a minute, then tell your AI to check again.</p>],
+  ["An app shows an error, or a blank page", <p>Tell your AI what you see and ask it to look at the app's errors. If an update broke it, you can go back to an earlier version on the app's page.</p>],
+  ["Disconnect an AI", <p>On your Account page, under Connected. It works right away. Your apps stay.</p>],
+  ["Report an app or a person", <p>Use the app's menu, or the app's people screen. We look at every report, the most serious first.</p>],
+  ["Delete your account", <p>On your Account page. It deletes your apps for everyone in them, and can't be undone.</p>],
+];
+
+const PAGES: Record<string, { title: string; sections: [string, ReactNode][] }> = {
+  "/privacy": { title: "Privacy", sections: PRIVACY },
+  "/terms": { title: "Terms", sections: TERMS },
+  "/support": { title: "Support", sections: SUPPORT },
+};
+
 export default function Legal() {
-  const privacy = location.pathname === "/privacy";
+  const page = PAGES[location.pathname] ?? PAGES["/terms"]!;
+  const support = page.sections === SUPPORT;
   const link = "font-semibold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#1d4ed8]";
   return (
     <main className="h-full overflow-y-auto bg-white text-[18px] leading-[1.6] text-[#17181b] [color-scheme:light]">
       <div className="mx-auto max-w-[680px] px-5 pt-12 pb-20 sm:px-8 lg:pt-20">
         <a href="/" className={link}>{NAME}</a>
-        <h1 className="mt-10 text-[clamp(38px,6vw,60px)] leading-[1.05] font-semibold tracking-[-0.04em]">{privacy ? "Privacy" : "Terms"}</h1>
-        <p className="mt-3 text-black/60">{UPDATED}</p>
-        {(privacy ? PRIVACY : TERMS).map(([title, body]) => (
+        <h1 className="mt-10 text-[clamp(38px,6vw,60px)] leading-[1.05] font-semibold tracking-[-0.04em]">{page.title}</h1>
+        {support ? <p className="mt-3 text-pretty">Write to <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a> about anything. Say which app it's about and what you saw. These come up most:</p> : <p className="mt-3 text-black/60">{UPDATED}</p>}
+        {page.sections.map(([title, body]) => (
           <section key={title} className="mt-10 space-y-3 text-pretty">
             <h2 className="text-[22px] font-semibold">{title}</h2>
             {body}
           </section>
         ))}
-        <section className="mt-10 space-y-3">
-          <h2 className="text-[22px] font-semibold">Contact</h2>
-          <p>Email <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a>.</p>
-        </section>
-        <p className="mt-14">{privacy ? <a href="/terms" className={link}>Terms</a> : <a href="/privacy" className={link}>Privacy</a>}</p>
+        {!support && (
+          <section className="mt-10 space-y-3">
+            <h2 className="text-[22px] font-semibold">Contact</h2>
+            <p>Email <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a>.</p>
+          </section>
+        )}
+        <p className="mt-14 flex gap-5">{Object.entries(PAGES).filter(([, p]) => p !== page).map(([to, p]) => <a key={to} href={to} className={link}>{p.title}</a>)}</p>
       </div>
     </main>
   );

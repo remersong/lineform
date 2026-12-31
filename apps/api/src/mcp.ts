@@ -11,12 +11,12 @@ import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { LOCK_FILE, sourceAdvice, type Manifest } from "@lineform/contracts";
 import { z } from "zod";
-import { SESSION_COOKIE } from "./auth";
+import { reviewPassword, SESSION_COOKIE } from "./auth";
 import type { AppEnv, Env } from "./env";
 import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
-export type McpEnv = Env & { OAUTH_KV: KVNamespace; OAUTH_PROVIDER: OAuthHelpers };
+export type McpEnv = Env & { OAUTH_KV: KVNamespace; OAUTH_PROVIDER: OAuthHelpers; /** OpenAI's proof that this site is ours (docs/plugin.md). */ OPENAI_CHALLENGE?: string };
 type Props = { accountId: string; token: string; origin: string };
 
 // --- Calling our own API as the connected person ---
@@ -90,7 +90,8 @@ const pageLink = (appId: string) => `${(getMcpAuthContext()?.props as Props).ori
 // them, so they don't need a yes. Going live does.
 const READS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const ADDS = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const GOES_LIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+/** Changes something other people see or wrote. */
+const CHANGES = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 function createServer() {
   const server = new McpServer(
@@ -265,7 +266,7 @@ function createServer() {
   server.registerTool(
     "promote",
     {
-      annotations: GOES_LIVE,
+      annotations: CHANGES,
       description: "Make a built version live for everyone using the app. Ask the person first, and tell them who will be able to see what people add.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive() }),
     },
@@ -331,7 +332,7 @@ function createServer() {
   server.registerTool(
     "resolve_request",
     {
-      annotations: ADDS,
+      annotations: CHANGES,
       description: "Mark a request done (it's built and live) or dismissed (not doing it). Only after the person agreed.",
       inputSchema: z.object({ appId: z.string(), requestId: z.string(), status: z.enum(["done", "dismissed", "open"]) }),
     },
@@ -388,6 +389,9 @@ async function signedInAccount(db: D1Database, session: string | undefined) {
     .first<{ id: string; email: string }>();
 }
 
+// OpenAI checks this before it lists the plugin. It must be the token and nothing else.
+authorizeRoutes.get("/.well-known/openai-apps-challenge", (c) => (c.env.OPENAI_CHALLENGE ? c.text(c.env.OPENAI_CHALLENGE.trim()) : c.text("Not found", 404)));
+
 authorizeRoutes.get("/authorize", async (c) => {
   const oauth = c.env.OAUTH_PROVIDER;
   const account = await signedInAccount(c.env.DB, getCookie(c, SESSION_COOKIE));
@@ -399,7 +403,11 @@ authorizeRoutes.get("/authorize", async (c) => {
       c.env.DEV_AUTH === "1"
         ? `<form onsubmit="event.preventDefault();fetch('/v1/auth/dev-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:this.email.value,surface:'web'})}).then(()=>location.reload())"><p><input name="email" type="email" placeholder="Email (dev sign-in)" required></p><button class="allow">Sign in</button></form>`
         : "";
-    return c.html(shell("Sign in to Lineform", `<h1>Sign in to Lineform</h1><p class="muted">to connect it to your AI assistant.</p><div class="box">${google}${dev || (google ? "" : "<p>No sign-in method is set up on this server.</p>")}</div>`));
+    // For the people at OpenAI who review the plugin: they can't get past a code sent to somebody's phone.
+    const review = reviewPassword(c.env)
+      ? `<details class="muted"><summary>Reviewer sign-in</summary><form onsubmit="event.preventDefault();fetch('/v1/auth/review-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:this.username.value,password:this.password.value,surface:'web'})}).then(r=>r.ok?location.reload():r.json().then(j=>{this.querySelector('[role=alert]').textContent=j.error.message}))"><p><input name="username" autocomplete="username" aria-label="Username" placeholder="Username" required></p><p><input name="password" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required></p><p role="alert"></p><button class="allow">Sign in</button></form></details>`
+      : "";
+    return c.html(shell("Sign in to Lineform", `<h1>Sign in to Lineform</h1><p class="muted">to connect it to your AI assistant.</p><div class="box">${google}${dev || (google ? "" : "<p>No sign-in method is set up on this server.</p>")}</div>${review}`));
   }
   const req = await oauth.parseAuthRequest(c.req.raw);
   const details = await oauth.describeConsent(req);

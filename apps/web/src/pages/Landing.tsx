@@ -400,6 +400,7 @@ function End() {
             <a href="/signin" className={link}>Sign in</a>
             <a href="/privacy" className={link}>Privacy</a>
             <a href="/terms" className={link}>Terms</a>
+            <a href="/support" className={link}>Support</a>
           </div>
         </div>
       </div>

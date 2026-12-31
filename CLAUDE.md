@@ -31,6 +31,7 @@ packages/shell-kit  the shell side of the bridge and live-preview packing, share
 packages/local      folder operations (status, push, get latest, create), shared by CLI and desktop app
 packages/cli        `lineform` CLI, and the `lineform.mjs` helper AI tools download (docs/cli-mcp.md), over @lineform/local
 
+plugins/openai      the listing for ChatGPT and Codex's plugin directory, around our MCP server (docs/plugin.md)
 templates/react     the only supported app template
 templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
 examples/           real apps built on the platform; use them to check platform changes. Its README says what each one is for
