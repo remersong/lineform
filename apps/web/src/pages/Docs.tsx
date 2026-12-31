@@ -6,6 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { buildInWorker } from "../build/client";
 import { KIT_DEMO_FILES } from "../docs/kit-demo";
 import { A, C, Code, Figure, H, List, P, Table } from "../docs/parts";
+import { Ai } from "../docs/ai";
 import { Guests } from "../docs/guests";
 import { People } from "../docs/people";
 import { Link, navigate } from "../router";
@@ -14,6 +15,7 @@ import { useWorkspace, Workspace } from "../shell";
 
 const PAGES = [
   { group: "Basics", id: "start", title: "Getting started", body: Start },
+  { group: "Basics", id: "ai", title: "Using an AI", body: () => <Ai origin={location.origin} /> },
   { group: "Basics", id: "files", title: "An app's files", body: Files },
   { group: "Basics", id: "versions", title: "Versions and testing", body: Versions },
   { group: "Concepts", id: "accounts", title: "Accounts and people", body: Accounts },

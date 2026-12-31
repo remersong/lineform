@@ -108,6 +108,7 @@ some AIs use to decide when to ask the person. Give a new tool one of them.
 Tools with long answers say so (`LONG`), or Claude Code puts the answer in a file.
 
 The plugin for OpenAI's directory is this server with a listing around it: `docs/plugin.md`.
+Claude's directory lists the server itself: `docs/claude-directory.md`, which has the rules for tool titles and descriptions. `/docs/ai` is the page it links to.
 
 ### Resource, prompt and instructions
 - Resource `lineform://docs/sdk`: the guide (`templates/react/CLAUDE.md`).

@@ -127,7 +127,7 @@ function createServer() {
 
   server.registerTool(
     "list_apps",
-    { annotations: READS, description: "List the person's Lineform apps (theirs and shared with them) with their role and live version number." },
+    { title: "List your apps", annotations: READS, description: "List the person's Lineform apps (theirs and shared with them) with their role and live version number." },
     async () => {
       try {
         const r = await api<{ owned: App[]; shared: App[] }>("GET", "/v1/apps");
@@ -141,6 +141,7 @@ function createServer() {
   server.registerTool(
     "create_app",
     {
+      title: "Make a new app",
       annotations: ADDS,
       _meta: LONG,
       description:
@@ -167,6 +168,7 @@ function createServer() {
   server.registerTool(
     "read_guide",
     {
+      title: "Read the app guide",
       annotations: READS,
       _meta: LONG,
       description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, npm packages. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
@@ -178,6 +180,7 @@ function createServer() {
   server.registerTool(
     "get_app_source",
     {
+      title: "Read an app's code",
       annotations: READS,
       _meta: LONG,
       description: "Every source file of an app version (default: the newest), to edit and deploy again.",
@@ -198,11 +201,12 @@ function createServer() {
   server.registerTool(
     "deploy",
     {
+      title: "Save a draft",
       annotations: ADDS,
       description:
         "Save a new version of an app as a DRAFT (people keep using the live version). Pass only changed files as { path: content }, or " +
-        "null to delete a file; the rest carry over from baseVersion. Returns mistakes to fix. The draft then builds " +
-        "in the person's browser, on the app's page: call check_build next to see whether it worked.",
+        "null to delete a file; the rest carry over from baseVersion. Returns mistakes found in the code. The draft " +
+        "then builds in the person's browser, on the app's page, and check_build says whether it worked.",
       inputSchema: z.object({
         appId: z.string(),
         baseVersion: z.number().int().positive().describe("The version your edits are based on (from create_app or get_app_source)"),
@@ -222,7 +226,7 @@ function createServer() {
           status: "saved as a draft, not built yet",
           ...(advice.length && { lookAt: advice }),
           tryIt: pageLink(appId),
-          next: `Call check_build with version ${dep.number}. It builds in the person's own browser, so if they don't have Lineform open, give them the link. Don't open it yourself.`,
+          next: `Call check_build with version ${dep.number}. It builds in the person's own browser, so if they don't have Lineform open, give them the link. It only works where they're signed in.`,
         });
       } catch (e) {
         return failure(e);
@@ -233,9 +237,10 @@ function createServer() {
   server.registerTool(
     "check_build",
     {
+      title: "Check a draft's build",
       annotations: READS,
       description:
-        "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. If it's still waiting, give the person the link and stop there. Call it again once they say it's open. Don't open it yourself with a browser tool.",
+        "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. Builds happen in the person's own signed-in browser, so when one is still waiting, this returns the link for them to open.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
     },
     async ({ appId, version }) => {
@@ -247,7 +252,7 @@ function createServer() {
           if (dep.status === "ready") return result({ version: dep.number, status: dep.live ? "built, and live" : "built", ...(lines(dep.buildLog).length && { fixThese: lines(dep.buildLog) }), tryIt: `${(getMcpAuthContext()?.props as Props).origin}/apps/${appId}/preview/${dep.id}` });
           if (dep.status === "failed") return result({ version: dep.number, status: "didn't build", errors: lines(dep.buildLog), next: `Fix these and deploy again with baseVersion ${dep.number}.` });
           if (Date.now() >= until)
-            return result({ version: dep.number, status: "waiting to build", open: pageLink(appId), next: "Builds happen in the person's browser. Give them this link, ask them to keep it open and tell you, and end your turn. Don't open it yourself: a browser you control isn't signed in as them, or asks them for permission. Then call check_build again." });
+            return result({ version: dep.number, status: "waiting to build", open: pageLink(appId), next: "Builds happen in the person's browser. Give them this link, ask them to keep it open, and wait until they say they have. It only works in a browser where they're signed in to Lineform. Then call check_build again." });
           await new Promise((r) => setTimeout(r, 1500));
         }
       } catch (e) {
@@ -258,7 +263,7 @@ function createServer() {
 
   server.registerTool(
     "list_versions",
-    { annotations: READS, description: "An app's versions, newest first: number, status, message, where it came from, and which is live.", inputSchema: z.object({ appId: z.string() }) },
+    { title: "List an app's versions", annotations: READS, description: "An app's versions, newest first: number, status, message, where it came from, and which is live.", inputSchema: z.object({ appId: z.string() }) },
     async ({ appId }) => {
       try {
         const list = await api<Deployment[]>("GET", `/v1/apps/${appId}/deployments`);
@@ -272,8 +277,9 @@ function createServer() {
   server.registerTool(
     "promote",
     {
+      title: "Make a version live",
       annotations: CHANGES,
-      description: "Make a built version live for everyone using the app. Ask the person first, and tell them who will be able to see what people add.",
+      description: "Make a built version live. It replaces what everyone using the app has, so it's for when the person has said yes, knowing who will see what people add.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive() }),
     },
     async ({ appId, version }) => {
@@ -291,7 +297,7 @@ function createServer() {
 
   server.registerTool(
     "get_runtime_errors",
-    { annotations: READS, description: "Errors people hit in the app in the last 30 days, grouped by message, with versions and stacks.", inputSchema: z.object({ appId: z.string() }) },
+    { title: "See an app's errors", annotations: READS, description: "Errors people hit in the app in the last 30 days, grouped by message, with versions and stacks.", inputSchema: z.object({ appId: z.string() }) },
     async ({ appId }) => {
       try {
         return result((await api<{ errors: unknown[] }>("GET", `/v1/apps/${appId}/errors`)).errors);
@@ -304,6 +310,7 @@ function createServer() {
   server.registerTool(
     "get_server_log",
     {
+      title: "See an app's server log",
       annotations: READS,
       description: "What the app's own server (server/index.ts) printed with console.log, its errors, and each webhook and scheduled job, newest first.",
       inputSchema: z.object({ appId: z.string(), env: z.enum(["prod", "preview"]).default("prod").describe("prod: the live version. preview: drafts and live previews") }),
@@ -320,9 +327,10 @@ function createServer() {
   server.registerTool(
     "list_requests",
     {
+      title: "List requested changes",
       annotations: READS,
       description:
-        "Changes people asked for in the person's apps (anyone in an app can ask). Open ones by default, newest first. Offer to build one; after its version is live, mark it done with resolve_request.",
+        "Changes people asked for in the person's apps (anyone in an app can ask). Open ones by default, newest first. resolve_request closes one.",
       inputSchema: z.object({ appId: z.string().optional().describe("One app, or omit for every app"), status: z.enum(["open", "done", "dismissed"]).default("open") }),
     },
     async ({ appId, status }) => {
@@ -338,8 +346,9 @@ function createServer() {
   server.registerTool(
     "resolve_request",
     {
+      title: "Close a requested change",
       annotations: CHANGES,
-      description: "Mark a request done (it's built and live) or dismissed (not doing it). Only after the person agreed.",
+      description: "Mark a request done (it's built and live) or dismissed (not doing it), once the person has agreed.",
       inputSchema: z.object({ appId: z.string(), requestId: z.string(), status: z.enum(["done", "dismissed", "open"]) }),
     },
     async ({ appId, requestId, status }) => {
@@ -354,6 +363,7 @@ function createServer() {
   server.registerTool(
     "query_data",
     {
+      title: "Read an app's data",
       annotations: READS,
       description: "Read-only sample of an app's saved documents (to see real data shapes). env 'prod' is live data, only what the person sees in the app: other people's private items are left out. 'preview' is test data.",
       inputSchema: z.object({ appId: z.string(), collection: z.string(), env: z.enum(["prod", "preview"]).default("prod") }),
