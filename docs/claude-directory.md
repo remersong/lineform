@@ -16,7 +16,7 @@ https://claude.com/docs/connectors/building/review-criteria
 | Server URL | `https://lineform.remersong.workers.dev/mcp`, the same for everyone |
 | Name | Lineform |
 | One line | Make small apps for your household, friends or team by asking for them, and open them on your phone. |
-| Categories | Productivity, and a developer one if there is one |
+| Categories | Productivity, Development tools |
 | Documentation | https://lineform.remersong.workers.dev/docs/ai |
 | Privacy policy | https://lineform.remersong.workers.dev/privacy |
 | Support | https://lineform.remersong.workers.dev/support, or the address on it |
@@ -27,7 +27,8 @@ https://claude.com/docs/connectors/building/review-criteria
 | Company | Robert Glazer, https://lineform.remersong.workers.dev |
 | Signing in | Required, OAuth. Claude identifies itself with a Client ID Metadata Document, or registers (DCR) |
 | Whose API | Our own |
-| Health data, sponsored content | No |
+| Health data | Depends: we don't ask for any, but people could keep some in an app they make |
+| Sponsored content | No |
 
 **Description:**
 
@@ -44,6 +45,9 @@ https://claude.com/docs/connectors/building/review-criteria
 1. Make me an app for the people I live with to keep track of chores, showing whose turn it is.
 2. In my Turns app, add a way to skip your turn, and save it as a draft so I can try it first.
 3. Did anyone run into errors in my apps this month? Fix what you can.
+
+The form keeps the tool list from when the connector was last connected. After changing tools, disconnect and connect it again in Claude, then choose it again in step 1 and
+check the sign-in method is still the detected one. Answers are lost if the tab is closed.
 
 If a reviewer writes to ask for a way in, it's the review account (`deploy.md`). Its password goes to them by email, never in the form.
 
