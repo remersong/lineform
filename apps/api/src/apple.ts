@@ -78,7 +78,7 @@ appleRoutes.post("/", async (c) => {
   const claims = await verified(body.identityToken, body.nonce);
   if (!claims) throw unauthorized("Apple's sign-in didn't check out. Try again.");
   const email = String(claims.email_verified) === "true" ? claims.email : undefined;
-  const accountId = await accountForIdentity(c.env.DB, "apple_sub", claims.sub, email, body.name);
+  const accountId = await accountForIdentity(c.env, "apple_sub", claims.sub, email, body.name);
   if (!accountId) throw invalid("Apple didn't share an email address for you");
   const session = await createSession(c.env.DB, accountId, "ios");
   return c.json({ accountId, token: session.token, expiresAt: session.expires });

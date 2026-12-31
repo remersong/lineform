@@ -16,6 +16,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Lets App Review sign in to its own account (ADR-048). A secret of 16 characters or more; without it that sign-in is off. */
   REVIEW_PASSWORD?: string;
+  /** "1" gives new accounts the demo apps (ADR-050). Their files have to be in FILES first: scripts/starters.mjs. */
+  STARTERS?: string;
   /** The MCP endpoint's public URL (OAuth protected-resource metadata). */
   MCP_RESOURCE?: string;
   /** Emails of the people who handle reports for all of Lineform, separated by commas. */

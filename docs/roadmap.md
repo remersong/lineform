@@ -8,8 +8,8 @@ What's built is described in the other documents. How it got here, with the old 
    (`docs/ios.md`, TestFlight).
 2. **Guests** (ADR-047): links that open an app without an account. Built: links, codes, the app's own way in, `see`, `add` and `change`.
    Next: a visitor's own data kept in their browser, and signing in to keep it, for links on a blog.
-3. **Starter apps.** A few good apps anyone can add from an empty library. Today it tells new people to run a command, and App Review
-   needs something to open too.
+3. **Starter apps** (ADR-050). Built: new accounts start with four demo apps. Next: getting one back after deleting it, for people who already
+   have an account too.
 4. **App Review.** The checklist is `docs/app-store.md`. Ask Apple its questions first, since the answers could change the design. Sign in with
    Apple and a support contact come before anyone outside the team can test.
 5. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:

@@ -1,0 +1,14 @@
+{
+  "pedals": [
+    {"id":"p0","name":"Grit","size":"standard","paint":"#ffd21a","ink":"#17181a","finish":"gloss","art":"square","lettering":"heavy","knobs":"black","light":"#ff2a1a","controls":[{"id":"a","kind":"knob","label":"Volume","x":18,"y":20,"d":18},{"id":"b","kind":"knob","label":"Fuzz","x":48,"y":20,"d":18}],"order":0},
+    {"id":"p1","name":"Echo Park","size":"wide","paint":"#f2452b","ink":"#fbfaf5","finish":"gloss","art":"rings","lettering":"script","knobs":"cream","light":"#ffb300","controls":[{"id":"a","kind":"knob","label":"Time","x":20,"y":24,"d":19},{"id":"b","kind":"knob","label":"Repeats","x":47,"y":24,"d":19},{"id":"c","kind":"knob","label":"Mix","x":74,"y":24,"d":19},{"id":"d","kind":"switch","label":"Mode","x":101,"y":24,"stops":["Tape","Clean","Dub"]}],"order":1},
+    {"id":"p2","name":"Wobble","size":"standard","paint":"#8ed8c3","ink":"#17181a","finish":"gloss","art":"wave","lettering":"script","knobs":"cream","light":"#2f8bff","controls":[{"id":"a","kind":"knob","label":"Speed","x":18,"y":20,"d":18},{"id":"b","kind":"knob","label":"Depth","x":48,"y":20,"d":18},{"id":"c","kind":"switch","label":"Shape","x":33,"y":44,"stops":["Soft","Hard"]}],"order":2},
+    {"id":"p3","name":"Boost","size":"mini","paint":"#b9bfc4","ink":"#17181a","finish":"brushed","art":"none","lettering":"extended","knobs":"metal","light":"#35e05a","controls":[{"id":"a","kind":"knob","label":"Level","x":21,"y":24,"d":21}],"order":3},
+    {"id":"p4","name":"Cathedral","size":"standard","paint":"#1d4fa3","ink":"#fbfaf5","finish":"sparkle","art":"none","lettering":"extended","knobs":"metal","light":"#ffffff","controls":[{"id":"a","kind":"knob","label":"Decay","x":18,"y":19,"d":16},{"id":"b","kind":"knob","label":"Tone","x":48,"y":19,"d":16},{"id":"c","kind":"knob","label":"Mix","x":33,"y":47,"d":22}],"order":4}
+  ],
+  "songs": [
+    {"id":"1","name":"Long Drive","note":"Neck pickup","order":0,"settings":{"p0":{"on":true,"at":{"a":7,"b":8.5}},"p1":{"on":true,"at":{"a":6,"b":4.5,"c":5,"d":0}},"p2":{"on":false,"at":{"a":4,"b":6,"c":0}},"p3":{"on":false,"at":{"a":5}},"p4":{"on":true,"at":{"a":5,"b":6,"c":4}}}},
+    {"id":"2","name":"Basement","order":1,"settings":{"p0":{"on":true,"at":{"a":7,"b":3}},"p1":{"on":false,"at":{"a":6,"b":4.5,"c":5,"d":0}},"p2":{"on":true,"at":{"a":6.5,"b":9,"c":1}},"p3":{"on":true,"at":{"a":7.5}},"p4":{"on":true,"at":{"a":5,"b":6,"c":4}}}},
+    {"id":"3","name":"Quiet One","order":2,"settings":{"p0":{"on":false,"at":{"a":5,"b":2}},"p1":{"on":true,"at":{"a":8.5,"b":7,"c":6,"d":1}},"p2":{"on":true,"at":{"a":2,"b":5,"c":0}},"p3":{"on":false,"at":{"a":5}},"p4":{"on":true,"at":{"a":9,"b":7.5,"c":8}}}}
+  ]
+}

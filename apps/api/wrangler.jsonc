@@ -56,6 +56,8 @@
       ],
       "vars": {
         "DEV_AUTH": "0",
+        // New accounts start with the demo apps (ADR-050).
+        "STARTERS": "1",
         "GOOGLE_CLIENT_ID": "411563433845-7v9huvqstbivumim8snojjh4rik31j20.apps.googleusercontent.com",
         "MCP_RESOURCE": "https://lineform.remersong.workers.dev/mcp"
       }

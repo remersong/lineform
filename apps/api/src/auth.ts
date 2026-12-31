@@ -1,10 +1,11 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import type { Account, AppEnv } from "./env";
+import type { Account, AppEnv, Env } from "./env";
 import { ApiError, forbidden, notFound, parseJson, unauthorized } from "./errors";
 import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
 import { rateLimited } from "./rate";
+import { addStarters } from "./starters";
 import { hasBadWords } from "./words";
 
 export const SESSION_COOKIE = "lf_session";
@@ -83,7 +84,8 @@ export async function createSession(db: D1Database, accountId: string, surface: 
   return { token, expires };
 }
 
-export async function findOrCreateAccount(db: D1Database, email: string, displayName?: string) {
+export async function findOrCreateAccount(env: Pick<Env, "DB" | "STARTERS">, email: string, displayName?: string) {
+  const db = env.DB;
   const normalized = email.trim().toLowerCase();
   const existing = await db.prepare("select id from accounts where email = ?").bind(normalized).first<{ id: string }>();
   if (existing) return existing.id;
@@ -92,6 +94,7 @@ export async function findOrCreateAccount(db: D1Database, email: string, display
     .prepare("insert into accounts (id, email, display_name) values (?, ?, ?)")
     .bind(id, normalized, displayName && !hasBadWords(displayName) ? displayName : null)
     .run();
+  await addStarters(env, id);
   return id;
 }
 
@@ -99,12 +102,13 @@ export async function findOrCreateAccount(db: D1Database, email: string, display
  * The account for someone Google or Apple vouches for: by their ID there, else the account with the same email, else new.
  * The email must be verified. Null if we don't know them and there's no email.
  */
-export async function accountForIdentity(db: D1Database, column: "google_sub" | "apple_sub", sub: string, email?: string, displayName?: string) {
+export async function accountForIdentity(env: Pick<Env, "DB" | "STARTERS">, column: "google_sub" | "apple_sub", sub: string, email?: string, displayName?: string) {
+  const db = env.DB;
   const bySub = await db.prepare(`select id from accounts where ${column} = ?`).bind(sub).first<{ id: string }>();
   if (bySub) return bySub.id;
   if (!email) return null;
   const name = displayName && !hasBadWords(displayName) ? displayName : null;
-  const id = await findOrCreateAccount(db, email);
+  const id = await findOrCreateAccount(env, email);
   await db.prepare(`update accounts set ${column} = ?, display_name = coalesce(display_name, ?) where id = ?`).bind(sub, name, id).run();
   return id;
 }
@@ -130,7 +134,7 @@ authRoutes.post("/dev-login", async (c) => {
       surface: z.enum(["web", "ios", "cli"]).default("web"),
     }),
   );
-  const accountId = await findOrCreateAccount(c.env.DB, body.email, body.displayName);
+  const accountId = await findOrCreateAccount(c.env, body.email, body.displayName);
   const session = await createSession(c.env.DB, accountId, body.surface);
   if (body.surface === "web") {
     setCookie(c, SESSION_COOKIE, session.token, {
@@ -153,7 +157,7 @@ authRoutes.post("/review-login", async (c) => {
   // Hashes, so how long the comparison takes says nothing about the password.
   const right = (await hashToken(body.password.trim())) === (await hashToken(password));
   if (!right || body.username.trim().toLowerCase() !== REVIEW_EMAIL) throw unauthorized("That username or password isn't right");
-  const accountId = await findOrCreateAccount(c.env.DB, REVIEW_EMAIL, "App Review");
+  const accountId = await findOrCreateAccount(c.env, REVIEW_EMAIL, "App Review");
   const session = await createSession(c.env.DB, accountId, "ios");
   return c.json({ accountId, token: session.token, expiresAt: session.expires });
 });

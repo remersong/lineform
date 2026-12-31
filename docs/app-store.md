@@ -45,11 +45,11 @@ The answers could change the design, so get them before building most of the lis
 - [x] Add a privacy manifest (`apps/ios/Sources/PrivacyInfo.xcprivacy`)
 - [ ] Fill in the privacy labels, matching the manifest
 - [x] Remove the localhost default, `NSAllowsLocalNetworking` and the local network permission from the release build
-- [ ] Give new users something useful to open. The empty library tells them to use `lineform create` (2.1, 4.2)
+- [x] Give new users something useful to open (2.1, 4.2): demo apps, ADR-050
 - [ ] Test on real iPhones: offline, denied permissions, VoiceOver, large text
 
 ### Submission
-- [ ] Demo account with several polished apps and sample data (2.1). The account and its sign-in are built (`deploy.md`); it needs the apps
+- [x] Demo account with several polished apps and sample data (2.1): `deploy.md`
 - [ ] Clear the rights to third-party content in those apps, such as Marquee's movie data (5.2.2)
 - [ ] Review notes that explain 4.7, moderation and each native feature honestly
 - [ ] Screenshots that show using apps, not building them

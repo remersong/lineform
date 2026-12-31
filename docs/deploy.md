@@ -30,13 +30,20 @@ for Intel Macs from npm the first time, and has to run on a Mac or Linux with `t
 4. While the OAuth consent screen is in "Testing", only listed test users can sign in (up to 100), which suits a few
    testers; publishing it needs Google's review only if you ask for more than email and profile.
 
+## Demo apps for new accounts (ADR-050)
+After changing Good Dog, Window Seat, Pedalboard or Freezer in `examples/`, or the SDK or kit they're built with, and wanting new accounts to get it:
+1. `node apps/api/scripts/starters.mjs production`. It stores the files and rewrites `apps/api/src/generated/starters.ts`.
+2. Commit that file and deploy. Always in this order, or new accounts get apps that don't open.
+
+Never delete `bundle:starter-…` or `src:starter-…` from `FILES`: accounts made earlier run on them. To try it locally: `starters.mjs local`, then
+`npx wrangler dev --var STARTERS:1` and a new email.
+
 ## App Review's sign-in
 Apple's reviewers sign in on the iPhone with a password, to an account of their own: `app-review@lineform.invalid` (ADR-048).
 1. Make a password of 16 characters or more, and `npx wrangler secret put REVIEW_PASSWORD --env production`.
 2. Put both in App Store Connect: TestFlight → Test Information, and App Review Information for a release. In the notes, say to tap
    **App Review sign-in** on the first screen.
-3. Sign in with it yourself and add some apps, so there's something to open. If a reviewer tries deleting the account, that empties it: check
-   before each review.
+3. The account has the demo apps, like any new one. If a reviewer deletes it, signing in again makes a new one with fresh copies.
 
 To turn it off: `npx wrangler secret delete REVIEW_PASSWORD --env production`. Anyone signed in stays signed in.
 

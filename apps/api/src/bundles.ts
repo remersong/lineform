@@ -41,7 +41,9 @@ async function verifyBundleSegment(secret: string, segment: string, deploymentId
   }
 }
 
-export const bundleKey = (deploymentId: string, path: string) => `bundle:${deploymentId}:${path}`;
+/** Where a version's files are kept: under its own ID, except that every copy of a demo app shares one set (ADR-050), named at the end of the ID. */
+export const storedAs = (deploymentId: string) => /-(starter-[0-9a-f]{16})$/.exec(deploymentId)?.[1] ?? deploymentId;
+export const bundleKey = (deploymentId: string, path: string) => `bundle:${storedAs(deploymentId)}:${path}`;
 
 export const bundleRoutes = new Hono<AppEnv>();
 

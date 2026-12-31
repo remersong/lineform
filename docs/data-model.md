@@ -166,6 +166,10 @@ alter table dev_manifests add column server text;            -- the live preview
 ```
 Values for lineform.json `secrets` are in `app_secrets` as `secret:<name>`, encrypted like service keys.
 
+### Demo apps (ADR-050)
+No tables of their own. A copy's version ID is `<uuid>-starter-<hash>`, and its files are under `starter-<hash>` in KV instead of the whole ID, shared
+by every copy. See `storedAs` in `apps/api/src/bundles.ts`.
+
 ### Guests (D1 migration 0022, ADR-047)
 ```sql
 create table guest_links (id text primary key, app_id text, space_id text, deployment_id text, name text, token_hash text, token_cipher text,

@@ -20,7 +20,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember, requireAdmin, TAKEN_DOWN } from "./apps";
 import { requireAccount } from "./auth";
-import { bundleKey, signBundleSegment } from "./bundles";
+import { bundleKey, signBundleSegment, storedAs } from "./bundles";
 import { exportDocuments } from "./data";
 import type { AppEnv, Role } from "./env";
 import { TEMPLATE_FILES } from "./generated/template";
@@ -75,10 +75,11 @@ function manifestIcon(m: Manifest): IconDesign | null {
 }
 const TEMPLATE_ICON = (JSON.parse(TEMPLATE_FILES["lineform.json"]!) as { icon: string }).icon;
 
-const sourceKey = (deploymentId: string) => `src:${deploymentId}`;
+const sourceKey = (deploymentId: string) => `src:${storedAs(deploymentId)}`;
 
 /** Deletes versions' code and builds from storage. Best effort, after their rows are gone and nothing can reach them. */
-export async function forgetFiles(kv: KVNamespace, deploymentIds: string[]) {
+export async function forgetFiles(kv: KVNamespace, ids: string[]) {
+  const deploymentIds = ids.filter((id) => storedAs(id) === id); // a demo app's files are everyone's
   const inTens = async <T>(items: T[], work: (item: T) => Promise<unknown>) => {
     for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map((x) => work(x).catch((e: Error) => console.error("forgetFiles", e.message))));
   };

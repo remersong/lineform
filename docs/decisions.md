@@ -683,3 +683,14 @@ again to finish, because many AI tools can't pass on what a command says until i
 the second choice.
 **Consequences.** Any AI with a terminal and the network can make apps, without a connector or anything installed. Someone could send a person
 their own link and be let into the account, which is true of every sign-in like this: the page warns about it, links last 15 minutes and work once.
+
+### ADR-050: New accounts start with demo apps
+**Context.** A new account was empty, and the iPhone app told people to run a command. People trying Lineform from a link, and App Review, need
+something good to open first. Inviting everyone to one shared app would put strangers in the same one, able to see each other.
+**Decision.** Every new account gets its own copies of Good Dog, Window Seat, Pedalboard and Freezer, with made-up things in them. They're ordinary
+apps the person owns, to use, change, share or delete. They were picked because each looks finished, works without setup or a key, and shows
+something different: a shared log, live data from other sites, private things, and a shared list.
+`apps/api/scripts/starters.mjs` builds them from `examples/` and stores one set of files under a hash of what's in them. A copy's version ID ends in
+that name, so every copy reads the same files and an account costs about 40 small rows. `STARTERS=1` turns it on, in production only.
+**Consequences.** Stored starter files can never be deleted or changed, because older accounts run on them. Improving a demo app reaches new accounts
+only; the ones people have are theirs. If adding them fails, the account is still made, just empty. They're kept off profiles.
