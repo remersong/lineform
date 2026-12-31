@@ -1,6 +1,6 @@
-// Who may open what (ADR-052). An app's rating comes from what its live version says is in it, or higher if a moderator raised it. How old
+// Who may open what (ADR-052). An app's rating comes from what its live version and its page (ADR-054) say is in it, or higher if a moderator raised it. How old
 // someone is comes from the birth month they gave. Asked wherever an app opens or someone joins one; no routes here (my-age.ts).
-import { ageRatingOf, contentLabels, MIN_AGE, type AgeRating, type Manifest } from "@lineform/contracts";
+import { ageRatingOf, contentLabels, MIN_AGE, type AgeRating, type Content, type Manifest } from "@lineform/contracts";
 import type { Role } from "./env";
 import { ApiError } from "./errors";
 
@@ -31,14 +31,24 @@ export function blocked(rating: AgeRating | null, role: Role | null, group: AgeR
   return group === null ? "age_needed" : group < rating ? "too_young" : null;
 }
 
-type Rated = { name: string; role: Role | null; min_age: number | null; born: string | null };
+/** What apps says about its rating besides the code: a moderator's floor, and what its makers ticked on its page. */
+export type Said = { min_age: number | null; maker_contains: string | null };
+/** What's in an app, from its code and its page together. No `contains`: neither says. */
+export function contentOf(m: Manifest | null, app: Said): { contains?: Content[] } {
+  const here = app.maker_contains === null ? null : (JSON.parse(app.maker_contains) as Content[]);
+  return m?.contains || here ? { contains: [...new Set([...(m?.contains ?? []), ...(here ?? [])])] } : {};
+}
+export const ratingOf = (m: Manifest | null, app: Said) => ageRatingOf(contentOf(m, app), app.min_age);
+
+type Rated = Said & { name: string; role: Role | null; born: string | null };
 const read = (m: Manifest | string | null) => (typeof m === "string" ? (JSON.parse(m) as Manifest) : m);
 
 export function standingWith(app: Omit<Rated, "name">, manifest: Manifest | string | null) {
   const m = read(manifest);
-  const ageRating = ageRatingOf(m, app.min_age);
+  const said = contentOf(m, app);
+  const ageRating = ageRatingOf(said, app.min_age);
   // `raised`: a moderator set it above what the maker said
-  return { ageRating, contains: contentLabels(m), raised: ageRating !== ageRatingOf(m), blocked: blocked(ageRating, app.role, ageGroup(app.born)) };
+  return { ageRating, contains: contentLabels(said), raised: ageRating !== ageRatingOf(said), blocked: blocked(ageRating, app.role, ageGroup(app.born)) };
 }
 
 /** Stops here if this person can't open the app, saying why. */
@@ -53,7 +63,7 @@ export function assertOldEnough(app: Rated, manifest: Manifest | string | null) 
 export async function ratedFor(db: D1Database, appId: string, accountId: string) {
   const row = (await db
     .prepare(
-      `select a.name, a.min_age, d.manifest, (select born from accounts where id = ?) as born, (select role from app_members where app_id = a.id and account_id = ?) as role
+      `select a.name, a.min_age, a.maker_contains, d.manifest, (select born from accounts where id = ?) as born, (select role from app_members where app_id = a.id and account_id = ?) as role
        from apps a left join deployments d on d.id = a.live_deployment_id where a.id = ?`,
     )
     .bind(accountId, accountId, appId)

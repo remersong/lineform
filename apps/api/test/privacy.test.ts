@@ -195,7 +195,13 @@ describe("giving someone their own copy", () => {
     const next = await release(maker, app, { notes: { access: "shared" } }, { connects: ["example.com"] });
     expect((await call("GET", `/v1/apps/${copy.id}`, { token: kid.token })).json.copy.update).toMatchObject({ deploymentId: next, changes: ["The app can send data to example.com"] });
     expect((await launch(kid, copy.id)).json.capabilities.connects).toEqual([]);
-    expect((await call("POST", `/v1/apps/${copy.id}/copy-update`, { token: kid.token, body: { deploymentId: next } })).json.copy.update).toBeNull();
+    // What either of them ticked is in it adds up (ADR-054).
+    await call("POST", "/v1/me/age", { token: kid.token, body: { born: "1990-05" } });
+    await call("PATCH", `/v1/apps/${copy.id}`, { token: kid.token, body: { contains: ["mature"] } });
+    await call("PATCH", `/v1/apps/${app}`, { token: maker.token, body: { contains: ["medical", "mature"] } });
+    const taken = (await call("POST", `/v1/apps/${copy.id}/copy-update`, { token: kid.token, body: { deploymentId: next } })).json;
+    expect(taken.copy.update).toBeNull();
+    expect(taken.content.here.sort()).toEqual(["mature", "medical"]);
     const again = (await launch(kid, copy.id)).json;
     expect(again.capabilities.connects).toEqual(["example.com"]);
     expect(await list(again.appToken, "notes")).toEqual(["kid's things"]);

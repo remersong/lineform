@@ -8,6 +8,7 @@ import { Notice, Spinner } from "../components";
 import { Invitations } from "../invitations";
 import { useAllApps, useWorkspace, Workspace } from "../shell";
 import { openedLabel } from "./Home";
+import { NeedsRating } from "./WhatsInIt";
 
 export function Apps() {
   const { apps, error } = useWorkspace();
@@ -37,6 +38,7 @@ export function Apps() {
         </header>
         {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
         <Invitations className="mt-6 max-w-[620px]" />
+        <NeedsRating apps={all} />
         {!apps && !error && <Spinner />}
         {sections.map(([label, list]) =>
           list.length ? (

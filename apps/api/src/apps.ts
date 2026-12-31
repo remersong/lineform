@@ -1,4 +1,4 @@
-import { capabilitiesOf, CARD_FILE, IconDesign, privacyOf, SERVER_FILE, widened } from "@lineform/contracts";
+import { capabilitiesOf, CARD_FILE, CONTENT_KINDS, IconDesign, privacyOf, SERVER_FILE, widened, type Content, type Manifest } from "@lineform/contracts";
 import { versionRules, type RuleRow } from "./privacy";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -29,6 +29,7 @@ type AppRow = {
   live_number: number | null;
   live_manifest: string | null;
   min_age: number | null;
+  maker_contains: string | null;
   born: string | null; // the caller's, for what they may open (ages.ts)
   owner_name: string | null; // the owning person's name, or null for an org
   live_note: string | null; // JSON { message, since } of the live version, when it has a message and isn't the first
@@ -75,6 +76,10 @@ export const toApp = (r: AppRow) => ({
   pendingDeployment: ADMIN_ROLES.includes(r.role) && r.pending ? (JSON.parse(r.pending) as PendingDeployment) : null,
   // Who it's for (null: its maker hasn't said what's in it), why, and what keeps this person from opening it (ADR-052).
   ...standingWith(r, r.live_manifest),
+  // What says so: the live version's code and its page (ADR-054). Null: that one doesn't say.
+  ...(ADMIN_ROLES.includes(r.role) && {
+    content: { code: (r.live_manifest && (JSON.parse(r.live_manifest) as Manifest).contains) || null, here: r.maker_contains === null ? null : (JSON.parse(r.maker_contains) as Content[]) },
+  }),
   createdAt: r.created_at,
   // Who can see what people add to it (ADR-053).
   privacy: r.live_manifest ? privacyOf(...(({ manifest, server }) => [manifest, server] as const)(versionRules({ manifest: r.live_manifest, asks: r.live_asks, has_server: r.live_server }))) : null,
@@ -88,7 +93,7 @@ export const toApp = (r: AppRow) => ({
 });
 
 const SELECT_APP = `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.owner_type, a.owner_id, a.live_deployment_id,
-  a.created_at, a.on_profiles, a.taken_down, a.min_age, m.role,
+  a.created_at, a.on_profiles, a.taken_down, a.min_age, a.maker_contains, m.role,
   (select born from accounts where id = m.account_id) as born,
   (select coalesce(display_name, substr(email, 1, instr(email, '@') - 1)) from accounts where a.owner_type = 'account' and id = a.owner_id) as owner_name,
   (select number from deployments where id = a.live_deployment_id) as live_number,
@@ -203,13 +208,13 @@ appRoutes.patch("/:appId", async (c) => {
   const body = await parseJson(
     c.req.raw,
     z
-      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable(), iconDesign: IconDesign.nullable(), onProfiles: z.boolean() })
+      .object({ name: z.string().trim().min(1).max(40), icon: Icon.nullable(), color: Color.nullable(), iconDesign: IconDesign.nullable(), onProfiles: z.boolean(), contains: z.array(z.enum(CONTENT_KINDS)).max(CONTENT_KINDS.length) })
       .partial()
       .strict(),
   );
   assertClean(body.name);
   await c.env.DB.prepare(
-    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design), on_profiles = coalesce(?, on_profiles) where id = ?",
+    "update apps set name = coalesce(?, name), icon = iif(?, ?, icon), color = iif(?, ?, color), icon_design = iif(?, ?, icon_design), on_profiles = coalesce(?, on_profiles), maker_contains = coalesce(?, maker_contains) where id = ?",
   )
     .bind(
       body.name ?? null,
@@ -220,6 +225,7 @@ appRoutes.patch("/:appId", async (c) => {
       "iconDesign" in body ? 1 : 0,
       body.iconDesign ? JSON.stringify(body.iconDesign) : null,
       body.onProfiles === undefined ? null : Number(body.onProfiles),
+      body.contains ? JSON.stringify([...new Set(body.contains)]) : null,
       app.id,
     )
     .run();

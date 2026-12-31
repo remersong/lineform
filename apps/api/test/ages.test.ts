@@ -159,3 +159,36 @@ it("a report can raise an app's rating, by a moderator only, and it can be put b
   expect((await call("GET", `/v1/apps/${id}`, { token: joe.token })).json).toMatchObject({ ageRating: 13, raised: false });
   expect((await launch(teen, id)).status).toBe(200);
 });
+
+it("the people who run an app can say what's in it on its page, and its code counts too (ADR-054)", async () => {
+  const joe = await person("joe", 40);
+  const [teen, amy] = [await person("teen", 15), await person("amy", 40)];
+  const tick = (u: User, id: string, contains: unknown) => call("PATCH", `/v1/apps/${id}`, { token: u.token, body: { contains } });
+  const see = async (u: User, id: string) => (await call("GET", `/v1/apps/${id}`, { token: u.token })).json;
+  const id = await app(joe); // its code doesn't say
+  expect((await accept(teen, await link(joe, id))).json.error.code).toBe("too_young");
+  expect((await tick(joe, id, [])).json).toMatchObject({ ageRating: 13, contains: [], content: { code: null, here: [] } });
+  expect((await accept(teen, await link(joe, id))).status).toBe(201);
+  expect((await launch(teen, id)).status).toBe(200);
+  expect(await see(teen, id)).not.toHaveProperty("content");
+  expect((await tick(teen, id, [])).status).toBe(403);
+  expect((await tick(joe, id, ["cards"])).status).toBe(400);
+  expect((await tick(joe, id, ["alcohol"])).json).toMatchObject({ ageRating: 18, contains: ["alcohol, tobacco or drugs"], raised: false });
+  expect((await launch(teen, id)).json.error.code).toBe("too_young");
+  await call("PATCH", `/v1/apps/${id}`, { token: joe.token, body: { name: "Bar" } }); // other changes leave it
+  expect((await see(joe, id)).ageRating).toBe(18);
+
+  // Unticking doesn't take away what the code says, and a moderator's rating stays.
+  const med = await app(joe, ["medical"]);
+  expect((await tick(joe, med, [])).json).toMatchObject({ ageRating: 16, content: { code: ["medical"], here: [] } });
+  await env.DB.prepare("update apps set min_age = 18 where id = ?").bind(med).run();
+  expect((await tick(joe, med, [])).json).toMatchObject({ ageRating: 18, raised: true });
+
+  // Guests and copies go by it too.
+  const open = await makeApp(joe, "everyone", { photos: { access: "shared", guests: { see: true } } });
+  const made = await call("POST", `/v1/apps/${open}/guest-links`, { token: joe.token, body: { name: "Blog" } });
+  await tick(joe, open, ["dating"]);
+  expect((await call("POST", "/v1/guest/open", { body: { token: made.json.url.split("/g/")[1] } })).status).toBe(403);
+  const copy = (await call("POST", `/v1/apps/${id}/copy-links`, { token: joe.token, body: {} })).json.url.split("/copy/")[1];
+  expect((await call("POST", `/v1/copies/${copy}`, { token: amy.token })).json).toMatchObject({ ageRating: 18, content: { here: ["alcohol"] } });
+});

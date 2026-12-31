@@ -1,9 +1,9 @@
 // Library cards (ADR-029): one request gives the library every card's data, and each card's page is served from its
 // (immutable) deployment. Signed-in people only; each card's data is read as them, with the app's access rules.
-import { ageRatingOf, CARD_FILE, sharingOf, type AgeRating, type Manifest } from "@lineform/contracts";
+import { CARD_FILE, sharingOf, type AgeRating, type Manifest } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
-import { blocked } from "./ages";
+import { blocked, ratingOf, type Said } from "./ages";
 import { requireAccount } from "./auth";
 import { bundleKey } from "./bundles";
 import { readCardData } from "./data";
@@ -16,7 +16,7 @@ export const cardRoutes = new Hono<AppEnv>();
 cardRoutes.use("*", requireAccount);
 
 /** Apps someone is too young for have no card (ADR-052). */
-const opens = (r: { manifest: string; role: Role; min_age: number | null }, group: AgeRating | null) => !blocked(ageRatingOf(JSON.parse(r.manifest) as Manifest, r.min_age), r.role, group);
+const opens = (r: Said & { manifest: string; role: Role }, group: AgeRating | null) => !blocked(ratingOf(JSON.parse(r.manifest) as Manifest, r), r.role, group);
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -25,13 +25,13 @@ cardRoutes.get("/", async (c) => {
   if (!date.success) throw invalid("date=yyyy-MM-dd (the person's local date) is required");
   const me = c.get("account").id;
   const { results } = await c.env.DB.prepare(
-    `select a.id as app_id, d.id as deployment_id, d.manifest, m.role, a.min_age from apps a
+    `select a.id as app_id, d.id as deployment_id, d.manifest, m.role, a.min_age, a.maker_contains from apps a
      join app_members m on m.app_id = a.id and m.account_id = ?
      join deployments d on d.id = a.live_deployment_id
      where a.taken_down is null and exists (select 1 from json_each(d.files_json) f where json_extract(f.value, '$.path') = ?)`,
   )
     .bind(me, CARD_FILE)
-    .all<{ app_id: string; deployment_id: string; manifest: string; role: Role; min_age: number | null }>();
+    .all<{ app_id: string; deployment_id: string; manifest: string; role: Role } & Said>();
   const { ageGroup } = c.get("account");
   const cards = await Promise.all(
     results.filter((r) => opens(r, ageGroup)).map(async (r) => {
@@ -51,10 +51,10 @@ cardRoutes.get("/", async (c) => {
 // ready, so it can be cached forever by deployment id.
 cardRoutes.get("/:deploymentId/card.html", async (c) => {
   const row = await c.env.DB.prepare(
-    "select d.manifest, m.role, a.min_age from deployments d join app_members m on m.app_id = d.app_id and m.account_id = ? join apps a on a.id = d.app_id and a.taken_down is null where d.id = ? and d.status = 'ready'",
+    "select d.manifest, m.role, a.min_age, a.maker_contains from deployments d join app_members m on m.app_id = d.app_id and m.account_id = ? join apps a on a.id = d.app_id and a.taken_down is null where d.id = ? and d.status = 'ready'",
   )
     .bind(c.get("account").id, c.req.param("deploymentId"))
-    .first<{ manifest: string; role: Role; min_age: number | null }>();
+    .first<{ manifest: string; role: Role } & Said>();
   if (!row || !opens(row, c.get("account").ageGroup)) throw notFound("No such card");
   const body = await c.env.FILES.get(bundleKey(c.req.param("deploymentId"), CARD_FILE), "arrayBuffer");
   if (!body) throw notFound("No such card");

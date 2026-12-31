@@ -1,10 +1,11 @@
 // Reports (ADR-035): about someone in an app, and optionally one item of theirs. They go to the app's owner and admins,
 // who can remove the item or the person, and always to Lineform's moderators. One about the people who run the app goes
 // to the moderators only. The app's makers aren't told who reported.
-import { ageRatingOf, capabilitiesOf, sharingOf } from "@lineform/contracts";
+import { capabilitiesOf, sharingOf } from "@lineform/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appForMember } from "./apps";
+import { contentOf, ratingOf, type Said } from "./ages";
 import { requireAccount } from "./auth";
 import { itemForReport, removeReportedItem } from "./data";
 import type { Account, AppEnv, Env, Role } from "./env";
@@ -50,14 +51,15 @@ export const isModerator = (env: Env, account: Account) =>
 /** A report about an app itself. Only Lineform sees it. `from`: nobody, when it's a guest (ADR-047). */
 async function reportApp(db: D1Database, appId: string, from: string | null, body: { reason: z.infer<typeof Reason>; details?: string }) {
   const app = (await db
-    .prepare("select a.name, a.min_age, d.number, m.account_id as maker from apps a join app_members m on m.app_id = a.id and m.role = 'owner' left join deployments d on d.id = a.live_deployment_id where a.id = ?")
+    .prepare("select a.name, a.min_age, a.maker_contains, d.number, m.account_id as maker from apps a join app_members m on m.app_id = a.id and m.role = 'owner' left join deployments d on d.id = a.live_deployment_id where a.id = ?")
     .bind(appId)
-    .first<{ name: string; min_age: number | null; number: number | null; maker: string }>())!;
+    .first<Said & { name: string; number: number | null; maker: string }>())!;
   // What the moderators judge it by, as it was: they can't open other people's apps.
   const manifest = await liveManifest(db, appId);
   const { connects, services } = capabilitiesOf(manifest);
-  const rating = ageRatingOf(manifest, app.min_age);
-  const copy = JSON.stringify({ name: app.name, version: app.number, ageRating: rating ? `${rating}+${manifest?.contains?.length ? ` (${manifest.contains.join(", ")})` : ""}` : "not rated", ...(connects.length && { connectsTo: connects.join(", ") }), ...(services.length && { services: services.join(", ") }) });
+  const rating = ratingOf(manifest, app);
+  const { contains = [] } = contentOf(manifest, app);
+  const copy = JSON.stringify({ name: app.name, version: app.number, ageRating: rating ? `${rating}+${contains.length ? ` (${contains.join(", ")})` : ""}` : "not rated", ...(connects.length && { connectsTo: connects.join(", ") }), ...(services.length && { services: services.join(", ") }) });
   await db
     .prepare("insert into reports (id, app_id, reporter_id, person_id, reason, details, collection, item, about_makers, about_app) values (?, ?, ?, ?, ?, ?, 'app', ?, 1, 1)")
     .bind(crypto.randomUUID(), appId, from, app.maker, body.reason, body.details || null, copy)

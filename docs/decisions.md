@@ -754,3 +754,13 @@ has no way to do that (`privacyOf(...).sealed`). An owner's download no longer h
 this with a server count as saying `serverReads`, so nothing breaks. A site's name can still be looked up by a page that tries to go there, which
 can carry a few characters; browsers give no way to stop it. Whoever runs Lineform can reach the database, and moderators see what's
 reported. Companies will also want workspaces, their own sign-in and contracts, which aren't built.
+
+### ADR-054: What's in an app can be said on its page too
+**Context.** ADR-052 rates an app by `contains` in its code. For an app that already exists, or a maker who doesn't touch code, that meant a new version
+just to say "nothing sensitive in here".
+**Decision.** The people who run an app can also tick what's in it on its page. It counts at once, for every version. The code and the page add up: if
+either says alcohol, the app is 18+. So an AI's update can't lower what someone ticked, and the page can't hide what the code says. Nobody picks an age,
+as before, and a moderator's rating still comes on top. Someone's own copy of an app starts with what was ticked on the original. The Apps page lists
+apps with no rating.
+**Consequences.** An app can be 18+ from the page while its code says nothing, so the page shows which of the two said what. Ticking something shuts out
+people too young for it the next time they open the app.

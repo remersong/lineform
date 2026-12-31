@@ -15,6 +15,7 @@ import { GuestLinks } from "./GuestLinks";
 import { People } from "./People";
 import { Problems } from "./Problems";
 import { ServerSection } from "./ServerSection";
+import { WhatsInIt } from "./WhatsInIt";
 import { UploadDialog } from "./UploadDialog";
 
 
@@ -295,13 +296,13 @@ function Details({ app, onSaved, onError }: { app: App; onSaved: (a: App) => voi
       <div className="space-y-1 rounded-2xl bg-tile px-4 py-3 ring-1 ring-line">
         <p className="text-sm font-semibold">Age rating</p>
         <AgeLine app={app} />
-        <p className="text-sm text-muted">
-          {app.raised ? (
-            <>If that's wrong, write to us at the address on the <a href="/terms" className="underline">Terms page</a>.</>
-          ) : (
-            <>It comes from what's in the app. Ask your AI to set <code>contains</code> in lineform.json to match, and save a new version.</>
-          )}
-        </p>
+        {app.raised && <p className="text-sm text-muted">If that's wrong, write to us at the address on the <a href="/terms" className="underline">Terms page</a>.</p>}
+        {app.content && (
+          <details open={app.ageRating === null} className="pt-1">
+            <summary className="cursor-pointer text-sm font-medium">What's in this app?</summary>
+            <div className="mt-2"><WhatsInIt app={app} onSaved={onSaved} onError={onError} /></div>
+          </details>
+        )}
       </div>
       {app.privacy && <PrivacyLines lines={app.privacy.lines} title="What people are told before they join" />}
       <p className="text-xs text-muted">Design the icon in the {NAME} app on your iPhone: tap the app's icon in the library.</p>

@@ -1,5 +1,5 @@
 // The shell's client for the Lineform API. Same origin, so the session cookie authenticates every call.
-import type { AgeRating, Capabilities, FileEntry, Manifest, Privacy } from "@lineform/contracts";
+import type { AgeRating, Capabilities, FileEntry, Content, Manifest, Privacy } from "@lineform/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -90,6 +90,8 @@ export type App = Rated & {
   capabilities: Capabilities;
   /** Who can see what people add to it, in words; null before a version is live. */
   privacy: Privacy | null;
+  /** What says what's in it, for the people who run it: its live code, and its page. Null: that one doesn't say. */
+  content?: { code: Content[] | null; here: Content[] | null };
   /** Your own copy of someone's app, with their newer version if there is one. */
   copy?: { update: { deploymentId: string; message: string | null; changes: string[] } | null };
   ownerId: string;
@@ -272,7 +274,7 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, "http_error", `HTTP ${res.status}`);
     return res.text();
   },
-  updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null; onProfiles?: boolean }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
+  updateApp: (id: string, patch: { name?: string; icon?: string | null; color?: string | null; onProfiles?: boolean; contains?: Content[] }) => req<App>("PATCH", `/v1/apps/${id}`, patch),
   deleteApp: (id: string) => req<void>("DELETE", `/v1/apps/${id}`),
   exportApp: (id: string) =>
     req<{ liveVersion: { source: Record<string, string> } | null; newestVersion?: { number: number; source: Record<string, string> }; data: unknown }>("GET", `/v1/apps/${id}/export`),

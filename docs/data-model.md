@@ -198,7 +198,8 @@ create table app_activity (id integer primary key, app_id text, account_id text,
 ### Ages (D1 migration 0025, ADR-052)
 ```sql
 -- accounts gains born ('YYYY-MM' while under 18, then 'adult'; null: not asked yet) and closed_for ('age': they said they're under 13, and the
--- account is deleted 14 days after closed_at; null: a moderator closed it). apps gains min_age (16 or 18, when a moderator raised its rating).
+-- account is deleted 14 days after closed_at; null: a moderator closed it). apps gains min_age (16 or 18, when a moderator raised its rating)
+-- and maker_contains (migration 0027, ADR-054): what its makers ticked on its page, a JSON list; null when they haven't. The code's list counts too.
 ```
 
 ### Sign-in links (D1 migration 0024, ADR-049)

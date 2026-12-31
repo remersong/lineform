@@ -53,7 +53,7 @@ allows only the shell origins in config.
 | `GET /start.md`, `GET /lineform.mjs` | No sign-in. Setup steps for an AI coding tool, and the helper it downloads (`cli-mcp.md`), with this site's address in them |
 | `GET /films/:file` | No sign-in. The recordings on the landing page and `/demo`. Answers `Range` requests, which Safari needs to play a video |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |
-| `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles? }` → `App` (admin+). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
+| `PATCH /v1/apps/:appId` | `{ name?, icon?, color?, iconDesign?, onProfiles?, contains? }` → `App` (admin+). `contains`: what's in it, like in lineform.json; both count (ADR-054). `onProfiles: false` keeps the app off everyone's profile. `iconDesign` is an `IconDesign` (`packages/contracts/src/icon.ts`) or null to go back to icon + color |
 | `DELETE /v1/apps/:appId` | → `204` (owner) |
 | `POST /v1/apps/:appId/launch` | `{ deploymentId? }` → `{ deployment: { id, number }, env, role, bundle: { baseUrl, files }, permissions, user: { id, displayName, picture }, appToken, appTokenExpiresAt }`. `user` is who the app may be told is using it. If `permissions.profile` is null, ask before starting the app, save the answer, and launch again. `403` if Lineform took it down, `403 age_needed` or `too_young` because of its age rating. `409` if the version isn't `ready` `409 privacy_changed` when the live version shows more than the one they agreed to (below) |
 | `GET`, `PATCH /v1/apps/:appId/permissions` | What you let this app have (ADR-046): `{ profile, location, reminders }`, each true, false or null (not asked yet). `profile` is your name and picture, always true for the app's owner. PATCH takes any of them as booleans |
@@ -81,7 +81,7 @@ Apps, invites and invitations carry `privacy: { sealed, lines }`: who can see wh
 
 ### Age ratings (ADR-052)
 Apps (`GET /v1/apps`, `/v1/apps/:appId`) and invites carry `{ ageRating, contains, raised, blocked }`. `ageRating` is 13, 16, 18, or null when the maker hasn't
-said what's in it. `contains` is why, in words. `raised`: a moderator set it above what the maker said. `blocked` is what keeps this person out: `age_needed`, `too_young` or null. Opening, refreshing a
+said what's in it. `contains` is why, in words. Admins also get `content: { code, here }`: what the live version and the app's page each say, null if they don't. `raised`: a moderator set it above what the maker said. `blocked` is what keeps this person out: `age_needed`, `too_young` or null. Opening, refreshing a
 token, joining and accepting an invitation answer `403` with the same code. Cards of blocked apps are left out. Incoming invitations have `ageRating`.
 Guest links don't work for 16+ and 18+ apps. Live previews aren't checked: they're for the app's own admins, with test data.
 

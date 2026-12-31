@@ -76,6 +76,13 @@ copyLinkRoutes.post("/:appId/copy-update", async (c) => {
   await db.batch([
     copyVersion(db, id, app.id, from.id, me, from.message?.trim() || "The newest version from its maker"),
     db.prepare("update apps set live_deployment_id = ?, copied_deployment_id = ? where id = ?").bind(id, from.id, app.id),
+    // What its maker ticked about the original counts here too; nothing its owner ticked goes away (ADR-054).
+    db
+      .prepare(
+        `update apps set maker_contains = (select json_group_array(value) from (select value from json_each(coalesce(apps.maker_contains, '[]')) union select value from json_each(o.maker_contains)))
+         from apps o where o.id = apps.copied_from and o.maker_contains is not null and apps.id = ?`,
+      )
+      .bind(app.id),
     ...scheduleStatements(db, app.id, JSON.parse(from.manifest) as Manifest),
   ]);
   return c.json(toApp(await appForMember(db, app.id, me)));
@@ -85,11 +92,11 @@ copyLinkRoutes.post("/:appId/copy-update", async (c) => {
 export const copyRoutes = new Hono<AppEnv>();
 copyRoutes.use("*", requireAccount);
 
-type Original = { id: string; slug: string; name: string; icon: string | null; color: string | null; icon_design: string | null; min_age: number | null; deployment: string; manifest: string; maker: string };
+type Original = { id: string; slug: string; name: string; icon: string | null; color: string | null; icon_design: string | null; min_age: number | null; maker_contains: string | null; deployment: string; manifest: string; maker: string };
 async function original(db: D1Database, token: string) {
   const row = await db
     .prepare(
-      `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.min_age, d.id as deployment, d.manifest, ${NAME("o")} as maker from copy_links l join apps a on a.id = l.app_id
+      `select a.id, a.slug, a.name, a.icon, a.color, a.icon_design, a.min_age, a.maker_contains, d.id as deployment, d.manifest, ${NAME("o")} as maker from copy_links l join apps a on a.id = l.app_id
        join deployments d on d.id = a.live_deployment_id join app_members m on m.app_id = a.id and m.role = 'owner' join accounts o on o.id = m.account_id
        where l.token_hash = ? and l.expires_at > ${NOW} and a.taken_down is null`,
     )
@@ -127,8 +134,8 @@ copyRoutes.post("/:token", async (c) => {
   await db.batch([
     // Off profiles until its owner says otherwise, so nobody learns who took a copy.
     db
-      .prepare("insert into apps (id, slug, name, icon, color, icon_design, min_age, owner_type, owner_id, created_by, on_profiles, copied_from, copied_deployment_id) values (?, ?, ?, ?, ?, ?, ?, 'account', ?, ?, 0, ?, ?)")
-      .bind(id, slug, a.name, a.icon, a.color, a.icon_design, a.min_age, me, me, a.id, a.deployment),
+      .prepare("insert into apps (id, slug, name, icon, color, icon_design, min_age, maker_contains, owner_type, owner_id, created_by, on_profiles, copied_from, copied_deployment_id) values (?, ?, ?, ?, ?, ?, ?, ?, 'account', ?, ?, 0, ?, ?)")
+      .bind(id, slug, a.name, a.icon, a.color, a.icon_design, a.min_age, a.maker_contains, me, me, a.id, a.deployment),
     db.prepare("insert into app_members (app_id, account_id, role) values (?, ?, 'owner')").bind(id, me),
     copyVersion(db, version, id, a.deployment, me, "Your own copy"),
     db.prepare("update apps set live_deployment_id = ? where id = ?").bind(version, id),
