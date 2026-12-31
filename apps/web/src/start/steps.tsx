@@ -188,10 +188,10 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         body: (
           <div className="space-y-3">
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>In the ChatGPT app, open <b>Settings</b>, then <b>MCP servers</b>.</li>
-              <li>Choose <b>Add server</b>, then <b>Streamable HTTP</b>.</li>
-              <li>Name it {NAME}, paste this address as its URL, and save.</li>
-              <li>Press <b>Restart</b>, then <b>Authenticate</b> next to {NAME}. Your browser opens: use the same account as here, and press <b>Allow</b>.</li>
+              <li>In the ChatGPT app, open <b>Settings</b>, then <b>Plugins</b>, then the <b>MCPs</b> tab.</li>
+              <li>Press <b>Add</b>, then <b>Add MCP server</b>.</li>
+              <li>Name it {NAME}, set its type to <b>Streamable HTTP</b>, paste this address as its URL, and press <b>Save</b>.</li>
+              <li>Press <b>Authenticate</b> next to {NAME}. If you see <b>Restart</b>, press that first. Your browser opens: use the same account as here, and press <b>Allow</b>.</li>
             </ol>
             <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{location.origin}/mcp</p>
             <div className="flex flex-wrap gap-2">
@@ -205,7 +205,7 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         isDone: p.connected || (!saved.existing && !!app),
         note: { title: "MCP servers", text: "Other services an AI can use. MCP is the name of the standard they follow." },
         help: [
-          "No MCP servers in Settings? Update the ChatGPT app, and check that it's the one for your computer.",
+          "Can't find it? Type MCP in the search box in Settings. Still nothing? Update the ChatGPT app, and check that it's the one for your computer.",
           "Leave the other boxes empty. It doesn't need a token or a key.",
           "Is this a work or school computer? Whoever runs it may have turned this off. Copy and paste still works.",
         ],
