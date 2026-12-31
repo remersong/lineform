@@ -4,8 +4,8 @@ What's built is described in the other documents. How it got here, with the old 
 `docs/old/roadmap-2026-12.md`. Infrastructure stays at $5 a month (ADR-031).
 
 ## Current order
-1. **The iPhone app on TestFlight.** First for the team, which Apple doesn't review: upload a signed Team build. It needs an Apple
-   Developer membership.
+1. **The iPhone app on TestFlight.** First for the team, which Apple doesn't review: upload a signed Team build
+   (`docs/ios.md`, TestFlight).
 2. **Guests** (ADR-047): links that open an app without an account. Built: links, codes, the app's own way in, `see`, `add` and `change`.
    Next: a visitor's own data kept in their browser, and signing in to keep it, for links on a blog.
 3. **Starter apps.** A few good apps anyone can add from an empty library. Today it tells new people to run a command, and App Review
@@ -19,6 +19,8 @@ What's built is described in the other documents. How it got here, with the old 
 
 ## To do later
 The list of features we want. Add new ones here. Don't build these early.
+- Making an app by hand, as a choice in New app next to the AIs, with its own walkthrough like theirs (`/start`): one thing to do per step, each
+  ticked off when it worked. Today New app is about making one with an AI
 - A desktop app for Windows. The Mac app is Electron, so most of it carries over; it needs its own installer and updates (ADR-043)
 - Privacy for people's data in shared apps. Today an app's owner and admins can read everything saved in it, including items marked private.
   The plan is `docs/data-privacy.md`
