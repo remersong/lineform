@@ -10,12 +10,13 @@ Platform metadata is relational. App data is documents (JSONB) in a single share
 
 ## Schema (initial; Postgres 15+)
 ```sql
--- Identity. google_sub links the Google account (ADR-018).
+-- Identity. google_sub links the Google account (ADR-018), apple_sub the Apple one (ADR-048).
 create table accounts (
   id            uuid primary key,
   email         text not null unique,
   display_name  text,
   google_sub    text unique,
+  apple_sub     text unique,
   created_at    timestamptz not null default now()
 );
 

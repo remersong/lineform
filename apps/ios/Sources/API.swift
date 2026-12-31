@@ -109,9 +109,7 @@ struct LaunchResponse: Decodable {
 struct SpaceRef: Decodable { let id: String; let name: String }
 
 struct TokenResponse: Decodable { let appToken: String; let appTokenExpiresAt: String }
-#if DEBUG
-private struct DevLogin: Decodable { let token: String }
-#endif
+private struct NewSession: Decodable { let token: String }
 /// Accepts any JSON value (for responses we only need to succeed).
 struct AnyCodable: Decodable {
     init(from decoder: Decoder) throws { _ = try? decoder.singleValueContainer() }
@@ -159,12 +157,23 @@ final class API {
 
     // MARK: Account
 
-    struct Methods: Decodable { let dev: Bool; let google: Bool }
+    struct Methods: Decodable { let dev: Bool; let google: Bool; let apple: Bool?; let review: Bool? }
     func methods() async throws -> Methods { try await send("GET", "/v1/auth/methods", timeout: 8) }
+    func appleLogin(identityToken: String, nonce: String, name: String?) async throws -> String {
+        var body = ["identityToken": identityToken, "nonce": nonce]
+        if let name, !name.isEmpty { body["name"] = String(name.prefix(80)) }
+        let r: NewSession = try await send("POST", "/v1/auth/apple", body: body)
+        return r.token
+    }
+    /// App Review's own account (ADR-048).
+    func reviewLogin(username: String, password: String) async throws -> String {
+        let r: NewSession = try await send("POST", "/v1/auth/review-login", body: ["username": username, "password": password])
+        return r.token
+    }
 
     #if DEBUG
     func devLogin(email: String) async throws -> String {
-        let r: DevLogin = try await send("POST", "/v1/auth/dev-login", body: ["email": email, "surface": "ios"])
+        let r: NewSession = try await send("POST", "/v1/auth/dev-login", body: ["email": email, "surface": "ios"])
         return r.token
     }
     #endif

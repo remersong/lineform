@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Security
 
@@ -55,27 +56,36 @@ final class Session: ObservableObject {
 
     #if DEBUG
     func signIn(email: String, server: String) async throws {
-        guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)) else {
-            throw APIError(status: 400, code: "invalid", message: "That server address isn't valid")
-        }
-        let candidate = API(baseURL: url, token: nil)
-        let token = try await candidate.devLogin(email: email)
-        candidate.token = token
-        me = try await candidate.me()
-        Keychain.save(token)
-        Server.remember(server)
-        serverURL = server
-        api = candidate
-        state = .signedIn
+        try await start(server: server) { try await API(baseURL: $0, token: nil).devLogin(email: email) }
     }
     #endif
 
     /// Google sign-in (servers that offer it), through Apple's secure sign-in sheet.
     func signInWithGoogle(server: String) async throws {
+        try await start(server: server) { try await GoogleSignIn.run(server: $0) }
+    }
+
+    func signInWithApple(_ authorization: ASAuthorization, nonce: String, server: String) async throws {
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
+            throw APIError(status: 400, code: "signin", message: "Sign-in didn't finish. Try again.")
+        }
+        // Apple gives the name the first time only.
+        let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) }
+        try await start(server: server) { try await API(baseURL: $0, token: nil).appleLogin(identityToken: token, nonce: nonce, name: name) }
+    }
+
+    /// App Review's own account (ADR-048).
+    func signInAsReviewer(username: String, password: String, server: String) async throws {
+        try await start(server: server) { try await API(baseURL: $0, token: nil).reviewLogin(username: username, password: password) }
+    }
+
+    /// Gets a session token from a server and signs in with it.
+    private func start(server: String, token: (URL) async throws -> String) async throws {
         guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)) else {
             throw APIError(status: 400, code: "invalid", message: "That server address isn't valid")
         }
-        let token = try await GoogleSignIn.run(server: url)
+        let token = try await token(url)
         let candidate = API(baseURL: url, token: token)
         me = try await candidate.me()
         Keychain.save(token)

@@ -30,6 +30,16 @@ for Intel Macs from npm the first time, and has to run on a Mac or Linux with `t
 4. While the OAuth consent screen is in "Testing", only listed test users can sign in (up to 100), which suits a few
    testers; publishing it needs Google's review only if you ask for more than email and profile.
 
+## App Review's sign-in
+Apple's reviewers sign in on the iPhone with a password, to an account of their own: `app-review@lineform.invalid` (ADR-048).
+1. Make a password of 16 characters or more, and `npx wrangler secret put REVIEW_PASSWORD --env production`.
+2. Put both in App Store Connect: TestFlight → Test Information, and App Review Information for a release. In the notes, say to tap
+   **App Review sign-in** on the first screen.
+3. Sign in with it yourself and add some apps, so there's something to open. If a reviewer tries deleting the account, that empties it: check
+   before each review.
+
+To turn it off: `npx wrangler secret delete REVIEW_PASSWORD --env production`. Anyone signed in stays signed in.
+
 ## Who handles reports
 Reports from every app also go to Lineform's moderators, on the web's Requests page. Set who they are, by account email,
 separated by commas: `npx wrangler secret put MODERATORS --env production`. Locally, `MODERATORS=` in `.dev.vars`.

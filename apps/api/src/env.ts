@@ -14,6 +14,8 @@ export interface Env {
   /** Google sign-in (ADR-018). The client ID is a plain var; the secret is a Worker secret. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Lets App Review sign in to its own account (ADR-048). A secret of 16 characters or more; without it that sign-in is off. */
+  REVIEW_PASSWORD?: string;
   /** The MCP endpoint's public URL (OAuth protected-resource metadata). */
   MCP_RESOURCE?: string;
   /** Emails of the people who handle reports for all of Lineform, separated by commas. */

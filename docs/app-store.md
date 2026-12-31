@@ -18,7 +18,7 @@ The answers could change the design, so get them before building most of the lis
 ## Must do
 
 ### Account and legal
-- [ ] Join the Apple Developer Program; decide whether to enroll as a person or a company
+- [x] Apple Developer Program: a friend's individual account, with their name as the seller (`ios.md`, TestFlight)
 - [x] Bundle ID: `dev.lineform.hub`. It can't change after the first upload
 - [ ] Settle the name and domain
 - [x] Publish a privacy policy, terms, content rules and a support contact (1.2, 5.1.1)
@@ -31,7 +31,8 @@ The answers could change the design, so get them before building most of the lis
 - [ ] Restrict apps above the hub's age rating by verified or declared age (4.7.5)
 
 ### Accounts and safety
-- [ ] Offer Sign in with Apple, or an equivalent private login, alongside Google (4.8)
+- [x] Offer Sign in with Apple, or an equivalent private login, alongside Google (4.8): ADR-048
+- [ ] Tell Apple when someone who used it deletes their account (5.1.1(v)). Needs a Sign in with Apple key from the account holder
 - [x] Account deletion inside the app, including what happens to owned apps and shared data (5.1.1(v)): ADR-039
 - [ ] Filter objectionable content (1.2, 4.7.1). Done: slurs in the names of people, apps and groups, and profiles. Pictures and what's
       inside apps rely on reports; see if Apple wants more
@@ -48,7 +49,7 @@ The answers could change the design, so get them before building most of the lis
 - [ ] Test on real iPhones: offline, denied permissions, VoiceOver, large text
 
 ### Submission
-- [ ] Demo account with several polished apps and sample data (2.1)
+- [ ] Demo account with several polished apps and sample data (2.1). The account and its sign-in are built (`deploy.md`); it needs the apps
 - [ ] Clear the rights to third-party content in those apps, such as Marquee's movie data (5.2.2)
 - [ ] Review notes that explain 4.7, moderation and each native feature honestly
 - [ ] Screenshots that show using apps, not building them

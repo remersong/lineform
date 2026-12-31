@@ -640,3 +640,14 @@ word list keeps slurs out of the names of people, apps and groups. Pictures and 
 **Consequences.** One more question before a shared app opens. People already in an app keep their name there until they're asked. Apps must
 cope with a missing name, which the SDK's types always said. App tokens already handed out last up to 15 minutes after a takedown. Moderators
 judge a reported app by the report and what it connects to, since they can't open other people's apps.
+
+### ADR-048: Sign in with Apple, and a way in for App Review
+**Context.** The iPhone app only had Google sign-in. Apple wants a private alternative next to it (guideline 4.8), and its reviewers need an
+account to sign in with. A Google account of ours would stop them at a code sent to our phone.
+**Decision.** *Sign in with Apple* on the iPhone, using iOS's own button. The hub sends Apple's token to the API, which checks its signature.
+Someone with an account under the same verified email gets that account; anyone else gets a new one.
+*App Review* gets one fixed account with a password, shown on the sign-in screen only while the `REVIEW_PASSWORD` secret is set. It's an ordinary
+account with no extra rights. Its address ends in `.invalid`, so it can never belong to someone real.
+**Consequences.** No passwords for anyone else. Someone who hides their email from Apple's button gets a new account, and can't reach it on
+the web, which only has Google: that needs a web sign-in set up by the Apple account holder. Telling Apple when such an account is deleted
+needs a key from them too, before the App Store release.

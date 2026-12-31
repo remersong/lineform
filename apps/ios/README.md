@@ -39,6 +39,13 @@ First time: enable Developer Mode on the phone (Settings → Privacy & Security)
 developer (Settings → General → VPN & Device Management) and allow local network access when asked. Free provisioning
 expires after 7 days; run `./device.sh` again.
 
+## TestFlight
+```sh
+cd apps/ios && ./testflight.sh                  # build and sign; prints the .ipa to drag into Transporter
+cd apps/ios && ./testflight.sh external         # the same, for outside testers and public links
+```
+What it needs, and who can install it, is in `docs/ios.md`.
+
 ## Look
 - **Name:** `Brand.name` in `Sources/Logo.swift`, plus `CFBundleDisplayName` and the permission texts in `project.yml`.
 - **Logo:** `LogoMark` draws it as lines, in the gradient or one color; `LogoDrawing` animates it (still with Reduce

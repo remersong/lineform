@@ -16,6 +16,7 @@ import { myRequestRoutes, requestRoutes } from "./requests";
 import { deploymentRoutes } from "./deployments";
 import type { AppEnv } from "./env";
 import { onError, onNotFound, parseJson } from "./errors";
+import { appleRoutes } from "./apple";
 import { googleRoutes } from "./google";
 import { integrationRoutes, serviceRoutes } from "./integrations";
 import { authorizeRoutes, mcpHandler, setApiApp, type McpEnv } from "./mcp";
@@ -39,6 +40,7 @@ app.notFound(onNotFound);
 
 app.route("/v1/auth", authRoutes);
 app.route("/v1/auth/google", googleRoutes);
+app.route("/v1/auth/apple", appleRoutes);
 app.route("/v1/apps", appRoutes);
 app.route("/v1/apps", integrationRoutes);
 app.route("/v1/apps", dataViewerRoutes);

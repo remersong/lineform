@@ -2,8 +2,9 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Account, AppEnv } from "./env";
-import { forbidden, notFound, parseJson, unauthorized } from "./errors";
+import { ApiError, forbidden, notFound, parseJson, unauthorized } from "./errors";
 import { hashToken, looksLikeJwt, randomToken, SESSION_PREFIX, SESSION_TTL_DAYS, tokenKind } from "./tokens";
+import { rateLimited } from "./rate";
 import { hasBadWords } from "./words";
 
 export const SESSION_COOKIE = "lf_session";
@@ -94,10 +95,29 @@ export async function findOrCreateAccount(db: D1Database, email: string, display
   return id;
 }
 
+/**
+ * The account for someone Google or Apple vouches for: by their ID there, else the account with the same email, else new.
+ * The email must be verified. Null if we don't know them and there's no email.
+ */
+export async function accountForIdentity(db: D1Database, column: "google_sub" | "apple_sub", sub: string, email?: string, displayName?: string) {
+  const bySub = await db.prepare(`select id from accounts where ${column} = ?`).bind(sub).first<{ id: string }>();
+  if (bySub) return bySub.id;
+  if (!email) return null;
+  const name = displayName && !hasBadWords(displayName) ? displayName : null;
+  const id = await findOrCreateAccount(db, email);
+  await db.prepare(`update accounts set ${column} = ?, display_name = coalesce(display_name, ?) where id = ?`).bind(sub, name, id).run();
+  return id;
+}
+
 export const authRoutes = new Hono<AppEnv>();
 
+/** The one account App Review signs in to (ADR-048). Nobody can own a .invalid address, so it can't be anyone else's. */
+export const REVIEW_EMAIL = "app-review@lineform.invalid";
+/** Off unless there's a password, and a short one doesn't count. */
+const reviewPassword = (env: AppEnv["Bindings"]) => (env.REVIEW_PASSWORD && env.REVIEW_PASSWORD.length >= 16 ? env.REVIEW_PASSWORD : null);
+
 // Which sign-in methods this deployment offers (the shell shows the matching buttons).
-authRoutes.get("/methods", (c) => c.json({ dev: c.env.DEV_AUTH === "1", google: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET) }));
+authRoutes.get("/methods", (c) => c.json({ dev: c.env.DEV_AUTH === "1", google: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET), apple: true, review: !!reviewPassword(c.env) }));
 
 // Local development and tests only (DEV_AUTH=1). Google sign-in replaces this (ADR-018).
 authRoutes.post("/dev-login", async (c) => {
@@ -121,6 +141,20 @@ authRoutes.post("/dev-login", async (c) => {
       expires: new Date(session.expires),
     });
   }
+  return c.json({ accountId, token: session.token, expiresAt: session.expires });
+});
+
+// App Review needs a way in without a Google or Apple account of ours.
+authRoutes.post("/review-login", async (c) => {
+  const password = reviewPassword(c.env);
+  if (!password) throw notFound();
+  if (rateLimited(`review-login:${c.req.header("CF-Connecting-IP") ?? ""}`, 10)) throw new ApiError(429, "rate_limited", "Too many tries. Wait a minute.");
+  const body = await parseJson(c.req.raw, z.object({ username: z.string().max(200), password: z.string().max(200) }));
+  // Hashes, so how long the comparison takes says nothing about the password.
+  const right = (await hashToken(body.password.trim())) === (await hashToken(password));
+  if (!right || body.username.trim().toLowerCase() !== REVIEW_EMAIL) throw unauthorized("That username or password isn't right");
+  const accountId = await findOrCreateAccount(c.env.DB, REVIEW_EMAIL, "App Review");
+  const session = await createSession(c.env.DB, accountId, "ios");
   return c.json({ accountId, token: session.token, expiresAt: session.expires });
 });
 

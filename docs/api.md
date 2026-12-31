@@ -26,8 +26,10 @@ allows only the shell origins in config.
 |---|---|
 | `GET /v1/auth/google` | Starts Google sign-in (`?surface=web\|ios\|cli`) |
 | `GET /v1/auth/google/callback` | Creates the session; web: sets the cookie and redirects to the shell; iOS: redirects to `lineform-auth://callback#token=…`; CLI: shows a one-time code |
+| `POST /v1/auth/apple` | iPhone app: `{ identityToken, nonce, name? }` → `{ accountId, token, expiresAt }`. `nonce` is the original; Apple's token holds its SHA-256. `401` if the token isn't Apple's or isn't for our app |
+| `POST /v1/auth/review-login` | `{ username, password }` → the same. App Review's one account (ADR-048). `404` unless `REVIEW_PASSWORD` is set, `429` over 10 tries a minute |
 | `POST /v1/auth/logout` | → `204`, revokes the session |
-| `GET /v1/auth/methods` | → `{ dev, google }`: which sign-in options this server offers |
+| `GET /v1/auth/methods` | → `{ dev, google, apple, review }`: which sign-in options this server offers |
 | `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests }`. `picture` is an address or null. `showApps` is null until the person has chosen |
 | `PATCH /v1/me` | any of `{ displayName, about, showApps, friendRequests }` → `Me`. Name up to 80 characters, `about` up to 160 or null |
 | `PUT /v1/me/picture` | the image itself as the body: JPEG, PNG or WebP, up to 200 KB (shells send a 320 px square) → `Me`. `DELETE` removes it |

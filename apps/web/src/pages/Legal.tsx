@@ -8,7 +8,7 @@ const CONTACT = "remersong@gmail.com";
 
 const PRIVACY: [string, ReactNode][] = [
   ["What we keep", <>
-    <p>From Google, when you sign in: your email address, your name and an ID for your Google account. We never see your password, and we can't read your Gmail, files or contacts.</p>
+    <p>From Google, when you sign in: your email address, your name and an ID for your Google account. We never see your password, and we can't read your Gmail, files or contacts. If you sign in with Apple instead, we get the same from Apple, and you can hide your email address.</p>
     <p>What you give us: your profile and picture, your friends and connections, the apps you make with every saved version, and what you add in apps.</p>
     <p>What happens in the background: when you signed in, and errors apps run into, with the account they happened to.</p>
   </>],
@@ -22,7 +22,7 @@ const PRIVACY: [string, ReactNode][] = [
     <p>If you report someone, we get a copy of what you reported. For most reports about a person, so do the app's owner and admins. Reports about an app itself come only to us.</p>
   </>],
   ["Where it goes", <>
-    <p>{NAME} runs on Cloudflare, which stores the data for us. Google handles signing in. We don't sell your data, show ads or use tracking.</p>
+    <p>{NAME} runs on Cloudflare, which stores the data for us. Google and Apple handle signing in. We don't sell your data, show ads or use tracking.</p>
     <p>An app can send data to other services, such as a map. The app's info lists the addresses it can reach. If you connect an AI, it can read what you let it work on, and its own privacy policy applies.</p>
   </>],
   ["Cookies", <p>One keeps you signed in. Another lasts up to ten minutes while you sign in with Google. Your browser also remembers a few settings for this site.</p>],

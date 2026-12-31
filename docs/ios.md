@@ -18,13 +18,13 @@ Precedent to keep in mind: Expo Go on iOS was restricted to loading your own pro
 safest position. Sharing between users is where review will push back, so have moderation ready before
 submitting.
 
-## Developing without an Apple Developer account (current state)
+## Developing without an Apple Developer account
 - Build and run in the **iOS Simulator**. That's enough for the shell, bridge and caching work.
 - A **free Apple ID** in Xcode can install on your own device. The provisioning expires after 7 days and
   allows 3 apps. Fine for spikes, not for other people.
-- Until there's an account (and TestFlight), other people use the **web shell** on their phones. It's an
+- People who aren't on TestFlight use the **web shell** on their phones. It's an
   interim path, not the product.
-- The paid account is a hard gate for putting it on other people's phones. See `roadmap.md`.
+- Putting it on other people's phones takes the paid account: see TestFlight below.
 
 ## Builds
 | Configuration | For | Server | Live previews |
@@ -35,6 +35,22 @@ submitting.
 
 The code each one leaves out isn't compiled in (`DEBUG` and `LIVE_PREVIEWS` in `apps/ios/project.yml`). The live address is
 `Server.live` in `Session.swift`.
+
+## TestFlight
+The app is `dev.lineform.hub` on a friend's individual Apple Developer account, where we're App Manager. Apple only lets the account
+holder of an individual account make certificates and profiles, so they made ours from a certificate request, and we sign here.
+
+- **Send a build:** `apps/ios/testflight.sh`, then drag the `.ipa` it prints into Transporter, signed in with your own Apple ID.
+- **It needs** the Apple Distribution certificate and its private key in the Keychain, and the App Store profile. The files are kept
+  outside the repo, in `~/Documents/lineform-signing`. Never commit them. They expire on 2027-12-31.
+- **The team:** testers must be users on that account in App Store Connect. These builds are marked internal only, so they can't go
+  to App Review or outside testers, and that can't be changed after uploading.
+- **Outside testers and public links:** `apps/ios/testflight.sh external` makes a Release build, without live previews. Add it to an
+  external group in App Store Connect; Apple reviews the first build of each version before anyone can install it.
+- A build stops working after 90 days.
+- **The account holder is needed** to renew the certificate and profile, accept Apple's agreements, and add a capability to the
+  bundle ID (Sign in with Apple is already on).
+- **Moving the app** to another account is only possible after its first App Store release.
 
 ## WebKit realities
 - **Service workers** need App-Bound Domains (max 10). **We don't use them.** Offline launch comes from the hub

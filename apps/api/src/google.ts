@@ -8,8 +8,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { z } from "zod";
-import { createSession, isClosed, SESSION_COOKIE } from "./auth";
-import { hasBadWords } from "./words";
+import { accountForIdentity, createSession, isClosed, SESSION_COOKIE } from "./auth";
 import type { AppEnv } from "./env";
 import { ApiError, invalid } from "./errors";
 
@@ -108,7 +107,7 @@ googleRoutes.get("/callback", async (c) => {
   }
   if (!claims.email || !claims.email_verified) throw invalid("Your Google account needs a verified email address");
 
-  const accountId = await accountForGoogle(c.env.DB, claims.sub, claims.email, claims.name && !hasBadWords(claims.name) ? claims.name : undefined);
+  const accountId = (await accountForIdentity(c.env.DB, "google_sub", claims.sub, claims.email, claims.name))!;
   if (await isClosed(c.env.DB, accountId)) return c.html("<!doctype html><meta name=viewport content='width=device-width'><title>Account closed</title><p style='font:17px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 20px'>Lineform closed this account for breaking its <a href='/terms'>terms</a>. If you think that's a mistake, write to the address there.</p>", 403);
   const session = await createSession(c.env.DB, accountId, flow.surface);
   if (flow.surface === "ios") return c.redirect(`lineform://auth?token=${encodeURIComponent(session.token)}`, 302);
@@ -116,18 +115,3 @@ googleRoutes.get("/callback", async (c) => {
   setCookie(c, SESSION_COOKIE, session.token, { httpOnly: true, secure: true, sameSite: "Lax", path: "/", expires: new Date(session.expires) });
   return c.redirect(flow.return ?? "/", 302);
 });
-
-/** The account for this Google identity: by Google id, else the account with the same (verified) email, else new. */
-async function accountForGoogle(db: D1Database, sub: string, email: string, name?: string) {
-  const bySub = await db.prepare("select id from accounts where google_sub = ?").bind(sub).first<{ id: string }>();
-  if (bySub) return bySub.id;
-  const normalized = email.trim().toLowerCase();
-  const byEmail = await db.prepare("select id from accounts where email = ?").bind(normalized).first<{ id: string }>();
-  if (byEmail) {
-    await db.prepare("update accounts set google_sub = ?, display_name = coalesce(display_name, ?) where id = ?").bind(sub, name ?? null, byEmail.id).run();
-    return byEmail.id;
-  }
-  const id = crypto.randomUUID();
-  await db.prepare("insert into accounts (id, email, display_name, google_sub) values (?, ?, ?, ?)").bind(id, normalized, name ?? null, sub).run();
-  return id;
-}

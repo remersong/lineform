@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import SwiftUI
 import WebKit
 
@@ -11,6 +12,11 @@ struct SignInView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var methods: API.Methods?
+    @State private var nonce = ""
+    @State private var reviewing = false
+    @State private var username = ""
+    @State private var password = ""
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 24) {
@@ -20,19 +26,28 @@ struct SignInView: View {
                 Text(Brand.name).font(.hub(size: 38, weight: .heavy)).kerning(-1.2)
                 Text("Your apps, without the infrastructure.").foregroundStyle(.secondary)
             }
-            if offersGoogle {
-                Button {
-                    Task {
-                        busy = true
-                        defer { busy = false }
-                        do { try await session.signInWithGoogle(server: server) } catch is CancellationError {} catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {} catch { self.error = error.localizedDescription }
+            VStack(spacing: 12) {
+                if offersApple {
+                    SignInWithAppleButton(.continue) { request in
+                        nonce = UUID().uuidString + UUID().uuidString
+                        request.requestedScopes = [.fullName, .email]
+                        request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+                    } onCompletion: { result in
+                        attempt { try await session.signInWithApple(result.get(), nonce: nonce, server: server) }
                     }
-                } label: {
-                    Text("Continue with Google")
+                    .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+                    .id(scheme) // the button keeps its first style otherwise
+                    .frame(height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .disabled(busy)
                 }
-                .buttonStyle(BrandButton())
-                .disabled(busy)
+                if offersGoogle {
+                    Button { attempt { try await session.signInWithGoogle(server: server) } } label: { Text("Continue with Google") }
+                        .buttonStyle(BrandButton())
+                        .disabled(busy)
+                }
             }
+            if methods?.review == true { reviewSignIn }
             #if DEBUG
             if methods?.dev != false {
             VStack(spacing: 12) {
@@ -43,11 +58,7 @@ struct SignInView: View {
             }
             .textFieldStyle(SignInFieldStyle())
             Button {
-                Task {
-                    busy = true
-                    defer { busy = false }
-                    do { try await session.signIn(email: email, server: server) } catch { self.error = error.localizedDescription }
-                }
+                attempt { try await session.signIn(email: email, server: server) }
             } label: {
                 Text(busy ? "Signing in…" : "Sign in")
             }
@@ -65,12 +76,51 @@ struct SignInView: View {
         .padding(28)
         .background(Color.library.ignoresSafeArea())
         .onAppear { server = session.serverURL }
-        #if DEBUG
-        // Which buttons to show depends on the server (Google in production, dev sign-in locally).
+        // Which ways in to show depends on the server: dev sign-in locally, and App Review's while there's a review.
         .task(id: server) {
             try? await Task.sleep(for: .milliseconds(400))
             methods = try? await (URL(string: server).map { API(baseURL: $0, token: nil) })?.methods()
         }
+    }
+
+    /// For the people at Apple who review the app: an account of their own, with a password (ADR-048).
+    @ViewBuilder private var reviewSignIn: some View {
+        if reviewing {
+            VStack(spacing: 12) {
+                TextField("Username", text: $username)
+                    .textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Password", text: $password).textContentType(.password)
+            }
+            .textFieldStyle(SignInFieldStyle())
+            Button { attempt { try await session.signInAsReviewer(username: username, password: password, server: server) } } label: { Text("Sign in") }
+                .buttonStyle(BrandButton())
+                .disabled(busy || username.isEmpty || password.isEmpty)
+        } else {
+            Button("App Review sign-in") { reviewing = true }.font(.hub(.footnote)).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Runs a sign-in, and says what went wrong unless they closed it themselves.
+    private func attempt(_ signIn: @escaping () async throws -> Void) {
+        Task {
+            busy = true
+            defer { busy = false }
+            error = nil
+            do { try await signIn() } catch is CancellationError {
+            } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+            } catch let e as ASAuthorizationError where e.code == .canceled {
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// Not on a phone with a development build: free Apple teams can't sign for it.
+    private var offersApple: Bool {
+        #if DEBUG && !targetEnvironment(simulator)
+        false
+        #elseif DEBUG
+        methods?.apple == true
+        #else
+        true
         #endif
     }
 

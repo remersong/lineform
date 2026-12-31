@@ -62,8 +62,13 @@ targets:
       configs:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG LIVE_PREVIEWS
+          # Sign in with Apple. Not for development builds on a phone (device.sh): free Apple teams can't sign for it.
+          "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Lineform.entitlements
         Team:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: LIVE_PREVIEWS
+          CODE_SIGN_ENTITLEMENTS: Lineform.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Lineform.entitlements
     postBuildScripts:
       # Development builds talk to a server on this Mac: http, and over Wi-Fi from a phone. No other build may.
       - name: Allow the local server (Debug)
