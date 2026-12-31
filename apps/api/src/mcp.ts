@@ -216,7 +216,7 @@ function createServer() {
           status: "saved as a draft, not built yet",
           ...(advice.length && { lookAt: advice }),
           tryIt: pageLink(appId),
-          next: `Call check_build with version ${dep.number}. It builds in the person's browser, so if they don't have Lineform open, give them the link.`,
+          next: `Call check_build with version ${dep.number}. It builds in the person's own browser, so if they don't have Lineform open, give them the link. Don't open it yourself.`,
         });
       } catch (e) {
         return failure(e);
@@ -229,7 +229,7 @@ function createServer() {
     {
       annotations: READS,
       description:
-        "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. If it's still waiting, the person needs to open the link; then call it again.",
+        "Whether a version (default: the newest) built, the errors if it didn't, and mistakes that would break it when it runs (fixThese). Waits up to 20 seconds. If it's still waiting, give the person the link and stop there. Call it again once they say it's open. Don't open it yourself with a browser tool.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
     },
     async ({ appId, version }) => {
@@ -241,7 +241,7 @@ function createServer() {
           if (dep.status === "ready") return result({ version: dep.number, status: dep.live ? "built, and live" : "built", ...(lines(dep.buildLog).length && { fixThese: lines(dep.buildLog) }), tryIt: `${(getMcpAuthContext()?.props as Props).origin}/apps/${appId}/preview/${dep.id}` });
           if (dep.status === "failed") return result({ version: dep.number, status: "didn't build", errors: lines(dep.buildLog), next: `Fix these and deploy again with baseVersion ${dep.number}.` });
           if (Date.now() >= until)
-            return result({ version: dep.number, status: "waiting to build", open: pageLink(appId), next: "Builds happen in the person's browser. Ask them to open this link and keep it open, then call check_build again." });
+            return result({ version: dep.number, status: "waiting to build", open: pageLink(appId), next: "Builds happen in the person's browser. Give them this link, ask them to keep it open and tell you, and end your turn. Don't open it yourself: a browser you control isn't signed in as them, or asks them for permission. Then call check_build again." });
           await new Promise((r) => setTimeout(r, 1500));
         }
       } catch (e) {

@@ -87,7 +87,8 @@ with a Client ID Metadata Document (needs `global_fetch_strictly_public`), other
 | `list_requests`, `resolve_request` | | changes people asked for |
 
 Builds happen in the person's browser (ADR-017), on the app's page or the walkthrough. Both build new versions as they arrive, also from
-a background tab, and save the errors for `check_build`.
+a background tab, and save the errors for `check_build`. The tools tell the AI to hand over the link and wait, not to open it: Codex has a browser
+of its own, and opening the page with it asks the person for permission.
 
 Codex and Claude chat both use this (ADR-056). Every tool says whether it only reads, adds a draft or changes something others see (`READS`, `ADDS` and `CHANGES` in `mcp.ts`), which
 some AIs use to decide when to ask the person. Give a new tool one of them.
