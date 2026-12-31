@@ -5,7 +5,7 @@ submission. Both go through https://claude.ai/directory/manage, from a paid Clau
 https://claude.com/docs/connectors/building/review-criteria
 
 ## What the rules ask of our server
-- Every tool has a `title`, and says whether it reads, adds or changes something. `mcp-e2e.mjs` checks both, and calls every tool.
+- Every tool has a `title`, also in its `annotations` (the form reads it there), and says whether it reads, adds or changes something. `mcp-e2e.mjs` checks both, and calls every tool.
 - Descriptions say what a tool does, not how Claude should behave, and never tell it to use or avoid other tools.
 - The privacy policy and instructions can be read without running scripts (`apps/web/scripts/prerender.mjs`).
 - `/docs/ai` is the public documentation: setup, examples and what to do when something's wrong.

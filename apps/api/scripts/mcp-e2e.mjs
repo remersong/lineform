@@ -58,7 +58,7 @@ const listed = (await rpc("tools/list")).result.tools;
 const tools = listed.map((t) => t.name);
 const unlabelled = listed.filter((t) => typeof t.annotations?.readOnlyHint !== "boolean").map((t) => t.name);
 if (unlabelled.length) fail(`tools that don't say what they do: ${unlabelled.join(", ")}`);
-const untitled = listed.filter((t) => !(t.title ?? t.annotations?.title)).map((t) => t.name);
+const untitled = listed.filter((t) => !t.title || t.annotations?.title !== t.title).map((t) => t.name);
 if (untitled.length) fail(`tools without a title for people: ${untitled.join(", ")}`);
 if (listed.filter((t) => t.annotations.destructiveHint).map((t) => t.name).join() !== "promote,resolve_request") fail("only promote and resolve_request affect other people");
 step(`tools: ${tools.join(", ")}`);
