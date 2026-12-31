@@ -6,7 +6,7 @@ review cases, `.mcp.json` the server and how it signs people in. OpenAI's rules:
 ## Before submitting
 - [x] **Google sign-in is open to everyone** (`deploy.md`).
 - [x] **An OpenAI Platform account with a verified identity.** The directory shows that name as the maker: Robert Glazer.
-- [ ] **A video of the review cases** in ChatGPT and Codex, on the web, a computer and a phone, at a link anyone can open. Add the link in the portal, or as `review.demo_recording_url`.
+- [ ] **A video of the review cases** in ChatGPT and Codex, on the web, a computer and a phone, at a link anyone can open. The link is `review.demo_recording_url`. Codex on a Mac is done (`demos/films/review-codex.mp4`); ChatGPT on the web and a phone are still to film.
 - [x] The privacy, terms and support pages say who runs Lineform, by the same name (`MAKER` in `Legal.tsx`).
 
 ## Submitting

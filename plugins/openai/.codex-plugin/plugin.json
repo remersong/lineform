@@ -42,6 +42,7 @@
   "extensions": {
     "com.openai": {
       "review": {
+        "demo_recording_url": "https://lineform.remersong.workers.dev/films/review-codex.mp4",
         "test_cases": {
           "positive": [
             {

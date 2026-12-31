@@ -2,7 +2,7 @@
 
 Recordings of the real website, iPhone app and Mac app. Rob's site uses them on its Lineform page. Nothing in them is redrawn.
 
-- `films/`: the recordings (mp4, no sound). `ios-` is the iPhone app, `web-` the website, `mac` the Mac app, `terminal` the command line helper
+- `films/`: the recordings (mp4, no sound). `ios-` is the iPhone app, `web-` the website, `mac` the Mac app, `terminal` the command line helper, `review-codex` the plugin's review cases in Codex on a Mac
 - `stills/`: one picture from each
 - `record/`: the scripts that make them. `record/steps/` holds the taps for each iPhone film
 
