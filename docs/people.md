@@ -38,6 +38,9 @@ and checking every read and write.
 
 `connections` is not about Lineform friends: being friends shows nobody your data (see Friends and profiles).
 
+**Guests** aren't part of this. They're people without an account who open a link, and see and change only what a collection's `"guests"` opens to them
+(ADR-047, `docs/sdk.md`). They aren't members, and members' lists don't show them.
+
 A personal app needs no fourth kind. If all its data is private, everyone who has it gets their own empty copy.
 
 ## 2. Who sees data
@@ -344,14 +347,13 @@ deleted. Letting developers choose can come later.
 
 ## What the settings don't cover
 
-The first three can be built today with `private` data and the app's own server. Public and private accounts were tested
+All three can be built today with `private` data and the app's own server. Public and private accounts were tested
 this way on 2026-12-26 (the code is on the Docs page).
 
 1. **Each person or post chooses its own audience.** Instagram with public *and* private accounts, or a post marked
    "everyone" or "just friends". An app has one meaning of `shared`.
 2. **Two kinds in one app.** A household's chore list plus a feed for the whole street.
 3. **Different rights on the same item.** Joe can edit this document and Eva can only read it.
-4. **People without an account.** Guests answering an invitation from a link. Every app needs a Lineform account today.
 
 The first is the most likely to come up. The natural fix is letting a post choose between audiences the app allows. It
 can be added later without changing anything above, so it should wait until a real app needs it.

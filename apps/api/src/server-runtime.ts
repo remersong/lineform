@@ -220,6 +220,17 @@ export class LineformBinding extends RpcTarget {
     return (await groupMembers(this.env.DB, this.ctx.props.appId)).filter((id) => blocked.has(id));
   }
 
+  /** Ends a guest's visit on every device: by the id the app's `enter` gave, or Lineform's (`ctx.guest.id`). In a group, only visits to that group. */
+  async guestsSignOut(id: string) {
+    const { appId, env, space } = this.ctx.props;
+    await this.env.DB.prepare(
+      `delete from guest_sessions where guest_id in (select id from app_guests where app_id = ?1 and env = ?2 and (key = ?3 or id = ?3))
+         and (?4 is null or link_id in (select id from guest_links where app_id = ?1 and space_id = ?4))`,
+    )
+      .bind(appId, env, String(id), space ?? null)
+      .run();
+  }
+
   /** Connects two people in the app (unless either removed or blocked the other before). Lineform tells them both. */
   async peopleConnect(a: string, b: string) {
     await this.member(a);

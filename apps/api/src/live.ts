@@ -3,6 +3,7 @@
 // never carry data, so nothing private can leak through them.
 import { DurableObject } from "cloudflare:workers";
 import { Hono } from "hono";
+import { guestIn } from "./guest-access";
 import { looksLikeJwt, verifyAppToken } from "./tokens";
 import type { AppEnv, Env } from "./env";
 
@@ -70,7 +71,7 @@ liveRoutes.get("/", async (c) => {
   const protocols = (c.req.header("Sec-WebSocket-Protocol") ?? "").split(",").map((p) => p.trim());
   const token = protocols[0] === PROTOCOL ? protocols[1] : undefined;
   const claims = token && looksLikeJwt(token) ? await verifyAppToken(token, c.env.APP_TOKEN_SECRET) : null;
-  if (!claims) return c.json({ error: { code: "unauthorized", message: "App token required" } }, 401);
+  if (!claims || (claims.role === "guest" && !(await guestIn(c.env.DB, claims)))) return c.json({ error: { code: "unauthorized", message: "App token required" } }, 401);
   const exp = JSON.parse(atob(token!.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).exp as number;
   return hub(c.env, claims.app, claims.env, claims.space).fetch(new Request(`https://live.internal/?exp=${exp}`, { headers: c.req.raw.headers }));
 });

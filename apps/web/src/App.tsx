@@ -10,6 +10,9 @@ const Demo = lazy(() => import("./pages/Demo"));
 const Developers = lazy(() => import("./pages/Developers"));
 const Download = lazy(() => import("./pages/Download"));
 const Legal = lazy(() => import("./pages/Legal"));
+/** Apps opened from a link, without an account (ADR-047). */
+const Guest = lazy(() => import("./pages/Guest"));
+const guestToken = location.pathname.match(/^\/g\/([\w-]+)$/)?.[1];
 const site = () => import("./Site");
 const Site = lazy(site);
 
@@ -33,7 +36,7 @@ const remember = (yes: boolean) => {
 };
 const visitor = !remembered();
 // Start fetching the right part before the first render.
-if (!OPEN[location.pathname]) void (visitor && location.pathname === "/" ? landing() : site());
+if (!OPEN[location.pathname] && !guestToken) void (visitor && location.pathname === "/" ? landing() : site());
 
 /** While the site finds out who's here: the logo drawing itself, which index.html has up already, so it carries on without a jump. */
 function Starting() {
@@ -48,6 +51,11 @@ function Starting() {
 }
 
 export function App() {
+  // Whoever is signed in here doesn't matter: a link opens the same for everyone.
+  return guestToken ? <Suspense fallback={<Starting />}><Guest token={guestToken} /></Suspense> : <Shell />;
+}
+
+function Shell() {
   const path = usePath();
   const [account, setAccount] = useState<AccountType | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);

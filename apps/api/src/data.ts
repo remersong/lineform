@@ -1,7 +1,7 @@
 // The data API, and the only module that touches the `documents` table (docs/security.md, invariant 3).
 // Every query is scoped by app_id + env + space_id from the verified app token, never from the request. space_id is
 // '' in apps with one group; in "groups" apps it's the group (space) the token was issued for (ADR-034).
-import { fillCardQuery, rootCollection, sharingOf, withDependents, type AccessMode, type CardQuery, type Manifest } from "@lineform/contracts";
+import { fillCardQuery, rootCollection, sharingOf, withDependents, type AccessMode, type CardQuery, type Guests, type Manifest } from "@lineform/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
@@ -9,6 +9,8 @@ import { requireAccount } from "./auth";
 import { BLOCKED_WITH } from "./blocks";
 import type { AppEnv, Env, Role } from "./env";
 import { ApiError, forbidden, invalid, notFound, parseJson, unauthorized } from "./errors";
+import { guestIn, GUEST_ID } from "./guest-access";
+import { rateLimited } from "./rate";
 import { notifyChange } from "./live";
 import { peopleFor } from "./people";
 import { DEV_DEPLOYMENT, looksLikeJwt, verifyAppToken, type AppTokenClaims } from "./tokens";
@@ -17,6 +19,9 @@ export type DataEnv = { Bindings: Env; Variables: { claims: AppTokenClaims } };
 
 const MAX_DOC_BYTES = 64 * 1024;
 const MAX_DOCS_PER_APP_ENV = 10_000;
+/** What guests may fill of that, so a link that got around can't stop the app for everyone else. */
+const MAX_GUEST_DOCS = 5_000;
+const GUEST_WRITES_PER_MINUTE = 60;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 const RESERVED = new Set(["id", "ownerId", "createdAt", "updatedAt"]);
@@ -24,7 +29,7 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const DOC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const COLUMN_FIELDS: Record<string, string> = { createdAt: "created_at", updatedAt: "updated_at", ownerId: "owner_id", id: "id" };
 
-const isAdmin = (role: Role) => role === "owner" || role === "admin";
+const isAdmin = (role: Role | "guest") => role === "owner" || role === "admin";
 
 // --- Access rules (docs/data-model.md) ---
 
@@ -48,6 +53,10 @@ type Rule = {
   edit: boolean;
   /** Only the app's server writes here (ADR-045). */
   serverOnly: boolean;
+  /** What guests may do here (ADR-047). Null: nothing. */
+  guests: Guests | null;
+  /** Whether guests see every item of the chain's first collection, or only the ones they added. */
+  guestsSeeRoot: boolean;
   /** This collection and those on it: what may look different after a change here. */
   dependents: string[];
 };
@@ -68,19 +77,24 @@ function ruleFor(manifest: Pick<Manifest, "collections" | "sharing"> | null, col
     root,
     edit: c.edit === "anyone",
     serverOnly: c.write === "server",
+    guests: c.guests ?? null,
+    guestsSeeRoot: !!collections[root]!.guests?.see,
     dependents: withDependents(collections, collection),
   };
 }
 
 type Sql = { sql: string; params: (string | number | null)[] };
-type Viewer = { sub: string; app: string; role: Role };
+type Viewer = { sub: string; app: string; role: Role | "guest" };
+
+/** Added by this person. A guest's items have the app's owner in owner_id, so both columns count. */
+const by = (v: Viewer, t: string): Sql => (v.role === "guest" ? { sql: `${t}.guest_id = ?`, params: [v.sub] } : { sql: `(${t}.owner_id = ? and ${t}.guest_id is null)`, params: [v.sub] });
 
 /** Which rows of `t` (a documents table or alias) this person sees under a mode. Null: all of them. */
 function visibleIn(mode: Mode, v: Viewer, t: string): Sql | null {
   if (mode === "shared" || mode === "readonly" || (mode === "collect" && isAdmin(v.role))) return null;
   if (mode === "connections")
     return {
-      sql: `(${t}.owner_id = ? or ${t}.owner_id in (select case when a = ? then b else a end from app_connections where app_id = ? and (a = ? or b = ?)))`,
+      sql: `(${t}.guest_id is null and (${t}.owner_id = ? or ${t}.owner_id in (select case when a = ? then b else a end from app_connections where app_id = ? and (a = ? or b = ?))))`,
       params: [v.sub, v.sub, v.app, v.sub, v.sub],
     };
   if (mode === "sent")
@@ -88,7 +102,7 @@ function visibleIn(mode: Mode, v: Viewer, t: string): Sql | null {
       sql: `(${t}.owner_id = ? or exists (select 1 from document_sent s where s.app_id = ${t}.app_id and s.env = ${t}.env and s.space_id = ${t}.space_id and s.collection = ${t}.collection and s.id = ${t}.id and s.account_id = ?))`,
       params: [v.sub, v.sub],
     };
-  return { sql: `${t}.owner_id = ?`, params: [v.sub] };
+  return by(v, t);
 }
 
 const both = (...parts: (Sql | null)[]): Sql | null => {
@@ -97,7 +111,7 @@ const both = (...parts: (Sql | null)[]): Sql | null => {
 };
 
 /** Leaves out what's by someone with a block between them and this person (ADR-035). */
-const notBlocked = (v: Viewer, t: string): Sql => ({ sql: `${t}.owner_id not in (${BLOCKED_WITH})`, params: [v.sub, v.sub] });
+const notBlocked = (v: Viewer, t: string): Sql => ({ sql: `(${t}.guest_id is not null or ${t}.owner_id not in (${BLOCKED_WITH}))`, params: [v.sub, v.sub] });
 
 /** The items between this one and the first of its chain: a like on a blocked person's comment goes with the comment. */
 function chainNotBlocked(v: Viewer, t: string, steps: number): Sql | null {
@@ -112,6 +126,11 @@ function chainNotBlocked(v: Viewer, t: string, steps: number): Sql | null {
 
 /** Which of a collection's items this person sees. Items on another are seen by whoever sees the first of the chain. */
 function visible(rule: Rule, v: Viewer): Sql | null {
+  if (v.role === "guest") {
+    if (!rule.guests) return { sql: "0", params: [] };
+    const own = rule.guests.see ? null : by(v, "documents");
+    return rule.on ? both(own, onVisible(rule, rule.guestsSeeRoot ? null : by(v, "r"))) : own;
+  }
   // What an app's makers post ("readonly") and collect stays visible: blocking is between people sharing with each other.
   const between = rule.blocks && rule.mode !== "readonly" && rule.mode !== "collect" && rule.mode !== "private";
   if (!rule.on) return both(visibleIn(rule.mode, v, "documents"), between ? notBlocked(v, "documents") : null);
@@ -127,26 +146,39 @@ function onVisible(rule: Rule, root: Sql | null): Sql {
   };
 }
 
-const canCreate = (rule: Rule, role: Role) => !!rule.on || rule.mode !== "readonly" || isAdmin(role);
+const canCreate = (rule: Rule, role: Role | "guest") => (role === "guest" ? !!rule.guests?.add : !!rule.on || rule.mode !== "readonly" || isAdmin(role));
 
-/** Whether someone who sees an item may change it. */
-function canModify(rule: Rule, role: Role, isOwner: boolean) {
+/** Whether someone who sees an item may change it. `fields`: which ones, or null to delete it. Guests may be limited to some. */
+function canModify(rule: Rule, role: Role | "guest", isOwner: boolean, fields: string[] | null) {
+  if (role === "guest") {
+    if (isOwner && rule.guests?.add) return true;
+    const change = rule.guests?.change;
+    return fields !== null && !!change && (change === true || fields.every((f) => change.includes(f)));
+  }
   if (rule.edit || (isOwner && (rule.on || rule.mode !== "readonly"))) return true;
   return !rule.on && (rule.mode === "shared" || rule.mode === "collect" || rule.mode === "readonly") && isAdmin(role);
 }
 
 // --- Auth: app tokens only ---
 
-export const requireAppToken: MiddlewareHandler<DataEnv> = async (c, next) => {
+const appToken = (guests: boolean): MiddlewareHandler<DataEnv> => async (c, next) => {
   const header = c.req.header("Authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : null;
   if (!token) throw unauthorized("App token required");
   if (!looksLikeJwt(token)) throw forbidden("Data endpoints only accept app tokens from the Lineform shell");
   const claims = await verifyAppToken(token, c.env.APP_TOKEN_SECRET);
   if (!claims) throw unauthorized("App token expired or invalid");
+  if (claims.role === "guest") {
+    if (!guests) throw forbidden("Guests can't use this");
+    if (!(await guestIn(c.env.DB, claims))) throw new ApiError(401, "guest_ended", "This link was turned off, or your visit ended");
+  }
   c.set("claims", claims);
   await next();
 };
+/** Anyone in the app, but not guests: what most of the API takes. */
+export const requireAppToken = appToken(false);
+/** Guests too (ADR-047). Whatever uses this must decide what a guest may do. */
+export const requireAppTokenOrGuest = appToken(true);
 
 /** The lineform.json that governs a token: the deployment's, or for live-preview sessions the person's working copy. */
 export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promise<Manifest | null> {
@@ -158,13 +190,16 @@ export async function manifestFor(db: D1Database, claims: AppTokenClaims): Promi
 }
 
 async function ruleOf(db: D1Database, claims: AppTokenClaims, collection: string): Promise<Rule> {
-  return ruleFor(await manifestFor(db, claims), collection);
+  const rule = ruleFor(await manifestFor(db, claims), collection);
+  if (claims.role === "guest" && !rule.guests) throw forbidden(`Guests can't use "${collection}" (add "guests" to it in lineform.json)`);
+  return rule;
 }
 
 /** The same, for a write from the app itself. Nobody may, not even the owner, where only the app's server writes. */
 async function ruleToWrite(db: D1Database, claims: AppTokenClaims, collection: string): Promise<Rule> {
   const rule = await ruleOf(db, claims, collection);
   if (rule.serverOnly) throw forbidden(`Only the app's server can change "${collection}" ("write": "server" in lineform.json)`);
+  if (claims.role === "guest" && rateLimited(`guest:${claims.sub}`, GUEST_WRITES_PER_MINUTE)) throw new ApiError(429, "rate_limited", "That's a lot of changes at once. Wait a minute");
   return rule;
 }
 
@@ -177,12 +212,14 @@ function changed(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): 
 
 // --- Documents ---
 
-type DocRow = { id: string; owner_id: string; data: string; created_at: string; updated_at: string; on_id: string | null; sent_to: string | null };
-const DOC_COLUMNS = `documents.id, documents.owner_id, documents.data, documents.created_at, documents.updated_at, documents.on_id,
+/** `owner_id`: whoever added it, a guest's id included. `last_guest`: the guest who changed it last, if it was one, as JSON. */
+type DocRow = { id: string; owner_id: string; data: string; created_at: string; updated_at: string; on_id: string | null; sent_to: string | null; last_guest: string | null };
+const DOC_COLUMNS = `documents.id, coalesce(documents.guest_id, documents.owner_id) as owner_id, documents.data, documents.created_at, documents.updated_at, documents.on_id,
   (select json_group_array(s.account_id) from document_sent s where s.app_id = documents.app_id and s.env = documents.env and s.space_id = documents.space_id
-    and s.collection = documents.collection and s.id = documents.id) as sent_to`;
+    and s.collection = documents.collection and s.id = documents.id) as sent_to,
+  (select json_object('id', g.id, 'name', g.name, 'link', g.link_name) from app_guests g where g.id = documents.changed_by_guest) as last_guest`;
 /** `sent`: whether it's a "sent" collection, whose items always say who they were sent to. */
-const toDoc = (r: DocRow, sent = r.sent_to !== null && r.sent_to !== "[]") => ({
+const toDoc = (r: DocRow, sent = r.sent_to !== null && r.sent_to !== "[]", forGuest = false) => ({
   ...JSON.parse(r.data),
   ...(r.on_id !== null && { on: r.on_id }),
   ...(sent && { to: JSON.parse(r.sent_to ?? "[]") as string[] }),
@@ -190,9 +227,15 @@ const toDoc = (r: DocRow, sent = r.sent_to !== null && r.sent_to !== "[]") => ({
   ownerId: r.owner_id,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  ...(r.last_guest !== null && { _guest: lastGuest(r.last_guest, forGuest) }),
 });
+/** What the owner called a link is for the people in the app, not for its guests. */
+function lastGuest(json: string, forGuest: boolean) {
+  const { link, ...guest } = JSON.parse(json) as { id: string; name: string | null; link: string };
+  return forGuest ? guest : { ...guest, link };
+}
 /** Items of "sent" collections have `to`, those of "on" collections `on`; their own fields can't use those names. */
-const docOf = (rule: Rule, r: DocRow) => toDoc(r, !rule.on && rule.mode === "sent");
+const docOf = (rule: Rule, r: DocRow, role?: Role | "guest") => toDoc(r, !rule.on && rule.mode === "sent", role === "guest");
 
 const DocData = z.record(z.string(), z.unknown());
 
@@ -363,23 +406,38 @@ const mustChange = (db: D1Database) => db.prepare("select case when changes() = 
 /** Always later than before, even twice in a millisecond, so an item's updatedAt tells its versions apart. */
 const NEXT_UPDATED_AT = "max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'))";
 
-async function checkRoom(db: D1Database, scope: Scope, adding: number) {
+/** Who a new item is from. For a guest, `account` is the app's owner, so it stays and goes with the app. */
+type Author = { account: string; guest?: string };
+const guestOf = (claims: AppTokenClaims) => (claims.role === "guest" ? claims.sub : undefined);
+
+async function ownerOf(db: D1Database, appId: string) {
+  const row = await db.prepare("select account_id from app_members where app_id = ? and role = 'owner'").bind(appId).first<{ account_id: string }>();
+  if (!row) throw notFound("No such app");
+  return row.account_id;
+}
+const authorFrom = async (db: D1Database, claims: AppTokenClaims): Promise<Author> => (claims.role === "guest" ? { account: await ownerOf(db, claims.app), guest: claims.sub } : { account: claims.sub });
+
+async function checkRoom(db: D1Database, scope: Scope, adding: number, forGuest = false) {
+  if (forGuest) {
+    const guests = await db.prepare("select count(*) as n from documents where app_id = ? and env = ? and guest_id is not null").bind(scope.app, scope.env).first<{ n: number }>();
+    if (guests!.n + adding > MAX_GUEST_DOCS) throw new ApiError(429, "quota_exceeded", "This app can't take any more from guests");
+  }
   const count = await db.prepare("select count(*) as n from documents where app_id = ? and env = ?").bind(scope.app, scope.env).first<{ n: number }>();
   if (count!.n + adding > MAX_DOCS_PER_APP_ENV) throw new ApiError(429, "quota_exceeded", "This app has reached 10,000 documents");
 }
 
-const insertion = (db: D1Database, scope: Scope, author: string, collection: string, id: string, text: string, parent: Parent | null, to: string[]) => [
+const insertion = (db: D1Database, scope: Scope, author: Author, collection: string, id: string, text: string, parent: Parent | null, to: string[]) => [
   db
-    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(scope.app, scope.env, scope.space ?? "", collection, id, author, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null),
+    .prepare("insert into documents (app_id, env, space_id, collection, id, owner_id, data, on_collection, on_id, root_collection, root_id, guest_id, changed_by_guest) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(scope.app, scope.env, scope.space ?? "", collection, id, author.account, text, parent?.collection ?? null, parent?.id ?? null, parent?.rootCollection ?? null, parent?.rootId ?? null, author.guest ?? null, author.guest ?? null),
   ...to.map((person) => sentRow(db, scope, collection, id, person)),
 ];
 
-/** Replaces the fields of an item as it was read (`row`), and with `to`, who it's sent to. */
-const replacement = (db: D1Database, scope: Scope, collection: string, row: DocRow, text: string, to?: string[]) => [
+/** Replaces the fields of an item as it was read (`row`), and with `to`, who it's sent to. `guest`: who's doing it, if it's a guest. */
+const replacement = (db: D1Database, scope: Scope, collection: string, row: DocRow, text: string, to?: string[], guest?: string) => [
   db
-    .prepare(`update documents set data = ?, updated_at = ${NEXT_UPDATED_AT} where app_id = ? and env = ? and space_id = ? and collection = ? and id = ? and updated_at = ?`)
-    .bind(text, scope.app, scope.env, scope.space ?? "", collection, row.id, row.updated_at),
+    .prepare(`update documents set data = ?, changed_by_guest = ?, updated_at = ${NEXT_UPDATED_AT} where app_id = ? and env = ? and space_id = ? and collection = ? and id = ? and updated_at = ?`)
+    .bind(text, guest ?? null, scope.app, scope.env, scope.space ?? "", collection, row.id, row.updated_at),
   mustChange(db),
   ...(to
     ? [
@@ -390,7 +448,7 @@ const replacement = (db: D1Database, scope: Scope, collection: string, row: DocR
 ];
 
 /** Adds to number fields where the item is stored, so however many people do it at once, every one counts. */
-function addition(db: D1Database, scope: Scope, collection: string, row: DocRow, amounts: Amounts) {
+function addition(db: D1Database, scope: Scope, collection: string, row: DocRow, amounts: Amounts, guest?: string) {
   const data = JSON.parse(row.data) as Record<string, unknown>;
   for (const f of Object.keys(amounts)) if (data[f] !== undefined && data[f] !== null && typeof data[f] !== "number") throw invalid(`"${f}" isn't a number, so it can't be added to`);
   checkData({ ...data, ...amounts });
@@ -398,10 +456,10 @@ function addition(db: D1Database, scope: Scope, collection: string, row: DocRow,
   return [
     db
       .prepare(
-        `update documents set data = json_set(data, ${fields.map((f) => `'$.${f}', coalesce(json_extract(data, '$.${f}'), 0) + ?`).join(", ")}), updated_at = ${NEXT_UPDATED_AT}
+        `update documents set data = json_set(data, ${fields.map((f) => `'$.${f}', coalesce(json_extract(data, '$.${f}'), 0) + ?`).join(", ")}), changed_by_guest = ?, updated_at = ${NEXT_UPDATED_AT}
          where app_id = ? and env = ? and space_id = ? and collection = ? and id = ? ${fields.map((f) => `and coalesce(json_type(data, '$.${f}'), 'null') in ('null', 'integer', 'real')`).join(" ")}`,
       )
-      .bind(...Object.values(amounts), scope.app, scope.env, scope.space ?? "", collection, row.id),
+      .bind(...Object.values(amounts), guest ?? null, scope.app, scope.env, scope.space ?? "", collection, row.id),
     mustChange(db),
   ];
 }
@@ -465,6 +523,7 @@ const bindable = (v: string | number | boolean | null) => (typeof v === "boolean
 
 /** SQL for a field: a column for built-ins, json_extract for data fields (name is validated, so safe to inline). */
 function fieldSql(name: string, rule: Rule) {
+  if (name === "ownerId") return "coalesce(documents.guest_id, documents.owner_id)";
   if (COLUMN_FIELDS[name]) return `documents.${COLUMN_FIELDS[name]}`;
   if (name === "on" && rule.on) return "documents.on_id";
   if (name === "to" && !rule.on && rule.mode === "sent") throw invalid('"to" can\'t be used in a query');
@@ -547,11 +606,20 @@ async function runQuery(db: D1Database, scope: Scope, collection: string, rule: 
 export type ServerDataScope = { app: string; env: "prod" | "preview"; space?: string; manifest: Manifest; owner: string; onChange?: (collection: string) => void };
 
 /** Who a server write belongs to: someone in the app (`as`), else the app's owner. */
-async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string | null) {
-  if (!as) return scope.owner;
+async function serverAuthor(db: D1Database, scope: ServerDataScope, as?: string | null): Promise<Author> {
+  if (!as) return { account: scope.owner };
+  if (GUEST_ID.test(as)) {
+    await requireGuest(db, scope, as);
+    return { account: scope.owner, guest: as };
+  }
   const member = await db.prepare("select 1 from app_members where app_id = ? and account_id = ?").bind(scope.app, as).first();
   if (!member) throw invalid(`"as" must be someone in this app`);
-  return as;
+  return { account: as };
+}
+
+async function requireGuest(db: D1Database, scope: Scope, id: string) {
+  const guest = await db.prepare("select 1 from app_guests where id = ? and app_id = ? and env = ?").bind(id, scope.app, scope.env).first();
+  if (!guest) throw invalid("That guest isn't in this app");
 }
 
 const ServerDoc = { data: DocData, as: z.string().nullish(), on: z.string().optional(), to: Placement.shape._to };
@@ -577,7 +645,11 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     return { collection, rule: ruleFor(scope.manifest, collection) };
   };
   /** What one person sees (ctx.data.as): their own access, by their role in the caller's group or the app. */
-  const view = async (person: string) => {
+  const view = async (person: string): Promise<Viewer> => {
+    if (GUEST_ID.test(person)) {
+      await requireGuest(db, scope, person);
+      return { sub: person, app: scope.app, role: "guest" };
+    }
     const row = await (scope.space
       ? db.prepare("select role from space_members where space_id = ? and account_id = ?").bind(scope.space, person)
       : db.prepare("select role from app_members where app_id = ? and account_id = ?").bind(scope.app, person)
@@ -605,7 +677,7 @@ export function serverData(db: D1Database, scope: ServerDataScope) {
     const text = checkData(w.data);
     const author = await serverAuthor(db, scope, w.as);
     const parent = await parentOf(db, scope, rule, collection, at.on);
-    const to = await checkRecipients(db, scope, scope.manifest, author, at.to ?? [], true);
+    const to = await checkRecipients(db, scope, scope.manifest, author.account, at.to ?? [], true);
     return { collection, rule, id, adds: true, statements: insertion(db, scope, author, collection, id, text, parent, to) };
   }
 
@@ -730,7 +802,7 @@ export async function peopleSeen(db: D1Database, v: Viewer & Scope, manifest: Ma
     const see = visible(rule, v);
     const where = `documents.app_id = ? and documents.env = ? and documents.space_id = ? and documents.collection = ?${see ? ` and ${see.sql}` : ""}`;
     const params = [v.app, v.env, v.space ?? "", collection, ...(see?.params ?? [])];
-    const { results } = await db.prepare(`select distinct documents.owner_id as id from documents where ${where}`).bind(...params).all<{ id: string }>();
+    const { results } = await db.prepare(`select distinct documents.owner_id as id from documents where ${where} and documents.guest_id is null`).bind(...params).all<{ id: string }>();
     for (const r of results) out.add(r.id);
     if (rule.on || rule.mode !== "sent") continue;
     const sent = await db
@@ -807,7 +879,7 @@ export const dataRoutes = new Hono<DataEnv>();
 
 // Apps call from lineform://<appId> (iOS) or an opaque origin (web), with bearer tokens and no cookies.
 dataRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"], maxAge: 86400 }));
-dataRoutes.use("*", requireAppToken);
+dataRoutes.use("*", requireAppTokenOrGuest);
 
 dataRoutes.post("/:collection/query", async (c) => {
   const claims = c.get("claims");
@@ -815,20 +887,20 @@ dataRoutes.post("/:collection/query", async (c) => {
   const rule = await ruleOf(c.env.DB, claims, collection);
   const q = await parseJson(c.req.raw, Query);
   const page = await runQuery(c.env.DB, claims, collection, rule, q, visible(rule, claims));
-  return c.json({ ...page, items: page.items.map((r) => docOf(rule, r)) });
+  return c.json({ ...page, items: page.items.map((r) => docOf(rule, r, claims.role)) });
 });
 
 /** Adds an item as the caller: on something they can see, or sent to people they share things with. */
 async function addDoc(db: D1Database, claims: AppTokenClaims, collection: string, rule: Rule, id: string, data: Record<string, unknown>, place: Placement) {
-  if (!canCreate(rule, claims.role)) throw forbidden(`Only admins can add to "${collection}"`);
+  if (!canCreate(rule, claims.role)) throw forbidden(claims.role === "guest" ? `Guests can't add to "${collection}"` : `Only admins can add to "${collection}"`);
   const text = checkData(data);
   // The parent collection has the same root, so the same rule decides whether the caller sees the parent.
   const manifest = await manifestFor(db, claims);
   const parent = await parentOf(db, claims, rule, collection, place.on, rule.on ? visible(ruleFor(manifest, rule.on), claims) : null);
   const to = await checkRecipients(db, claims, manifest, claims.sub, place.to ?? []);
-  await checkRoom(db, claims, 1);
-  await save(db, insertion(db, claims, claims.sub, collection, id, text, parent, to));
-  return docOf(rule, await savedRow(db, claims, collection, id));
+  await checkRoom(db, claims, 1, claims.role === "guest");
+  await save(db, insertion(db, claims, await authorFrom(db, claims), collection, id, text, parent, to));
+  return docOf(rule, await savedRow(db, claims, collection, id), claims.role);
 }
 
 dataRoutes.post("/:collection", async (c) => {
@@ -846,8 +918,12 @@ dataRoutes.get("/:collection/:id", async (c) => {
   const claims = c.get("claims");
   const collection = collectionName(c.req.param("collection"));
   const rule = await ruleOf(c.env.DB, claims, collection);
-  return c.json(docOf(rule, await visibleRow(c.env.DB, claims, rule, collection, docId(c.req.param("id")))));
+  return c.json(docOf(rule, await visibleRow(c.env.DB, claims, rule, collection, docId(c.req.param("id"))), claims.role));
 });
+
+/** The fields a replacement would change, add or drop. */
+const differing = (now: Record<string, unknown>, next: Record<string, unknown>) =>
+  [...new Set([...Object.keys(now), ...Object.keys(next)])].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(next[k]));
 
 // Create-or-replace with a caller-chosen id (e.g. one dose per date).
 dataRoutes.put("/:collection/:id", async (c) => {
@@ -868,12 +944,12 @@ dataRoutes.put("/:collection/:id", async (c) => {
     const existing = await getRow(c.env.DB, claims, collection, id, visible(rule, claims));
     if (!existing) throw forbidden("That id belongs to someone else's document");
     checkWhen(existing, when);
-    if (!canModify(rule, claims.role, existing.owner_id === claims.sub)) throw forbidden("You can't change this document");
+    if (!canModify(rule, claims.role, existing.owner_id === claims.sub, differing(JSON.parse(existing.data), data))) throw forbidden("You can't change this document");
     if (place.on !== undefined && place.on !== existing.on_id) throw invalid("What an item belongs to can't change");
     const to = place.to && (await nextRecipients(c.env.DB, claims, existing, place.to));
-    await save(c.env.DB, replacement(c.env.DB, claims, collection, existing, text, to));
+    await save(c.env.DB, replacement(c.env.DB, claims, collection, existing, text, to, guestOf(claims)));
     changed(c, claims, ...(to ? rule.dependents : [collection]));
-    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id)));
+    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id), claims.role));
   });
 });
 
@@ -891,13 +967,13 @@ dataRoutes.patch("/:collection/:id", async (c) => {
   return retrying(async () => {
     const row = await visibleRow(c.env.DB, claims, rule, collection, id);
     if (place.on !== undefined && place.on !== row.on_id) throw invalid("What an item belongs to can't change");
-    if (!onlyRecipients && !canModify(rule, claims.role, row.owner_id === claims.sub)) throw forbidden("You can't change this document");
+    if (!onlyRecipients && !canModify(rule, claims.role, row.owner_id === claims.sub, Object.keys(add ?? patch))) throw forbidden("You can't change this document");
     checkWhen(row, when);
     const to = place.to && (await nextRecipients(c.env.DB, claims, row, place.to));
     const text = add ? "" : checkData({ ...JSON.parse(row.data), ...patch });
-    await save(c.env.DB, add ? addition(c.env.DB, claims, collection, row, add) : replacement(c.env.DB, claims, collection, row, text, to));
+    await save(c.env.DB, add ? addition(c.env.DB, claims, collection, row, add, guestOf(claims)) : replacement(c.env.DB, claims, collection, row, text, to, guestOf(claims)));
     changed(c, claims, ...(to ? rule.dependents : [collection]));
-    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id)));
+    return c.json(docOf(rule, await savedRow(c.env.DB, claims, collection, id), claims.role));
   });
 });
 
@@ -906,10 +982,10 @@ dataRoutes.delete("/:collection/:id", async (c) => {
   const collection = collectionName(c.req.param("collection"));
   const rule = await ruleToWrite(c.env.DB, claims, collection);
   const row = await visibleRow(c.env.DB, claims, rule, collection, docId(c.req.param("id")));
-  if (!canModify(rule, claims.role, row.owner_id === claims.sub)) {
+  if (!canModify(rule, claims.role, row.owner_id === claims.sub, null)) {
     // Your photo, your comments section: whoever added an item can also delete what others put on it.
     const parent = rule.on && row.on_id ? await getRow(c.env.DB, claims, rule.on, row.on_id) : null;
-    if (parent?.owner_id !== claims.sub) throw forbidden("You can't delete this document");
+    if (claims.role === "guest" || parent?.owner_id !== claims.sub) throw forbidden("You can't delete this document");
   }
   await removeDoc(c.env.DB, claims, collection, row.id);
   changed(c, claims, ...rule.dependents);
@@ -953,7 +1029,7 @@ exportRoutes.post("/:appId/:collection/query", async (c) => {
 
   const page = await runQuery(c.env.DB, { app: providerId, env: "prod" }, collection, ruleFor(manifest, collection), q);
   const items = page.items.map((r) => {
-    const { ownerId: _, ...doc } = toDoc(r, false);
+    const { ownerId: _, _guest: __, ...doc } = toDoc(r, false) as ReturnType<typeof toDoc> & { _guest?: unknown };
     return doc;
   });
   return c.json({ ...page, items });
@@ -1010,7 +1086,7 @@ dataViewerRoutes.get("/:appId/data/:collection", async (c) => {
   const offset = decodeCursor(c.req.query("cursor"));
   const limit = 50;
   const { results } = await c.env.DB.prepare(
-    `select ${DOC_COLUMNS}, a.email as owner_email from documents left join accounts a on a.id = documents.owner_id
+    `select ${DOC_COLUMNS}, a.email as owner_email from documents left join accounts a on a.id = documents.owner_id and documents.guest_id is null
      where documents.app_id = ? and documents.env = ? and documents.collection = ? order by documents.updated_at desc, documents.id desc limit ? offset ?`,
   )
     .bind(appId, env, collection, limit + 1, offset)
@@ -1061,7 +1137,7 @@ dataViewerRoutes.delete("/:appId/data", async (c) => {
 
 export const errorRoutes = new Hono<DataEnv>();
 errorRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["POST"], maxAge: 86400 }));
-errorRoutes.use("*", requireAppToken);
+errorRoutes.use("*", requireAppTokenOrGuest);
 
 errorRoutes.post("/", async (c) => {
   const claims = c.get("claims");
@@ -1073,10 +1149,11 @@ errorRoutes.post("/", async (c) => {
       context: z.record(z.string(), z.unknown()).optional(),
     }),
   );
+  if (claims.role === "guest" && rateLimited(`guest-errors:${claims.sub}`, 20)) return c.body(null, 202);
   // Live-preview errors show up in the preview itself; there's no deployment to file them under.
   if (claims.dep === DEV_DEPLOYMENT) return c.body(null, 202);
   await c.env.DB.prepare("insert into runtime_errors (app_id, deployment_id, account_id, message, stack, context) values (?, ?, ?, ?, ?, ?)")
-    .bind(claims.app, claims.dep, claims.sub, body.message, body.stack ?? null, body.context ? JSON.stringify(body.context) : null)
+    .bind(claims.app, claims.dep, claims.role === "guest" ? null : claims.sub, body.message, body.stack ?? null, body.context ? JSON.stringify(body.context) : null)
     .run();
   return c.body(null, 202);
 });

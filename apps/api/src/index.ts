@@ -30,6 +30,7 @@ import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from
 import { macRoutes } from "./mac-install";
 import { filmRoutes } from "./films";
 import { startRoutes } from "./start";
+import { forgetGuests, guestLinkRoutes, guestRoutes } from "./guests";
 import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
 import { hashToken, PAT_PREFIX, randomToken } from "./tokens";
 
@@ -52,6 +53,8 @@ app.route("/v1/connections", connectionRoutes);
 app.route("/v1/blocks", blockRoutes);
 app.route("/v1/apps", appReportRoutes);
 app.route("/v1/apps", permissionRoutes);
+app.route("/v1/apps", guestLinkRoutes);
+app.route("/v1/guest", guestRoutes);
 app.route("/v1/moderation", moderationRoutes);
 app.route("/v1/reports", reportRoutes);
 app.route("/v1/join-requests", myJoinRequestRoutes);
@@ -135,7 +138,11 @@ const provider = new OAuthProvider<McpEnv>({
 export default {
   fetch: (request, env, ctx) => provider.fetch(request, env, ctx),
   // Every minute (wrangler.jsonc "triggers"): the apps' scheduled jobs.
-  scheduled: (_event, env, ctx) => runDueSchedules(env, ctx),
+  scheduled: (event, env, ctx) => {
+    const at = new Date(event.scheduledTime);
+    if (at.getUTCHours() === 9 && at.getUTCMinutes() === 0) ctx.waitUntil(forgetGuests(env.DB));
+    return runDueSchedules(env, ctx);
+  },
 } satisfies ExportedHandler<McpEnv>;
 
 // The server-code runtime's entrypoints (ADR-031); the Worker Loader reaches them through ctx.exports.

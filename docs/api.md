@@ -14,6 +14,8 @@ Base URL comes from config (`LINEFORM_API_URL`). JSON everywhere. Errors use one
 | MCP clients | OAuth 2.1 access token (see `cli-mcp.md`) | `Authorization: Bearer …` |
 | Mini apps (SDK) | App token from `/launch` | `Authorization: Bearer <app jwt>` |
 
+A guest (ADR-047) has an app token with the role `guest`, and gets it with their link and key (Guests, below).
+
 App tokens are accepted **only** on `/v1/data/*` and `/v1/errors`. Account-level credentials are **rejected**
 on `/v1/data/*`. Data access always goes through an app token.
 
@@ -175,6 +177,32 @@ Anyone in an app can ask its makers for a change. Everyone in the app sees an ap
 | `ANY /v1/server/:appId/*path` | Runs the token's version's `server/index.js` with the request (path after the app id, query, body up to 1 MB). The backend gets `x-lineform-kind: request` and `x-lineform-user: { id, name, role }` from the token; callers' `Authorization`, cookies and `x-lineform-*` headers are dropped. The backend's own `fetch` reaches hosts in `connects`, and declared `services` URLs with the owner's key added (`409 missing_key` until it's set). What it prints and its errors go to the server log. Returns the backend's response. `404 no_server` if the version has none. Live-preview tokens run the server the editor sent last (`dev-token`), `502 server_failed` if it throws past its limits (50 ms CPU, 20 subrequests). `server/` files are never served from `/b/…` |
 | `ANY /hooks/:appId/*path` | Webhooks (ADR-044): no sign-in. Runs the live version's server with `x-lineform-kind: hook`; the sender's `Authorization` stays, cookies and `x-lineform-*` headers are dropped. Answers are sent as JSON or plain text only, with no cookies, scripts or redirects, since the address is on the site itself. `404` if nothing live has a server, `429` over 120 a minute, `502` if it fails |
 
+## Guest links (account auth, admin+; ADR-047, built 2026-12-30)
+| Endpoint | Notes |
+|---|---|
+| `GET /v1/apps/:appId/guest-links` | → `{ ready, ownDoor, links: [{ id, name, url, code, group, draft, createdAt, expiresAt, people, lastUsedAt }] }`. `ready`: the live version lets guests do something. `ownDoor`: it asks who they are itself. `draft`: the version a link opens with test data, else null |
+| `POST /v1/apps/:appId/guest-links` | `{ name, code?, spaceId?, deploymentId? }` → the link. `spaceId` is required in "groups" apps. `deploymentId` opens that draft with test data, for 7 days |
+| `PATCH …/guest-links/:linkId` | `{ name?, code? }`. Changing or removing the code (`null`) ends the visit of everyone who came by it |
+| `DELETE …/guest-links/:linkId` | Turns it off at once. What guests added stays |
+| `GET /v1/apps/:appId/guests` | → `{ guests: [{ id, name, link, lastSeenAt, known, removed }] }`, the newest 100. `known`: the app's server said who they are |
+| `DELETE …/guests/:guestId`, `POST …/guests/:guestId/restore` | Remove someone, or let them back in. Holds for `known` guests; anyone else can open the link again as someone new |
+
+## Guests (no sign-in; ADR-047, built 2026-12-30)
+For the page at `/g/<token>`. The link's token and the visitor's key go in the body, so they stay out of logs.
+
+| Endpoint | Notes |
+|---|---|
+| `POST /v1/guest/open` | `{ token, key? }` → `{ app, step: "code" }` if the link has a code, else a launch: `{ app, step, deployment, env, bundle, csp, connects, user, info, space?, appToken?, appTokenExpiresAt?, key? }`. `step: "door"`: the app asks who they are, and there's no app token yet. `step: "in"`: they're in. `key` comes with a new visit; keep it for next time |
+| `POST /v1/guest/enter` | `{ token, code?, answers? }` → the same. `403` with a message to show if it's wrong. `429` after 8 wrong tries in 15 minutes from one address, or 40 in an hour on one link |
+| `POST /v1/guest/token` | `{ token, key }` → `{ appToken, appTokenExpiresAt }` |
+| `POST /v1/guest/name` | `{ token, key, name }` → `{ name }`. `403` if the app's server named them |
+| `POST /v1/guest/leave` | `{ token, key }`. Ends the visit |
+| `POST /v1/guest/report` | `{ token, reason, details? }`: reports the app to Lineform |
+
+Guests' app tokens work on `/v1/data/*` (as far as the collection's `guests` allows), `/v1/errors`, `/v1/live` and `/v1/server/*`, and nowhere else. Every
+call checks that the visit still counts; if not, `401 guest_ended`. On `/v1/server/*` the backend gets `x-lineform-kind: guest-request` and
+`x-lineform-guest` instead of a user. Items a guest changed last have `_guest: { id, name, link }` (guests don't see `link`).
+
 ## Live data (app token; ADR-032, built 2026-12-25)
 `GET /v1/live` with `Upgrade: websocket` and `Sec-WebSocket-Protocol: lineform, <app token>` (browsers can't set headers
 on WebSockets). Answers `101` with protocol `lineform`, then sends `{"type":"change","collection":"<name>"}` whenever
@@ -321,4 +349,4 @@ and not tied to an app.
 ## Error codes
 `unauthorized` 401 · `forbidden` 403 · `not_found` 404 · `invalid_request` 400 · `unknown_collection` 400 ·
 `doc_too_large` 413 · `quota_exceeded` 429 · `rate_limited` 429 · `build_failed` 422 · `conflict` 409 · `changed` 409 · `exists` 409 · `busy` 409 · `no_server` 404 ·
-`missing_secret` 409 · `server_failed` 502.
+`missing_secret` 409 · `server_failed` 502 · `guest_ended` 401.

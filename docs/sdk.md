@@ -45,6 +45,13 @@ Integrations (ADR-025), all optional:
   "reads": ["<app id>"],                         // apps whose exports this app reads
   "device": ["location"]
 ```
+Guests (ADR-047), optional: what people without an account may do, from a link the owner makes. Closed unless a collection opens it.
+```jsonc
+  "guests": { "enter": "server" },                // the app asks who they are: guests.enter in server/index.ts
+  "collections": {
+    "items": { "access": "shared", "guests": { "see": true, "add": true, "change": ["low"] } }  // "change": true for every field
+  }
+```
 npm packages (ADR-042), optional: versions of packages the app imports. Anything not listed uses the newest version from when it was first
 built. React, the SDK and the kit can't be listed.
 ```jsonc
@@ -166,8 +173,15 @@ lineform.shell.setTitle("Leg day");             // used by app switcher
 // Live data (ADR-032): called when a collection changes anywhere (this app, someone else, the app's server)
 const off = lineform.data.onChange("polls", refresh);
 
+// Guests (ADR-047): null for someone with an account. On the web only
+lineform.guest;                                 // { id, name, in, info }
+await lineform.guest.setName("Ana");
+await lineform.guest.enter({ pin: "482913" });  // to guests.enter in the app's server; throws its message, or the app starts again
+await lineform.guest.leave();                   // the next person on this device starts fresh
+item._guest;                                    // the guest who changed an item last: { id, name, link? }
+
 // React helpers (sub-path import)
-import { useQuery, useLive } from "@lineform/sdk/react";
+import { useGuest, useQuery, useLive } from "@lineform/sdk/react";   // useGuest re-renders when they say their name
 // useQuery updates live by itself; useLive is for data read another way, like through the app's server
 useLive(["polls", "votes"], refresh);
 ```
@@ -184,7 +198,8 @@ space that's left). The builder's base styles keep the page itself from scrollin
 app's content still overflows, `@lineform/sdk` lets the page scroll and logs a warning.
 `Navigator`/`useNavigator` (screen stack with interactive edge-swipe back), `Sheet` (detents, flick to close) and
 `SwipeRow` (swipe actions, full swipe runs the first), `Segmented`, `Toggle`, `Stepper`, `TabBar`, `PullToRefresh`
-and `ToastProvider`/`useToast`. Gestures are pointer events; springs come from Motion's core
+and `ToastProvider`/`useToast`. For guests: `AskName` (asks once what to call them) and `EnterCode` (asks for a PIN, or several `fields`, and
+sends it to `guests.enter`). Gestures are pointer events; springs come from Motion's core
 `animate()` (about 30 KB gzipped when used; Motion's React components would be 62 KB, so they aren't used). Inline
 styles only (library code isn't scanned for Tailwind classes), themed with `--lineform-screen`, `--lineform-sheet`,
 `--lineform-row` and `--lineform-accent`. While a `TabBar` is showing it sets `--lineform-tab-bar` (its height) so toasts and
@@ -227,7 +242,7 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | Type | Direction | Payload | Notes |
 |---|---|---|---|
 | `hello` | app → shell | `{ sdkVersion }` | SDK sends this on load |
-| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale, space? }` | Sent in reply to `hello`. `space: { id, name }` only in "groups" apps |
+| `init` | shell → app | `{ token, tokenExpiresAt, apiUrl, user, app, surface, theme: 'light'|'dark', safeArea: {top,right,bottom,left}, locale, space?, guest? }` | Sent in reply to `hello`. `space: { id, name }` only in "groups" apps. `guest: { in, info }` only for guests, on the web; while `in` is false, `token` is empty |
 | `token.refresh` | app → shell | none | Reply: `{ token, tokenExpiresAt }` |
 | `theme.changed` | shell → app | `{ theme }` | |
 | `shell.home` | app → shell | none | |
@@ -252,6 +267,10 @@ type Msg = { v: 1; id: string; type: string; payload?: unknown; replyTo?: string
 | `people.report` | app → shell | `{ id, item?: { collection, id } }` | Reply: `{ reported, blocked }`. The shell's report-or-block screen |
 | `people.changed` | app → shell | none | No reply. People changed (the SDK heard `"*"` on the live channel); the shell checks for introductions to show |
 | `spaces.open` | app → shell | `{ id }` | Reply `{ ok }`, then the shell reopens the app in that group (it must be one of the person's) |
+| `guest.enter` | app → shell | `{ answers }` | Reply `{ ok }`, then the app starts again; or an error whose message is for the guest. The SDK sends the `guest.*` messages only when `init` had `guest`, so the iPhone hub never gets them |
+| `guest.setName` | app → shell | `{ name }` | Reply `{ name }` |
+| `guest.leave` | app → shell | none | Reply `{ ok }`, then the shell opens the link again |
+| `guest.ended` | app → shell | none | No reply. The API answered `guest_ended`; the shell opens the link again |
 | `ui.open` | app → shell | `{ url }` (http/https) | Reply: `{ opened }`. iPhone: the link's own app (universal links), else a Safari view over the hub, only for the app on screen. Web: a new tab, only from a tap. `lineform.ui.open(url)` falls back to the share sheet on hubs without it |
 | `error.report` | app → shell | `{ message, stack, recorded }` | Sent for every uncaught error; the shell shows a notice. `recorded: false` means the app's own POST to `/v1/errors` failed, so the shell records it |
 

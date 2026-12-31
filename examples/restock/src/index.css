@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+/* A tidy supply cupboard: pale green shelves, and a yellow label on what's running out. */
+@theme {
+  --color-ink: #10261d;
+  --color-soft: #4c665a;
+  --color-shelf: #e3eee7;
+  --color-green: #0b6e4f;
+  --color-low: #ffd23f;
+  --color-lowink: #3b2a00;
+}
+:root { color-scheme: light; background: #f5faf7; color: var(--color-ink); --lineform-screen: #f5faf7; --lineform-sheet: #f5faf7; --lineform-row: #e3eee7; --lineform-accent: #0b6e4f; }
+body { padding: 0; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--color-green); outline-offset: 2px; }

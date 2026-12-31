@@ -6,6 +6,9 @@ import type { Role } from "./env";
 export const SESSION_PREFIX = "lf_ses_";
 export const PAT_PREFIX = "lf_pat_";
 export const INVITE_PREFIX = "lf_inv_";
+/** Guests (ADR-047): the link someone was given, and the session it gave their browser. */
+export const GUEST_LINK_PREFIX = "lf_gln_";
+export const GUEST_SESSION_PREFIX = "lf_gst_";
 export const tokenKind = (token: string) => token.match(/^[a-z]+_(ses|pat|inv)_/)?.[1] as "ses" | "pat" | "inv" | undefined;
 
 export const SESSION_TTL_DAYS = 30;
@@ -27,8 +30,10 @@ export async function hashToken(token: string) {
 /**
  * `dep` is a deployment id, or DEV_DEPLOYMENT for a live-preview session (manifest from dev_manifests). `space` is set
  * only in "spaces" apps (ADR-033): the space this session reads and writes, and `role` is the role in that space.
+ * A guest's token (ADR-047) has the role "guest", their guest id as `sub`, and in `gs` the session it came from, which is checked on
+ * every call.
  */
-export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role; dep: string; space?: string };
+export type AppTokenClaims = { sub: string; app: string; env: "prod" | "preview"; role: Role | "guest"; dep: string; space?: string; gs?: string };
 
 export const DEV_DEPLOYMENT = "dev";
 

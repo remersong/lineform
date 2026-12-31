@@ -26,6 +26,16 @@ async function req<T>(method: string, path: string, body?: unknown, raw?: BodyIn
 }
 
 export type Role = "owner" | "admin" | "member";
+/** Guests (ADR-047). `draft`: the version it opens with test data; null for the live app. */
+export type GuestLink = { id: string; name: string; url: string; code: string | null; group: string | null; draft: number | null; createdAt: string; expiresAt: string | null; people: number; lastUsedAt: string | null };
+/** `known`: the app checked who this is, so removing them holds. */
+export type GuestPerson = { id: string; name: string | null; link: string; lastSeenAt: string; known: boolean; removed: boolean };
+type GuestApp = Pick<App, "id" | "name" | "icon" | "color" | "iconDesign">;
+export type GuestLaunch = {
+  app: GuestApp; step: "in" | "door"; key?: string; deployment: { id: string; number: number }; env: "prod" | "preview"; bundle: { baseUrl: string }; connects: string[];
+  user: { id: string; displayName: string | null }; info: Record<string, unknown>; space?: { id: string; name: string }; appToken?: string; appTokenExpiresAt?: string;
+};
+export type GuestOpen = GuestLaunch | { app: GuestApp; step: "code" };
 export type Account = {
   id: string;
   email: string;
@@ -333,6 +343,20 @@ export const api = {
   invites: (appId: string) => req<{ invites: Invite[] }>("GET", `/v1/apps/${appId}/invites`),
   createInvite: (appId: string, role: "admin" | "member", where: { spaceId?: string; ownSpace?: boolean; connectUs?: boolean; connect?: "everyone" | "sharer"; code?: boolean; needsApproval?: boolean } = {}) =>
     req<Invite & { url: string }>("POST", `/v1/apps/${appId}/invites`, { role, ...where }),
+  groups: (appId: string) => req<{ spaces: { id: string; name: string }[] }>("GET", `/v1/apps/${appId}/spaces`),
+  guestLinks: (appId: string) => req<{ ready: boolean; ownDoor: boolean; links: GuestLink[] }>("GET", `/v1/apps/${appId}/guest-links`),
+  createGuestLink: (appId: string, body: { name: string; code?: string; spaceId?: string; deploymentId?: string }) => req<GuestLink>("POST", `/v1/apps/${appId}/guest-links`, body),
+  changeGuestLink: (appId: string, id: string, body: { name?: string; code?: string | null }) => req<GuestLink>("PATCH", `/v1/apps/${appId}/guest-links/${id}`, body),
+  removeGuestLink: (appId: string, id: string) => req<void>("DELETE", `/v1/apps/${appId}/guest-links/${id}`),
+  guests: (appId: string) => req<{ guests: GuestPerson[] }>("GET", `/v1/apps/${appId}/guests`),
+  removeGuest: (appId: string, id: string) => req<void>("DELETE", `/v1/apps/${appId}/guests/${id}`),
+  restoreGuest: (appId: string, id: string) => req<void>("POST", `/v1/apps/${appId}/guests/${id}/restore`),
+  guestOpen: (token: string, key?: string) => req<GuestOpen>("POST", "/v1/guest/open", { token, ...(key && { key }) }),
+  guestEnter: (token: string, body: { code?: string; answers?: Record<string, string> }) => req<GuestOpen>("POST", "/v1/guest/enter", { token, ...body }),
+  guestToken: (token: string, key: string) => req<{ appToken: string; appTokenExpiresAt: string }>("POST", "/v1/guest/token", { token, key }),
+  guestName: (token: string, key: string, name: string) => req<{ name: string }>("POST", "/v1/guest/name", { token, key, name }),
+  guestLeave: (token: string, key: string) => req<void>("POST", "/v1/guest/leave", { token, key }),
+  guestReport: (token: string, body: { reason: ReportReason; details?: string }) => req<{ ok: boolean }>("POST", "/v1/guest/report", { token, ...body }),
   revokeInvite: (appId: string, inviteId: string) => req<void>("DELETE", `/v1/apps/${appId}/invites/${inviteId}`),
   /** An invite by link token, or by typed code. */
   invite: (by: InviteRef) => req<InviteInfo>("GET", inviteBase(by)),

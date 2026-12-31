@@ -6,6 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { buildInWorker } from "../build/client";
 import { KIT_DEMO_FILES } from "../docs/kit-demo";
 import { A, C, Code, Figure, H, List, P, Table } from "../docs/parts";
+import { Guests } from "../docs/guests";
 import { People } from "../docs/people";
 import { Link, navigate } from "../router";
 import { useWorkspace, Workspace } from "../shell";
@@ -21,6 +22,7 @@ const PAGES = [
   { group: "Concepts", id: "live", title: "Live updates", body: Live },
   { group: "Concepts", id: "backend", title: "Backend", body: Backend },
   { group: "Features", id: "sharing", title: "Sharing and people", body: People },
+  { group: "Features", id: "guests", title: "Guests", body: Guests },
   { group: "Features", id: "outside", title: "Other sites and services", body: Outside },
   { group: "Features", id: "native", title: "Native features", body: Native },
   { group: "Features", id: "reminders", title: "Reminders", body: Reminders },

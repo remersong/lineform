@@ -37,7 +37,9 @@ export class LineformError extends Error {
   }
 }
 
-export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string };
+export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string; _guest?: LastGuest };
+/** The guest who changed an item last, if it was one. `name` is whatever they said, unless the app checked it. Guests don't get `link`. */
+export type LastGuest = { id: string; name: string | null; link?: string };
 
 type Scalar = string | number | boolean | null;
 export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
@@ -93,6 +95,7 @@ export function createLineform(opts: CreateOptions = {}) {
   let nextId = 0;
   const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
   const themeListeners = new Set<(t: Theme) => void>();
+  const guestListeners = new Set<() => void>();
   const collectionListeners = new Map<string, Set<() => void>>();
 
   let resolveReady!: () => void;
@@ -198,7 +201,8 @@ export function createLineform(opts: CreateOptions = {}) {
   }
 
   async function api<R>(method: string, path: string, body?: unknown, retry = false): Promise<R> {
-    const { apiUrl } = await connected();
+    const { apiUrl, guest } = await connected();
+    if (guest && !guest.in) throw new LineformError("not_let_in", "This guest isn't in yet, so there's no data. Show your way in first (lineform.guest.enter)");
     const attempt = async () =>
       doFetch(apiUrl + path, {
         method,
@@ -218,6 +222,7 @@ export function createLineform(opts: CreateOptions = {}) {
     }
     if (res.status === 204 || res.status === 202) return undefined as R;
     const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
+    if (json?.error?.code === "guest_ended") send("guest.ended");
     if (!res.ok) throw new LineformError(json?.error?.code ?? "http_error", json?.error?.message ?? `HTTP ${res.status}`, res.status);
     return json as R;
   }
@@ -247,7 +252,7 @@ export function createLineform(opts: CreateOptions = {}) {
   }
 
   async function connectLive() {
-    if (socket || !init || collectionListeners.size === 0 || hidden() || typeof WebSocket === "undefined") return;
+    if (socket || !init || (init.guest && !init.guest.in) || collectionListeners.size === 0 || hidden() || typeof WebSocket === "undefined") return;
     const url = init.apiUrl.replace(/^http/, "ws") + "/v1/live";
     let ws: WebSocket;
     try {
@@ -465,7 +470,7 @@ export function createLineform(opts: CreateOptions = {}) {
    * The people this person can see here (names and roles), so apps can show who did what. In "connections" apps that's their
    * connections and requests, and whoever is behind something they can see, unless "findPeople" in lineform.json says more.
    */
-  const members = async () => (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members;
+  const members = async () => ((await connected()).guest ? [] : (await api<{ members: Member[] }>("GET", "/v1/members", undefined, true)).members);
 
   // People (ADR-033): the shell's own screens, so apps never build sharing and learn only what the person chose.
   const peopleListeners = new Set<() => void>();
@@ -544,6 +549,48 @@ export function createLineform(opts: CreateOptions = {}) {
     create: (name: string) => api<{ id: string; name: string; role: "owner" }>("POST", "/v1/spaces", { name }),
     /** Reopen the app in that group (the page reloads). */
     open: async (id: string) => void (await request<{ ok: boolean }>("spaces.open", { id }, 30_000)),
+  };
+
+  // Guests (ADR-047): people who came by a link, without an account.
+  const forGuests = () => {
+    if (!requireInit().guest) throw new LineformError("not_a_guest", "Only for guests (lineform.guest isn't null)");
+  };
+  const guest = {
+    /** The person's name, or null if nobody asked or they didn't say. */
+    get name() {
+      return requireInit().user.displayName;
+    },
+    get id() {
+      return requireInit().user.id;
+    },
+    /** Whether they're in. False only in apps with "guests": { "enter": "server" }, until `enter` works. There's no data before that. */
+    get in() {
+      return !!requireInit().guest?.in;
+    },
+    /** What the app's server said about them when it let them in. They can't change it. */
+    get info() {
+      return requireInit().guest?.info ?? {};
+    },
+    /**
+     * Sends what they typed to guests.enter in the app's server: `enter({ pin })`. If it lets them in, the app starts again as them.
+     * If not, it throws a LineformError with the message to show.
+     */
+    async enter(answers: Record<string, string>): Promise<void> {
+      forGuests();
+      await request<{ ok: boolean }>("guest.enter", { answers }, 30_000);
+    },
+    /** Remembers what to call them, on this device and on what they change. */
+    async setName(name: string): Promise<void> {
+      forGuests();
+      const saved = (await request<{ name: string }>("guest.setName", { name })).name;
+      init = { ...requireInit(), user: { ...requireInit().user, displayName: saved } };
+      guestListeners.forEach((l) => l());
+    },
+    /** They're done here: the next person on this device starts fresh. The app starts again. */
+    async leave(): Promise<void> {
+      forGuests();
+      await request<{ ok: boolean }>("guest.leave");
+    },
   };
 
   const geo = {
@@ -642,6 +689,17 @@ export function createLineform(opts: CreateOptions = {}) {
     },
     get safeArea() {
       return requireInit().safeArea;
+    },
+    /** The guest using the app, or null for someone with an account. `lineform.app.role` is "guest" for them too. */
+    get guest() {
+      return requireInit().guest ? guest : null;
+    },
+    /** Called when the guest says their name (useGuest does this for you). */
+    onGuestChange(listener: () => void) {
+      guestListeners.add(listener);
+      return () => {
+        guestListeners.delete(listener);
+      };
     },
     onThemeChange(listener: (theme: Theme) => void) {
       themeListeners.add(listener);

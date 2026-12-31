@@ -94,6 +94,9 @@ const res = await lineform.server.fetch("/tally");
     what.
   - `ctx.people.blocked(id)`: the ids of people with a block between them and this person, whoever made it. `ctx.data.as()`
     already leaves them out; an app with its own rules should too. Don't tell people who blocked them.
+- Guests (ADR-047): `guests: { enter({ link, answers }, ctx), requests }` in the server. `enter` answers `{ error }`, or `{ id?, name?, info?, hours? }` to
+  let them in. Their requests go to `guests.requests` with `ctx.guest` (`{ id, name, info, link }`) and no `ctx.user`, never to `requests`.
+  `ctx.data.as(ctx.guest.id)` and `{ as: ctx.guest.id }` work. `ctx.guests.signOut(id)` ends someone's visit on every device.
 - `ctx.secret(name)`: a value from the app page, for keys the server uses itself (the `services` proxy still works
   too, and keeps keys out of code entirely).
 - `fetch`: works for hosts in `connects`, and for a declared service's URL, which gets the owner's key added (query or

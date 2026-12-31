@@ -5,7 +5,10 @@ export const BRIDGE_VERSION = 1;
 
 export type Msg<T extends string = string, P = unknown> = { v: 1; id: string; type: T; payload?: P; replyTo?: string };
 
-export type Role = "owner" | "admin" | "member";
+/** "guest": came by a link, without an account (ADR-047). */
+export type Role = "owner" | "admin" | "member" | "guest";
+/** `in`: false while the app shows its own way in; there's no token yet, so nothing can be read or saved. `info`: what the app's server said about them. */
+export type GuestState = { in: boolean; info: Record<string, unknown> };
 export type Surface = "ios" | "web";
 export type Theme = "light" | "dark";
 
@@ -25,6 +28,8 @@ export type InitPayload = {
   locale: string;
   /** The group this session is in, for apps with `"sharing": "groups"` (ADR-034; "spaces" was their first name). Absent otherwise. */
   space?: { id: string; name: string };
+  /** Only for guests. Shells for people with accounts never send it. */
+  guest?: GuestState;
 };
 
 export type ReminderRule = {
@@ -91,6 +96,15 @@ export type AppToShell = {
   "people.changed": undefined;
   /** Reopen the app in another of the person's spaces (shell checks they're in it). Reply `{ ok }`, then the app reloads. */
   "spaces.open": { id: string };
+  // Guests (ADR-047), on the web only: the SDK sends these just when init had `guest`.
+  /** What someone typed to get in. Reply `{ ok }` and the app starts again as them, or an error to show. */
+  "guest.enter": { answers: Record<string, string> };
+  /** What to call them. Reply: `{ name }`. */
+  "guest.setName": { name: string };
+  /** Done here: the next person on this device starts fresh. The app starts again. */
+  "guest.leave": undefined;
+  /** The API said their visit is over. No reply; the shell opens the link again. */
+  "guest.ended": undefined;
   /** The native photo picker or camera (iPhone). Reply: `{ photos }`, empty if cancelled. */
   "photos.pick": { source: "library" | "camera"; multiple?: boolean; maxDimension?: number };
 };

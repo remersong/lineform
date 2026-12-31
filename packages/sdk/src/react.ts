@@ -60,6 +60,16 @@ export function useQuery<T = Record<string, unknown>>(collection: string, query:
   return { ...state, error: state.error ?? readyError, loading: state.loading && !readyError, refetch: run };
 }
 
+export type GuestInfo = { id: string; name: string | null; in: boolean; info: Record<string, unknown> };
+/** The guest using the app (`lineform.guest` has what they can do), or null for someone with an account, and until Lineform is ready. */
+export function useGuest(): GuestInfo | null {
+  const { ready } = useLineform();
+  const [, again] = useState(0);
+  useEffect(() => lineform.onGuestChange(() => again((n) => n + 1)), []);
+  const guest = ready ? lineform.guest : null;
+  return guest && { id: guest.id, name: guest.name, in: guest.in, info: guest.info };
+}
+
 /** Everyone in this app; refreshes when the app comes back to the screen (someone may have joined). */
 export function useMembers() {
   const { ready } = useLineform();

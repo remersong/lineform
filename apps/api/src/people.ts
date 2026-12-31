@@ -8,7 +8,7 @@ import type { Role } from "./env";
 import { NAMELESS, ON_PROFILE, pictureUrl, SHARES_NAME } from "./person";
 
 export type Person = { id: string; name: string; role: string; isYou: boolean; connection: ConnectionStatus; mutual?: number; friend?: true; picture?: string | null; nameHidden?: true };
-type Viewer = { app: string; env: "prod" | "preview"; sub: string; role: Role; space?: string };
+type Viewer = { app: string; env: "prod" | "preview"; sub: string; role: Role | "guest"; space?: string };
 const MAX_SUGGESTIONS = 20;
 
 /** People your connections are connected with: how many people in this app you have in common. The people in between aren't named. */

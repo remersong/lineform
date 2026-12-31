@@ -74,6 +74,9 @@ export const AppMessage = z.discriminatedUnion("type", [
     payload: z.object({ id: z.string().min(1).max(64), item: z.object({ collection: z.string().min(1).max(40), id: z.string().min(1).max(64) }).optional() }),
   }),
   Envelope.extend({ type: z.literal("people.changed") }),
+  Envelope.extend({ type: z.literal("guest.enter"), payload: z.object({ answers: z.record(z.string().max(40), z.string().max(200)).refine((a) => Object.keys(a).length <= 10) }) }),
+  Envelope.extend({ type: z.literal("guest.setName"), payload: z.object({ name: z.string().trim().min(1).max(40) }) }),
+  Envelope.extend({ type: z.enum(["guest.leave", "guest.ended"]) }),
   Envelope.extend({ type: z.literal("spaces.open"), payload: z.object({ id: z.string().min(1).max(64) }) }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;

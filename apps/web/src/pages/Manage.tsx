@@ -10,6 +10,7 @@ import { navigate } from "../router";
 import { relativeTime, sourceLabel, versionKind, type VersionKind } from "../versions";
 import { AppMap } from "./AppMap";
 import { DataViewer } from "./DataViewer";
+import { GuestLinks } from "./GuestLinks";
 import { People } from "./People";
 import { Problems } from "./Problems";
 import { ServerSection } from "./ServerSection";
@@ -211,6 +212,8 @@ export function Manage({ appId }: { appId: string }) {
         <ServerSection app={app} deployments={deployments} onError={setError} />
 
         <People app={app} onError={setError} />
+
+        <GuestLinks app={app} deployments={deployments} onError={setError} />
 
         <Details app={app} onSaved={setApp} onError={setError} />
 

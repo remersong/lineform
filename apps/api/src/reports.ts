@@ -47,6 +47,26 @@ profileReportRoutes.post("/:id/reports", requireAccount, async (c) => {
 export const isModerator = (env: Env, account: Account) =>
   (env.MODERATORS ?? "").split(",").some((e) => e.trim() && e.trim().toLowerCase() === account.email.toLowerCase());
 
+/** A report about an app itself. Only Lineform sees it. `from`: nobody, when it's a guest (ADR-047). */
+async function reportApp(db: D1Database, appId: string, from: string | null, body: { reason: z.infer<typeof Reason>; details?: string }) {
+  const app = (await db
+    .prepare("select a.name, d.number, m.account_id as maker from apps a join app_members m on m.app_id = a.id and m.role = 'owner' left join deployments d on d.id = a.live_deployment_id where a.id = ?")
+    .bind(appId)
+    .first<{ name: string; number: number | null; maker: string }>())!;
+  // What the moderators judge it by, as it was: they can't open other people's apps.
+  const { connects, services } = capabilitiesOf(await liveManifest(db, appId));
+  const copy = JSON.stringify({ name: app.name, version: app.number, ...(connects.length && { connectsTo: connects.join(", ") }), ...(services.length && { services: services.join(", ") }) });
+  await db
+    .prepare("insert into reports (id, app_id, reporter_id, person_id, reason, details, collection, item, about_makers, about_app) values (?, ?, ?, ?, ?, ?, 'app', ?, 1, 1)")
+    .bind(crypto.randomUUID(), appId, from, app.maker, body.reason, body.details || null, copy)
+    .run();
+}
+export const ReportBody = z.object({ reason: Reason, details: Details });
+export async function reportAppAsGuest(db: D1Database, appId: string, body: z.infer<typeof ReportBody>) {
+  const open = await db.prepare("select count(*) as n from reports where app_id = ? and reporter_id is null and platform_open = 1").bind(appId).first<{ n: number }>();
+  if (open!.n < MAX_OPEN_PER_PERSON) await reportApp(db, appId, null, body); // plenty to go on by then
+}
+
 export const appReportRoutes = new Hono<AppEnv>();
 appReportRoutes.use("/:appId/reports", requireAccount);
 
@@ -68,14 +88,7 @@ appReportRoutes.post("/:appId/reports", async (c) => {
   if ("app" in body) {
     if (app.role === "owner") throw invalid("That's your app");
     await assertNotFlooding(db, me);
-    const maker = (await db.prepare("select account_id as id from app_members where app_id = ? and role = 'owner'").bind(app.id).first<{ id: string }>())!;
-    // What the moderators judge it by, as it was: they can't open other people's apps.
-    const { connects, services } = capabilitiesOf(await liveManifest(db, app.id));
-    const copy = JSON.stringify({ name: app.name, version: app.live_number, ...(connects.length && { connectsTo: connects.join(", ") }), ...(services.length && { services: services.join(", ") }) });
-    await db
-      .prepare("insert into reports (id, app_id, reporter_id, person_id, reason, details, collection, item, about_makers, about_app) values (?, ?, ?, ?, ?, ?, 'app', ?, 1, 1)")
-      .bind(crypto.randomUUID(), app.id, me, maker.id, body.reason, body.details || null, copy)
-      .run();
+    await reportApp(db, app.id, me, body);
     return c.json({ reported: true }, 201);
   }
   if (body.personId === me) throw invalid("That's you");

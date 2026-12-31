@@ -6,14 +6,16 @@ What's built is described in the other documents. How it got here, with the old 
 ## Current order
 1. **The iPhone app on TestFlight.** First for the team, which Apple doesn't review: upload a signed Team build. It needs an Apple
    Developer membership.
-2. **Starter apps.** A few good apps anyone can add from an empty library. Today it tells new people to run a command, and App Review
+2. **Guests** (ADR-047): links that open an app without an account. Built: links, codes, the app's own way in, `see`, `add` and `change`.
+   Next: a visitor's own data kept in their browser, and signing in to keep it, for links on a blog.
+3. **Starter apps.** A few good apps anyone can add from an empty library. Today it tells new people to run a command, and App Review
    needs something to open too.
-3. **App Review.** The checklist is `docs/app-store.md`. Ask Apple its questions first, since the answers could change the design. Sign in with
+4. **App Review.** The checklist is `docs/app-store.md`. Ask Apple its questions first, since the answers could change the design. Sign in with
    Apple and a support contact come before anyone outside the team can test.
-4. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
+5. **Making apps with AI** (ADR-040, built). Follow each path as a first-time user with someone new, and fix what stops them. Ideas:
    pick a look, three questions instead of a blank box, fewer permission prompts.
-5. **App data and backends** (`docs/backends.md`): data ownership (B6).
-6. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
+6. **App data and backends** (`docs/backends.md`): data ownership (B6).
+7. **A domain,** after approval. `docs/renaming.md` says what moving takes. Then each app can have its own subdomain (ADR-008).
 
 ## To do later
 The list of features we want. Add new ones here. Don't build these early.

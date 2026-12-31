@@ -16,6 +16,8 @@ With the API running: `node scripts/e2e.mjs`. It signs in, creates an app with a
 Develop build it in the browser, makes it live, opens it and saves data through the SDK. Screenshots go to
 `e2e-shots/`.
 
+`node scripts/e2e-guests.mjs` does the same for guests (ADR-047), with `examples/restock`: a link with a code, a PIN for each cleaner, and shutting them out.
+
 ## Code editor
 `/apps/:id/code` (optionally `?version=N`): Monaco with an explorer, tabs, ⌘P quick open and a Problems panel. ⌘S keeps the
 work in this browser and checks the build; **Save as draft** builds, uploads and creates a version (merging if someone
@@ -46,6 +48,8 @@ site.
   name, sort by recent or name. Admins get a corner button to the app page.
 - **Requests** (`/requests`; `/studio` is its old address): ask for a change in any app, open requests (Done, Dismiss,
   Withdraw), and recently done ones. Versions to try (`/drafts`) and problems (`/problems`) link from Activity and ⌘K.
+- **Guests** (`/g/:token`, `src/pages/Guest.tsx`): an app opened from a link, without an account. It never looks at who's signed in. The links are made on the
+  app's page (`src/pages/GuestLinks.tsx`).
 - **Docs** (`/docs/:page`, `src/pages/Docs.tsx`): guides for making apps (getting started, files, data, people,
   other sites and services, cards, reminders) and the UI kit, where every component runs live: `src/docs/kit-demo.ts`
   is a small app the page builds once in the browser (the editor's live-preview build) and shows in phone frames.

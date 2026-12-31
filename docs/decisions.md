@@ -46,10 +46,11 @@
 | 044 | Webhooks, scheduled jobs, secrets and logs for app servers, and servers in live previews | Accepted (2026-12-26) |
 | 045 | Writing when people act at once: conditions, increments and all-or-nothing batches; `"write": "server"`; totals in the server | Accepted (2026-12-26) |
 | 046 | Apps get your name and picture only if you say so, and ask for location and reminders themselves; nobody's email. Moderators can take down apps and close accounts. Replaces the "no prompts" half of ADR-025 for what apps get about people; what they connect to is still shown, not asked | Accepted |
+| 047 | Guests: people who use an app from a link, without an account. The app says what they can see and change; the owner makes the links; getting in can be open, a code, or whatever the app's server decides. Changes "every app needs an account" (ADR-033) | Accepted (2026-12-30) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
-| — | Apple Developer account | Deferred (blocks TestFlight; see roadmap) |
+| — | Apple Developer account | A friend's individual account (`ios.md`, TestFlight) |
 | — | Pricing and free-tier limits | Later (after S4) |
 | — | Return-to-hub gesture | Open (prototype in M1) |
 
@@ -640,6 +641,25 @@ word list keeps slurs out of the names of people, apps and groups. Pictures and 
 **Consequences.** One more question before a shared app opens. People already in an app keep their name there until they're asked. Apps must
 cope with a missing name, which the SDK's types always said. App tokens already handed out last up to 15 minutes after a takedown. Moderators
 judge a reported app by the report and what it connects to, since they can't open other people's apps.
+
+### ADR-047: Guests, and links that open without an account
+**Context.** Every app needed a Lineform account. The first person from outside to try making one wanted cleaners to mark what's running low
+in a rental, from a link. Nobody makes an account for that. She also wanted a link for her blog.
+**Decision.** A *guest* is a third kind of person, next to members and admins, who comes in by a link.
+*Closed unless opened:* a collection says what guests may do (`"guests": { "see", "add", "change": ["low"] }`). Without it they get nothing, so
+no app from before changes. The API checks it in the same place as everyone else's access. The same goes for an app's server: guests reach only
+`guests.requests`, never `requests`, because servers written before this don't expect someone without an account.
+*Links are the owner's, not the code's:* made, named, given a code and turned off on the app's page. Each works until it's turned off.
+*Getting in* has three levels: open; a code, which Lineform asks for; or the app's own screen, whose answers go to `guests.enter` in its server.
+That says no, or who this is (`id`, so they're the same guest on any phone), what the app should know about them (`info`) and for how long.
+Lineform keeps the sessions, limits wrong answers and shuts people out at once, when the owner or the app's server (`ctx.guests.signOut`) says so; until someone is in, there's no token to read anything with.
+*Names* are up to the app (`<AskName />`). They're shown as a guest's, since anyone can type any name.
+*Drafts* can have a guest link too, on test data, so the guest's side is tried before it's live.
+**Consequences.** Links get passed on, so guests are never told secrets the link alone should protect. An app's code loads before its own door, so
+it can't hold secrets either. Guest tokens are checked against the database on every call, which costs a read and is what makes shutting someone out
+immediate. Guests can fill at most half of an app's 10,000 items. No texts or emails: an app that wants to send a code uses a service of its own.
+Guests are on the web only; the iPhone app is for people with accounts. Later: each visitor's own data kept in their browser, for a link on
+a blog, and signing in to keep it.
 
 ### ADR-048: Sign in with Apple, and a way in for App Review
 **Context.** The iPhone app only had Google sign-in. Apple wants a private alternative next to it (guideline 4.8), and its reviewers need an

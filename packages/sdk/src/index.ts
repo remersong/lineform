@@ -2,7 +2,7 @@ import { createLineform } from "./client";
 import { watchFit } from "./fit";
 
 export { createLineform, LineformError, SDK_VERSION } from "./client";
-export type { Condition, Doc, Lineform, Member, Page, Placement, Query } from "./client";
+export type { Condition, Doc, LastGuest, Lineform, Member, Page, Placement, Query } from "./client";
 export type { ReminderRule, Role, Surface, Theme } from "@lineform/bridge";
 
 /**

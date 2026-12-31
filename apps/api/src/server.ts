@@ -10,10 +10,10 @@ import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { bundleKey } from "./bundles";
-import { requireAppToken, type DataEnv } from "./data";
+import { requireAppTokenOrGuest, type DataEnv } from "./data";
 import type { AppEnv, Env } from "./env";
 import { ApiError, conflict, forbidden, notFound, parseJson } from "./errors";
-import { rateLimited } from "./integrations";
+import { rateLimited } from "./rate";
 import { runServer, type ServerCode, type ServerResult, type ServerScope } from "./server-runtime";
 import { NAMELESS, SHARES_NAME } from "./person";
 import { DEV_DEPLOYMENT } from "./tokens";
@@ -86,12 +86,14 @@ async function innerRequest(incoming: Request, prefix: string, drop: RegExp, set
 
 export const serverRoutes = new Hono<DataEnv>();
 serverRoutes.use("*", cors({ origin: "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"], maxAge: 86400 }));
-serverRoutes.use("*", requireAppToken);
+serverRoutes.use("*", requireAppTokenOrGuest);
 
 serverRoutes.all("/:appId/*", async (c) => {
   const claims = c.get("claims");
   if (claims.app !== c.req.param("appId")) throw forbidden("This token is for a different app");
   const dev = claims.dep === DEV_DEPLOYMENT;
+  const guest = claims.role === "guest";
+  if (guest && rateLimited(`guest-server:${claims.sub}`)) throw new ApiError(429, "rate_limited", "That's a lot at once. Wait a minute");
   const [server, account] = await Promise.all([
     dev ? devServer(c.env, claims.app, claims.sub) : serverOf(c.env, claims.app, claims.dep),
     c.env.DB.prepare(`select display_name, email, ${SHARES_NAME("?2", "?1")} as shares from accounts where id = ?1`).bind(claims.sub, claims.app).first<{ display_name: string | null; email: string; shares: number }>(),
@@ -100,16 +102,32 @@ serverRoutes.all("/:appId/*", async (c) => {
 
   // Pass the content headers through; never the caller's credentials or anything claiming to come from Lineform.
   const request = await innerRequest(c.req.raw, `/v1/server/${claims.app}`, /^(authorization|cookie|x-lineform-.*|host|cf-.*)$/i, {
-    "x-lineform-kind": "request",
-    "x-lineform-user": JSON.stringify({ id: claims.sub, name: account?.shares ? account.display_name?.trim() || account.email.split("@")[0] : NAMELESS, role: claims.role }),
+    // Guests have a handler of their own (ADR-047): one written for people with accounts may not check who's calling.
+    "x-lineform-kind": guest ? "guest-request" : "request",
+    [guest ? "x-lineform-guest" : "x-lineform-user"]: guest ? await guestHeader(c.env.DB, claims.sub) : JSON.stringify({ id: claims.sub, name: account?.shares ? account.display_name?.trim() || account.email.split("@")[0] : NAMELESS, role: claims.role }),
   });
-  const scope = { appId: claims.app, env: claims.env, space: claims.space, user: claims.sub, origin: new URL(c.req.url).origin };
+  const scope = { appId: claims.app, env: claims.env, space: claims.space, ...(!guest && { user: claims.sub }), origin: new URL(c.req.url).origin };
   const { response, error } = await callServer(c.env, c.executionCtx as ExecutionContext, server, scope, { kind: "request", name: `${c.req.method} ${new URL(request.url).pathname}`, request });
   if (!response) throw new ApiError(502, "server_failed", `The app's server didn't finish: ${error?.message ?? "no response"}`);
   const headers = new Headers(response.headers);
   headers.delete("set-cookie");
   return new Response(response.body, { status: response.status, headers });
 });
+
+async function guestHeader(db: D1Database, id: string) {
+  const g = (await db.prepare("select name, info, link_name from app_guests where id = ?").bind(id).first<{ name: string | null; info: string | null; link_name: string }>())!;
+  // Headers hold only Latin characters, and names don't.
+  return encodeURIComponent(JSON.stringify({ id, name: g.name, info: g.info ? JSON.parse(g.info) : {}, link: g.link_name }));
+}
+
+/** Asks an app's guests.enter whether to let someone in (ADR-047). What it answers is checked by the caller; null if it didn't. */
+export async function askDoor(env: Env, ctx: ExecutionContext, deploymentId: string, scope: Omit<ServerScope, "manifest">, asked: { link: { id: string; name: string }; answers: Record<string, string> }): Promise<unknown> {
+  const server = await serverOf(env, scope.appId, deploymentId);
+  if (!server) return null;
+  const request = new Request("https://server.internal/", { method: "POST", headers: { "x-lineform-kind": "guest-enter", "Content-Type": "application/json" }, body: JSON.stringify(asked) });
+  const { response } = await callServer(env, ctx, server, scope, { kind: "request", name: "guests.enter", request });
+  return response?.ok ? response.json().catch(() => null) : null;
+}
 
 // --- Webhooks ---
 

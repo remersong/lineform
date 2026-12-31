@@ -166,6 +166,19 @@ alter table dev_manifests add column server text;            -- the live preview
 ```
 Values for lineform.json `secrets` are in `app_secrets` as `secret:<name>`, encrypted like service keys.
 
+### Guests (D1 migration 0022, ADR-047)
+```sql
+create table guest_links (id text primary key, app_id text, space_id text, deployment_id text, name text, token_hash text, token_cipher text,
+  code_hash text, code_cipher text, created_by text, created_at text, expires_at text);  -- encrypted to show the owner again, hashed to check
+create table app_guests (id text primary key, app_id text, env text, key text, name text, info text, link_name text, created_at text,
+  last_seen_at text, removed_at text, unique (app_id, env, key));                          -- key: who the app's server says this is
+create table guest_sessions (id text primary key, guest_id text, link_id text, token_hash text, expires_at text);
+create table guest_tries (id text primary key, link_id text, who text, at text);           -- wrong codes and answers; who: a hashed address
+alter table documents add column guest_id text;          -- the guest who added it; owner_id is then the app's owner
+alter table documents add column changed_by_guest text;  -- the guest who changed it last, null once someone with an account does
+```
+Guests who left nothing are deleted once their visit runs out (daily).
+
 ### Connections (D1 migration 0011, ADR-033)
 ```sql
 create table connections (a text, b text, app_id text, created_at text, primary key (a, b), check (a < b));
@@ -297,6 +310,9 @@ they're on; their author changes them, and the parent's author can also delete t
 `"edit": "anyone"` (on `shared`, `sent` and `on` collections) lets anyone who can read an item change and delete it.
 `"write": "server"` (on any collection) means only the app's server creates, updates and deletes, whatever the mode; members, admins and the
 owner get `403`. Reading still follows the mode. Deleting an item still takes the ones on it along.
+
+Guests get nothing from the mode. `"guests"` on the collection says what they may do: `see` everything a member would, `add` items (and see, change and
+delete the ones they added), and `change` some fields, or all with `true`, of what they see. `"write": "server"` keeps them out too.
 
 A write saves only if the item is still as it was read, and starts over if not, so two changes at once both stay (ADR-045). `updated_at`
 always moves forward, so it tells an item's versions apart.

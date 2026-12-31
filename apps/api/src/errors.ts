@@ -5,6 +5,8 @@ import { z } from "zod";
 // Error codes from docs/api.md.
 export type ErrorCode =
   | "unauthorized"
+  | "guest_ended"
+  | "not_let_in"
   | "forbidden"
   | "not_found"
   | "changed"

@@ -30,5 +30,6 @@ Each is here for something the others don't cover.
 | `meds` | Did I take it today? | Reminders, with Done on the lock screen (`docs/ios.md`) |
 | `nudge` | Poke your people | Members, reactions |
 | `pantry` | A shopping list | Sharing in separate groups |
+| `restock` | Supplies for a rental; cleaners mark what's low from a link, without an account | Guests, with a PIN each (ADR-047) |
 | `picks` | Things you recommend | Sharing between people who connect |
 | `feel-test` | Not an app: experiments in how native an app can feel | Touch, sheets, haptics |

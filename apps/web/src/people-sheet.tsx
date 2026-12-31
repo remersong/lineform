@@ -527,13 +527,14 @@ function ReportFields({ busy, send, note }: { busy: boolean; send: (reason: Repo
 }
 
 /** Reporting the app itself. Only Lineform sees it. */
-export function ReportAppSheet({ app, done }: { app: App; done: () => void }) {
+type AppReport = { reason: ReportReason; details?: string };
+export function ReportAppSheet({ app, done, report = (body) => api.reportApp(app.id, body) }: { app: Pick<App, "id" | "name" | "icon" | "color" | "iconDesign">; done: () => void; report?: (body: AppReport) => Promise<unknown> }) {
   const [state, setState] = useState<"open" | "busy" | "sent">("open");
   const [error, setError] = useState<string | null>(null);
   const send = (reason: ReportReason, details?: string) => {
     setState("busy");
     setError(null);
-    api.reportApp(app.id, { reason, details }).then(() => setState("sent"), (e: Error) => (setState("open"), setError(e.message)));
+    report({ reason, details }).then(() => setState("sent"), (e: Error) => (setState("open"), setError(e.message)));
   };
   return (
     <Frame title={`Report ${app.name}`} accent={appColor(app)} onClose={done}>

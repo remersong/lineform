@@ -1,7 +1,7 @@
 // The shell side of the bridge (docs/sdk.md), shared by the web shell, its live preview and the desktop app's live
 // preview: answers one app iframe's messages. Apps are untrusted, so every message is checked against its source
 // window and validated before use.
-import type { ConnectReply, InitPayload, Msg, PickedPerson, ReportReply, SheetText, Theme } from "@lineform/bridge";
+import type { ConnectReply, GuestState, InitPayload, Msg, PickedPerson, ReportReply, SheetText, Theme } from "@lineform/bridge";
 import { AppMessage } from "@lineform/bridge/schemas";
 import { showDialog } from "./dialog";
 
@@ -31,6 +31,8 @@ export type BridgeHostOptions = {
   /** The space this session is in ("spaces" apps), and how to reopen the app in another one. */
   space?: { id: string; name: string };
   openSpace?: (id: string) => Promise<void>;
+  /** Someone without an account (ADR-047). `enter` starts the app again as them, or throws what to tell them. `restart`: open the link again. */
+  guest?: { state: GuestState; enter: (answers: Record<string, string>) => Promise<void>; setName: (name: string) => Promise<string>; leave: () => Promise<void>; restart: () => void };
   /** The shell's people screens (ADR-033). Without them (previews), apps get "unsupported". */
   /** People joined, left or connected while the app is open. */
   onPeopleChanged?: () => void;
@@ -97,6 +99,7 @@ export function hostBridge(opts: BridgeHostOptions) {
           safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
           locale: navigator.language,
           ...(opts.space && { space: opts.space }),
+          ...(opts.guest && { guest: opts.guest.state }),
         };
         post({ type: "init", payload: init });
         opts.onStarted?.();
@@ -194,6 +197,35 @@ export function hostBridge(opts: BridgeHostOptions) {
           opts.onAppError?.((err as Error).message);
         }
         break;
+      case "guest.ended":
+        opts.guest?.restart();
+        break;
+      case "guest.enter":
+      case "guest.setName":
+      case "guest.leave": {
+        const { guest } = opts;
+        if (!guest) {
+          replyError(msg.id, "unsupported", "Only for guests");
+          break;
+        }
+        try {
+          if (msg.type === "guest.setName") {
+            reply(msg.id, { name: await guest.setName(msg.payload.name) });
+            break;
+          }
+          if (msg.type === "guest.enter") {
+            await guest.enter(msg.payload.answers);
+            reply(msg.id, { ok: true });
+          } else {
+            await guest.leave();
+            reply(msg.id, { ok: true });
+            guest.restart();
+          }
+        } catch (err) {
+          replyError(msg.id, (err as { code?: string }).code ?? "guest_failed", (err as Error).message);
+        }
+        break;
+      }
       case "people.changed":
         opts.onPeopleChanged?.();
         break;

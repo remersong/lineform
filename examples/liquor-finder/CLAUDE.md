@@ -75,7 +75,7 @@ import { useLineform, useLive, useQuery } from "@lineform/sdk/react";
 
 const { ready, error } = useLineform();                    // wait for ready before using lineform.user
 lineform.user;                                             // { id, displayName, picture }: both null if they don't share them
-lineform.app.role;                                         // "owner" | "admin" | "member"
+lineform.app.role;                                         // "owner" | "admin" | "member" | "guest"
 
 // Read in components. Live: re-renders whenever anyone changes the collection.
 const { data, loading, error } = useQuery<{ name: string; at: string }>("chores", { orderBy: "at" });
@@ -170,7 +170,8 @@ Everything not listed in lineform.json is blocked. People can see the list.
   `"reads"` and calls `lineform.apps.read(appId, "events", { orderBy: "-createdAt" })`.
 
 ## People and sharing
-People never sign up inside an app: their Lineform account is the sign-in, and `lineform.user` is always there. Lineform
+People never sign up inside an app: their Lineform account is the sign-in, and `lineform.user` is always there. (For people without
+one, see Guests.) Lineform
 keeps who's in the app, their groups and who's connected with whom, and shows the invite and people screens. It checks
 every read and write, so queries return only what the person may see: don't filter for permission in the app.
 
@@ -248,6 +249,41 @@ collections if you don't. Leave out `ctx.people.blocked(id)`, which such rules h
 
 Older apps may use `"together"`, `"spaces"`, `"circles"`, `"friends"`, `lineform.space(s)` and `ctx.space(s)`: the old names of
 `"everyone"`, `"groups"`, `"connections"` (for both `"circles"` and `"friends"`), `lineform.group(s)` and `ctx.group(s)`.
+
+## Guests: a link that opens without an account
+For cleaners marking what's low, an RSVP, a menu. The owner makes the links on the app's page (**Guest links**), can give each a code, and turns
+them off there: don't build that. The app says what guests may do. Nothing, unless a collection has `"guests"`:
+```jsonc
+"items":   { "access": "shared", "guests": { "see": true, "change": ["low"] } },  // see all, change only `low`
+"rsvps":   { "access": "collect", "guests": { "add": true } },                     // send one in; they see and change only their own
+"costs":   { "access": "shared" }                                                  // closed to guests
+```
+`add` lets them add items, and change and delete those. `"change": true` means every field.
+```tsx
+const guest = useGuest();                    // from @lineform/sdk/react: { id, name, in, info }, or null for someone with an account
+if (guest) return <CleanerScreen />;         // a simpler screen: hide what they can't do, and don't query what's closed to them (403)
+<AskName title="Who's cleaning today?" optional />   // from @lineform/ui: asks once, and shows nothing after that
+item._guest                                  // the guest who changed an item last: { id, name, link }. Missing if someone with an account did
+```
+- **Your own way in** (a PIN each, a booking number): `"guests": { "enter": "server" }` at the top level of lineform.json, a screen, and a server function.
+  Guests start with `guest.in` false and no data; when `enter` accepts, the app starts again with them in.
+  ```tsx
+  if (guest && !guest.in) return <EnterCode name="pin" label="Your PIN" digits />;   // or fields={[{ name: "booking", label: "Booking number" }, …]}
+  ```
+  ```ts
+  guests: {
+    async enter({ answers, link }, ctx) {   // in server/index.ts
+      const { items: [c] } = await ctx.data.query("cleaners", { where: { pin: answers.pin ?? "" } });
+      return c ? { id: c.id, name: c.name, info: { house: c.house }, hours: 12 } : { error: "That PIN isn't right" };
+    },
+  }
+  ```
+  `id` makes them the same guest on any phone; `info` is what the app should know (`guest.info`, `ctx.guest.info`). Lineform limits wrong tries; use 6 digits
+  or more, not passwords. When you remove someone or change their PIN, also call `await ctx.guests.signOut(id)`, or they stay in on phones they're already on.
+- Guests' `lineform.server.fetch` calls go to `guests: { requests: route({ … }) }`, with `ctx.guest` and no `ctx.user`. Never to `requests`.
+- **Links get passed on, and the app's code loads before `enter`:** keep door codes and secrets out of the code and out of what guests can see.
+- Guests have no reminders, location, `services`, or list of people. A name from `<AskName>` is whatever they typed.
+- To try it, the app's page has **Try as a guest** for a draft, with test data.
 
 ## Backend (`server/index.ts`, optional)
 Code here runs on Lineform's servers, in its own sandbox, never on people's phones. Use it for what the app can't or

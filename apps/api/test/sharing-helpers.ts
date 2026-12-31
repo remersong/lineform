@@ -11,14 +11,14 @@ const SERVER = `export default { async fetch(req, env) {
   try { return Response.json((await env.LINEFORM[method](...args)) ?? null); } catch (e) { return Response.json({ failed: e.message }); }
 } };`;
 
-export async function makeApp(owner: User, sharing: unknown, collections: Json, extra: Json = {}) {
+export async function makeApp(owner: User, sharing: unknown, collections: Json, extra: Json = {}, code = SERVER) {
   const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Snaps" } })).json;
   const manifest = JSON.stringify({ name: "Snaps", ...(sharing !== undefined && { sharing }), collections, ...extra });
   const made = await call("POST", `/v1/apps/${app.id}/deployments`, { token: owner.token, body: { files: { "lineform.json": manifest, "src/main.tsx": "" } } });
   expect(made.status, JSON.stringify(made.json)).toBe(201);
   const bundle = await fakeBundle();
   const { sha256Hex } = await import("@lineform/contracts");
-  for (const [path, text] of [["server/index.js", SERVER], ["card.html", "<p>card</p>"]] as const) {
+  for (const [path, text] of [["server/index.js", code], ["card.html", "<p>card</p>"]] as const) {
     const bytes = new TextEncoder().encode(text);
     bundle.files[path] = text;
     bundle.filesJson.push({ path, sha256: await sha256Hex(bytes), size: bytes.byteLength, contentType: "ignored" });

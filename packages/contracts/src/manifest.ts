@@ -93,6 +93,19 @@ export function sharingOf(m: Partial<Manifest> | null | undefined): SharingRules
 
 const CollectionName = z.string().regex(COLLECTION_NAME, "Collection names must be lowercase letters, digits and _, starting with a letter");
 /** Who sees a collection's items (`access`, or `on`: whoever sees the item it belongs to), and who can change them. */
+/** What guests may do in a collection (ADR-047). Without this, nothing. */
+const Guests = z
+  .object({
+    /** See every item. Without it, only the ones they added. */
+    see: z.boolean().optional(),
+    /** Add items, and change and delete the ones they added. */
+    add: z.boolean().optional(),
+    /** Change these fields of any item they see; true: every field. */
+    change: z.union([z.literal(true), z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "guests.change lists field names")).min(1).max(20)]).optional(),
+  })
+  .strict();
+export type Guests = z.infer<typeof Guests>;
+
 const Collection = z
   .object({
     access: z.enum(ACCESS_MODES).optional(),
@@ -101,9 +114,20 @@ const Collection = z
     edit: z.literal("anyone").optional(),
     /** "server": only the app's server adds, changes and deletes items (ADR-045). Not even the owner can from the app. */
     write: z.literal("server").optional(),
+    guests: Guests.optional(),
   })
   .strict()
   .superRefine((c, ctx) => {
+    const g = c.guests;
+    if (g) {
+      const no = (message: string) => ctx.addIssue({ code: "custom", path: ["guests"], message: `guests: ${message}` });
+      if (!g.see && !g.add && !g.change) no('say what they can do: "see", "add" or "change"');
+      if (c.access === "sent") no('"sent" items go to people with accounts, so guests can\'t use them');
+      if (g.see && (c.access === "private" || c.access === "collect")) no(`in a "${c.access}" collection guests only ever see what they added, so take out "see"`);
+      if (g.change && !g.see) no('"change" is for items they can see, so add "see": true. They can always change what they added');
+      if ((g.add || g.change) && c.access === "readonly") no('only admins write to a "readonly" collection. Use "shared"');
+      if ((g.add || g.change) && c.write) no('only the server writes here, so guests can only "see"');
+    }
     if (!!c.access === !!c.on) ctx.addIssue({ code: "custom", message: 'give each collection either "access" or "on"' });
     if (c.edit && c.write) ctx.addIssue({ code: "custom", path: ["write"], message: '"write": "server" means nobody edits from the app, so take out "edit"' });
     if (c.edit && c.access && c.access !== "shared" && c.access !== "sent") ctx.addIssue({ code: "custom", path: ["edit"], message: `"edit": "anyone" works with "shared", "sent" or "on", not "${c.access}"` });
@@ -168,6 +192,11 @@ export const Manifest = z
       .record(z.string().regex(SCHEDULE_NAME, "Schedule names are lowercase letters, digits and -"), Schedule)
       .refine((s) => Object.keys(s).length <= 10, "An app can have 10 schedules")
       .optional(),
+    /**
+     * For apps with a way in of their own (ADR-047): "enter": "server" sends guests through guests.enter in server/index.ts. {} is enough for an
+     * app whose guests only use its server.
+     */
+    guests: z.object({ enter: z.literal("server").optional() }).strict().optional(),
     /** Names of values the server reads with ctx.secret(). The owner sets them on the app's page; they're never in the code. */
     secrets: z.array(z.string().regex(SECRET_NAME, "Secret names are lowercase letters, digits and _")).max(20).optional(),
   })
@@ -180,6 +209,15 @@ export const Manifest = z
       if (message) ctx.addIssue({ code: "custom", path: ["packages", name], message });
     }
     const rules = sharingOf(m);
+    for (const [name, c] of Object.entries(m.collections)) {
+      if (!c.guests) continue;
+      const no = (message: string) => ctx.addIssue({ code: "custom", path: ["collections", name, "guests"], message: `guests: ${message}` });
+      if (rules.see === "connections" && c.access === "shared") no("in a connections app, shared items are for people who are connected, and guests aren't. Use \"readonly\", \"collect\" or \"private\"");
+      const parent = c.on && Object.hasOwn(m.collections, c.on) ? m.collections[c.on] : undefined;
+      if (parent && !parent.guests) no(`these belong to items in "${c.on}", so guests need to be able to use that too`);
+      const own = parent && (parent.access === "private" || parent.access === "collect");
+      if (c.guests.see && parent?.guests && !parent.guests.see && !own) no(`these belong to items in "${c.on}", which guests can't see. Add "see": true there`);
+    }
     for (const [name, c] of Object.entries(m.collections)) {
       if (!c.on) continue;
       if (!Object.hasOwn(m.collections, c.on)) ctx.addIssue({ code: "custom", path: ["collections", name, "on"], message: `"${c.on}" isn't one of your collections` });
@@ -213,6 +251,9 @@ export const Manifest = z
     }
   });
 export type Manifest = z.infer<typeof Manifest>;
+
+/** Whether an app has anything for guests, so links for them make sense. */
+export const hasGuests = (m: Partial<Manifest> | null | undefined) => !!m?.guests || Object.values(m?.collections ?? {}).some((c) => c.guests);
 
 export type ManifestResult = { ok: true; manifest: Manifest } | { ok: false; error: string };
 

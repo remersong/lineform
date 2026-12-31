@@ -4,7 +4,11 @@
 export type Role = "owner" | "admin" | "member";
 export type User = { id: string; name: string; role: Role };
 
-export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string };
+/** Someone who came by a link, without an account. `info` is what your guests.enter said about them; they can't change it. */
+export type Guest = { id: string; name: string | null; info: Record<string, unknown>; link: string };
+
+/** `_guest`: the guest who changed it last, if it was one. */
+export type Doc<T = Record<string, unknown>> = T & { id: string; ownerId: string; createdAt: string; updatedAt: string; _guest?: { id: string; name: string | null; link?: string } };
 type Scalar = string | number | boolean | null;
 export type Condition = Scalar | { eq?: Scalar; ne?: Scalar; gt?: Scalar; gte?: Scalar; lt?: Scalar; lte?: Scalar; in?: Scalar[] };
 export type Query = { where?: Record<string, Condition>; orderBy?: string; limit?: number; cursor?: string };
@@ -135,9 +139,20 @@ export type Invites = {
   decline(requestId: string): Promise<void>;
 };
 
+export type Guests = {
+  /**
+   * Ends a guest's visit on every device, right away: when a PIN is changed or its person removed. `id` is the one your `enter` returned, or
+   * ctx.guest.id. They can come back if `enter` lets them, so change that first.
+   */
+  signOut(id: string): Promise<void>;
+};
+
 export type Context = {
   /** Who called, for requests from the app (verified by Lineform). null for webhooks and schedules. */
   user: User | null;
+  /** The guest who called, in guests.requests. Else null. */
+  guest: Guest | null;
+  guests: Guests;
   /** "preview" while a draft is being tried (test data), else "prod". */
   env: "prod" | "preview";
   /** Apps with "sharing": "groups": the caller's group. `data` reads and writes only inside it. Else null. */
@@ -165,7 +180,21 @@ export type Context = {
 export type Handler = (request: Request, ctx: Context) => Response | Promise<Response>;
 export type Job = (ctx: Context) => void | Promise<void>;
 
+/** What someone typed to get in, and the link they came by. */
+export type Entering = { link: { id: string; name: string }; answers: Record<string, string> };
+/**
+ * Whether they get in. `error` is shown to them. `id`: who this is in your app (a cleaner's id), so they're the same guest on any phone. `name`: what to
+ * call them. `info`: anything the app should know, up to 4 KB; the guest sees it but can't change it. `hours`: how long until they have to get in
+ * again (90 days unless you say).
+ */
+export type Entered = { error: string } | { id?: string; name?: string | null; info?: Record<string, unknown>; hours?: number };
+
 export type Server = {
+  /**
+   * Guests (ADR-047). `enter` decides who gets in, if lineform.json has "guests": { "enter": "server" }; Lineform limits wrong answers. `requests` is for
+   * their lineform.server.fetch calls, with ctx.guest and no ctx.user. They never reach the other `requests`.
+   */
+  guests?: { enter?: (entering: Entering, ctx: Context) => Entered | Promise<Entered>; requests?: Handler };
   /** Requests from the app: lineform.server.fetch("/path"). */
   requests?: Handler;
   /**
@@ -219,6 +248,7 @@ type Binding = Omit<Data, "as" | "get" | "query" | "count" | "aggregate"> & {
   invitesCreate(options: Omit<InviteOptions, "groupId">): Promise<Invite>;
   invitesRequests(spaceId?: string | null): Promise<(Omit<JoinRequest, "groupId"> & { spaceId: string | null })[]>;
   invitesAnswer(requestId: string, approve: boolean): Promise<unknown>;
+  guestsSignOut(id: string): Promise<void>;
   peopleConnect(a: string, b: string): Promise<void>;
   peopleConnections(personId: string): Promise<string[]>;
   peopleBlocked(personId: string): Promise<string[]>;
@@ -232,7 +262,7 @@ async function saved<T>(write: Promise<T>): Promise<T> {
   return out;
 }
 
-async function contextFor(e: Binding, user: User | null): Promise<Context> {
+async function contextFor(e: Binding, user: User | null, guest: Guest | null = null): Promise<Context> {
   const scope = await e.whoami();
   const group = scope.space ? { id: scope.space } : null;
   const groups: Groups = {
@@ -245,7 +275,7 @@ async function contextFor(e: Binding, user: User | null): Promise<Context> {
   const data: Data = {
     as: (person) => {
       // A missing id must never read as "no limit".
-      if (typeof person !== "string" || !person) throw new Error("ctx.data.as needs a person's id, like ctx.user.id");
+      if (typeof person !== "string" || !person) throw new Error("ctx.data.as needs a person's id, like ctx.user.id or ctx.guest.id");
       return {
         get: (collection, id) => e.get(collection, id, person),
         query: (collection, query) => e.query(collection, query, person),
@@ -266,12 +296,13 @@ async function contextFor(e: Binding, user: User | null): Promise<Context> {
   };
   return {
     user,
+    guest,
     env: scope.env,
     group,
     space: group,
     data,
     params: {},
-    inGroup: async (groupId) => contextFor(await e.inSpace(groupId), user),
+    inGroup: async (groupId) => contextFor(await e.inSpace(groupId), user, guest),
     secret: (name) => e.secret(name),
     members: (groupId) => e.members(groupId),
     groups,
@@ -282,6 +313,7 @@ async function contextFor(e: Binding, user: User | null): Promise<Context> {
       approve: async (id) => void (await e.invitesAnswer(id, true)),
       decline: async (id) => void (await e.invitesAnswer(id, false)),
     },
+    guests: { signOut: (id) => e.guestsSignOut(id) },
     people: { connect: (a, b) => e.peopleConnect(a, b), connections: (personId) => e.peopleConnections(personId), blocked: (personId) => e.peopleBlocked(personId) },
   };
 }
@@ -295,9 +327,12 @@ export function serve(server: Server) {
     async fetch(request: Request, env: { LINEFORM: Binding }) {
       const kind = request.headers.get("x-lineform-kind");
       const user = request.headers.get("x-lineform-user");
-      const ctx = await contextFor(env.LINEFORM, user ? (JSON.parse(user) as User) : null);
+      const guest = request.headers.get("x-lineform-guest");
+      const ctx = await contextFor(env.LINEFORM, user ? (JSON.parse(user) as User) : null, guest ? (JSON.parse(decodeURIComponent(guest)) as Guest) : null);
       try {
         if (kind === "request") return server.requests ? await server.requests(request, ctx) : new Response("This app's server has no requests handler", { status: 404 });
+        if (kind === "guest-request") return server.guests?.requests ? await server.guests.requests(request, ctx) : new Response("Guests can't use this app's server (guests.requests)", { status: 403 });
+        if (kind === "guest-enter") return server.guests?.enter ? Response.json(await server.guests.enter((await request.json()) as Entering, ctx)) : new Response("No guests.enter", { status: 404 });
         if (kind === "hook") return server.hooks ? await server.hooks(request, { ...ctx, user: null }) : new Response("Not found", { status: 404 });
         if (kind === "schedule") {
           const job = server.schedules?.[request.headers.get("x-lineform-schedule") ?? ""];
@@ -308,7 +343,7 @@ export function serve(server: Server) {
         return new Response("Unknown call", { status: 400 });
       } catch (e) {
         // Not a mistake in the app: tell the caller, who can read again and retry.
-        if (e instanceof Conflict && kind === "request") return Response.json({ error: { code: e.code, message: e.message } }, { status: 409 });
+        if (e instanceof Conflict && (kind === "request" || kind === "guest-request")) return Response.json({ error: { code: e.code, message: e.message } }, { status: 409 });
         console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
         return new Response("The app's server hit an error", { status: 500, headers: { "x-lineform-error": e instanceof Error ? e.message.slice(0, 500) : "error" } });
       }

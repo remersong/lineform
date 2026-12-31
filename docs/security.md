@@ -25,6 +25,9 @@ every change against them.
 6. **Deployments are immutable**, so a promoted bundle can't be changed underneath its users.
 7. **An app's server isolate is shared by everyone using that version**, so nothing about a caller (who, which group) is part of
    it. The API passes a Lineform object fixed to that caller with each call (`runServer`; `test/server-callers.test.ts`).
+8. **Guests are closed out unless something lets them in** (ADR-047). Routes take app tokens through `requireAppToken`, which refuses guests; only data,
+   errors, live updates and the app's server use the one that doesn't. A collection without `guests` gives them nothing, and an app's server gets
+   them only in `guests.requests`. Every guest call checks the link, the visit and the guest in the database, so shutting someone out is immediate.
 
 ## Content Security Policy for app bundles
 ```
@@ -67,6 +70,11 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | Leaked CLI or MCP token | Hashed at rest, revocable, `last_used_at` shown in Account |
 | App learns who someone is, or where they are, without them knowing | Name and picture only after a yes, enforced by the API for the app, its server, cards and people lists. Email never. Location and reminders are asked per app (ADR-046) |
 | Harmful app, or an account that keeps making them | Anyone in an app can report it to Lineform's moderators, who can take it down or close the account (`reports.ts`). Tokens already out last up to 15 minutes. Every report is looked at, the most serious first |
+| Guessing a guest link's code, or a PIN an app asks for | Links have a long random token. Wrong tries are counted before they're checked: 8 per address in 15 minutes, 40 per link in an hour. 40 an hour can still find a 4-digit PIN in days, so the guide asks for 6 digits or more |
+| A guest link passed on, or found | It does only what the app opened to guests. The owner sees who came by it, and turns it off or changes the code, which works at once. Someone on a turned-off link can't tell what it was for |
+| A guest pretending to be someone | Their name is shown as a guest's. If the app's server named them, they can't change it |
+| A visitor filling an app with junk | 60 writes a minute each, and guests can fill at most half of an app's items |
+| Secrets in an app's code, seen before getting in | The code loads before the app's own door. Lineform can't prevent this, so the guide says never to put them there |
 | Someone faking a Sign in with Apple token, or reusing one from another app | The signature is checked against Apple's keys, and it must be for our app, in date, and carry this sign-in's nonce (`apple.ts`) |
 | App Review's password getting out | It opens one ordinary account with sample apps, never anyone else's. Off unless the secret is set; change or delete the secret after a review |
 | Slurs in names | A short word list for people, apps and groups (`words.ts`), then reports |

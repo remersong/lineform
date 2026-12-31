@@ -304,3 +304,53 @@ describe("native feel", () => {
     expect(await opening).toBe(true);
   });
 });
+
+describe("guests", () => {
+  const inside = { token: "t", app: { ...INIT.app, role: "guest" as const }, user: { id: "gst_1", displayName: null, email: "" }, guest: { in: true, info: { house: "Beach" } } };
+  const answer = (shell: ReturnType<typeof fakeShell>, type: string, payload: unknown) =>
+    vi.waitFor(() => {
+      const msg = shell.sent.find((m) => m.type === type);
+      if (!msg) throw new Error(`no ${type} yet`);
+      shell.deliver({ v: 1, id: `${type}-reply`, type: "reply", replyTo: msg.id, payload } as Msg);
+    });
+
+  it("lineform.guest is null for someone with an account", async () => {
+    const lf = createLineform({ transport: fakeShell().transport, fetch: fakeFetch().fn });
+    await lf.ready();
+    expect(lf.guest).toBeNull();
+  });
+
+  it("knows who they are, remembers a name, and never asks for the list of people", async () => {
+    const shell = fakeShell(inside);
+    const { fn, calls } = fakeFetch();
+    const lf = createLineform({ transport: shell.transport, fetch: fn });
+    await lf.ready();
+    expect([lf.app.role, lf.guest!.in, lf.guest!.name, lf.guest!.info]).toEqual(["guest", true, null, { house: "Beach" }]);
+    const heard = vi.fn();
+    lf.onGuestChange(heard);
+    await Promise.all([lf.guest!.setName("Ana"), answer(shell, "guest.setName", { name: "Ana" })]);
+    expect([lf.guest!.name, heard.mock.calls.length]).toEqual(["Ana", 1]);
+    expect(await lf.members()).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("asks for no data before they're in", async () => {
+    const shell = fakeShell({ ...inside, guest: { in: false, info: {} } });
+    const { fn, calls } = fakeFetch();
+    const lf = createLineform({ transport: shell.transport, fetch: fn });
+    await lf.ready();
+    await expect(lf.data.query("items")).rejects.toMatchObject({ code: "not_let_in" });
+    expect(calls).toEqual([]);
+    await Promise.all([lf.guest!.enter({ pin: "482913" }), answer(shell, "guest.enter", { ok: true })]);
+    expect(shell.sent.find((m) => m.type === "guest.enter")).toMatchObject({ payload: { answers: { pin: "482913" } } });
+  });
+
+  it("tells the shell when their visit is over", async () => {
+    const shell = fakeShell(inside);
+    const ended = () => new Response(JSON.stringify({ error: { code: "guest_ended", message: "Your visit ended" } }), { status: 401 });
+    const lf = createLineform({ transport: shell.transport, fetch: vi.fn(async () => ended()) as unknown as typeof fetch });
+    await lf.ready();
+    await expect(lf.data.query("items")).rejects.toMatchObject({ code: "guest_ended" });
+    expect(shell.sent.some((m) => m.type === "guest.ended")).toBe(true);
+  });
+});

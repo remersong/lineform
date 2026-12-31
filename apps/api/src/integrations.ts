@@ -7,6 +7,7 @@ import { z } from "zod";
 import { appForMember, requireAdmin } from "./apps";
 import { requireAccount } from "./auth";
 import { manifestFor, requireAppToken, type DataEnv } from "./data";
+import { rateLimited } from "./rate";
 import type { AppEnv, Env } from "./env";
 import { ApiError, invalid, notFound, parseJson } from "./errors";
 
@@ -19,14 +20,14 @@ async function secretsKey(secret: string) {
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-async function encryptSecret(secret: string, appId: string, service: string, value: string) {
+export async function encryptSecret(secret: string, appId: string, service: string, value: string) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(`${appId}:${service}`) }, await secretsKey(secret), encoder.encode(value));
   const bytes = new Uint8Array([...iv, ...new Uint8Array(ct)]);
   return btoa(String.fromCharCode(...bytes));
 }
 
-async function decryptSecret(secret: string, appId: string, service: string, stored: string) {
+export async function decryptSecret(secret: string, appId: string, service: string, stored: string) {
   const bytes = Uint8Array.from(atob(stored), (ch) => ch.charCodeAt(0));
   const pt = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: encoder.encode(`${appId}:${service}`) },
@@ -121,20 +122,9 @@ integrationRoutes.delete("/:appId/grants/:consumerId", async (c) => {
 // declared URL (same host, under its path), https, no redirects followed, a few safe headers each way.
 
 export const MAX_SERVICE_BODY_BYTES = 1024 * 1024;
-const RATE_PER_MINUTE = 120;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const FORWARD_REQUEST_HEADERS = ["accept", "accept-language", "content-type"];
 const FORWARD_RESPONSE_HEADERS = ["content-type", "content-language", "etag", "last-modified"];
-
-// Best effort, per Worker instance: stops a runaway loop in an app from burning through the owner's API quota.
-const recentCalls = new Map<string, number[]>();
-export function rateLimited(key: string, now = Date.now()) {
-  const calls = (recentCalls.get(key) ?? []).filter((t) => now - t < 60_000);
-  calls.push(now);
-  recentCalls.set(key, calls);
-  if (recentCalls.size > 10_000) recentCalls.clear();
-  return calls.length > RATE_PER_MINUTE;
-}
 
 /** The upstream URL for a proxied call, or null if the path would escape the service's base URL. */
 export function serviceTarget(base: string, rest: string, search: string) {
