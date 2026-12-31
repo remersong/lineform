@@ -3,8 +3,10 @@
 import type { ReactNode } from "react";
 import { NAME } from "../brand";
 
-const UPDATED = "December 30, 2026";
+const UPDATED = "December 31, 2026";
 const CONTACT = "remersong@gmail.com";
+/** Who runs it. The same name as the maker in OpenAI's plugin directory, which checks (docs/plugin.md). */
+const MAKER = "Robert Glazer";
 
 const PRIVACY: [string, ReactNode][] = [
   ["What we keep", <>
@@ -88,7 +90,7 @@ export default function Legal() {
       <div className="mx-auto max-w-[680px] px-5 pt-12 pb-20 sm:px-8 lg:pt-20">
         <a href="/" className={link}>{NAME}</a>
         <h1 className="mt-10 text-[clamp(38px,6vw,60px)] leading-[1.05] font-semibold tracking-[-0.04em]">{page.title}</h1>
-        {support ? <p className="mt-3 text-pretty">Write to <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a> about anything. Say which app it's about and what you saw. These come up most:</p> : <p className="mt-3 text-black/60">{UPDATED}</p>}
+        {support ? <p className="mt-3 text-pretty">{NAME} is made and run by {MAKER}. Write to <a href={`mailto:${CONTACT}`} className={link}>{CONTACT}</a> about anything. Say which app it's about and what you saw. These come up most:</p> : <p className="mt-3 text-black/60">{UPDATED}. {NAME} is made and run by {MAKER}.</p>}
         {page.sections.map(([title, body]) => (
           <section key={title} className="mt-10 space-y-3 text-pretty">
             <h2 className="text-[22px] font-semibold">{title}</h2>

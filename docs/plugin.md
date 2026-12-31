@@ -4,10 +4,10 @@ Our MCP server (`cli-mcp.md`) with a listing around it, for the directory ChatGP
 review cases, `.mcp.json` the server and how it signs people in. OpenAI's rules: https://developers.openai.com/plugins/deploy/submission
 
 ## Before submitting
-- [ ] **Google sign-in is open to everyone.** While the consent screen is in "Testing", only listed people can sign in (`deploy.md`). Google Cloud → Audience → Publish app.
-- [ ] **An OpenAI Platform account with a verified identity**, a person's or a business's. The directory shows that name as the maker.
+- [x] **Google sign-in is open to everyone** (`deploy.md`).
+- [x] **An OpenAI Platform account with a verified identity.** The directory shows that name as the maker: Robert Glazer.
 - [ ] **A video of the review cases** in ChatGPT and Codex, on the web, a computer and a phone, at a link anyone can open. Add the link in the portal, or as `review.demo_recording_url`.
-- [ ] The privacy page and terms say who runs Lineform, by the same name OpenAI verified.
+- [x] The privacy, terms and support pages say who runs Lineform, by the same name (`MAKER` in `Legal.tsx`).
 
 ## Submitting
 1. Pack it: `cd plugins/openai && zip -r ~/Desktop/lineform-plugin.zip . -x ".*DS_Store"`

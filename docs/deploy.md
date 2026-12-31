@@ -5,8 +5,8 @@ Everything runs on Cloudflare Workers Paid, $5 a month (ADR-031): one Worker ser
 ## Production (`lineform` Worker)
 - URL: `https://lineform.remersong.workers.dev` (the account's workers.dev subdomain is set in the Cloudflare dashboard,
   Workers & Pages → Account details; renaming it changes every Worker's address and the Google redirect URI).
-- Google OAuth client: in Google Cloud, consent screen in Testing (add testers under Audience →
-  Test users). The downloaded client JSON lives outside the repo at `~/.config/lineform/google-oauth-client.json`.
+- Google OAuth client: in Google Cloud, consent screen published (since December 2026), so anyone with a Google
+  account can sign in. The downloaded client JSON lives outside the repo at `~/.config/lineform/google-oauth-client.json`.
 - D1 and KV `FILES` (ids in `apps/api/wrangler.jsonc`, `env.production`).
 - Secrets: `APP_TOKEN_SECRET`, `SECRETS_KEY` (random 32-byte hex, set once; rotating `SECRETS_KEY` loses stored service
   keys, rotating `APP_TOKEN_SECRET` signs everyone out of running apps), `GOOGLE_CLIENT_SECRET`.
@@ -27,8 +27,8 @@ for Intel Macs from npm the first time, and has to run on a Mac or Linux with `t
 2. Authorized redirect URI: `https://<production URL>/v1/auth/google/callback`.
 3. Put the client ID in `env.production.vars.GOOGLE_CLIENT_ID`, then
    `npx wrangler secret put GOOGLE_CLIENT_SECRET --env production`, and deploy.
-4. While the OAuth consent screen is in "Testing", only listed test users can sign in (up to 100), which suits a few
-   testers; publishing it needs Google's review only if you ask for more than email and profile.
+4. The consent screen is published, so anyone can sign in. Asking Google for more than email and profile would need its review. A new
+   client starts in "Testing", where only listed people can sign in, until you press Publish app under Audience.
 
 ## Demo apps for new accounts (ADR-050)
 After changing Good Dog, Window Seat, Pedalboard or Freezer in `examples/`, or the SDK or kit they're built with, and wanting new accounts to get it:

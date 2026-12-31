@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Make small apps for phones and the web by asking for them, and change the ones you have.",
   "author": {
-    "name": "Lineform",
+    "name": "Robert Glazer",
     "url": "https://lineform.remersong.workers.dev"
   },
   "homepage": "https://lineform.remersong.workers.dev",
@@ -19,7 +19,7 @@
     "displayName": "Lineform",
     "shortDescription": "Make apps for you and friends",
     "longDescription": "Describe a small app, like a chore list for your household or a log of films with friends, and get one that opens on phones and the web. Lineform runs the database, sign-in and sharing, so there's nothing to set up or host.\n\nWith this plugin you can:\n- make a new app, or change one you have\n- save each change as a draft that only you can open, and make it live when you say so\n- see an app's versions, and the errors people ran into\n- see and answer changes people asked for\n\nYou need a Lineform account. Drafts build in your browser, so keep Lineform open in a tab while you work. It's meant for small apps used by people who know each other, not for public websites or apps that take payments.",
-    "developerName": "Lineform",
+    "developerName": "Robert Glazer",
     "category": "Productivity",
     "capabilities": [
       "Make and change apps",
