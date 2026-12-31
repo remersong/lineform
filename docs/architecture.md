@@ -106,6 +106,8 @@ The server stores and serves files but never builds or runs app code.
   downloaded, checked against their checksums, unpacked in memory and resolved the way browser bundlers do it (`exports`, `browser`,
   `module`). Every build returns `lock` for its caller to save. Downloads are kept in `~/.lineform/cache/npm` (the helper),
   `~/.config/lineform/npm` (CLI and desktop app) or the browser's Cache storage. Cards and servers can't use them.
+- **Workers and library files** (ADR-051, `packages/builder/src/files.ts`): `new URL("./x", import.meta.url)` and `import x from "lib/file?url"` save
+  the file in `assets/` and give its address. Workers are bundled as plain scripts. Only what the finished code still mentions is kept.
 - Types for editors and the code check come from the packages or `@types` (`npm-types.ts`). Builds don't depend on them.
 - Output: hashed assets, `index.html`, `files.json` (`[{ path, sha256, size, contentType }]`).
 - **CLI:** native esbuild with the pinned dependencies from `@lineform/template-deps` (about 0.2 s).

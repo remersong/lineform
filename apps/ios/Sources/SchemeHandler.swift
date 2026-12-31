@@ -38,9 +38,9 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     /// docs/security.md: the policy for caches saved before the server sent one (only the Lineform API).
     static func csp(apiUrl: String) -> String {
         [
-            "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-            "font-src 'self' data:",
-            "connect-src \(apiUrl) \(apiUrl.replacingOccurrences(of: "http", with: "ws", options: .anchored))", "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+            "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self' blob: data:", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+            "font-src 'self' data:", "media-src 'self' data: blob:",
+            "connect-src 'self' data: blob: \(apiUrl) \(apiUrl.replacingOccurrences(of: "http", with: "ws", options: .anchored))", "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
         ].joined(separator: "; ")
     }
 

@@ -1,10 +1,11 @@
 // App source → static bundle, entirely in memory. No filesystem or Node APIs: the CLI runs it with native esbuild,
 // the web shell with esbuild-wasm. Both resolve dependencies from the same snapshot, so output is byte-identical.
-import { contentTypeFor, LOCK_FILE, manifestWarnings, MAX_BUNDLE_FILE_BYTES, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@lineform/contracts";
+import { contentTypeFor, LOCK_FILE, manifestWarnings, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILE_BYTES, MAX_BUNDLE_FILES, SERVER_FILE, sha256Hex, sourceAdvice, validateSource, type FileEntry, type Manifest } from "@lineform/contracts";
 import type { Plugin, PluginBuild } from "esbuild-wasm";
 import { compile } from "tailwindcss";
 import { CARD_FILE } from "@lineform/contracts";
 import { ALLOWED_IMPORTS, CARD_ENTRIES, CARD_IMPORTS, DEFINE, NPM_DEFINE, NPM_PRELUDE, RUNTIME_MAJOR, RUNTIME_MODULES, SERVER_ENTRIES, SERVER_IMPORTS, SERVER_TARGET, TARGET } from "./config";
+import { FILES_CODE, FILES_MODULE, makeFiles, type Files } from "./files";
 import { BASE_CSS, VIEWPORT } from "./native-feel";
 import { isNodeOnly, isPackageName, NpmError, openPackages, parseLock, splitSpecifier, type Npm, type NpmOptions, type PackageInfo } from "./npm";
 
@@ -61,8 +62,9 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
 
   const wanted = await wantedPackages(esbuild, snapshot, sources, checked.manifest);
   let npm: Npm | null = null;
-  const bundle = (npm: Npm | null) =>
-    esbuild.build({
+  const bundle = async (npm: Npm | null) => {
+    const beside = makeFiles();
+    const result = await esbuild.build({
       entryPoints: ["/src/main.tsx"],
       bundle: true,
       write: false,
@@ -79,8 +81,10 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       ...(npm && { banner: { js: NPM_PRELUDE } }),
       metafile: true,
       logLevel: "silent",
-      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false, allowed, "app", npm)],
+      plugins: [virtualFs(snapshot, sources, candidates, options.runtime ?? false, allowed, "app", npm, beside)],
     });
+    return { ...result, ...(await buildBeside(esbuild, snapshot, sources, npm, beside, result.outputFiles)) };
+  };
   let result;
   try {
     const open = (extra?: Map<string, string>) => openPackages(wanted, checked.manifest.packages ?? {}, npm?.lock ?? parseLock(input[LOCK_FILE]), options.npm ?? {}, extra);
@@ -107,6 +111,7 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
   for (const out of result.outputFiles) files[out.path.replace(/^\/out\//, "")] = out.contents;
   const js = Object.keys(files).find((p) => p.endsWith(".js"));
   const css = Object.keys(files).find((p) => p.endsWith(".css"));
+  for (const [name, bytes] of result.beside) files[`assets/${name}`] = bytes;
   files["index.html"] = encoder.encode(renderIndexHtml(sources.get("/index.html"), js, css));
 
   const card = await buildCard(esbuild, snapshot, sources, checked.manifest);
@@ -122,22 +127,83 @@ export async function build(esbuild: Esbuild, snapshot: Snapshot, input: Record<
       .sort(([a], [b]) => a.localeCompare(b))
       .map(async ([path, data]) => ({ path, sha256: await sha256Hex(data), size: data.byteLength, contentType: contentTypeFor(path)! })),
   );
-  const packages = npm ? npm.sizes(result.metafile.outputs) : [];
+  const packages = npm ? npm.sizes({ ...result.metafile.outputs, ...result.besideOutputs }) : [];
   const tooBig = filesJson.find((f) => f.size > MAX_BUNDLE_FILE_BYTES);
   if (tooBig && packages.length) {
     const biggest = packages.slice(0, 3).map((p) => `${p.name} (${Math.round(p.bytes / 1024)} KB)`).join(", ");
     return { ok: false, errors: [`The app is ${(tooBig.size / 1024 / 1024).toFixed(1)} MB, and the limit is 5 MB. The biggest packages: ${biggest}. Import only the parts you use, or use a smaller one.`], warnings: [] };
   }
-  const used = Object.values(result.metafile.outputs).flatMap((o) => Object.entries(o.inputs)).filter(([p, i]) => p.startsWith("npm:") && i.bytesInOutput > 0).map(([p]) => p.slice(4));
+  const total = filesJson.reduce((n, f) => n + f.size, 0);
+  if (tooBig || total > MAX_BUNDLE_BYTES || filesJson.length > MAX_BUNDLE_FILES) {
+    const biggest = [...filesJson].sort((a, b) => b.size - a.size).slice(0, 3).map((f) => `${f.path} (${(f.size / 1024 / 1024).toFixed(1)} MB)`).join(", ");
+    return { ok: false, errors: [`The app is ${(total / 1024 / 1024).toFixed(1)} MB in ${filesJson.length} files. The limits are 10 MB, 5 MB for one file and 100 files. The biggest: ${biggest}.`], warnings: [] };
+  }
+  const used = Object.values({ ...result.metafile.outputs, ...result.besideOutputs }).flatMap((o) => Object.entries(o.inputs)).filter(([p, i]) => p.startsWith("npm:") && i.bytesInOutput > 0).map(([p]) => p.slice(4));
   const warnings = [
     ...manifestWarnings(checked.manifest),
     ...(server.js ? [] : Object.entries(checked.manifest.collections).filter(([, c]) => c.write === "server").map(([name]) => `lineform.json: only the app's server can write "${name}", and this app has no server/index.ts, so nothing can`)),
-    ...result.warnings.filter((w) => !w.location?.file.startsWith("npm:")).map(formatMessage), // nobody can fix what's inside a package
+    ...[...result.warnings, ...result.besideWarnings].filter((w) => !w.location?.file.startsWith("npm:")).map(formatMessage), // nobody can fix what's inside a package
     ...(npm?.warnings(used) ?? []).map((w) => (cantWork(w.split(":")[0]!) ? `${w} ${cantWork(w.split(":")[0]!)}` : w)),
     ...sourceAdvice(input, checked.manifest),
   ];
   return { ok: true, files, filesJson, manifest: checked.manifest, runtime: options.runtime ? RUNTIME_MAJOR : null, warnings, lock: npm ? `${JSON.stringify(npm.lock, null, 2)}\n` : null, packages };
 }
+
+/** Builds the workers and collects the files the code asks for by address (ADR-051), and what those ask for in turn. */
+async function buildBeside(esbuild: Esbuild, snapshot: Snapshot, sources: Map<string, string>, npm: Npm | null, files: Files, main: { path: string; contents: Uint8Array }[]) {
+  const decoder = new TextDecoder();
+  const beside = new Map<string, Uint8Array>();
+  const besideOutputs: Record<string, { inputs: Record<string, { bytesInOutput: number }> }> = {};
+  const besideWarnings: Message[] = [];
+  // Unused parts of libraries are dropped from the code, and what only they asked for shouldn't be kept either.
+  const code = main.filter((f) => f.path.endsWith(".js")).map((f) => decoder.decode(f.contents));
+  for (let i = 0; i < code.length; i++)
+    for (const job of [...files.jobs.values()]) {
+      if (beside.has(job.name) || !code[i]!.includes(job.name)) continue;
+      if ("bytes" in job) {
+        beside.set(job.name, job.bytes);
+        besideOutputs[job.name] = { inputs: { [`npm:${job.from}`]: { bytesInOutput: job.bytes.byteLength } } };
+        continue;
+      }
+      const building = esbuild.build({
+        entryPoints: [`${WORKER_ENTRY}${job.worker.namespace}:${job.worker.path}`],
+        bundle: true,
+        write: false,
+        outdir: "/out",
+        entryNames: "worker",
+        format: "iife",
+        platform: "browser",
+        target: TARGET,
+        jsx: "automatic",
+        minify: true,
+        legalComments: "eof",
+        // A plain script has no import.meta; the code that starts it says where it is (files.ts).
+        define: { ...(npm ? NPM_DEFINE : DEFINE), "import.meta.url": "self.__lineformBase" },
+        metafile: true,
+        logLevel: "silent",
+        // Not the shared runtime: a worker has no page to draw on, so it's rare for one to want React.
+        plugins: [virtualFs(snapshot, sources, [], false, allowed, "app", npm, files)],
+      });
+      // A library's worker that can't be built shouldn't stop an app that may never start it.
+      const result = await building.catch((e) => {
+        if (job.worker.namespace === "app") throw e;
+        const root = npm!.rootOf(job.worker.path.split("!/")[0]!);
+        besideWarnings.push({ text: `${root}: its background worker can't be built for apps (${(e as { errors?: Message[] }).errors?.[0]?.text ?? e}). If something in it doesn't work, this is why.` });
+        return null;
+      });
+      if (!result) {
+        files.jobs.delete(job.name);
+        continue;
+      }
+      const js = result.outputFiles.find((f) => f.path.endsWith(".js"))!;
+      beside.set(job.name, js.contents);
+      besideOutputs[job.name] = Object.values(result.metafile.outputs)[0]!;
+      besideWarnings.push(...result.warnings);
+      code.push(decoder.decode(js.contents));
+    }
+  return { beside, besideOutputs, besideWarnings };
+}
+const WORKER_ENTRY = "lineform-worker:";
 
 // --- npm packages (ADR-042) ---
 
@@ -399,14 +465,36 @@ function appFile(sources: Map<string, string>, importer: string, specifier: stri
 
 const SNAP_LOADERS: Record<string, "js" | "ts" | "tsx" | "json"> = { ts: "ts", tsx: "tsx", json: "json" };
 
-function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app", npm: Npm | null = null): Plugin {
+function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates: string[], runtime: boolean, allow: Set<string>, kind: "app" | "card" | "server" = "app", npm: Npm | null = null, files: Files | null = null): Plugin {
   const pure = new Set(snapshot.sideEffectFree);
   const pinned = (specifier: string) => !!npm && Object.hasOwn(npm.lock.imports, splitSpecifier(specifier)[0]);
   const snap = (p: string) => ({ path: p, namespace: "snap", sideEffects: !pure.has(p) });
   return {
     name: "lineform-virtual-fs",
     setup(b) {
+      /** Code with the files it asks for by address pointed at where they're kept. */
+      const withFiles = async (code: string, namespace: "app" | "npm", path: string) => {
+        if (!files) return { code, missing: [] };
+        return files.rewrite(code, (specifier) => {
+          if (namespace === "npm") {
+            const hit = npm!.beside(path, specifier);
+            return hit ? { namespace, path: hit, bytes: npm!.bytes(hit) } : null;
+          }
+          const hit = appFile(sources, path, /^[./]/.test(specifier) ? specifier : `./${specifier}`);
+          return hit ? { namespace, path: hit, bytes: encoder.encode(sources.get(hit)!) } : null;
+        });
+      };
+
       b.onResolve({ filter: /.*/ }, (args) => {
+        if (files && args.path === FILES_MODULE) return { path: args.path, namespace: "files" };
+        if (files && args.kind === "entry-point" && args.path.startsWith(WORKER_ENTRY)) {
+          const [namespace, ...path] = args.path.slice(WORKER_ENTRY.length).split(":");
+          return { path: path.join(":"), namespace };
+        }
+        if (files && npm && args.path.endsWith("?url") && !(args.namespace === "app" && /^[./]/.test(args.path))) {
+          const hit = npm.resolve(args.namespace === "npm" ? args.importer : null, args.path.slice(0, -4), args.kind);
+          if (hit) return hit.namespace === "npm" ? { path: hit.path, namespace: "npm-file" } : hit;
+        }
         // Shared runtime: these come from the shell, for the app and for libraries alike (one React, one SDK). The app's
         // code lives in assets/, so the runtime is one level up.
         if (args.namespace === "shared") return { path: args.path, external: true };
@@ -460,7 +548,16 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
 
       b.onLoad({ filter: /.*/, namespace: "shared" }, (args) => ({ contents: `export * from ${JSON.stringify(args.path)};${/\/react[^/]*$/.test(args.path) ? `export { default } from ${JSON.stringify(args.path)};` : ""}`, loader: "js" }));
       b.onLoad({ filter: /.*/, namespace: "react-compiler" }, () => ({ contents: 'import * as React from "react"; export const c = React.__COMPILER_RUNTIME.c;', loader: "js" }));
-      b.onLoad({ filter: /.*/, namespace: "npm" }, (args) => npm!.load(args.path));
+      b.onLoad({ filter: /.*/, namespace: "files" }, () => ({ contents: FILES_CODE, loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "npm-file" }, async (args) => ({ contents: await files!.address(args.path, npm!.bytes(args.path)), loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "npm" }, async (args) => {
+        if (files && npm!.isBeside(args.path)) return { contents: await files.address(args.path, npm!.bytes(args.path)), loader: "js" };
+        const { contents, loader } = npm!.load(args.path);
+        if (!["js", "jsx", "ts", "tsx"].includes(loader)) return { contents, loader };
+        // What a library asks for and didn't ship is left as it was: often it's for tools other than ours.
+        const { code } = await withFiles(typeof contents === "string" ? contents : new TextDecoder().decode(contents), "npm", args.path);
+        return { contents: code, loader };
+      });
       b.onLoad({ filter: /.*/, namespace: "npm-none" }, () => ({ contents: "", loader: "js" }));
       b.onLoad({ filter: /.*/, namespace: "npm-missing" }, (args) => ({ contents: `throw new Error(${JSON.stringify(`"${args.path}" isn't available in this app`)});`, loader: "js" }));
 
@@ -470,7 +567,13 @@ function virtualFs(snapshot: Snapshot, sources: Map<string, string>, candidates:
         if (ext === "css" && /@import\s+["']tailwindcss["']/.test(contents)) {
           return { contents: await compileTailwind(snapshot, contents, candidates, npm), loader: "css" };
         }
-        return { contents, loader: ext };
+        if (ext === "css" || ext === "json") return { contents, loader: ext };
+        const { code, missing } = await withFiles(contents, "app", args.path);
+        const warnings = missing.map(({ specifier, index }) => {
+          const before = contents.slice(0, index).split("\n");
+          return { text: `There's no "${specifier}" here, so this address leads nowhere`, location: { file: args.path, line: before.length, column: before.at(-1)!.length, lineText: contents.split("\n")[before.length - 1]! } };
+        });
+        return { contents: code, loader: ext, warnings };
       });
     },
   };

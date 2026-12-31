@@ -41,6 +41,25 @@ describe("live preview builds (phone)", () => {
     expect((await call("GET", `/v1/apps/${app.id}/dev-build/status`, { token: owner.token })).status).toBe(404);
   });
 
+  it("keeps big files out of the database row, writes each once, and gives them back whole (ADR-051)", async () => {
+    const owner = await signIn("owner");
+    const app = (await call("POST", "/v1/apps", { token: owner.token, body: { name: "Reader" } })).json;
+    const big = { path: "assets/engine-1.wasm", base64: b64("w".repeat(4_000_000)) };
+    const put = (label: string, extra = [big]) => call("PUT", `/v1/apps/${app.id}/dev-build`, { token: owner.token, body: { manifest: MANIFEST, files: [...files(label), ...extra] } });
+    const stored = async () => (await env.DB.prepare("select files from dev_builds where app_id = ?").bind(app.id).first<{ files: string }>())!.files;
+    expect((await put("a")).status).toBe(200);
+    const row = await stored();
+    expect(row.length).toBeLessThan(5000);
+    const kept = JSON.parse(row).find((f: { path: string }) => f.path === big.path).kept;
+    expect((await put("b")).json.build).toBe(2);
+    expect(JSON.parse(await stored()).find((f: { path: string }) => f.path === big.path).kept).toBe(kept); // not written again
+    expect((await env.FILES.list({ prefix: `dev:${app.id}:` })).keys).toHaveLength(1);
+    const got = (await call("GET", `/v1/apps/${app.id}/dev-build`, { token: owner.token })).json.files;
+    expect(got.find((f: { path: string }) => f.path === big.path)).toEqual({ ...big, contentType: "application/wasm", sha256: expect.any(String) });
+    expect(got.find((f: { path: string }) => f.path === "assets/m-b.js").base64).toBe(files("b")[1]!.base64);
+    expect((await put("c", [big, { path: "assets/more.bin", base64: b64("x".repeat(7_000_000)) }])).status).toBe(413);
+  });
+
   it("is for admins only and rejects bad files", async () => {
     const owner = await signIn("owner");
     const member = await signIn("member");

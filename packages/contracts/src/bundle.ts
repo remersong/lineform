@@ -17,6 +17,13 @@ const CONTENT_TYPES: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
   woff2: "font/woff2",
+  // What libraries bring along (ADR-051). bin: anything browsers have no type for, like a model.
+  wasm: "application/wasm",
+  bin: "application/octet-stream",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  mp4: "video/mp4",
 };
 
 /** The content type a bundle file is served with, or null if the extension isn't allowed. */

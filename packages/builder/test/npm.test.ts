@@ -238,6 +238,66 @@ describe("npm packages", () => {
   });
 });
 
+describe("files and workers next to the code (ADR-051)", () => {
+  const named = (r: { files: Record<string, Uint8Array> }, part: string) => Object.keys(r.files).filter((p) => p.includes(part));
+  const text = (r: { files: Record<string, Uint8Array> }, p: string) => new TextDecoder().decode(r.files[p]);
+
+  it("bundles the app's own worker, and what it imports", async () => {
+    const r = good(await run(app('const w = new Worker(new URL("./count.ts", import.meta.url), { type: "module" });\nw.postMessage(1);', { "src/count.ts": 'import { word } from "./word";\nonmessage = () => postMessage(word as string);', "src/word.ts": 'export const word: string = "from the worker";' })));
+    const [worker, ...more] = named(r, "count-");
+    expect(more).toEqual([]);
+    expect(worker).toMatch(/^assets\/count-[0-9a-f]{8}\.worker\.js$/);
+    expect(text(r, worker!)).toContain("from the worker");
+    expect(text(r, worker!)).not.toMatch(/\b(import|export)\b/); // a plain script, which every browser can start
+    const main = text(r, named(r, "main-")[0]!);
+    expect(main).toContain(worker!.slice("assets/".length));
+    expect(main).not.toContain("from the worker");
+  });
+
+  it("carries a library's files: its .wasm, one asked for with ?url, and its own worker", async () => {
+    await publish("p-lib", "1.0.0", {
+      "index.js": 'export const engine = () => fetch(new URL("engine.wasm", import.meta.url));\nexport const start = () => new Worker(new URL("./w.js", import.meta.url));',
+      "engine.wasm": "\0asm engine", "w.js": 'import { x } from "./x.js"; postMessage(x);', "x.js": 'export const x = "library worker";', "model.dat": "a model", "page.html": "<script>",
+    });
+    const r = good(await run(app('import { engine, start } from "p-lib";\nimport model from "p-lib/model.dat?url";\nimport page from "p-lib/page.html?url";\nimport again from "p-lib/engine.wasm";\nconsole.log(engine(), start(), model, page, again);')));
+    expect(named(r, "engine-")).toHaveLength(1);
+    expect(r.filesJson.find((f) => f.path.includes("engine-"))!.contentType).toBe("application/wasm");
+    expect(text(r, named(r, "model-")[0]!)).toBe("a model");
+    expect(named(r, "model-")[0]).toMatch(/\.bin$/);
+    expect(named(r, "page-")[0]).toMatch(/\.bin$/); // never served as a page
+    expect(text(r, named(r, "w-")[0]!)).toContain("library worker");
+    expect(r.warnings.join()).not.toMatch(/WebAssembly|worker/);
+    expect(r.packages[0]!.bytes).toBeGreaterThan("\0asm engine".length + "a model".length);
+  });
+
+  it("leaves out files only unused parts of a library ask for", async () => {
+    await publish("q-lib", "1.0.0", { "index.js": 'export { a } from "./a.js"; export { b } from "./b.js";', "a.js": 'export const a = "small";', "b.js": 'export const b = () => new URL("./huge.wasm", import.meta.url);', "huge.wasm": "huge" }, { sideEffects: false });
+    const r = good(await run(app('import { a } from "q-lib";\nconsole.log(a);')));
+    expect(named(r, "huge")).toEqual([]);
+  });
+
+  it("lets a worker start more of itself, and doesn't stop for a library's worker it can't build", async () => {
+    await publish("r-lib", "1.0.0", { "index.js": 'export const go = () => new Worker(new URL("./self.js", import.meta.url)); export const bad = () => new Worker(new URL("./bad.js", import.meta.url));', "self.js": 'if (self.name !== "2") new Worker(new URL("./self.js", import.meta.url), { name: "2" });', "bad.js": 'import "node:fs";' });
+    const r = good(await run(app('import { go, bad } from "r-lib";\nconsole.log(go, bad);')));
+    expect(named(r, "self-")).toHaveLength(1);
+    expect(named(r, "bad-")).toEqual([]);
+    expect(r.warnings.join()).toMatch(/r-lib: its background worker can't be built/);
+  });
+
+  it("says when the app's own worker isn't there, and when the app is too big", async () => {
+    const r = good(await run(app('\nnew Worker(new URL("./gone.ts", import.meta.url));')));
+    expect(r.warnings.join()).toMatch(/src\/main\.tsx:3:0: There's no "\.\/gone\.ts" here/);
+    await publish("s-lib", "1.0.0", { "a.bin": "a".repeat(4.9e6), "b.bin": "b".repeat(4.9e6), "c.bin": "c".repeat(4.9e6) });
+    expect(errors(await run(app('import a from "s-lib/a.bin?url";\nimport b from "s-lib/b.bin?url";\nimport c from "s-lib/c.bin?url";\nconsole.log(a, b, c);')))).toMatch(/The app is 14\.\d MB in \d files\. The limits are 10 MB/);
+  });
+
+  it("changes nothing for apps that use none of it", async () => {
+    const r = good(await run(app('console.log(new URL("https://example.com/a", import.meta.url).href);')));
+    expect(r.js).not.toContain("__lineformFile");
+    expect(Object.keys(r.files).sort()).toEqual(["assets/main-" + named(r, "main-")[0]!.slice(12), "index.html"]);
+  });
+});
+
 describe("types for editors", () => {
   it("lays them out to be found by path, and gets @types for packages without", async () => {
     await publish("o-lib", "1.0.0", { "dist/index.js": "", "dist/index.d.ts": "export declare const a: number;", "dist/extra.d.ts": "export declare const b: string;" }, { exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./more": { types: "./dist/extra.d.ts" } } });

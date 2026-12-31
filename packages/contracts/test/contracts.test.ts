@@ -63,6 +63,8 @@ describe("bundle", () => {
     expect(bundlePathError("other.js")).not.toBeNull();
     expect(bundlePathError("assets/run.sh")).not.toBeNull();
     expect(bundlePathError("assets/../index.html")).not.toBeNull();
+    expect(bundlePathError("assets/engine.wasm")).toBeNull();
+    expect(contentTypeFor("assets/engine.wasm")).toBe("application/wasm");
     expect(contentTypeFor("assets/x.css")).toBe("text/css; charset=utf-8");
   });
   it("requires index.html and enforces size limits", () => {
@@ -110,8 +112,19 @@ describe("integrations in the manifest", () => {
 
   it("puts declared hosts in the CSP", () => {
     expect(appCsp("https://api.test", ["api.mapbox.com"])).toContain("connect-src https://api.test wss://api.test https://api.mapbox.com");
-    expect(appCsp("https://api.test")).toContain("connect-src https://api.test wss://api.test;");
+    expect(appCsp("https://api.test")).toContain("connect-src https://api.test wss://api.test 'self' data: blob:;");
     expect(appCsp("https://api.test", [], "inline")).toContain("script-src 'unsafe-inline'");
+  });
+  it("allows WebAssembly and workers but never eval, and nothing new to connect to (ADR-051)", () => {
+    for (const self of ["'self'", "inline", "https://api.test"] as const) {
+      const rules: Record<string, string[]> = Object.fromEntries(appCsp("https://api.test", [], self).split("; ").map((r) => [r.split(" ")[0], r.split(" ").slice(1)]));
+      expect(rules["script-src"]).toContain("'wasm-unsafe-eval'");
+      expect(rules["script-src"]).not.toContain("'unsafe-eval'");
+      expect(rules["worker-src"]).toContain("blob:");
+      expect(rules["default-src"]).toEqual(["'none'"]);
+      expect(rules["connect-src"]!.filter((s) => !["https://api.test", "wss://api.test", "'self'", "data:", "blob:"].includes(s))).toEqual([]);
+    }
+    expect(appCsp("https://api.test")).toContain("script-src 'self' 'wasm-unsafe-eval';"); // served pages run no inline or blob: script
   });
 });
 

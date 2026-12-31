@@ -284,6 +284,9 @@ export const capabilitiesOf = (m: Partial<Manifest> | null | undefined): Capabil
  * The security policy for an app's pages (docs/security.md). `self` is how the page refers to its own files: "'self'"
  * when they're served, or "inline" for single-file previews. In a sandboxed frame on the web it has to be the site's address: Safari (26.5)
  * takes 'self' there to mean the frame's own, opaque origin, and blocks every file.
+ *
+ * WebAssembly and background workers are allowed (ADR-051), eval isn't. A worker starts from a blob or data: address, which carries this same policy, so it reaches
+ * no more than the page does. A one-page preview is all inline, so its workers' code comes from blobs too.
  */
 export function appCsp(apiOrigin: string, connects: readonly string[] = [], self: "'self'" | "inline" | `http${string}` = "'self'") {
   const hosts = connects.map((h) => `https://${h}`).join(" ");
@@ -292,12 +295,15 @@ export function appCsp(apiOrigin: string, connects: readonly string[] = [], self
   const live = apiOrigin.replace(/^http/, "ws");
   return [
     "default-src 'none'",
-    self === "inline" ? "script-src 'unsafe-inline'" : `script-src ${self}`,
+    self === "inline" ? "script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:" : `script-src ${self} 'wasm-unsafe-eval'`,
+    `worker-src ${own}blob: data:`, // its own files too: Safari checks what a worker imports against this
     `style-src ${own}'unsafe-inline'`,
     // People's pictures come from the API, and nothing else there does.
     `img-src ${own}data: blob: ${apiOrigin}/v1/pictures/${hosts && ` ${hosts}`}`,
     `font-src ${own}data:`,
-    `connect-src ${apiOrigin} ${live}${hosts && ` ${hosts}`}`,
+    `media-src ${own}data: blob:${hosts && ` ${hosts}`}`,
+    // Its own files too: libraries fetch theirs. data: and blob: are what the app already has.
+    `connect-src ${apiOrigin} ${live}${hosts && ` ${hosts}`} ${own}data: blob:`,
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",

@@ -32,9 +32,9 @@ describe("declared connections", () => {
     });
     const csp = (await raw("GET", launch.bundle.baseUrl)).headers.get("Content-Security-Policy")!;
     expect(csp).toMatch(/connect-src https:\/\/api\.test wss:\/\/api\.test https:\/\/nominatim\.openstreetmap\.org https:\/\/\*\.tile\.openstreetmap\.org/);
-    expect(csp).toMatch(/script-src https:\/\/api\.test;.*img-src https:\/\/api\.test data: blob: https:\/\/api\.test\/v1\/pictures\/ https:\/\/nominatim/);
+    expect(csp).toMatch(/script-src https:\/\/api\.test 'wasm-unsafe-eval';.*img-src https:\/\/api\.test data: blob: https:\/\/api\.test\/v1\/pictures\/ https:\/\/nominatim/);
     // The iPhone app serves the files itself, so its copy of the policy says 'self'. Otherwise they're the same.
-    expect(launch.csp).toContain("script-src 'self';");
+    expect(launch.csp).toContain("script-src 'self' 'wasm-unsafe-eval';");
     expect(csp.startsWith(launch.csp.replaceAll("'self'", "https://api.test"))).toBe(true);
     expect(launch.capabilities).toEqual({
       connects: ["nominatim.openstreetmap.org", "*.tile.openstreetmap.org"],

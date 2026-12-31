@@ -263,6 +263,8 @@ const LOADERS: Record<string, Loader> = {
   js: "js", mjs: "js", cjs: "js", jsx: "jsx", ts: "ts", mts: "ts", tsx: "tsx", json: "json", css: "css", txt: "text",
   png: "dataurl", jpg: "dataurl", jpeg: "dataurl", gif: "dataurl", webp: "dataurl", svg: "dataurl", woff: "dataurl", woff2: "dataurl", ttf: "dataurl", otf: "dataurl", eot: "dataurl",
 };
+/** Saved next to the app's code, and importing one gives its address (ADR-051). */
+const BESIDE = new Set(["wasm", "bin", "data", "onnx", "tflite", "traineddata", "gz", "br", "zst", "mp3", "m4a", "wav", "ogg", "mp4", "webm"]);
 const NODE = new Set(
   "assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector module net os path perf_hooks process punycode querystring readline repl stream string_decoder timers tls tty url util v8 vm worker_threads zlib".split(" "),
 );
@@ -362,6 +364,11 @@ export type Npm = {
   /** A module lookup from the app (importer null) or from a file in a package. Null: not a package's, so the builder answers. */
   resolve(importer: string | null, specifier: string, kind: string): OnResolveResult | null;
   load(path: string): { contents: Uint8Array | string; loader: Loader };
+  bytes(path: string): Uint8Array;
+  /** Whether a file is kept next to the code instead of going into it. */
+  isBeside(path: string): boolean;
+  /** The file a path written inside a package means, exactly as written or with the usual endings. */
+  beside(importer: string, specifier: string): string | null;
   /** A stylesheet's text, for @import in CSS that Tailwind has to see. */
   stylesheet(importer: string | null, specifier: string): { path: string; text: string } | null;
   /** The app's import that brought this package in. */
@@ -492,7 +499,7 @@ export async function openPackages(imported: Map<string, string | undefined>, pi
     const hit = found(p, entryFile(p, subpath, conditions));
     if (hit) return hit;
     if (from) return optional(from.p, from.file, specifier, kind) ?? error(`${from.p.key} uses "${specifier}", which ${key} doesn't have`);
-    if (/[?!]/.test(spec)) return error(`"${specifier}": imports can't end in "?…" here`);
+    if (/[?!]/.test(spec)) return error(`"${specifier}": the only ending like that here is "?url", for the address of a package's file`);
     if (!subpath) return error(p.json.types || p.json.typings ? `${key} only has types, no code. Use: import type { … } from "${name}"` : `${key} has no code that runs in an app`);
     return error(`${key} has no "${subpath}" to import`);
   }
@@ -507,6 +514,13 @@ export async function openPackages(imported: Map<string, string | undefined>, pi
       const { p, file } = at(path);
       const loader = LOADERS[extension(file)] ?? "js";
       return { contents: p.files.get(file)!, loader };
+    },
+    bytes: (path) => at(path).p.files.get(at(path).file)!,
+    isBeside: (path) => BESIDE.has(extension(path)),
+    beside(importer, specifier) {
+      const { p, file } = at(importer);
+      const hit = findFile(p, join(file, specifier));
+      return hit ? `${p.key}!/${hit}` : null;
     },
     stylesheet(importer, specifier) {
       const hit = resolve(importer, specifier, "import-rule");
@@ -565,7 +579,6 @@ function optional(p: Package, file: string, specifier: string, kind: string): On
 /** What Lineform's security rules or the web's sandbox stop. Seeing it in a file doesn't mean it runs, so these are only warnings. */
 const RISKS: [string, RegExp][] = [
   ["eval", /\bnew Function\(|(?<![\w$.])eval\(/],
-  ["WebAssembly", /\bWebAssembly\s*\.\s*(instantiate|compile|Module|Instance)/],
-  ["background workers", /\bnew (Shared)?Worker\(/],
+  ["shared workers", /\bnew SharedWorker\(/],
   ["IndexedDB", /\bindexedDB\b/],
 ];

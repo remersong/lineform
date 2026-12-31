@@ -125,7 +125,7 @@ server/index.ts  the app's backend (optional)`}</Code>
       <H>npm packages</H>
       <P>React, <C>@lineform/sdk</C>, <C>@lineform/ui</C>, <C>lucide-react</C>, <C>date-fns</C>, <C>clsx</C>, <C>recharts</C> and <C>zod</C> come with {NAME}. For anything else on npm, import it by name. There's nothing to install: the build gets it, and keeps the exact versions in <C>lineform.lock.json</C> so later builds are the same.</P>
       <Code lang="lineform.json">{`"packages": { "three": "0.180.0" }`}</Code>
-      <P>Add <C>"packages"</C> only to pick a version. Without it you get the newest. Packages made for Node don't work, and neither do <C>eval</C>, WebAssembly or web workers. The build says when a package can't be used. The library card and <C>server/</C> can't use npm packages.</P>
+      <P>Add <C>"packages"</C> only to pick a version. Without it you get the newest. Packages made for Node don't work, and neither does <C>eval</C>. WebAssembly, web workers, audio and video do. For the address of a package's file, like its <C>.wasm</C>, add <C>?url</C> to the import. The build says when a package can't be used. The library card and <C>server/</C> can't use npm packages.</P>
       <H>lineform.json</H>
       <Code lang="lineform.json">{`{
   "name": "Turns",
@@ -727,7 +727,7 @@ function Limits() {
           ["Sites an app connects to", "20"],
           ["Open requests", "100"],
           ["Your ideas", "500"],
-          ["Phone preview build", "8 MB"],
+          ["Phone preview build", "10 MB"],
         ]}
       />
     </>

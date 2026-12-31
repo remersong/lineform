@@ -32,14 +32,18 @@ every change against them.
 ## Content Security Policy for app bundles
 ```
 default-src 'none';
-script-src 'self';
+script-src 'self' 'wasm-unsafe-eval';
+worker-src 'self' blob: data:;
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob:;
 font-src 'self' data:;
 img-src … plus https://<each host in "connects">;
-connect-src ${LINEFORM_API_URL} plus https://<each host in "connects">;
+media-src 'self' data: blob: plus https://<each host in "connects">;
+connect-src ${LINEFORM_API_URL} plus https://<each host in "connects">, 'self' data: blob:;
 frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
+`'wasm-unsafe-eval'` allows WebAssembly and not `eval` (ADR-051). Workers start from `blob:` or `data:`, which carry the same policy, so they reach
+no more than the page. Previews that are one page also allow `blob:` scripts, for their workers; they already run inline script.
 On the web, `'self'` is written as the site's address: Safari 26.5 blocks an app's own files in a sandboxed frame otherwise.
 Apps reach the Lineform API and the hosts their lineform.json declares, nothing else (ADR-025; built by `appCsp` in
 `@lineform/contracts`, so every surface uses the same policy). Web: response header on `/b/*` (plus
@@ -58,6 +62,8 @@ web previews use the same function. Spike S1 confirmed WebKit enforces it on cus
 | Malicious build input (path traversal, giant files, hostile imports) | Path validation, 2 MB source cap. npm packages come only from npm's registry, are checked against the app's lock, and their install scripts never run (ADR-042). The server never builds (ADR-017); builds run on the developer's own device |
 | Malicious npm package in an app | It runs as part of the app, so it can reach what the app can: that app's data for the person using it, and the hosts lineform.json declares. Not other apps, the account or other sites (CSP and origin isolation). The lock keeps a version from changing underneath an app |
 | Malicious uploaded bundle | Only app admins can upload. The server checks size caps, allowed paths and content types, and `files.json` hashes. A bundle is no more trusted than code its admin could write anyway, and CSP plus origin isolation contain it at runtime |
+| App runs down the battery, or mines coins, with workers or WebAssembly | It stops when the app closes. Anyone in the app can report it, and moderators can take it down |
+| App runs code in a worker or as WebAssembly that wasn't in the version people were given | It gets what the app's own code gets: the same data, the same declared hosts. JavaScript could already do as much by carrying an interpreter |
 | Resource abuse | Quotas and rate limits (`data-model.md`), per-account app limit, build rate limit |
 | Reminder action used to write somewhere it shouldn't | The action's `set` runs with an app token for the **same** app and user that registered the rule, so it's subject to that app's access modes like any SDK call. Rule ids are namespaced by app id. The hub validates rules with Zod and caps them at 10 per app |
 | App steals an API key | Keys for `services` stay on the server (encrypted, write-only); apps only get the proxied response |

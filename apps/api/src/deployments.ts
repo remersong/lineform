@@ -8,6 +8,7 @@ import {
   FilesJson,
   IconDesign,
   Manifest,
+  MAX_BUNDLE_BYTES,
   MAX_BUNDLE_FILE_BYTES,
   mergeSource,
   SERVER_FILE,
@@ -22,7 +23,7 @@ import { appForMember, requireAdmin, TAKEN_DOWN } from "./apps";
 import { requireAccount } from "./auth";
 import { bundleKey, signBundleSegment, storedAs } from "./bundles";
 import { exportDocuments } from "./data";
-import type { AppEnv, Role } from "./env";
+import type { AppEnv, Env, Role } from "./env";
 import { TEMPLATE_FILES } from "./generated/template";
 import { ApiError, conflict, forbidden, invalid, notFound, parseJson } from "./errors";
 import { DevServer, MAX_DEV_SERVER_BYTES, saveDevServer, scheduleStatements } from "./server";
@@ -372,7 +373,45 @@ deploymentRoutes.post("/apps/:appId/dev-token", async (c) => {
 
 // Live preview on the phone: the desktop app or web editor uploads each local build here while "Show on iPhone" is
 // on, and the hub reloads when `build` changes. Admins only, preview data only (a dev session, like dev-token).
-const MAX_DEV_BUILD_BYTES = 8 * 1024 * 1024;
+/** What goes in the database: a row there can't be over 2 MB, and base64 adds a third. Libraries' files can be far bigger (ADR-051). */
+const MAX_DEV_ROW_BYTES = 1_200_000;
+const DEV_FILE_SECONDS = 7 * 24 * 3600;
+type DevFile = { path: string; contentType: string; sha256: string; base64?: string; /** Kept in KV since then, when it isn't here. */ kept?: number };
+const devFileKey = (appId: string, sha256: string) => `dev:${appId}:${sha256}`;
+
+/**
+ * Moves the biggest files to KV until the rest fits a row. They're named by what's in them, so one that didn't change, as libraries' files
+ * don't, isn't written again on every save. They go away by themselves; one still in use is written again long before.
+ */
+async function storeDevFiles(env: Env, appId: string, accountId: string, files: (DevFile & { base64: string })[]): Promise<DevFile[]> {
+  let inRow = files.reduce((n, f) => n + f.base64.length, 0);
+  if (inRow <= MAX_DEV_ROW_BYTES * (4 / 3)) return files;
+  const row = await env.DB.prepare("select files from dev_builds where app_id = ? and account_id = ?").bind(appId, accountId).first<{ files: string }>();
+  const before = new Map((row ? (JSON.parse(row.files) as DevFile[]) : []).map((f) => [f.sha256, f.kept]));
+  const moved = new Map<string, DevFile>();
+  for (const { base64, ...f } of [...files].sort((a, b) => b.base64.length - a.base64.length)) {
+    if (inRow <= MAX_DEV_ROW_BYTES * (4 / 3)) break;
+    inRow -= base64.length;
+    let kept = before.get(f.sha256);
+    if (!kept || Date.now() - kept > (DEV_FILE_SECONDS * 1000) / 2) {
+      await env.FILES.put(devFileKey(appId, f.sha256), base64, { expirationTtl: DEV_FILE_SECONDS });
+      kept = Date.now();
+    }
+    moved.set(f.path, { ...f, kept });
+  }
+  return files.map((f) => moved.get(f.path) ?? f);
+}
+
+async function readDevFiles(env: Env, appId: string, files: DevFile[]) {
+  return Promise.all(
+    files.map(async ({ kept, ...f }) => {
+      const base64 = f.base64 ?? (await env.FILES.get(devFileKey(appId, f.sha256)));
+      if (base64 === null) throw notFound("This preview is more than a week old. Save the app again to refresh it.");
+      return { ...f, base64 };
+    }),
+  );
+}
+
 const DevBuild = z.object({
   manifest: Manifest,
   files: z.array(z.object({ path: z.string().min(1).max(200), base64: z.string() })).min(1).max(200),
@@ -397,7 +436,7 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
       throw invalid(`${f.path} isn't valid base64`);
     }
     total += bytes.byteLength;
-    if (total > MAX_DEV_BUILD_BYTES) throw new ApiError(413, "too_large", "Preview builds are limited to 8 MB");
+    if (total > MAX_BUNDLE_BYTES) throw new ApiError(413, "too_large", "Preview builds are limited to 10 MB");
     if (f.path === SERVER_FILE) {
       server = new TextDecoder().decode(bytes);
       if (bytes.byteLength > MAX_DEV_SERVER_BYTES) throw new ApiError(413, "too_large", "A preview's server is limited to 1 MB");
@@ -410,7 +449,7 @@ deploymentRoutes.put("/apps/:appId/dev-build", async (c) => {
      on conflict (app_id, account_id) do update set build = build + 1, files = excluded.files, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      returning build, updated_at`,
   )
-    .bind(app.id, account.id, JSON.stringify(files))
+    .bind(app.id, account.id, JSON.stringify(await storeDevFiles(c.env, app.id, account.id, files)))
     .first<{ build: number; updated_at: string }>();
   // The preview's access rules follow this build's lineform.json, as for dev-token.
   await saveDevServer(c.env.DB, app.id, account.id, body.manifest, server);
@@ -446,7 +485,7 @@ deploymentRoutes.get("/apps/:appId/dev-build", async (c) => {
   return c.json({
     build: row.build,
     updatedAt: row.updated_at,
-    files: forDevices(JSON.parse(row.files)),
+    files: await readDevFiles(c.env, app.id, forDevices(JSON.parse(row.files) as DevFile[])),
     csp: appCsp(new URL(c.req.url).origin, connects),
     capabilities: capabilitiesOf(manifest ? JSON.parse(manifest.manifest) : null),
     env: "preview",

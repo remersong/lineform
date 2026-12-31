@@ -48,6 +48,7 @@
 | 046 | Apps get your name and picture only if you say so, and ask for location and reminders themselves; nobody's email. Moderators can take down apps and close accounts. Replaces the "no prompts" half of ADR-025 for what apps get about people; what they connect to is still shown, not asked | Accepted |
 | 047 | Guests: people who use an app from a link, without an account. The app says what they can see and change; the owner makes the links; getting in can be open, a code, or whatever the app's server decides. Changes "every app needs an account" (ADR-033) | Accepted (2026-12-30) |
 | 049 | Signing in an AI that works on another computer, from a link the person opens in their own browser. Grok in the walkthrough | Accepted (2026-12-30) |
+| 051 | Apps can use WebAssembly, background workers, audio and video, and carry the files libraries need. `eval` stays blocked. Changes "the security rules don't change" in ADR-042 | Accepted (2026-12-30) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -694,3 +695,22 @@ something different: a shared log, live data from other sites, private things, a
 that name, so every copy reads the same files and an account costs about 40 small rows. `STARTERS=1` turns it on, in production only.
 **Consequences.** Stored starter files can never be deleted or changed, because older accounts run on them. Improving a demo app reaches new accounts
 only; the ones people have are theirs. If adding them fails, the account is still made, just empty. They're kept off profiles.
+
+### ADR-051: WebAssembly, workers and files that libraries bring
+**Context.** ADR-042 let apps use any npm package, but the security policy still blocked WebAssembly and workers. Nobody had decided that: it came
+with a policy that starts from "nothing". It ruled out much of what's new in browsers: reading text or barcodes in pictures, small AI models,
+PDF, picture and audio tools, bigger games. The first case was reading a screenshot of a ticket. Building that into Lineform would have helped one
+app, and on the iPhone each such feature needs Apple's permission (4.7.2). Developers should be able to do it themselves.
+**Decision.** *Allowed:* WebAssembly (`'wasm-unsafe-eval'`), workers, and sound and video from the app itself or the hosts it declares.
+*Still blocked:* `eval`, scripts from anywhere else, and every site the app doesn't declare, in workers too: they start from a `blob:` or `data:`
+address, which carries the page's policy.
+*Files travel with the app* (`packages/builder/src/files.ts`): workers and library files are saved in `assets/`, found the way Vite and webpack find
+them (`new URL("./x", import.meta.url)`, `?url`), so libraries work as published. `Worker` is wrapped, because browsers won't start one from another
+origin and on the web an app's frame has none.
+*Cards and servers don't change.* A card is one still picture.
+**Consequences.** An app can use more battery, since workers and WebAssembly make heavy work easy; reports and takedowns (ADR-046) are the answer to
+abuse. An app can now run code it makes up or gets from a host it declared, inside a worker or as WebAssembly, though with no more reach than its own
+code. The limits stay (5 MB a file, 10 MB an app), so big models don't fit yet. Files come from npm packages: an app's own source is still
+text only. On the iPhone these are WebKit's own features, not ones we add, so we don't expect 4.7.2 to cover them; App Review has the last word.
+Phone previews keep files too big for a database row in KV for a week. In the web editor's one-page preview, Chrome can't start a library's
+ready-made module worker; the saved app can.

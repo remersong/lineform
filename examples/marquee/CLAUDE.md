@@ -113,7 +113,11 @@ adds about 240 KB, so use it only for real charts.
 - The newest version is used and kept in `lineform.lock.json`, which the build writes. Don't edit or delete that file.
 - For a certain version, add it to `lineform.json`: `"packages": { "three": "0.180.0" }`.
 - `check` says how much each package adds. Everyone downloads it with the app, so import only the parts you use.
-- Packages made for Node don't work (databases, files, servers), and the build says so. `eval`, WebAssembly and web workers are blocked.
+- Packages made for Node don't work (databases, files, servers), and the build says so. `eval` is blocked.
+- **WebAssembly, web workers, audio and video work**, so an app can read text in a photo, open PDFs or run a small model, on the device. Keep heavy work in a
+  worker so the screen stays smooth: `new Worker(new URL("./count.ts", import.meta.url), { type: "module" })`. The file is TypeScript in `src/` and can import.
+- When a library wants the address of its worker, `.wasm` or model, import it with `?url`, don't use a CDN: `import wasm from "some-lib/engine.wasm?url"`.
+  The app and all its files can be 10 MB, and one file 5 MB.
 - Be sure a package exists and is the one you mean before importing it. Don't add one for what a few lines or the list above can do.
 - `src/card.tsx` and `server/` can't use them, only their own short lists.
 

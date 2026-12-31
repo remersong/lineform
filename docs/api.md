@@ -76,7 +76,7 @@ and gives `env=preview`.
 | `GET /v1/deployments/:id/source` | → `{ files: Record<path, string> }` |
 | `POST /v1/apps/:appId/promote` | `{ deploymentId }` → `App` (admin+, deployment must be `ready`) |
 
-Limits: 2 MB of source per deployment, text files only, paths relative with no `..`. Bundles: `index.html` plus `assets/*` with allowed types, 5 MB per file, 10 MB and 100 files total. Rules live in `packages/contracts`.
+Limits: 2 MB of source per deployment, text files only, paths relative with no `..`. Bundles: `index.html` plus `assets/*` with allowed types (code, styles, pictures, fonts, `.wasm`, sound and video, and `.bin` for the rest), 5 MB per file, 10 MB and 100 files total. Rules live in `packages/contracts`.
 
 ## Data (app token only; app and env come from the token)
 | Method & path | Body → Response |
@@ -104,7 +104,7 @@ Limits: 2 MB of source per deployment, text files only, paths relative with no `
 ## Live preview on the phone (ADR-024)
 | Method & path | Body → Response |
 |---|---|
-| `PUT /v1/apps/:appId/dev-build` | admin+ `{ manifest, files: [{ path, base64 }] }` (≤ 8 MB, needs `index.html`) → `{ build, updatedAt }`; replaces this person's preview build and dev manifest, `build` counts up |
+| `PUT /v1/apps/:appId/dev-build` | admin+ `{ manifest, files: [{ path, base64 }] }` (≤ 10 MB, needs `index.html`) → `{ build, updatedAt }`; replaces this person's preview build and dev manifest, `build` counts up |
 | `GET /v1/apps/:appId/dev-build/status` | admin+ → `{ build, updatedAt }` (`?token=1` adds a fresh preview `appToken`); polled by the hub every 1.5 s while a preview is open |
 | `GET /v1/apps/:appId/dev-build` | admin+ → `{ build, files: [{ path, contentType, sha256, base64 }], csp, capabilities, role, env: "preview", appToken, appTokenExpiresAt }` |
 | `DELETE /v1/apps/:appId/dev-build` | → `204` |

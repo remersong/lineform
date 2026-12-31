@@ -57,6 +57,9 @@ built. React, the SDK and the kit can't be listed.
 ```jsonc
   "packages": { "three": "0.180.0", "zustand": "^5.0.0" }
 ```
+A package's file can be imported for its address: `import wasm from "some-lib/engine.wasm?url"`. WebAssembly, workers, audio and video work, and
+`eval` doesn't (ADR-051).
+
 The build writes the exact versions and checksums to `lineform.lock.json`, which is saved with the source. Delete it to move everything to
 newer versions.
 
