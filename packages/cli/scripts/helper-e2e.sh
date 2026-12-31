@@ -8,7 +8,7 @@ dir="$(mktemp -d)"
 export LINEFORM_APPS="$dir/Apps"
 cd "$dir"
 fail() { echo "FAIL: $1"; exit 1; }
-node -e "fetch('$base/lineform.mjs').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>require('fs').writeFileSync('lineform.mjs',t))"
+curl -fsSL "$base/lineform.mjs" -o lineform.mjs
 run() { echo "> $*"; node lineform.mjs "$@"; }
 run new "Early" 2>&1 | grep -q "lineform.mjs login" || fail "new before login should say to sign in"
 run login --email "helper-$$-$(date +%s)@example.com"
@@ -18,7 +18,8 @@ run new "Turns: ours" # from a temporary folder, so it goes where the person kee
 mv "$dir/Apps/Turns ours" "$dir/Moved" # the folder is theirs to move
 node "$dir/Moved/lineform.mjs" check || fail "check by full path"
 cd "$dir/Moved"
-for f in AGENTS.md CLAUDE.md EXAMPLES.md lineform.json src/App.tsx .claude/launch.json .lineform/types/node_modules/@lineform/sdk/index.d.ts; do [ -f "$f" ] || fail "missing $f"; done
+for f in AGENTS.md CLAUDE.md EXAMPLES.md lineform.json src/App.tsx .claude/launch.json .claude/settings.json .lineform/types/node_modules/@lineform/sdk/index.d.ts; do [ -f "$f" ] || fail "missing $f"; done
+grep -q "lineform.mjs live" .claude/settings.json && fail "making an app live should always ask"
 [ -e .lineform/project.json ] || fail "not linked"
 run check
 run look --type "x" > look.txt || { cat look.txt; fail "look"; }

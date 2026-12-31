@@ -26,6 +26,13 @@ export const codexMessage = (idea: string, app?: App | null) =>
 export const connectorMessage = (idea: string, app?: App | null) =>
   app ? `Use ${NAME} to change my app "${app.name}" (its id is ${app.id}).${idea ? ` What I want to change:\n${idea}` : ""}` : `Use ${NAME} to make me an app.${idea ? ` What I want:\n${idea}` : ""}`;
 
+/** Links that open Claude with something already filled in. The person still reads it and sends it, or adds it, themselves. */
+export const claudeCodeLink = (message: string) => `claude://code/new?q=${encodeURIComponent(message)}`;
+export const claudeChatLink = (message: string) => `https://claude.ai/new?q=${encodeURIComponent(message)}`;
+export const claudeConnectorLink = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(NAME)}&connectorUrl=${encodeURIComponent(`${SITE}/mcp`)}`;
+/** The plugin (ADR-058), for people who use Claude Code in a terminal. */
+export const claudePluginCommand = `claude plugin install lineform --marketplace ${SITE}/claude/marketplace.json`;
+
 const FORMAT = `Put all the files in ONE code block, so I can copy everything with one button. Not a block per file, and not a canvas or files to download. Mark each file inside it like this, whole, with nothing left out ("the rest stays the same" won't work):
 
 \`\`\`

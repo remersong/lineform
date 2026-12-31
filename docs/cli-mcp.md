@@ -11,7 +11,7 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | Command | Does |
 |---|---|
 | `login [--link] [--email <you>]` | Signs in through the browser; keeps a token per site in `~/.lineform/config.json`. `--link` is for an AI on a computer of its own (ADR-049): it prints a link for the person to open in their browser and stops, and finishes when it's run again. `--email` is for development servers |
-| `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.lineform/types`, and `.claude/launch.json` so Claude Code can show the preview |
+| `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.lineform/types`, `.claude/launch.json` so Claude Code can show the preview, and `.claude/settings.json` so it can run the everyday commands without asking (ADR-058) |
 | `open <app> [--in <folder>]` | The same, for an app you already have |
 | `apps` | Your apps' short names |
 | `check` | Builds, then checks the code for mistakes that only show when it runs (names that don't exist, wrong props). Lists the app's npm packages and what each adds. Saves no version, but writes `lineform.lock.json` |
@@ -35,6 +35,19 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 - The code check is `packages/builder/src/typecheck.ts`, packed with TypeScript into `/builder/typecheck.mjs`. The web shell runs it
   too, for versions from a chat and for copy and paste.
 - Test it with `packages/cli/scripts/helper-e2e.sh <base url>` against a local API.
+
+## The Claude Code plugin
+`plugins/claude`: a skill, `/lineform:app`, with the helper next to it (ADR-058). The web shell's build zips it with the helper it just made
+(`apps/web/scripts/make-claude-plugin.mjs`), and the site serves the zip and the list Claude Code installs it from:
+
+```sh
+claude plugin install lineform --marketplace https://lineform.remersong.workers.dev/claude/marketplace.json
+claude plugin update lineform@lineform    # later, to get a newer one
+```
+- The site's address is the plugin's `homepage`. There's no version number: Claude Code uses the zip's hash, so a new helper is a new version.
+- The skill's `allowed-tools` has to match the commands in its text word for word, or Claude Code asks. Keep the list in step with `ROUTINE` in `packages/cli/src/lineform.ts`.
+- Check it with `claude plugin validate plugins/claude`. To try it against a local API, unzip `apps/web/public/claude/lineform.zip`, change the address on the first line of `lineform.mjs`,
+  and start `claude --plugin-dir <folder>`.
 
 ## CLI: `lineform`
 Node package `@lineform/cli`. Config lives in `~/.config/lineform/config.json`. Each project's link is stored in
@@ -92,6 +105,7 @@ of its own, and opening the page with it asks the person for permission.
 
 Codex and Claude chat both use this (ADR-056). Every tool says whether it only reads, adds a draft or changes something others see (`READS`, `ADDS` and `CHANGES` in `mcp.ts`), which
 some AIs use to decide when to ask the person. Give a new tool one of them.
+Tools with long answers say so (`LONG`), or Claude Code puts the answer in a file.
 
 The plugin for OpenAI's directory is this server with a listing around it: `docs/plugin.md`.
 

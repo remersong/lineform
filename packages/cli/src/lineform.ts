@@ -133,7 +133,14 @@ function start(cmd: string, ...args: string[]) {
 
 // --- setting up a folder ---
 
-/** Everything a folder needs besides the app itself: this helper, types for editors and AI, and Claude Code's preview button. */
+/**
+ * What Claude Code may run in an app's folder without asking each time (ADR-058). None of it changes anything for anyone else: `live`
+ * does, so it isn't here. Neither is `update`, which replaces this file.
+ */
+const ROUTINE = ["check", "look", "preview", "save", "logs", "versions"];
+const claudeSettings = () => ({ permissions: { allow: ["Bash", "PowerShell"].flatMap((tool) => ROUTINE.map((c) => `${tool}(${RUN} ${c} *)`)) } });
+
+/** Everything a folder needs besides the app itself: this helper, types for editors and AI, and Claude Code's preview button and settings. */
 async function equip(dir: string) {
   const copy = path.join(dir, "lineform.mjs");
   if (path.resolve(copy) !== path.resolve(SELF)) copyFileSync(SELF, copy);
@@ -142,6 +149,8 @@ async function equip(dir: string) {
     mkdirSync(path.dirname(launch), { recursive: true });
     writeFileSync(launch, JSON.stringify({ version: "0.0.1", configurations: [{ name: "app", runtimeExecutable: "node", runtimeArgs: ["lineform.mjs", "preview", "--port", "4321"], port: 4321 }] }, null, 2) + "\n");
   }
+  const settings = path.join(dir, ".claude", "settings.json");
+  if (!existsSync(settings)) writeFileSync(settings, JSON.stringify(claudeSettings(), null, 2) + "\n");
   writeTypeDefinitions(dir, await typeDefinitions());
 }
 
@@ -189,7 +198,9 @@ function makeFolder(dir: string) {
 function showFolder(did: string, dir: string) {
   console.log(`${did} It's in its own folder, which is the person's to keep: ${dir}`);
   if (path.resolve(dir) !== process.cwd()) console.log(`Work there from now on: cd "${dir}"`);
-  console.log("Tell them where it is. They can move it anywhere, and everything in it still works.\nRead AGENTS.md there before changing anything.");
+  console.log("Tell them where it is. They can move it anywhere, and everything in it still works.");
+  if (process.env.CLAUDECODE) console.log(`Tell them this too: in this folder, Claude Code can ${ROUTINE.slice(0, 4).join(", ")} without asking each time. Making the app live still asks. To be asked every time, delete .claude/settings.json.\nRead, search and change the files with your file tools. They have to approve most other shell commands.`);
+  console.log("Read AGENTS.md there before changing anything.");
   if (!process.env.LINEFORM_NO_OPEN) openPath(dir);
 }
 const list = (title: string, lines: string[]) => lines.length && console.log(`${title}\n${lines.map((l) => `  ${l}`).join("\n")}`);

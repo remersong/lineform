@@ -31,6 +31,7 @@ packages/shell-kit  the shell side of the bridge and live-preview packing, share
 packages/local      folder operations (status, push, get latest, create), shared by CLI and desktop app
 packages/cli        `lineform` CLI, and the `lineform.mjs` helper AI tools download (docs/cli-mcp.md), over @lineform/local
 
+plugins/claude      the Claude Code plugin: a skill with the helper beside it, served from our site (ADR-058)
 plugins/openai      the listing for ChatGPT and Codex's plugin directory, around our MCP server (docs/plugin.md)
 templates/react     the only supported app template
 templates/examples  small complete apps that go into the guide AI tools read (ADR-040)
@@ -64,6 +65,7 @@ Deploying to production is in `docs/deploy.md`. Only do it when asked.
 | Database schema | A new numbered file in `apps/api/migrations` (never edit an applied one), and `docs/data-model.md` |
 | Anything in `templates` | `node apps/api/scripts/make-template.mjs`, and commit `apps/api/src/generated`. CI fails if it's stale |
 | What apps can do (SDK, kit, cards, manifest) | `templates/react/CLAUDE.md`, or agents building apps won't know about it. Copy it over `examples/*/CLAUDE.md`, which are identical |
+| The helper's commands (`packages/cli/src/lineform.ts`) | `ROUTINE` there, and `plugins/claude/skills/app/SKILL.md`, whose `allowed-tools` must match its commands |
 | Runtime modules | Keep `packages/runtime/scripts/build.mjs` and `packages/builder/src/config.ts` in sync |
 | Dependencies | `node scripts/licenses.mjs check` (CI runs it), then `node scripts/licenses.mjs notices`. Permissive licenses only (ADR-027). Exact versions for libraries bundled into apps |
 

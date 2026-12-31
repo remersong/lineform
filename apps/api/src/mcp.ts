@@ -93,6 +93,9 @@ const ADDS = { readOnlyHint: false, destructiveHint: false, openWorldHint: false
 /** Changes something other people see or wrote. */
 const CHANGES = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
+/** Claude Code puts long answers in a file for the AI to open afterwards, unless the tool says they're meant to be long. */
+const LONG = { "anthropic/maxResultSizeChars": 500_000 };
+
 function createServer() {
   const server = new McpServer(
     { name: "lineform", version: "1.1.0" },
@@ -139,6 +142,7 @@ function createServer() {
     "create_app",
     {
       annotations: ADDS,
+      _meta: LONG,
       description:
         "Create a new Lineform app. Its version 1 is the template (a small React + TypeScript + Tailwind app); the files are returned so you " +
         "can change them and deploy, along with the guide to building Lineform apps.",
@@ -164,6 +168,7 @@ function createServer() {
     "read_guide",
     {
       annotations: READS,
+      _meta: LONG,
       description: "How to build a Lineform app: files, lineform.json, data, sharing, the UI kit, npm packages. create_app returns it too. examples: true adds three complete apps, one per way of sharing.",
       inputSchema: z.object({ examples: z.boolean().default(false) }),
     },
@@ -174,6 +179,7 @@ function createServer() {
     "get_app_source",
     {
       annotations: READS,
+      _meta: LONG,
       description: "Every source file of an app version (default: the newest), to edit and deploy again.",
       inputSchema: z.object({ appId: z.string(), version: z.number().int().positive().optional() }),
     },
@@ -409,7 +415,10 @@ authorizeRoutes.get("/authorize", async (c) => {
       : "";
     return c.html(shell("Sign in to Lineform", `<h1>Sign in to Lineform</h1><p class="muted">to connect it to your AI assistant.</p><div class="box">${google}${dev || (google ? "" : "<p>No sign-in method is set up on this server.</p>")}</div>${review}`));
   }
-  const req = await oauth.parseAuthRequest(c.req.raw);
+  // Opened by hand, to sign in: there's nothing to connect.
+  if (!here.searchParams.has("client_id")) return c.redirect("/");
+  const req = await oauth.parseAuthRequest(c.req.raw).catch((e: unknown) => (console.warn("authorize:", (e as Error).message), null));
+  if (!req) return c.html(shell("This link didn't work", `<h1>This link didn't work</h1><p class="muted">It may be old or incomplete. Go back to your AI assistant and connect Lineform again.</p>`), 400);
   const details = await oauth.describeConsent(req);
   const consent = await oauth.beginConsent(req);
   const name = escape(details.clientName);

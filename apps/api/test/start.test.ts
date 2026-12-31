@@ -15,6 +15,17 @@ describe("setting up an AI tool", () => {
     expect(text.indexOf("https://api.test/start/paste")).toBeLessThan(text.indexOf("node --version"));
   });
 
+  it("opens Lineform when the page where an AI connects has nothing to connect, and explains a link that doesn't work", async () => {
+    const res = await SELF.fetch("https://api.test/v1/auth/review-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "app-review@lineform.invalid", password: "test-review-password", surface: "web" }) });
+    const Cookie = res.headers.get("Set-Cookie")!.split(";")[0]!;
+    const open = (path: string) => SELF.fetch(`https://api.test${path}`, { headers: { Cookie }, redirect: "manual" });
+    const bare = await open("/authorize");
+    expect([bare.status, bare.headers.get("Location")]).toEqual([302, "/"]);
+    const broken = await open("/authorize?client_id=x");
+    expect(broken.status).toBe(400);
+    expect(await broken.text()).toContain("This link didn't work");
+  });
+
   it("shows OpenAI's token, only when there is one, and nothing else", async () => {
     const { authorizeRoutes } = await import("../src/mcp");
     const get = (env: object) => authorizeRoutes.request("/.well-known/openai-apps-challenge", {}, env);

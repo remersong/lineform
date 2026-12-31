@@ -6,7 +6,7 @@ import { NAME } from "../brand";
 import { api, type Account, type Deployment } from "../api";
 import { Notice } from "../components";
 import { SignIn } from "../pages/Login";
-import { changeMessage, cloudMessage, codexMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
+import { changeMessage, claudeChatLink, claudeCodeLink, claudeConnectorLink, claudePluginCommand, cloudMessage, codexMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
 import { CopyButton, inputClass, Message, primary, secondary } from "./parts";
 import { PasteAnswer } from "./PasteAnswer";
 import type { PathId, Progress, Saved } from "./progress";
@@ -253,23 +253,37 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         isDone: saved.setUp.includes(path) || by("get"),
         help: ["Already have it? Press Next.", "Not sure yet? Make your first app with Codex for free, then bring it here. Claude Code can carry on with the same app.", "If you use Claude Code in a terminal, that works too: run it in a new, empty folder."],
       },
-      {
-        id: "folder",
-        title: "Open the Code tab and pick a folder",
-        body: <p>Make a new, empty folder for this and choose it. Documents is a good place.</p>,
-        see: "A message box with your folder's name by it.",
-        isDone: by("folder"),
-        note: { title: "Claude Code", text: "The part of Claude that can work with files on your computer. Normal chats can't." },
-        help: ["No Code tab? It needs a paid Claude plan. The Claude chat path at the top of this page works on the free one."],
-      },
       say,
       {
         id: "send",
-        title: "Paste the message and send it",
-        body: <Message text={message} />,
+        title: "Send Claude the message",
+        body: (
+          <div className="space-y-3">
+            <ol className="list-decimal space-y-1.5 pl-5">
+              <li>Press <b>Open Claude Code</b>. The message below is already written there.</li>
+              <li>Choose a folder for the app: a new, empty one. Documents is a good place for it.</li>
+              <li>Send the message.</li>
+            </ol>
+            <Message text={message} main={false}><a href={claudeCodeLink(message)} className={primary}>Open Claude Code <ExternalLink className="size-4" /></a></Message>
+            <details className="text-[14.5px]">
+              <summary className="cursor-pointer font-semibold text-muted hover:text-ink">I use Claude Code in a terminal</summary>
+              <div className="mt-2 space-y-2">
+                <p>Add our plugin once. It has the helper in it, so there's nothing to download for each app, and Claude asks you less.</p>
+                <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{claudePluginCommand}</p>
+                <CopyButton text={claudePluginCommand}>Copy the command</CopyButton>
+                <p>Then start <b>claude</b> in a new, empty folder, and type <b>/lineform:app</b> and what you want.</p>
+              </div>
+            </details>
+          </div>
+        ),
         see: "Claude reads our setup page and says what it's going to do.",
         isDone: by("send"),
-        help: ["If Claude says it can't open the page, check that you're in the Code tab and not a normal chat."],
+        note: { title: "Claude Code", text: "The part of Claude that can work with files on your computer. Normal chats can't." },
+        help: [
+          "Nothing opened? Copy the message, open the Claude app, choose the Code tab and paste it there.",
+          "No Code tab? It needs a paid Claude plan. The Claude chat path at the top of this page works on the free one.",
+          "If Claude says it can't open our page, check that you're in the Code tab and not a normal chat.",
+        ],
       },
       helper,
       draft,
@@ -333,29 +347,28 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
           <div className="space-y-3">
             {local && <Notice>This copy of the site only runs on your computer, so Claude can't reach it. This path works on the public site.</Notice>}
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>In Claude, open <b>Customize</b>, then <b>Connectors</b>.</li>
-              <li>Choose <b>Add custom connector</b>.</li>
-              <li>Name it {NAME}, paste this address, and add it.</li>
+              <li>Press <b>Add {NAME} to Claude</b>. Claude opens with the name and address filled in.</li>
+              <li>Check that the address is the one below, and add it.</li>
               <li>Press <b>Connect</b>, and allow Claude to work on your apps.</li>
             </ol>
             <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{location.origin}/mcp</p>
             <div className="flex flex-wrap gap-2">
-              <CopyButton text={`${location.origin}/mcp`} main>Copy the address</CopyButton>
-              <LinkOut href="https://claude.ai/customize/connectors">Open Claude's connectors</LinkOut>
+              <LinkOut href={claudeConnectorLink} main>Add {NAME} to Claude</LinkOut>
+              <CopyButton text={`${location.origin}/mcp`}>Copy the address</CopyButton>
             </div>
           </div>
         ),
         see: `${NAME} in Claude's list, connected.`,
         auto: true,
         isDone: p.connected || (!saved.existing && !!app),
-        note: { title: "Connectors", text: "They let a chat use another service. MCP is the name of the standard they follow." },
-        help: ["The free plan has room for one custom connector. If yours is taken, remove it first or use copy and paste.", `Already added? Press Connect next to ${NAME} in that list.`],
+        note: { title: "Connectors", text: `They let a chat use another service. MCP is the name of the standard they follow. ${NAME} shows up in Claude Code too, if you use the same account there.` },
+        help: ["Nothing filled in? In Claude, open Customize, then Connectors, choose Add custom connector, and paste the address.", "The free plan has room for one custom connector. If yours is taken, remove it first or use copy and paste.", `Already added? Press Connect next to ${NAME} in that list.`],
       },
       say,
       {
         id: "send",
-        title: "Start a new chat and send the message",
-        body: <Message text={message}><LinkOut href="https://claude.ai/new">Open a new chat</LinkOut></Message>,
+        title: "Send Claude the message",
+        body: <Message text={message} main={false}><LinkOut href={claudeChatLink(message)} main>Open a chat with this message</LinkOut></Message>,
         see: `Claude asks to use ${NAME}. Allow it.`,
         isDone: by("send"),
         help: [`If Claude writes an app without using ${NAME}, check that ${NAME} is turned on in the chat's list of connectors.`],

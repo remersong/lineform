@@ -51,6 +51,7 @@
 | 051 | Apps can use WebAssembly, background workers, audio and video, and carry the files libraries need. `eval` stays blocked. Changes "the security rules don't change" in ADR-042 | Accepted (2026-12-30) |
 | 056 | Codex uses the connector, not the terminal. The helper stays for Claude Code, and in Codex for people who want it. An AI that can't run commands sends the person somewhere that works. Changes how ADR-040 sets up Codex | Accepted (2026-12-31) |
 | 057 | A plugin in OpenAI's directory, so Codex and ChatGPT connect with one button. Its reviewers use App Review's account, on the web too | Accepted (2026-12-31) |
+| 058 | Claude Code asks less: an app's folder allows the helper's everyday commands, a plugin brings the helper with it, and links open Claude with things filled in. Making an app live still asks | Accepted (2026-12-31) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -790,3 +791,16 @@ more steps after signing in.
 *Submitting is ours to do by hand.* It needs someone's identity checked and their agreement to OpenAI's terms. `docs/plugin.md` has the steps.
 **Consequences.** Anyone can find Lineform and sign up. OpenAI rescans our tools daily, and holds back changed ones until they pass, so old inputs have to keep
 working. Moving to our own domain means everyone who connected signs in again.
+
+### ADR-058: Claude Code asks less
+**Context.** Claude Code asks before each command. Our helper meant about eight yeses for a first app, one of them for a line of code nobody could read. The walkthrough also had people
+find the Code tab, copy a message and paste it, and type our address into Claude's settings.
+**Decision.** *The app's folder says what's allowed.* `new` and `open` write `.claude/settings.json`, which lets `check`, `look`, `preview`, `save`, `logs` and `versions` run without asking.
+`live` isn't on the list, because it changes what other people get, and neither is `update`, which replaces the helper. Claude Code uses the list only once the person has trusted the folder.
+The helper has Claude tell them about it, and an existing settings file is left alone.
+*A plugin with the helper inside* (`plugins/claude`), installed with one command from our own site. Its skill allows the same commands, signing in, and making or getting an app.
+It works from any folder, and there's no setup page to read. It needs no review by Anthropic.
+*Links that fill things in.* `/start` opens Claude Code or a chat with the message written, and Claude's form for adding a connector with our name and address. The person still sends or adds it.
+**Consequences.** Someone who can change the helper in an app's folder can run what they like through those commands, so the list is only as safe as the folder. That's true of any
+project with scripts. Plugins from our site don't update by themselves unless the person turns that on, so old helpers will be around: each app's folder still says when there's a newer one.
+Claude still asks before the first file change, and to delete a file.

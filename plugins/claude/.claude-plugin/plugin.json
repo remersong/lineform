@@ -1,0 +1,7 @@
+{
+  "name": "lineform",
+  "description": "Make small apps for phones and the web by asking for them, and change the ones you have.",
+  "author": { "name": "Robert Glazer", "url": "https://lineform.remersong.workers.dev" },
+  "homepage": "https://lineform.remersong.workers.dev",
+  "keywords": ["apps", "app builder", "no code", "household", "lists"]
+}

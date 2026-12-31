@@ -35,11 +35,12 @@ the home folder, so your sandbox may need permission for that.
    \`\`\`
    node --version
    \`\`\`
-   If it's missing or older, help the person install the LTS version from https://nodejs.org, then go on.
+   If it's missing or older, offer to help the person install the LTS version from https://nodejs.org. If they'd rather not install anything, send them to
+   ${origin}/start: Codex and Claude chat can make apps without it.
 
-2. Download the helper, one file that everything below uses:
+2. Download the helper, one file that everything below uses (in Windows PowerShell, it's \`curl.exe\`):
    \`\`\`
-   node -e "fetch('${origin}/lineform.mjs').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>require('fs').writeFileSync('lineform.mjs',t))"
+   curl -fsSL ${origin}/lineform.mjs -o lineform.mjs
    \`\`\`
 
 3. Sign in. **If the person is at this computer**, a browser window opens for the person to sign in themselves; this command waits for them, up to 5 minutes:

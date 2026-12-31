@@ -6,7 +6,7 @@ import { api, type App, type Deployment } from "../api";
 import { NAME } from "../brand";
 import { subtleButtonClass } from "../components";
 import { Link } from "../router";
-import { codexMessage, computerMessage, connectorMessage } from "../start/messages";
+import { claudeCodeLink, codexMessage, computerMessage, connectorMessage } from "../start/messages";
 import { CopyButton } from "../start/parts";
 
 export function AppMap({ app, deployments }: { app: App; deployments: Deployment[] }) {
@@ -57,6 +57,7 @@ export function AppMap({ app, deployments }: { app: App; deployments: Deployment
         <div className="flex flex-wrap gap-2">
           <CopyButton text={`${codexMessage("", app)}\n\nWhat I want to change:\n`}>For Codex</CopyButton>
           <CopyButton text={`${computerMessage("", app)}\n\nWhat I want to change:\n`}>For Claude Code</CopyButton>
+          <a href={claudeCodeLink(`${computerMessage("", app)}\n\nWhat I want to change:\n`)} className={`${subtleButtonClass} max-sm:hidden`}>Open in Claude Code</a>
           <CopyButton text={`${connectorMessage("", app)} What I want to change:\n`}>For Claude chat</CopyButton>
           <Link to={`/start?app=${app.id}`} className={subtleButtonClass}>Show me the steps</Link>
         </div>
