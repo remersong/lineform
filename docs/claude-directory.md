@@ -20,7 +20,7 @@ https://claude.com/docs/connectors/building/review-criteria
 | Documentation | https://lineform.remersong.workers.dev/docs/ai |
 | Privacy policy | https://lineform.remersong.workers.dev/privacy |
 | Support | https://lineform.remersong.workers.dev/support, or the address on it |
-| Icon | `plugins/openai/assets/logo.png` |
+| Icon | Leave it: Claude uses our `/favicon.ico` (`apps/web/public`) |
 | Slug | `lineform`. It can't change once it's published |
 | Before connecting | A free Lineform account, which people can make while connecting. A browser, because drafts build in it |
 | Reads or writes | Both |
