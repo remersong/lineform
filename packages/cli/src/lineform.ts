@@ -39,7 +39,7 @@ const SELF = fileURLToPath(import.meta.url);
 
 const HELP = `Lineform helper: make an app and put it on phones. Run it from the app's folder.
 
-  ${RUN} login                 sign in, in the browser
+  ${RUN} login                 sign in, in the browser. --link if the person is at another computer than this one
   ${RUN} new "App name"        make an app, in its own folder. --in "folder" says where
   ${RUN} open <app>            get an app you already have, to change it
   ${RUN} apps                  list your apps
@@ -55,15 +55,53 @@ const HELP = `Lineform helper: make an app and put it on phones. Run it from the
 
 // --- signing in: one token per site, in ~/.lineform/config.json ---
 
-type Config = { sites?: Record<string, { token: string; email: string }> };
+type Config = { sites?: Record<string, { token: string; email: string }>; /** Sign-in links nobody has answered yet. */ links?: Record<string, { secret: string; url: string; expiresAt: string }> };
 const CONFIG = path.join(HOME, "config.json");
 const readConfig = (): Config => (existsSync(CONFIG) ? (JSON.parse(readFileSync(CONFIG, "utf8")) as Config) : {});
 
-function saveSignIn(token: string, email: string) {
-  const config = readConfig();
+function writeConfig(config: Config) {
   mkdirSync(HOME, { recursive: true });
-  writeFileSync(CONFIG, JSON.stringify({ ...config, sites: { ...config.sites, [ORIGIN]: { token, email } } }, null, 2) + "\n", { mode: 0o600 });
+  writeFileSync(CONFIG, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
   chmodSync(CONFIG, 0o600);
+}
+function saveSignIn(token: string, email: string) {
+  const { links, ...config } = readConfig();
+  writeConfig({ ...config, sites: { ...config.sites, [ORIGIN]: { token, email } } });
+}
+
+/** How long to wait for an answer before saying there isn't one yet: AI tools stop commands that take long. */
+const LINK_WAIT_MS = 20_000;
+
+/**
+ * Signing in when the person is at another computer (ADR-049). The first run prints a link and stops, because many AI tools can't pass on
+ * what a command says until it ends. The next run finishes.
+ */
+async function signInByLink(label: string) {
+  const site = new Api(ORIGIN);
+  const waiting = readConfig().links?.[ORIGIN];
+  if (waiting && waiting.expiresAt > new Date().toISOString()) {
+    for (const until = Date.now() + LINK_WAIT_MS; ; await new Promise((r) => setTimeout(r, 2000))) {
+      let answer: { status: string; token?: string };
+      try {
+        answer = await site.post<{ status: string; token?: string }>("/v1/auth/link/token", { secret: waiting.secret });
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        if (status !== 403 && status !== 404) throw e;
+        writeConfig({ ...readConfig(), links: {} });
+        throw new LocalError(status === 403 ? `They said no to signing in. If they change their mind, run: ${RUN} login --link` : `That link was already used or ran out. For a new one, run: ${RUN} login --link`);
+      }
+      if (answer.token) {
+        const me = await new Api(ORIGIN, answer.token).get<{ email: string }>("/v1/me");
+        saveSignIn(answer.token, me.email);
+        return console.log(`Signed in as ${me.email}.`);
+      }
+      if (Date.now() > until) break;
+    }
+    return console.log(`Not signed in yet. The person has to open this link in their own browser and press Allow:\n${waiting.url}\nWhen they say they have, run this again: ${RUN} login --link`);
+  }
+  const link = await site.post<{ secret: string; url: string; expiresAt: string }>("/v1/auth/link", { label });
+  writeConfig({ ...readConfig(), links: { [ORIGIN]: { secret: link.secret, url: link.url, expiresAt: link.expiresAt } } });
+  console.log(`Give the person this link to open in their own browser, on any device. It works for 15 minutes:\n${link.url}\nThey sign in there and press Allow. Don't open it or sign in for them. When they say they're done, finish with: ${RUN} login --link`);
 }
 
 function api(origin = ORIGIN) {
@@ -158,13 +196,14 @@ const list = (title: string, lines: string[]) => lines.length && console.log(`${
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async login(args) {
-    const { values } = parseArgs({ args, options: { email: { type: "string" } } });
+    const { values } = parseArgs({ args, options: { email: { type: "string" }, link: { type: "boolean" } } });
     const known = readConfig().sites?.[ORIGIN];
     if (known && !values.email) {
       const me = await new Api(ORIGIN, known.token).get<{ email: string }>("/v1/me").catch(() => null);
       if (me) return console.log(`Already signed in as ${me.email}.`);
     }
     const label = `Lineform helper on ${hostname()}`.slice(0, 60);
+    if (values.link) return signInByLink(label);
     if (values.email) {
       // Only works on a development server.
       const session = await new Api(ORIGIN).post<{ token: string }>("/v1/auth/dev-login", { email: values.email, surface: "cli" });
@@ -175,7 +214,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (!(await signInMethods(ORIGIN)).google) throw new LocalError(`This server only has development sign-in. Run: ${RUN} login --email you@example.com`);
     const { token, me } = await browserSignIn(ORIGIN, (url) => {
       openBrowser(url);
-      console.log(`A browser window is opening. Sign in there. If it didn't open, go to:\n${url}\nWaiting (up to 5 minutes)…`);
+      console.log(`A browser window is opening. Sign in there. If it didn't open, go to:\n${url}\nWaiting (up to 5 minutes)… If the person is at another computer than this one, stop this and run: ${RUN} login --link`);
     }, label);
     saveSignIn(token, me.email);
     console.log(`Signed in as ${me.email}.`);

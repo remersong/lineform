@@ -32,7 +32,7 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
   const setUp = once.length > 0 && steps.every((s, i) => !s.once || isDone(s, i));
   const [showSetup, setShowSetup] = useState(false);
   useEffect(() => {
-    if (setUp && saved.path && saved.path !== "paste" && !saved.setUp.includes(saved.path)) update({ setUp: [...saved.setUp, saved.path] });
+    if (setUp && saved.path && saved.path !== "paste" && saved.path !== "grok" && !saved.setUp.includes(saved.path)) update({ setUp: [...saved.setUp, saved.path] });
   }, [setUp, saved.path, saved.setUp, update]);
 
   const finished = steps.length > 0 && (current === -1 || steps.at(-1)!.isDone);
@@ -69,7 +69,7 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
     <div ref={top} className="mx-auto max-w-[720px] px-5 pt-9 pb-24 sm:px-8">
       {chosen && (
         <Link to="/start" className="mb-3 -ml-1 inline-flex items-center gap-0.5 text-[15px] font-semibold text-muted hover:text-ink">
-          <ChevronLeft className="size-4" /> All four AIs
+          <ChevronLeft className="size-4" /> All the AIs
         </Link>
       )}
       <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
@@ -89,7 +89,7 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
           {!finished && (
             <>
               {!setUp && <h2 className="mt-7 text-[18px] font-bold">Set up, just this once</h2>}
-              {setUp && chosen.id !== "paste" && (
+              {setUp && chosen.id !== "paste" && chosen.id !== "grok" && (
                 <button onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="mt-6 text-[15px] text-muted hover:text-ink">
                   {chosen.name} is set up. <span className="font-semibold">{showSetup ? "Hide those steps" : "Show those steps"}</span>
                 </button>

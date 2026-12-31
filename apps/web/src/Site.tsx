@@ -5,6 +5,7 @@ import type { Account as AccountType } from "./api";
 import { Spinner } from "./components";
 import { Account } from "./pages/Account";
 import { Apps } from "./pages/Apps";
+import { Connect } from "./pages/Connect";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
@@ -77,6 +78,7 @@ function Routes({ path, account, onSignedOut }: { path: string; account: Account
         <Manage appId={m.id!} />
       </Workspace>
     );
+  if ((m = match("/connect/:code", path))) return <Connect code={m.code!} account={account} />;
   if ((m = match("/invite/:token", path))) return <Invite by={{ token: m.token! }} />;
   if ((m = match("/join/:code", path))) return <Invite by={{ code: m.code! }} />;
   if ((m = match("/apps/:id/preview/:dep", path))) return <Runner key={path} appId={m.id!} account={account} previewDeploymentId={m.dep} />;

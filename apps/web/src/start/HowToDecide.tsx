@@ -32,7 +32,7 @@ export function HowToDecide() {
       <ul className="space-y-1.5">
         <li><b>Seeing if this is for you?</b> Codex. It's free to try.</li>
         <li><b>Making something you'll use every day?</b> Claude Code, for {CLAUDE_PRICE}.</li>
-        <li><b>Can't install anything, or it's a tiny app?</b> Claude chat, or copy and paste with any other chatbot.</li>
+        <li><b>Can't install anything, or it's a tiny app?</b> Grok if you pay for it, Claude chat, or copy and paste with any other chatbot.</li>
       </ul>
     </section>
   );

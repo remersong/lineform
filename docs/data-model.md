@@ -179,6 +179,11 @@ alter table documents add column changed_by_guest text;  -- the guest who change
 ```
 Guests who left nothing are deleted once their visit runs out (daily).
 
+### Sign-in links (D1 migration 0024, ADR-049)
+```sql
+create table sign_in_links (code text primary key, secret_hash text, label text, account_id text, refused integer, expires_at text); -- 15 minutes, used once
+```
+
 ### Connections (D1 migration 0011, ADR-033)
 ```sql
 create table connections (a text, b text, app_id text, created_at text, primary key (a, b), check (a < b));

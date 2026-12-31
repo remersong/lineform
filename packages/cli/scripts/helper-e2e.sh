@@ -27,7 +27,7 @@ grep -q "Text on the screen" look.txt || fail "look should list the text"
 if run look --tap "Nothing like this" > look.txt 2>&1; then fail "a tap on nothing should fail"; fi
 grep -q "On the screen now:" look.txt || fail "look should say what can be tapped"
 cp src/App.tsx /tmp/lineform-app.$$
-echo 'import axios from "axios"; console.log(axios);' >> src/App.tsx
+echo 'import { request } from "undici"; console.log(request);' >> src/App.tsx
 if run check > out.txt 2>&1; then fail "a bad import should fail"; fi
 grep -q "Use fetch" out.txt || { cat out.txt; fail "the error should say the fix"; }
 cat out.txt
@@ -49,6 +49,17 @@ run save "First version"
 run save "Same again" | grep -q "Nothing changed" || fail "an unchanged save"
 run live
 run versions
+# Signing in from another computer: the first run gives a link and stops, the second finishes once the person allows it.
+json() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).$1))"; }
+other="$(mktemp -d)"
+LINEFORM_HOME="$other" node lineform.mjs login --link > link.txt
+code="$(sed -n 's#.*/connect/\([A-Z0-9]*\)$#\1#p' link.txt)"
+[ -n "$code" ] || { cat link.txt; fail "no sign-in link"; }
+session="$(curl -sf -X POST "$base/v1/auth/dev-login" -H 'Content-Type: application/json' -d "{\"email\":\"link-$$-$(date +%s)@example.com\",\"surface\":\"web\"}" | json token)"
+curl -sf -X POST "$base/v1/auth/link/$code/answer" -H "Authorization: Bearer $session" -H 'Content-Type: application/json' -d '{"allow":true}' > /dev/null || fail "allow"
+LINEFORM_HOME="$other" node lineform.mjs login --link | grep -q "Signed in as link-" || fail "sign in by link"
+LINEFORM_HOME="$other" node lineform.mjs apps | grep -q "No apps yet" || fail "signed in by link"
+rm link.txt
 cd "$LINEFORM_HOME" && mkdir -p elsewhere && cp "$dir/lineform.mjs" elsewhere/ && cd elsewhere
 run apps
 run open "Turns: ours" --in "$dir/Again"

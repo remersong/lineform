@@ -365,6 +365,8 @@ export const api = {
   /** Requests to join apps or groups you can let people into. */
   joinRequests: () => req<{ requests: JoinRequest[] }>("GET", "/v1/join-requests"),
   answerJoinRequest: (appId: string, id: string, approve: boolean) => req<unknown>("POST", `/v1/apps/${appId}/join-requests/${id}`, { approve }),
+  signInLink: (code: string) => req<{ label: string }>("GET", `/v1/auth/link/${code}`),
+  answerSignInLink: (code: string, allow: boolean) => req<{ ok: boolean }>("POST", `/v1/auth/link/${code}/answer`, { allow }),
   tokens: () => req<{ tokens: { id: string; kind: "cli" | "mcp"; label: string | null; lastUsedAt: string | null; createdAt: string }[] }>("GET", "/v1/tokens"),
   revokeToken: (id: string) => req<void>("DELETE", `/v1/tokens/${id}`),
   secrets: (appId: string) => req<{ keys: { service: string; updatedAt: string }[] }>("GET", `/v1/apps/${appId}/secrets`),

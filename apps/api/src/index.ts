@@ -29,6 +29,7 @@ import { meRoutes, pictureRoutes, profileRoutes } from "./profiles";
 import { appMemberRoutes, inviteRoutes, memberRoutes, myJoinRequestRoutes } from "./members";
 import { macRoutes } from "./mac-install";
 import { filmRoutes } from "./films";
+import { signInLinkRoutes } from "./sign-in-links";
 import { startRoutes } from "./start";
 import { forgetGuests, guestLinkRoutes, guestRoutes } from "./guests";
 import { AGENT_GUIDE, EXAMPLES, TEMPLATE_FILES } from "./generated/template";
@@ -41,6 +42,7 @@ app.notFound(onNotFound);
 
 app.route("/v1/auth", authRoutes);
 app.route("/v1/auth/google", googleRoutes);
+app.route("/v1/auth/link", signInLinkRoutes);
 app.route("/v1/auth/apple", appleRoutes);
 app.route("/v1/apps", appRoutes);
 app.route("/v1/apps", integrationRoutes);

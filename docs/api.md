@@ -31,6 +31,10 @@ allows only the shell origins in config.
 | `POST /v1/auth/apple` | iPhone app: `{ identityToken, nonce, name? }` → `{ accountId, token, expiresAt }`. `nonce` is the original; Apple's token holds its SHA-256. `401` if the token isn't Apple's or isn't for our app |
 | `POST /v1/auth/review-login` | `{ username, password }` → the same. App Review's one account (ADR-048). `404` unless `REVIEW_PASSWORD` is set, `429` over 10 tries a minute |
 | `POST /v1/auth/logout` | → `204`, revokes the session |
+| `POST /v1/auth/link` | Signing in a helper on another computer (ADR-049). `{ label }` → `{ code, secret, url, expiresAt }`. The person opens `url` (`/connect/<code>`), within 15 minutes |
+| `GET /v1/auth/link/:code` | Account auth. → `{ label }`, what's asking. `404` once it's answered or old |
+| `POST /v1/auth/link/:code/answer` | Session only, not an access token. `{ allow }` |
+| `POST /v1/auth/link/token` | `{ secret }` → `{ status: "waiting" }`, or once, `{ status: "ready", token }` with an access token. `403` if they said no, `404` if it's old or used |
 | `GET /v1/auth/methods` | → `{ dev, google, apple, review }`: which sign-in options this server offers |
 | `GET /v1/me` | → `Me`: `{ id, email, displayName, about, picture, showApps, friendRequests }`. `picture` is an address or null. `showApps` is null until the person has chosen |
 | `PATCH /v1/me` | any of `{ displayName, about, showApps, friendRequests }` → `Me`. Name up to 80 characters, `about` up to 160 or null |

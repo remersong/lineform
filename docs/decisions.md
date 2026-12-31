@@ -47,6 +47,7 @@
 | 045 | Writing when people act at once: conditions, increments and all-or-nothing batches; `"write": "server"`; totals in the server | Accepted (2026-12-26) |
 | 046 | Apps get your name and picture only if you say so, and ask for location and reminders themselves; nobody's email. Moderators can take down apps and close accounts. Replaces the "no prompts" half of ADR-025 for what apps get about people; what they connect to is still shown, not asked | Accepted |
 | 047 | Guests: people who use an app from a link, without an account. The app says what they can see and change; the owner makes the links; getting in can be open, a code, or whatever the app's server decides. Changes "every app needs an account" (ADR-033) | Accepted (2026-12-30) |
+| 049 | Signing in an AI that works on another computer, from a link the person opens in their own browser. Grok in the walkthrough | Accepted (2026-12-30) |
 | — | AI integrations beyond the MCP connector | Superseded by ADR-040 (no built-in chat) |
 | — | Budget | $5 a month of infrastructure (031); a few dollars is OK for testing with a handful of users |
 | — | Product name and domain | **Lineform**, for now, in the code too (ADR-041). No domain bought yet |
@@ -671,3 +672,14 @@ account with no extra rights. Its address ends in `.invalid`, so it can never be
 **Consequences.** No passwords for anyone else. Someone who hides their email from Apple's button gets a new account, and can't reach it on
 the web, which only has Google: that needs a web sign-in set up by the Apple account holder. Telling Apple when such an account is deleted
 needs a key from them too, before the App Store release.
+
+### ADR-049: Signing in an AI that works on another computer
+**Context.** The helper signs in by opening a browser on the computer it runs on. Some AIs, like Grok, work on a computer of their own in the
+cloud. The first person to try that got stuck there: they'd have had to sign in to Google in the AI's browser. Connectors (MCP) avoid it, but
+most people have never set one up.
+**Decision.** `login --link` prints a link. The person opens it in their own browser, on any device, signs in as usual and presses Allow; the
+helper then gets an access token like any other. It's the device sign-in that TVs use. The command stops after printing the link and is run
+again to finish, because many AI tools can't pass on what a command says until it ends. The walkthrough has a path for Grok, with its connector as
+the second choice.
+**Consequences.** Any AI with a terminal and the network can make apps, without a connector or anything installed. Someone could send a person
+their own link and be let into the account, which is true of every sign-in like this: the page warns about it, links last 15 minutes and work once.

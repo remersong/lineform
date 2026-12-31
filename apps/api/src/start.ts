@@ -15,7 +15,7 @@ startRoutes.get("/start.md", (c) => {
 
 These are instructions for an AI coding tool (like Codex or Claude Code) working for someone who wants to make an app.
 Lineform runs small apps on phones and the web, with the database, sign-in and sharing already there. The person may not
-write code, so run these steps for them.
+write code, so run these steps for them. It's a small independent service: its privacy policy is at ${origin}/privacy, its terms at ${origin}/terms.
 
 The commands use the network, and keep a sign-in and a cache in \`.lineform\` in
 the home folder, so your sandbox may need permission for that.
@@ -31,17 +31,24 @@ the home folder, so your sandbox may need permission for that.
    node -e "fetch('${origin}/lineform.mjs').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>require('fs').writeFileSync('lineform.mjs',t))"
    \`\`\`
 
-3. Sign in. A browser window opens for the person to sign in themselves; this command waits for them, up to 5 minutes:
+3. Sign in. **If the person is at this computer**, a browser window opens for the person to sign in themselves; this command waits for them, up to 5 minutes:
    \`\`\`
    node lineform.mjs login
    \`\`\`
+   **If this computer is your own**, in the cloud or anywhere the person can't see its screen, run this instead:
+   \`\`\`
+   node lineform.mjs login --link
+   \`\`\`
+   It prints a link. Send it to the person and wait: they open it in their own browser, sign in and press Allow. Don't open it yourself. When
+   they say they've done it, run the same command again to finish.
 ${local ? "   This is a development server, so instead ask the person which email they signed in to the site with, and run `node lineform.mjs login --email THEIR_EMAIL`.\n" : ""}
 4. If they haven't said what the app should do, ask. Then make it, with a short name:
    \`\`\`
    node lineform.mjs new "App name"
    \`\`\`
    It makes a folder for the app, says where, and opens it. That folder is the person's to keep, so tell them where it is. If they
-   want it somewhere else, add \`--in "folder"\`.
+   want it somewhere else, add \`--in "folder"\`. (On a computer of your own they can't see it. Every version you save is kept in Lineform, so
+   just send them the link that \`save\` prints.)
    (To change an app they already have: \`node lineform.mjs apps\`, then \`node lineform.mjs open <app>\`.)
 
 5. Read \`AGENTS.md\`, in that folder, and work there from now on. It says how to build the app, and has the commands to check it,

@@ -10,7 +10,7 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 
 | Command | Does |
 |---|---|
-| `login [--email <you>]` | Signs in through the browser; keeps a token per site in `~/.lineform/config.json`. `--email` is for development servers |
+| `login [--link] [--email <you>]` | Signs in through the browser; keeps a token per site in `~/.lineform/config.json`. `--link` is for an AI on a computer of its own (ADR-049): it prints a link for the person to open in their browser and stops, and finishes when it's run again. `--email` is for development servers |
 | `new "<name>" [--in <folder>]` | Makes an app in a folder of its own, and opens that folder: the template, `AGENTS.md` and `CLAUDE.md` (the same guide), `EXAMPLES.md`, types in `.lineform/types`, and `.claude/launch.json` so Claude Code can show the preview |
 | `open <app> [--in <folder>]` | The same, for an app you already have |
 | `apps` | Your apps' short names |

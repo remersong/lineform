@@ -12,6 +12,10 @@ export const computerMessage = (idea: string, app?: App | null) =>
     ? `Set up ${NAME} on this computer so you can change my app "${app.name}" (its short name is ${app.slug}).\nThe instructions are at ${SITE}/start.md\n${REACH}${idea ? `\n\nWhat I want to change:\n${idea}` : ""}`
     : `Set up ${NAME} on this computer so you can make an app for me.\nThe instructions are at ${SITE}/start.md\n${REACH}${idea ? `\n\nWhat I want:\n${idea}` : ""}`;
 
+/** For AI with a computer of its own (Grok): the person signs in on theirs, from a link (ADR-049). */
+export const cloudMessage = (idea: string, app?: App | null) =>
+  `Use the terminal on your own computer to ${app ? `change my ${NAME} app "${app.name}" (its short name is ${app.slug})` : `make me an app with ${NAME}`}.\nThe instructions are at ${SITE}/start.md\nTo sign in, run \`node lineform.mjs login --link\` and send me the link it prints. I'll open it myself: don't sign in for me.\nSend me the link to each draft you save.${idea ? `\n\nWhat I want${app ? " to change" : ""}:\n${idea}` : ""}`;
+
 /** For a chat connected to Lineform (MCP). */
 export const connectorMessage = (idea: string, app?: App | null) =>
   app ? `Use ${NAME} to change my app "${app.name}" (its id is ${app.id}).${idea ? ` What I want to change:\n${idea}` : ""}` : `Use ${NAME} to make me an app.${idea ? ` What I want:\n${idea}` : ""}`;

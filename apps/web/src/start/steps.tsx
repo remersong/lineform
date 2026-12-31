@@ -6,7 +6,7 @@ import { NAME } from "../brand";
 import { api, type Account, type Deployment } from "../api";
 import { Notice } from "../components";
 import { SignIn } from "../pages/Login";
-import { changeMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
+import { changeMessage, cloudMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
 import { CopyButton, inputClass, Message, primary, secondary } from "./parts";
 import { PasteAnswer } from "./PasteAnswer";
 import type { PathId, Progress, Saved } from "./progress";
@@ -36,6 +36,7 @@ export const CLAUDE_PRICE = "$20 a month";
 export const PATHS: { id: PathId; name: string; cost: string; /** Under the price. */ costNote?: string; needs: string; about: string; /** A way to pay less. */ tip?: string; /** Works on a computer's files, and can see the app it's making. */ onComputer: boolean; /** Our judgment of the apps it makes, out of 4. */ level: 1 | 2 | 3 | 4; expect: string }[] = [
   { id: "codex", name: "Codex", cost: "Free to try", needs: "A computer and a ChatGPT account. The free plan has a limit on use.", about: "Start here. It builds the app on your computer, checks it and fixes what's wrong, and you learn how this works without paying for anything.", onComputer: true, level: 3, expect: "Good results" },
   { id: "claude-code", name: "Claude Code", cost: CLAUDE_PRICE, costNote: "only while you build", needs: "A computer and Claude Pro. You pay Anthropic for it, not us, and can cancel any time.", tip: "Know someone who pays for Claude? They may be able to give you a free week.", about: "Same steps, more polished apps. It's what we'd use for an app you plan to keep: it takes more care over how the app looks and feels to use.", onComputer: true, level: 4, expect: "Best results" },
+  { id: "grok", name: "Grok", cost: "Paid plan", needs: "A Grok plan where it can use a computer of its own.", about: "It works on its own computer and sends you links, so this works from a phone too. New here: we haven't tried many apps with it yet.", onComputer: false, level: 2, expect: "Small apps" },
   { id: "mcp", name: "Claude chat", cost: "Free", needs: "Any Claude account.", about: `You add ${NAME} to Claude and ask in a normal chat. Good for small apps. It can't see the app, so you're the one who checks it.`, onComputer: false, level: 2, expect: "Small apps" },
   { id: "paste", name: "Copy and paste", cost: "Free", needs: "Any chatbot.", about: "You carry the code and any errors back and forth. The most work for you, and best kept to small apps.", onComputer: false, level: 1, expect: "Very small apps" },
 ];
@@ -55,8 +56,8 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   const ready = p.versions.filter((d) => d.status === "ready");
   const newest = p.versions[0];
   const idea = wants(saved.idea, saved.existing ? "" : saved.looks);
-  const message = path === "mcp" ? connectorMessage(idea, existing) : computerMessage(idea, existing);
-  const tell = path === "mcp" ? "Claude" : path === "codex" ? "Codex" : path === "claude-code" ? "Claude" : "the chatbot";
+  const message = path === "mcp" ? connectorMessage(idea, existing) : path === "grok" ? cloudMessage(idea, existing) : computerMessage(idea, existing);
+  const tell = path === "mcp" ? "Claude" : path === "codex" ? "Codex" : path === "claude-code" ? "Claude" : path === "grok" ? "Grok" : "the chatbot";
   const Tell = tell[0]!.toUpperCase() + tell.slice(1);
 
   const signIn: Step = {
@@ -107,16 +108,18 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         <Status progress={p} tell={Tell} startedAt={saved.existing ? saved.startedAt : null} />
       </div>
     ),
-    see: path === "mcp" ? "Version 1 below." : "A folder with your app in it opens on your computer. Then version 1 shows below.",
+    see: path === "mcp" ? "Version 1 below." : path === "grok" ? "A link to your app from Grok. Version 1 shows below too." : "A folder with your app in it opens on your computer. Then version 1 shows below.",
     auto: true,
     isDone: saved.existing ? ready.some((d) => d.createdAt > saved.startedAt) : ready.length > 0,
     note:
       path === "mcp"
         ? { title: "Building", text: "Turning the files the AI wrote into an app a phone can open. It happens in your browser, so the page has to be open. It can be in another tab." }
+        : path === "grok"
+        ? { title: "Draft", text: "A version only you can open. Nobody else sees it until you make it live." }
         : { title: "Your app's folder", text: `It has all of your app's code, and it's yours: move it wherever you like. To change the app later, open that folder in ${tell === "Codex" ? "Codex" : "Claude Code"}. What people type in the app isn't in there. That's in the app's database, which is like a sheet in Excel where each thing someone adds is a row.` },
     help: [
       `If ${tell} says it's finished and nothing shows here, it hasn't saved a draft yet. Send it the message below.`,
-      ...(path === "mcp" ? [] : [`Can't find the folder? Ask ${tell} where it is, or to move it somewhere else.`]),
+      ...(path === "mcp" || path === "grok" ? [] : [`Can't find the folder? Ask ${tell} where it is, or to move it somewhere else.`]),
       account ? `Check that ${tell} is signed in as ${account.email}. A different account's apps don't show here.` : "Sign in on this page first.",
     ],
     ask: path === "mcp" ? `Deploy what you have to ${NAME} as a draft, then use check_build and fix anything it reports.` : "Run node lineform.mjs check, fix what it says, then save a draft.",
@@ -228,6 +231,50 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
         help: ["If Claude says it can't open the page, check that you're in the Code tab and not a normal chat."],
       },
       helper,
+      draft,
+      tryIt,
+      change,
+      live,
+    ];
+
+  if (path === "grok")
+    return [
+      signIn,
+      say,
+      {
+        id: "send",
+        title: "Send Grok the message",
+        body: (
+          <div className="space-y-3">
+            <Message text={message}><LinkOut href="https://grok.com">Open Grok</LinkOut></Message>
+            <details className="text-[14.5px]">
+              <summary className="cursor-pointer font-semibold text-muted hover:text-ink">Use a connector instead</summary>
+              <div className="mt-2 space-y-2">
+                <p>If your Grok can't run commands but has connectors, open its connectors page, choose <b>New Connector</b>, then <b>Custom</b>, and paste this address. Sign in when it asks. Then start a chat with the second button's message, and keep this page open while Grok works: it builds the app.</p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyButton text={`${location.origin}/mcp`}>Copy the address</CopyButton>
+                  <CopyButton text={connectorMessage(idea, existing)}>Copy the message</CopyButton>
+                  <LinkOut href="https://grok.com/connectors">Open Grok's connectors</LinkOut>
+                </div>
+              </div>
+            </details>
+          </div>
+        ),
+        see: "Grok reads our setup page and starts on its own computer.",
+        isDone: by("send"),
+        help: ["If Grok says it can't run commands or open the address, your plan may not have that. Use the connector above, or copy and paste.", "If it suggests hosting the app somewhere else, tell it you want it on " + NAME + "."],
+      },
+      {
+        id: "helper",
+        title: "Open the link Grok sends you",
+        body: <p>Sign in with the same account as here, and press <b>Allow</b>. Then tell Grok: “I'm signed in.”</p>,
+        see: "“You're connected”.",
+        auto: true,
+        isDone: p.connected || !!(app && !saved.existing),
+        note: { title: "The link", text: "It lets Grok make apps in your account, without your password. You can disconnect it any time in Account." },
+        help: ["The link works for 15 minutes. If it ran out, ask Grok for a new one.", "If Grok tries to sign in by itself, send it the message below."],
+        ask: "Don't sign in for me. Run: node lineform.mjs login --link, then send me the link it prints.",
+      },
       draft,
       tryIt,
       change,

@@ -6,8 +6,8 @@ import { buildDeployment } from "../build/client";
 import { useTicker } from "../build/ticker";
 import { navigate, useSearch } from "../router";
 
-export type PathId = "codex" | "claude-code" | "mcp" | "paste";
-export const isPath = (ai?: string): ai is PathId => ai === "codex" || ai === "claude-code" || ai === "mcp" || ai === "paste";
+export type PathId = "codex" | "claude-code" | "grok" | "mcp" | "paste";
+export const isPath = (ai?: string): ai is PathId => ai === "codex" || ai === "claude-code" || ai === "grok" || ai === "mcp" || ai === "paste";
 export type Saved = {
   path: PathId | null;
   idea: string;
@@ -94,7 +94,7 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
     try {
       const [{ tokens }, { owned, shared }] = await Promise.all([api.tokens(), api.apps()]);
       const recent = (t: (typeof tokens)[number]) => t.createdAt >= saved.startedAt || (t.lastUsedAt ?? "") >= saved.startedAt;
-      setConnected(tokens.some((t) => (saved.path === "mcp" ? t.kind === "mcp" : t.kind === "cli" && recent(t))));
+      setConnected(tokens.some((t) => (saved.path === "mcp" ? t.kind === "mcp" : (t.kind === "cli" || saved.path === "grok") && recent(t))));
 
       if (!saved.before && !saved.existing) return update({ before: owned.map((a) => a.id) });
       const mine = [...owned, ...shared].filter((a) => a.role !== "member");
@@ -121,6 +121,6 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
   }, [account, saved.path, saved.startedAt, saved.before, saved.appId, saved.existing, update]);
 
   useEffect(() => void refresh(), [refresh]);
-  useTicker(() => void refresh(), 4000, saved.path === "mcp");
+  useTicker(() => void refresh(), 4000, saved.path === "mcp" || saved.path === "grok");
   return { connected, app, versions, building, refresh: () => void refresh() };
 }
