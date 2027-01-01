@@ -804,3 +804,14 @@ It works from any folder, and there's no setup page to read. It needs no review 
 **Consequences.** Someone who can change the helper in an app's folder can run what they like through those commands, so the list is only as safe as the folder. That's true of any
 project with scripts. Plugins from our site don't update by themselves unless the person turns that on, so old helpers will be around: each app's folder still says when there's a newer one.
 Claude still asks before the first file change, and to delete a file.
+
+### ADR-059: The walkthrough asks before it offers
+**Context.** `/start` opened with five AIs side by side, each with a price, a rating and what it needs. People who only knew they wanted an app had to choose between things they'd
+never heard of first, and found it confusing and intimidating.
+**Decision.** Two questions, one at a time: what do you want to make, and which AI do you have. Then *one* way to do it, with its cost and what will happen in four lines, and at
+most one other to fall back on. Work on the code yourself is one of the answers, and leads to the Mac app; people with ChatGPT or paid Claude on a Mac are shown it too, under the way we
+suggest. The Mac app has a box for what you want that opens the folder in Claude Code or Codex with the request written. The AI only edits files there: building, previewing and saving are the
+Mac app's, so it has nothing to install or ask permission for. On a phone, a way that needs a computer gives a link to send there, with the idea in it (after the `#`, so it isn't sent to us). The comparison is at `/start/compare`
+for those who want it. The iPhone app has a page that explains how apps are made and leads to the website. It doesn't make them: the hub hosts mini apps and isn't an app builder
+(`docs/app-store.md`).
+**Consequences.** We pick for people, so the picks have to stay right: they're in `apps/web/src/start/Begin.tsx`. No provider is preferred beyond that (ADR-040): the answer follows from what someone has.

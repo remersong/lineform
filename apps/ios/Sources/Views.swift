@@ -529,7 +529,7 @@ struct AccountView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Make and change apps with the desktop app, the web editor, or the CLI.")
+                        Text("To change an app you made, open its page on the website.")
                         if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
                             Link("Open-source notices", destination: url).foregroundStyle(Color.brandText)
                         }

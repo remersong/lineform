@@ -1,6 +1,6 @@
 import { ArrowDownToLine, CircleCheck, Code, Download, Eye, ExternalLink, FolderOpen, FolderSearch, RefreshCw, TriangleAlert, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { Account, AppStatus, ErrorInfo, LibraryApp, RecordedError } from "../shared";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Account, AiApp, AppStatus, ErrorInfo, LibraryApp, RecordedError } from "../shared";
 import { desktop } from "./api";
 import { Button, Dialog, ErrorNotice, relativeTime, VIA } from "./components";
 import { PreviewPanel } from "./PreviewPanel";
@@ -12,6 +12,48 @@ export function AppView(props: { app: LibraryApp; account: Account; status: AppS
   if (!props.app.dir) return <NotOnThisMac {...props} />;
   if (props.app.missing) return <MissingFolder {...props} />;
   return <OnThisMac {...props} />;
+}
+
+const AI_NAMES: Record<AiApp, string> = { claude: "Claude Code", codex: "Codex" };
+
+/** Say what you want, and the folder opens in an AI with that written. The preview opens here, to watch it happen. */
+function AskAi({ appId, fresh, onAsked, onError }: { appId: string; fresh: boolean; onAsked: () => void; onError: (message: string) => void }) {
+  const [ais, setAis] = useState<AiApp[]>([]);
+  const [wish, setWish] = useState("");
+  useEffect(() => void desktop.aiApps().then((r) => r.ok && setAis(r.value)), []);
+  const label = fresh ? "What do you want to make?" : "What do you want to change?";
+  return (
+    <section className="space-y-2">
+      <h2 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{label}</h2>
+      <textarea
+        value={wish}
+        onChange={(e) => setWish(e.target.value)}
+        rows={3}
+        maxLength={5000}
+        aria-label={label}
+        placeholder={fresh ? "An app where…" : "Make the list show the newest first, and…"}
+        className="w-full rounded-md border border-slate-300 bg-transparent px-2.5 py-1.5 dark:border-slate-700"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {ais.map((ai) => (
+          <Button
+            key={ai}
+            disabled={!wish.trim()}
+            onClick={async () => {
+              const r = await desktop.askAi(appId, ai, wish);
+              if (r.ok) onAsked();
+              else onError(r.error.message);
+            }}
+          >
+            Ask {AI_NAMES[ai]}
+          </Button>
+        ))}
+        <span className="text-slate-500">
+          {ais.length ? "Opens this folder there with your words written. You press send." : "Get the Claude app or the ChatGPT app to have an AI write it, or open the folder in your editor."}
+        </span>
+      </div>
+    </section>
+  );
 }
 
 function NotOnThisMac({ app, onLibraryChanged }: { app: LibraryApp; onLibraryChanged: () => void }) {
@@ -207,6 +249,8 @@ function OnThisMac({ app, account, status, onRefresh, onLibraryChanged }: { app:
         </Banner>
       )}
       {error && <ErrorNotice message={error.message} details={"details" in error ? error.details : undefined} onDismiss={() => setError(null)} />}
+
+      <AskAi appId={app.id} fresh={!!status && !hasVersions} onAsked={() => setPreviewOpen(true)} onError={(message) => setError({ kind: "message", message })} />
 
       {/* Changes and push */}
       {status && (changes.length > 0 || !hasVersions) && (

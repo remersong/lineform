@@ -29,6 +29,8 @@ export const connectorMessage = (idea: string, app?: App | null) =>
 /** Links that open Claude with something already filled in. The person still reads it and sends it, or adds it, themselves. */
 export const claudeCodeLink = (message: string) => `claude://code/new?q=${encodeURIComponent(message)}`;
 export const claudeChatLink = (message: string) => `https://claude.ai/new?q=${encodeURIComponent(message)}`;
+/** Its page in Claude's directory, where one button connects it. The public site only: other copies use the link below. */
+export const claudeListing = "https://claude.ai/directory/lineform";
 export const claudeConnectorLink = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(NAME)}&connectorUrl=${encodeURIComponent(`${SITE}/mcp`)}`;
 /** The plugin (ADR-058), for people who use Claude Code in a terminal. */
 export const claudePluginCommand = `claude plugin install lineform --marketplace ${SITE}/claude/marketplace.json`;

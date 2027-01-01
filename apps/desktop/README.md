@@ -19,6 +19,8 @@ style, without branches or merging (ADR-022).
   200 ms), with test data and your local lineform.json, so even unpushed collections work. A broken save shows the
   errors over the last version that built.
 - Stays current on its own: file changes (watched), switching back to the app, and every 30 seconds.
+- **Ask Claude Code / Ask Codex:** write what you want, and the folder opens in the Claude app (`claude://code/new?folder=…&q=…`) or the ChatGPT app
+  (`codex://new?path=…&prompt=…`) with that written; you press send. The buttons show for the apps on this Mac. It adds `CLAUDE.md` to the folder if it's missing.
 - **Open in editor** (VS Code's `code` command if installed, otherwise Finder). Linked folders get the SDK's type
   definitions in `.lineform/types` and a working `tsconfig.json`, so autocomplete works anywhere on disk (ADR-021).
 

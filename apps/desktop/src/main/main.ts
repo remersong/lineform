@@ -43,6 +43,8 @@ const DEFAULT_API = process.env.LINEFORM_ORIGIN ?? "http://localhost:8787";
 const appRoot = path.resolve(import.meta.dirname, ".."); // this file is dist/main.mjs, in the repo and when installed
 const PACKED_TEMPLATE = path.join(appRoot, "template");
 const TEMPLATE_DIR = existsSync(PACKED_TEMPLATE) ? PACKED_TEMPLATE : path.resolve(appRoot, "../../templates/react");
+/** The end-to-end test answers the folder picker from a file, and nothing opens other apps. */
+const TESTING = !!process.env.LINEFORM_DESKTOP_PICK_FILE;
 const configDir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "lineform");
 const DESKTOP_CONFIG = path.join(configDir, "desktop.json");
 
@@ -455,6 +457,29 @@ const handlers: DesktopApi = {
           });
         }),
     ),
+
+  // Claude Code is in the Claude app, Codex in the ChatGPT app. Both open a folder from a link.
+  aiApps: () => wrap(() => (["claude", "codex"] as const).filter((ai) => TESTING || app.getApplicationNameForProtocol(`${ai}://`))),
+
+  askAi: (appId, ai, wish) =>
+    wrap(async () => {
+      const project = projectFor(appId);
+      const { dir } = project;
+      // An app downloaded from the account is only its own files: add the guide they both need.
+      const guide = path.join(dir, "CLAUDE.md");
+      if (!existsSync(guide)) writeFileSync(guide, readFileSync(path.join(TEMPLATE_DIR, "CLAUDE.md"), "utf8"));
+      const fresh = !(await new Remote(signedIn(), appId).deployments()).length;
+      const message = [
+        fresh ? "Make the app in this folder. It's a new Lineform app: the small notes app in it now is a starting point, so replace its screens, data and card." : "Change the Lineform app in this folder.",
+        "Read CLAUDE.md first. Only edit the files: there's no lineform.mjs or EXAMPLES.md here, and you don't need npm, the terminal or the network. Lineform's Mac app is open beside you and shows me the app each time you save a file. I'll tell you if it shows an error, and I'll save versions from there.",
+        `What I want:\n${wish.trim().slice(0, 5000) || "Ask me what I want first."}`,
+      ].join("\n\n");
+      const query = new URLSearchParams(ai === "claude" ? { folder: dir, q: message } : { path: dir, prompt: message }).toString().replaceAll("+", "%20");
+      const url = ai === "claude" ? `claude://code/new?${query}` : `codex://new?${query}`;
+      if (TESTING) writeFileSync(`${process.env.LINEFORM_DESKTOP_PICK_FILE}.opened`, url);
+      else await shell.openExternal(url);
+      return null;
+    }),
 
   reveal: (appId) => wrap(() => (shell.openPath(projectFor(appId).dir), null)),
 

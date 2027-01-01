@@ -33,7 +33,7 @@ function Mac() {
   const command = `curl -fsSL ${location.origin}/mac.sh | bash`;
   return (
     <Page title={`${NAME} for Mac`}>
-      <p className="mt-6 max-w-[52ch] text-pretty">For people who want to work on an app's code. It keeps your apps as folders, so you can use any editor.</p>
+      <p className="mt-6 max-w-[52ch] text-pretty">Your apps as folders on your Mac. Change one in your own editor, or ask Claude Code or Codex, and watch the app change beside it.</p>
       <h2 className="mt-10 text-[22px] font-semibold">Install it</h2>
       <ol className="mt-2 max-w-[58ch] list-decimal space-y-1.5 pl-6">
         <li>Open Terminal. It's in Applications, inside Utilities.</li>
@@ -43,13 +43,13 @@ function Mac() {
       <div className="mt-3"><CopyButton main text={command}>Copy</CopyButton></div>
       <p className="mt-4 max-w-[58ch] text-pretty">It downloads about 120 MB, puts {NAME} in your Applications folder and opens it. After that it updates itself. It needs macOS 13 or newer.</p>
       <h2 className="mt-10 text-[22px] font-semibold">What it does</h2>
-      <List items={["Puts any of your apps in a folder on your Mac", "Shows a live preview that updates when you save a file", "Saves your changes as a new version with one button", "Gets the newest version when it was changed somewhere else"]} />
+      <List items={["Puts any of your apps in a folder on your Mac", "Shows a live preview that updates when you save a file", "Opens the folder in Claude Code or Codex with what you want written", "Saves your changes as a new version with one button", "Gets the newest version when it was changed somewhere else"]} />
       <h2 className="mt-10 text-[22px] font-semibold">Why Terminal?</h2>
       <p className="mt-2 max-w-[58ch] text-pretty">
         Apple hasn't checked this app yet, so macOS would block an ordinary download of it. You can <a href="/mac.sh" className={link}>read what the line runs</a> first. To remove the app, drag it to the Trash. Your apps' folders stay.
       </p>
       <p className="mt-10 max-w-[58ch] text-pretty">
-        You don't need it to make apps. <a href="/start" className={link}>Make one with an AI</a>, or edit the code in your browser.
+        <a href="/start/mac" className={link}>Make an app with it, step by step</a>. You don't need it to make one: <a href="/start" className={link}>there are other ways</a>, or you can edit the code in your browser.
       </p>
       <p className="mt-6"><a href="/" className={link}>Back</a></p>
     </Page>

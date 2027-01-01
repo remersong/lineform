@@ -6,7 +6,8 @@ import { NAME } from "../brand";
 import { api, type Account, type Deployment } from "../api";
 import { Notice } from "../components";
 import { SignIn } from "../pages/Login";
-import { changeMessage, claudeChatLink, claudeCodeLink, claudeConnectorLink, claudePluginCommand, cloudMessage, codexMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
+import { changeMessage, claudeChatLink, claudeCodeLink, claudeConnectorLink, claudeListing, claudePluginCommand, cloudMessage, codexMessage, computerMessage, connectorMessage, IDEAS, pasteMessage, wants } from "./messages";
+import { Film } from "../pages/film";
 import { CopyButton, inputClass, Message, primary, secondary } from "./parts";
 import { PasteAnswer } from "./PasteAnswer";
 import type { PathId, Progress, Saved } from "./progress";
@@ -33,9 +34,10 @@ export type StepContext = { account: Account | null; onSignedIn: () => void; sav
 /** US prices, checked December 2026: claude.com/pricing and chatgpt.com/pricing. */
 export const CLAUDE_PRICE = "$20 a month";
 
-export const PATHS: { id: PathId; name: string; cost: string; /** Under the price. */ costNote?: string; needs: string; about: string; /** A way to pay less. */ tip?: string; /** Works on a computer's files, and can see the app it's making. */ onComputer: boolean; /** Our judgment of the apps it makes, out of 4. */ level: 1 | 2 | 3 | 4; expect: string }[] = [
+export const PATHS: { id: PathId; name: string; cost: string; /** Under the price. */ costNote?: string; needs: string; about: string; /** A way to pay less. */ tip?: string; /** Needs a computer: works on a computer's files, and can see the app it's making. */ onComputer: boolean; /** Our judgment of the apps it makes, out of 4. None for the Mac app: that depends on who writes the code. */ level?: 1 | 2 | 3 | 4; expect: string }[] = [
   { id: "codex", name: "Codex", cost: "Free to try", needs: "A computer and a ChatGPT account. The free plan has a limit on use.", about: "Start here. You connect it once, then ask for an app. It fixes what doesn't build, and you learn how this works without paying for anything.", onComputer: true, level: 3, expect: "Good results" },
   { id: "claude-code", name: "Claude Code", cost: CLAUDE_PRICE, costNote: "only while you build", needs: "A computer and Claude Pro. You pay Anthropic for it, not us, and can cancel any time.", tip: "Know someone who pays for Claude? They may be able to give you a free week.", about: "More polished apps, because it looks at the app it's making. It's what we'd use for an app you plan to keep: it takes more care over how the app looks and feels to use.", onComputer: true, level: 4, expect: "Best results" },
+  { id: "mac", name: `${NAME} for Mac`, cost: "Free", costNote: "the AI is separate", needs: "A Mac, and the Claude app, the ChatGPT app or a code editor.", about: "Your app is a folder on your Mac. An AI or you change the files, and you watch the app change beside them. Best if you write code, and good if you don't.", onComputer: true, expect: "You see every change" },
   { id: "grok", name: "Grok", cost: "Paid plan", needs: "A Grok plan where it can use a computer of its own.", about: "It works on its own computer and sends you links, so this works from a phone too. New here: we haven't tried many apps with it yet.", onComputer: false, level: 2, expect: "Small apps" },
   { id: "mcp", name: "Claude chat", cost: "Free", needs: "Any Claude account.", about: `You add ${NAME} to Claude and ask in a normal chat. Good for small apps. It can't see the app, so you're the one who checks it.`, onComputer: false, level: 2, expect: "Small apps" },
   { id: "paste", name: "Copy and paste", cost: "Free", needs: "Any chatbot.", about: "You carry the code and any errors back and forth. The most work for you, and best kept to small apps.", onComputer: false, level: 1, expect: "Very small apps" },
@@ -43,6 +45,9 @@ export const PATHS: { id: PathId; name: string; cost: string; /** Under the pric
 
 /** Codex and Claude Code need a computer. An iPad says it's a Mac, but has a touch screen. */
 export const onPhone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Lineform's desktop app is only for Macs. */
+export const onMac = /Macintosh/.test(navigator.userAgent) && !onPhone;
 
 const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const LinkOut = ({ href, children, main = false }: { href: string; children: ReactNode; main?: boolean }) => (
@@ -60,7 +65,7 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   const newest = p.versions[0];
   const idea = wants(saved.idea, saved.existing ? "" : saved.looks);
   const message = path === "mcp" ? connectorMessage(idea, existing) : path === "codex" ? codexMessage(idea, existing) : path === "grok" ? cloudMessage(idea, existing) : computerMessage(idea, existing);
-  const tell = path === "mcp" ? "Claude" : path === "codex" ? "Codex" : path === "claude-code" ? "Claude" : path === "grok" ? "Grok" : "the chatbot";
+  const tell = path === "mcp" ? "Claude" : path === "codex" ? "Codex" : path === "claude-code" ? "Claude" : path === "grok" ? "Grok" : path === "mac" ? "your AI" : "the chatbot";
   /** Uses Lineform through its connector, so this page does the building. */
   const connector = path === "mcp" || path === "codex";
   const Tell = tell[0]!.toUpperCase() + tell.slice(1);
@@ -150,7 +155,7 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   const change: Step = {
     id: "change",
     title: "Ask for one change",
-    body: path === "paste" ? <PasteChange c={c} /> : <p>Something small, like a word or a bigger button. Or the look: say what it reminds you of, and what you'd rather it felt like. Ask {tell} in the same chat{connector ? ", with this page still open" : ""}.</p>,
+    body: path === "paste" ? <PasteChange c={c} /> : path === "mac" ? <p>Something small, like a word or a bigger button. Write it in the box in {NAME} for Mac and ask your AI again, or change the code. When the preview looks right, press <b>Push as new version</b>.</p> : <p>Something small, like a word or a bigger button. Or the look: say what it reminds you of, and what you'd rather it felt like. Ask {tell} in the same chat{connector ? ", with this page still open" : ""}.</p>,
     see: "A new version. The one you tried is still there, on the app's page.",
     auto: true,
     isDone: changed || by("change"),
@@ -292,6 +297,95 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
       live,
     ];
 
+  if (path === "mac")
+    return [
+      signIn,
+      {
+        id: "get",
+        once: true,
+        title: `Get ${NAME} for Mac`,
+        body: (
+          <div className="space-y-3">
+            <ol className="list-decimal space-y-1.5 pl-5">
+              <li>Open <b>Terminal</b>: press Command and Space, type Terminal, and press Return.</li>
+              <li>Paste this line there and press Return. {NAME} opens when it's done.</li>
+              <li>Sign in with the same account as here.</li>
+            </ol>
+            <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{macCommand}</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={macCommand} main>Copy the line</CopyButton>
+              <a href="/download/mac" target="_blank" rel="noreferrer" className={secondary}>What does it do?</a>
+            </div>
+          </div>
+        ),
+        see: `${NAME} in its own window, with your apps on the left.`,
+        isDone: saved.setUp.includes(path) || p.connected || by("get"),
+        note: { title: "Why Terminal", text: "Apple hasn't checked this app yet, so macOS would block an ordinary download. This is the only time you need Terminal." },
+        help: ["Already have it? Open it, and press Next.", "It needs macOS 13 or newer, and downloads about 120 MB.", "On Windows, use Codex or Claude Code instead: choose Use a different AI at the top."],
+      },
+      say,
+      {
+        id: "folder",
+        title: existing ? "Put the app in a folder" : "Make the app's folder",
+        body: existing ? (
+          <p>In {NAME} for Mac, choose <b>{existing.name}</b> on the left and press <b>Download to this Mac</b>. Pick where its folder goes.</p>
+        ) : (
+          <p>In {NAME} for Mac, press <b>+</b> next to Your apps. Give the app a name, press <b>Create</b>, and pick where its folder goes. Documents is a good place.</p>
+        ),
+        see: existing ? "The app's page, with its versions." : "The app's page, with a list of files. It starts as a small notes app that yours replaces.",
+        isDone: by("folder") || (!existing && !!app),
+        note: { title: "Your app's folder", text: "All of its code, and it's yours. What people type in the app isn't in there: that's in the app's database." },
+        help: ["Don't see your apps? Check the address at the bottom left. It has to be the account you use here."],
+      },
+      {
+        id: "write",
+        title: existing ? "Change it, and watch" : "Have it written, and watch",
+        body: (
+          <div className="space-y-4">
+            <Film name="mac" size={[1600, 1000]} label={`${NAME} for Mac: the app changes in the preview as its files are saved`} className="rounded-[12px] ring-1 ring-line" />
+            <div>
+              <h3 className="font-bold">With Claude Code or Codex</h3>
+              <ol className="mt-1 list-decimal space-y-1.5 pl-5">
+                <li>Paste what you want in the box at the top of the app's page.</li>
+                <li>Press <b>Ask Claude Code</b> or <b>Ask Codex</b>. It opens with your message and the folder. Press send.</li>
+                <li>Put the two windows side by side. The app changes as the files do.</li>
+              </ol>
+              <div className="mt-3"><CopyButton text={idea} main>Copy what I want</CopyButton></div>
+              <p className="mt-3 text-[14.5px] text-muted">Claude Code is in the <a href="https://claude.com/download" target="_blank" rel="noreferrer" className="font-semibold text-ink underline underline-offset-3">Claude app</a> and needs a paid plan. Codex is in the <a href="https://openai.com/codex/get-started" target="_blank" rel="noreferrer" className="font-semibold text-ink underline underline-offset-3">ChatGPT app</a> and is free to try.</p>
+            </div>
+            <div>
+              <h3 className="font-bold">In your own editor</h3>
+              <p className="mt-1">Press <b>Open in editor</b>, then <b>Live preview</b>. It's React, TypeScript and Tailwind, with nothing to install. Start with <code className="font-mono text-[0.9em]">src/App.tsx</code> for the screens and <code className="font-mono text-[0.9em]">src/data.ts</code> for the data. <code className="font-mono text-[0.9em]">CLAUDE.md</code> explains the rest.</p>
+            </div>
+          </div>
+        ),
+        see: "Your app in the preview, with test data.",
+        isDone: by("write") || ready.length > 0,
+        help: [
+          "No Ask button? It shows for the AI apps you have on this Mac. Get one, then open this app again.",
+          "If the preview shows an error, copy it to your AI.",
+          "Open in editor opens VS Code if you have its code command, and the folder if not. Any editor works.",
+        ],
+      },
+      {
+        ...draft,
+        title: "Save it as a version",
+        body: (
+          <div className="space-y-3">
+            <p>In {NAME} for Mac, press <b>Push as new version</b>. That sends the folder's files to {NAME}, as a draft only you can open.</p>
+            <Status progress={p} tell="Your AI" startedAt={saved.existing ? saved.startedAt : null} />
+          </div>
+        ),
+        see: "Version 1 above.",
+        note: { title: "Push", text: "Your folder and the app people use are separate. Nothing you do in the folder reaches anyone until you push it and make it live." },
+        help: ["If it won't build, it says what's wrong. Copy that to your AI, and push again when it's fixed."],
+        ask: undefined,
+      },
+      tryIt,
+      change,
+      live,
+    ];
+
   if (path === "grok")
     return [
       signIn,
@@ -347,22 +441,18 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
           <div className="space-y-3">
             {local && <Notice>This copy of the site only runs on your computer, so Claude can't reach it. This path works on the public site.</Notice>}
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>Press <b>Add {NAME} to Claude</b>. Claude opens with the name and address filled in.</li>
-              <li>Check that the address is the one below, and add it.</li>
-              <li>Press <b>Connect</b>, and allow Claude to work on your apps.</li>
+              <li>Press the button. It opens {NAME}'s page in Claude's directory.</li>
+              <li>Add it there, and connect it.</li>
+              <li>Sign in to {NAME} with the same account as here, and press <b>Allow</b>.</li>
             </ol>
-            <p className="rounded-[12px] bg-surface px-4 py-3 font-mono text-[13.5px] break-all ring-1 ring-line select-text">{location.origin}/mcp</p>
-            <div className="flex flex-wrap gap-2">
-              <LinkOut href={claudeConnectorLink} main>Add {NAME} to Claude</LinkOut>
-              <CopyButton text={`${location.origin}/mcp`}>Copy the address</CopyButton>
-            </div>
+            <LinkOut href={claudeListing} main>Open {NAME} in Claude</LinkOut>
           </div>
         ),
         see: `${NAME} in Claude's list, connected.`,
         auto: true,
         isDone: p.connected || (!saved.existing && !!app),
         note: { title: "Connectors", text: `They let a chat use another service. MCP is the name of the standard they follow. ${NAME} shows up in Claude Code too, if you use the same account there.` },
-        help: ["Nothing filled in? In Claude, open Customize, then Connectors, choose Add custom connector, and paste the address.", "The free plan has room for one custom connector. If yours is taken, remove it first or use copy and paste.", `Already added? Press Connect next to ${NAME} in that list.`],
+        help: [<>The page doesn't open? <a href={claudeConnectorLink} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-3">Add it by its address</a> instead: {location.origin}/mcp</>, `Already added? Press Connect next to ${NAME} in that list.`],
       },
       say,
       {
@@ -410,9 +500,11 @@ export function stepsFor(path: PathId, c: StepContext): Step[] {
   ];
 }
 
+const macCommand = `curl -fsSL ${location.origin}/mac.sh | bash`;
+
 export const add = (list: string[], id: string) => (list.includes(id) ? list : [...list, id]);
 
-function Idea({ saved, update, existing }: { saved: Saved; update: (p: Partial<Saved>) => void; existing: boolean }) {
+export function Idea({ saved, update, existing }: { saved: Saved; update: (p: Partial<Saved>) => void; existing: boolean }) {
   return (
     <div className="space-y-3">
       <textarea value={saved.idea} onChange={(e) => update({ idea: e.target.value })} rows={5} aria-label="What you want" placeholder={existing ? "Make the list show the newest first, and…" : "An app where…"} className={inputClass} />
@@ -424,7 +516,7 @@ function Idea({ saved, update, existing }: { saved: Saved; update: (p: Partial<S
           ))}
         </div>
       )}
-      {!existing && (
+      {!existing && (saved.idea.trim() || saved.looks) && (
         <label className="block space-y-1.5 pt-1">
           <span className="font-semibold">How should it look?</span> <span className="text-muted">Optional, but it makes the most difference. AIs give everyone the same look unless you say.</span>
           <textarea value={saved.looks} onChange={(e) => update({ looks: e.target.value })} rows={2} placeholder="Like a list on the fridge: big handwriting, bright paper, nothing extra. I'll use it one-handed." className={inputClass} />

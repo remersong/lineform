@@ -6,8 +6,8 @@ import { buildDeployment } from "../build/client";
 import { useTicker } from "../build/ticker";
 import { navigate, useSearch } from "../router";
 
-export type PathId = "codex" | "claude-code" | "grok" | "mcp" | "paste";
-export const isPath = (ai?: string): ai is PathId => ai === "codex" || ai === "claude-code" || ai === "grok" || ai === "mcp" || ai === "paste";
+export type PathId = "codex" | "claude-code" | "grok" | "mcp" | "paste" | "mac";
+export const isPath = (ai?: string): ai is PathId => ai === "codex" || ai === "claude-code" || ai === "grok" || ai === "mcp" || ai === "paste" || ai === "mac";
 export type Saved = {
   path: PathId | null;
   idea: string;
@@ -39,7 +39,7 @@ function asked(s: Saved, search: string, ai: PathId | null): Saved {
   const q = new URLSearchParams(search);
   if (q.has("new") && (s.finished || s.existing)) s = another(s);
   const app = q.get("app");
-  if (app && (app !== s.appId || !s.existing)) s = { ...another(s), appId: app, existing: true };
+  if (app && (app !== s.appId || !s.existing || s.finished)) s = { ...another(s), appId: app, existing: true };
   if (ai && ai !== s.path) s = { ...s, path: ai };
   return s;
 }
@@ -52,8 +52,15 @@ export function useSaved(ai: PathId | null) {
     try {
       s = { ...s, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>) };
     } catch {}
-    return asked(s, search, ai);
+    s = asked(s, search, ai);
+    // A link sent from a phone to a computer brings the idea along (Begin.tsx).
+    const idea = new URLSearchParams(location.hash.slice(1)).get("idea")?.trim();
+    if (idea) s = { ...(s.finished ? another(s) : s), path: ai ?? s.path, idea: idea.slice(0, 5000), done: s.finished ? ["idea"] : [...new Set([...s.done, "idea"])] };
+    return s;
   });
+  useEffect(() => {
+    if (location.hash.startsWith("#idea=")) history.replaceState(null, "", location.pathname + location.search);
+  }, []);
   // Also when it changes with this page already open.
   useEffect(() => {
     if (!search) return;
@@ -96,7 +103,16 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
       const recent = (t: (typeof tokens)[number]) => t.createdAt >= saved.startedAt || (t.lastUsedAt ?? "") >= saved.startedAt;
       // A connector's sign-in is named after the AI. Codex's lasts from one app to the next; its helper's has to be a recent one.
       const codex = (t: (typeof tokens)[number]) => t.kind === "mcp" && /codex|chatgpt|openai/i.test(t.label ?? "");
-      setConnected(tokens.some((t) => (saved.path === "mcp" ? t.kind === "mcp" && !codex(t) : (saved.path === "codex" && codex(t)) || ((t.kind === "cli" || saved.path === "grok") && recent(t)))));
+// The Mac app signs in the same way as the helper, and is always recent if it's open: it mustn't pass for the helper.
+      const desktop = (t: (typeof tokens)[number]) => t.kind === "cli" && /desktop/i.test(t.label ?? "");
+      setConnected(
+        tokens.some((t) => {
+          if (saved.path === "mac") return desktop(t);
+          if (saved.path === "mcp") return t.kind === "mcp" && !codex(t);
+          if (saved.path === "codex" && codex(t)) return true;
+          return (t.kind === "cli" || saved.path === "grok") && !desktop(t) && recent(t);
+        }),
+      );
 
       if (!saved.before && !saved.existing) return update({ before: owned.map((a) => a.id) });
       const mine = [...owned, ...shared].filter((a) => a.role !== "member");
@@ -123,6 +139,6 @@ export function useProgress(account: Account | null, saved: Saved, update: (p: P
   }, [account, saved.path, saved.startedAt, saved.before, saved.appId, saved.existing, update]);
 
   useEffect(() => void refresh(), [refresh]);
-  useTicker(() => void refresh(), 4000, saved.path === "mcp" || saved.path === "codex" || saved.path === "grok");
+  useTicker(() => void refresh(), 4000, saved.path === "mcp" || saved.path === "codex" || saved.path === "grok" || saved.path === "mac");
   return { connected, app, versions, building, refresh: () => void refresh() };
 }

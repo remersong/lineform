@@ -22,6 +22,8 @@ export type AppStatus = Status & { appId: string; apiUrl: string; dir: string };
 /** A newer version is downloaded and opens after a restart, or (`reinstall`) has to be installed from the website. */
 export type UpdateReady = { reinstall: boolean };
 
+export type AiApp = "claude" | "codex";
+
 export interface DesktopApi {
   /** Where this copy signs in, whether it's the installed app, and an update that's waiting. */
   start(): Promise<Result<{ server: string; installed: boolean; update: UpdateReady | null }>>;
@@ -60,6 +62,10 @@ export interface DesktopApi {
   /** The card's data from test data, read with a dev-session token (ADR-029). */
   cardData(appId: string, token: string, date: string): Promise<Result<Record<string, unknown>>>;
   openInEditor(appId: string): Promise<Result<null>>;
+  /** Which AI apps that can work in a folder are on this Mac. */
+  aiApps(): Promise<Result<AiApp[]>>;
+  /** Open the app's folder in one of them, with what the person wants already written. They still send it. */
+  askAi(appId: string, ai: AiApp, wish: string): Promise<Result<null>>;
   reveal(appId: string): Promise<Result<null>>;
   openUrl(url: string): Promise<Result<null>>;
 }

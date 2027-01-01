@@ -29,6 +29,8 @@ const methods: (keyof DesktopApi)[] = [
   "devToken",
   "cardData",
   "openInEditor",
+  "aiApps",
+  "askAi",
   "reveal",
   "openUrl",
 ];

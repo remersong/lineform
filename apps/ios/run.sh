@@ -35,7 +35,7 @@ ARGS=(-LineformAPI "${API:-http://localhost:8787}")
 [ -n "${QUIET_NOTIFICATIONS:-}" ] && ARGS+=(-LineformProvisionalNotifications YES)  # notification permission without a prompt
 [ -n "${LOG_SAFE_AREA:-}" ] && ARGS+=(-LineformLogSafeArea YES)  # log the bottom safe area the page sees
 [ -n "${PRESS_TAKEN:-}" ] && ARGS+=(-LineformTestReminderDone YES)  # press a reminder's Taken action
-[ -n "${SCREEN:-}" ] && ARGS+=(-LineformScreen "$SCREEN")  # show a library screen: unwrap:<slug>, icon:<slug> or bottom
+[ -n "${SCREEN:-}" ] && ARGS+=(-LineformScreen "$SCREEN")  # show a library screen: unwrap:<slug>, icon:<slug>, make or bottom
 [ -n "${HOME_AFTER:-}" ] && ARGS+=(-LineformAutoHome YES)  # then go back to the library
 [ -n "${REOPEN:-}" ] && ARGS+=(-LineformAutoReopenAfter "$REOPEN")  # …and reopen the app after this many seconds
 xcrun simctl launch --terminate-running-process --console-pty "$UDID" "$BUNDLE_ID" "${ARGS[@]}" > "$SHOTS/console.log" 2>&1 &

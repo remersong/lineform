@@ -106,6 +106,7 @@ struct LibraryView: View {
     /// Unwrapped, and opened once the wrapping is off the screen.
     @State private var unwrapped: AppSummary?
     @State private var showAccount = false
+    @State private var showMake = false
     /// The tile being held, with the hub's menu open beside it.
     @State private var held: Held?
     @State private var settingsFor: AppSummary?
@@ -237,6 +238,7 @@ struct LibraryView: View {
             }
         }
         .fullScreenCover(isPresented: $showAccount) { AccountView() }
+        .fullScreenCover(isPresented: $showMake) { MakeAppView() }
         .fullScreenCover(item: $settingsFor) { app in
             AppSettingsView(app: app) {
                 settingsFor = nil
@@ -351,8 +353,9 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 LogoDrawing().frame(width: 72, height: 72).padding(.bottom, 10)
                 Text("No apps yet").font(.hub(.title3).bold())
-                Text("Make one with the desktop app, the web editor, or `lineform create`. Apps people share with you show up here too.")
+                Text("You can make your own, without writing code. Apps people share with you show up here too.")
                     .font(.hub(.subheadline)).foregroundStyle(.secondary)
+                Button("How to make an app") { showMake = true }.buttonStyle(BrandButton()).padding(.top, 10)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -365,6 +368,7 @@ struct LibraryView: View {
             Text("From others").font(.hub(.subheadline).weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 12)
             grid(shared)
         }
+        if !all.isEmpty { MakeAppRow { showMake = true } }
     }
 
     private func grid(_ list: [AppSummary]) -> some View {
@@ -482,6 +486,7 @@ struct LibraryView: View {
             if parts[0] == "unwrap", let app { unwrapping = app }
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
+            if parts[0] == "make" { showMake = true }
             if parts[0] == "settings", let app { settingsFor = app }
             if parts[0] == "account" { showAccount = true }
             if parts[0] == "pages" { pagesOpen = true }

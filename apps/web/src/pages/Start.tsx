@@ -1,5 +1,5 @@
-// The walkthrough (ADR-040): from no app to a live one, with the AI someone has. /start compares the AIs, always, and each
-// one's steps are at /start/<ai>. Works before signing in, and New app opens it too.
+// The walkthrough (ADR-040): from no app to a live one, with the AI someone has. /start asks what they want and which AI they have, and
+// suggests one way (start/Begin.tsx). Each AI's steps are at /start/<ai>, and /start/compare has them all side by side. Works before signing in, and New app opens it too.
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
@@ -8,15 +8,17 @@ import { NAME } from "../brand";
 import { AppIcon } from "../components";
 import { Link, navigate } from "../router";
 import { CopyButton, primary, secondary } from "../start/parts";
+import { Begin } from "../start/Begin";
 import { HowToDecide } from "../start/HowToDecide";
 import { isPath, useProgress, useSaved, type Saved } from "../start/progress";
-import { add, CLAUDE_PRICE, onPhone, PATHS, stepsFor, type Step } from "../start/steps";
+import { add, CLAUDE_PRICE, onMac, onPhone, PATHS, stepsFor, type Step } from "../start/steps";
 
 export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the address; without one, the comparison. */ ai?: string; account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
   const { saved, update, reset } = useSaved(isPath(ai) ? ai : null);
   const chosen = isPath(ai) ? PATHS.find((p) => p.id === ai)! : null;
   const progress = useProgress(account, saved, update);
   const { app } = progress;
+  const comparing = ai === "compare";
   const steps = chosen ? stepsFor(chosen.id, { account, onSignedIn, saved, update, progress }) : [];
   // Something that ticks itself also ticks what came before it: an app that exists means the connecting worked.
   const reached = steps.reduce((last, s, i) => (s.auto && s.isDone && s.id !== "sign-in" ? i : last), -1);
@@ -39,6 +41,10 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
   useEffect(() => {
     if (finished && !saved.finished) update({ finished: true });
   }, [finished, saved.finished, update]);
+  // Back at the first question with an app that's done: this is another one. Before they type, so nothing they write is lost.
+  useEffect(() => {
+    if (!ai && saved.finished) reset();
+  }, [ai, saved.finished, reset]);
   const top = useRef<HTMLDivElement>(null);
   const wasFinished = useRef(finished);
   useEffect(() => {
@@ -67,30 +73,35 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
   );
   return (
     <div ref={top} className="mx-auto max-w-[720px] px-5 pt-9 pb-24 sm:px-8">
-      {chosen && (
+      {(chosen || comparing) && (
         <Link to="/start" className="mb-3 -ml-1 inline-flex items-center gap-0.5 text-[15px] font-semibold text-muted hover:text-ink">
-          <ChevronLeft className="size-4" /> All the AIs
+          <ChevronLeft className="size-4" /> {comparing ? "Back" : "Use a different AI"}
         </Link>
       )}
-      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
-        {saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"}{chosen && ` with ${chosen.id === "paste" ? "any chatbot" : chosen.name}`}
-      </h1>
-      {!chosen ? (
+      {(chosen || comparing) && (
+        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
+          {comparing ? "Compare the AIs" : `${saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"} with ${chosen!.id === "paste" ? "any chatbot" : chosen!.name}`}
+        </h1>
+      )}
+      {comparing ? (
         <>
-          <p className="mt-2 max-w-[560px] text-[16px] text-muted">An AI writes it. {NAME} runs it: the database, sign-in, sharing, and a place on your phone. Which AI do you want to use?</p>
-          <p className="mt-3 max-w-[560px] text-[16px]"><b>You only need the AI to make or change your app.</b> If you stop paying for one, your app keeps running, and {NAME} is free.</p>
-          <Unfinished saved={saved} name={app?.name} onReset={reset} />
+          <p className="mt-2 max-w-[560px] text-[16px]"><b>You only need the AI to make or change your app.</b> If you stop paying for one, your app keeps running, and {NAME} is free.</p>
           <Choose saved={saved} />
+        </>
+      ) : !chosen ? (
+        <>
+          <Unfinished saved={saved} name={app?.name} onReset={reset} />
+          <Begin saved={saved} update={update} name={app?.name} />
         </>
       ) : (
         <>
           {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}{chosen.costNote && `, ${chosen.costNote}`}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " If you cancel, your app keeps running."}</p>}
           {!finished && onPhone && chosen.onComputer && (
             <div className="mt-5 rounded-[14px] bg-surface px-4 py-3.5 text-[15px] leading-snug ring-1 ring-line">
-              <p><b>{chosen.name} needs a computer.</b> Open this page on one. The {chosen.id === "codex" ? "ChatGPT" : "Claude"} app on a phone can't do these steps.</p>
+              <p><b>{chosen.name} needs a {chosen.id === "mac" ? "Mac" : "computer"}.</b> Open this page on one.{chosen.id !== "mac" && ` The ${chosen.id === "codex" ? "ChatGPT" : "Claude"} app on a phone can't do these steps.`}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link to={`/start/paste${saved.existing && saved.appId ? `?app=${saved.appId}` : ""}`} className={primary}>Use any chatbot here instead</Link>
-                <Link to="/start" className={secondary}>See the others</Link>
+                <Link to="/start/compare" className={secondary}>See the others</Link>
               </div>
             </div>
           )}
@@ -114,7 +125,7 @@ export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the
       <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
         {chosen && !finished && (app || saved.idea) && <button onClick={() => (reset(), top.current?.scrollIntoView())} className="font-semibold text-muted hover:text-ink">Start a different app</button>}
         {onUpload && <button onClick={onUpload} className="font-semibold text-muted hover:text-ink">Upload an app's folder instead</button>}
-        <a href="/start.md" target="_blank" rel="noreferrer" className="font-semibold text-muted hover:text-ink">See what your AI reads</a>
+        {(chosen || comparing) && <a href="/start.md" target="_blank" rel="noreferrer" className="font-semibold text-muted hover:text-ink">See what your AI reads</a>}
       </div>
     </div>
   );
@@ -136,10 +147,12 @@ function Level({ level, label }: { level: number; label: string }) {
 
 /** The way back to an app they were partway through. */
 function Unfinished({ saved, name, onReset }: { saved: Saved; name?: string; onReset: () => void }) {
-  if (!saved.path || saved.finished || !(saved.idea.trim() || (name && !saved.existing))) return null;
+  // Only what they came back to: not something they've just started typing.
+  const [startedAt] = useState(saved.finished || !saved.path || !(saved.idea.trim() || saved.appId) ? null : saved.startedAt);
+  if (startedAt !== saved.startedAt || !(saved.idea.trim() || (name && !saved.existing))) return null;
   return (
-    <div className="mt-5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[14px] bg-surface px-4 py-3.5 ring-1 ring-line">
-      <p className="min-w-[200px] flex-1 text-[15px] leading-snug">You're partway through {saved.existing ? `changing ${name ?? "your app"}` : (name ?? "an app")} with {saved.path === "paste" ? "a chatbot" : PATHS.find((p) => p.id === saved.path)!.name}.</p>
+    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[14px] bg-surface px-4 py-3.5 ring-1 ring-line">
+      <p className="min-w-[200px] flex-1 text-[15px] leading-snug">You're partway through {saved.existing ? `changing ${name ?? "your app"}` : (name ?? "an app")} with {saved.path === "paste" ? "a chatbot" : PATHS.find((p) => p.id === saved.path)?.name}.</p>
       <Link to={`/start/${saved.path}`} className={primary}>Carry on</Link>
       <button onClick={onReset} className="text-[14px] font-semibold text-muted hover:text-ink">Start a different app</button>
     </div>
@@ -151,12 +164,12 @@ function Choose({ saved }: { saved: Saved }) {
   const [why, setWhy] = useState(false);
   const rows = (onComputer: boolean) => (
     <ul className="border-t border-line">
-      {PATHS.filter((p) => p.onComputer === onComputer).map((p) => (
+      {PATHS.filter((p) => p.onComputer === onComputer && (p.id !== "mac" || onMac || onPhone)).map((p) => (
         <li key={p.id} className="border-b border-line">
           <Link to={`/start/${p.id}${saved.finished ? "?new" : ""}`} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[156px_1fr_126px]">
             <span>
               <span className="block text-[18px] leading-snug font-bold">{p.name}</span>
-              <Level level={p.level} label={p.expect} />
+              {p.level ? <Level level={p.level} label={p.expect} /> : <span className="mt-1.5 block text-[13.5px] leading-tight text-muted">{p.expect}</span>}
             </span>
             <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}{p.costNote && <span className="block text-[13.5px] leading-tight font-normal text-muted">{p.costNote}</span>}</span>
             <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">

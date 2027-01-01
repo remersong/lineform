@@ -1,5 +1,7 @@
 # Lineform in Claude's directory
 
+**Published** on December 31, 2026: https://claude.ai/directory/lineform. `/start/mcp` and `/docs/ai` link there. Edits to the listing go through review.
+
 People browse Anthropic's directory inside Claude. We submit our MCP server (`cli-mcp.md`) as a **connector** first. The Claude Code plugin (`plugins/claude`) is a second
 submission. Both go through https://claude.ai/directory/manage, from a paid Claude account. Anthropic's rules: https://claude.com/docs/connectors/building/submission and
 https://claude.com/docs/connectors/building/review-criteria

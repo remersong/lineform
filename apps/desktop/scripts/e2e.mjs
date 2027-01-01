@@ -76,6 +76,23 @@ try {
   await win.getByText(/Saved version 2.*as a draft/).waitFor({ timeout: 60_000 });
   step("edit on disk noticed (sidebar too) and pushed as version 2");
 
+  // Handing the folder to an AI: it opens there with the request written, the guide is in the folder, and the preview opens here.
+  rmSync(path.join(dir, "CLAUDE.md"), { force: true });
+  await win.getByLabel("What do you want to change?").fill("Bigger buttons & a + sign");
+  for (const [name, start, folder, text] of [["Ask Claude Code", "claude://code/new?", "folder", "q"], ["Ask Codex", "codex://new?", "path", "prompt"]]) {
+    rmSync(`${pickFile}.opened`, { force: true });
+    await win.getByRole("button", { name }).click();
+    for (let i = 0; i < 50 && !existsSync(`${pickFile}.opened`); i++) await new Promise((r) => setTimeout(r, 100));
+    const url = new URL(read(`${pickFile}.opened`));
+    if (!url.href.startsWith(start) || url.searchParams.get(folder) !== dir || !url.searchParams.get(text).endsWith("Bigger buttons & a + sign")) throw new Error(`wrong link for ${name}: ${url.href}`);
+  }
+  if (!existsSync(path.join(dir, "CLAUDE.md"))) throw new Error("the guide wasn't added to the folder");
+  await win.getByRole("button", { name: "Live preview", pressed: true }).waitFor();
+  await shot("0-ask-an-ai");
+  await win.getByRole("button", { name: "Live preview" }).click();
+  if (await win.getByText(/change(s)? to push/).count()) throw new Error("the guide counted as a change to the app");
+  step("asking an AI opens the folder there, with the request written");
+
   // Someone else saves version 3; with no local changes, getting it is a plain replace.
   const { appId } = JSON.parse(read(path.join(dir, ".lineform/project.json")));
   const v2 = (await api("GET", `/v1/apps/${appId}/deployments`))[0];

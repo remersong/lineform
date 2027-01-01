@@ -1,5 +1,6 @@
 // Docs: Lineform from inside an AI (the connector, /mcp). Claude's directory links here, so it has to work as the connector's only instructions.
 // The tools are in apps/api/src/mcp.ts: when what they do changes, change this too.
+import { claudeListing } from "../start/messages";
 import { NAME } from "../brand";
 import { A, C, H, List, P, Table } from "./parts";
 
@@ -9,13 +10,13 @@ export function Ai({ origin }: { origin: string }) {
       <P>Connect {NAME} to Claude, ChatGPT or another AI, and you can make and change apps by asking for them in a chat. The AI writes the app. {NAME} builds it, stores its data and puts it on phones.</P>
 
       <H>What you need</H>
-      <List items={[<>A {NAME} account, which is free. You can make one while connecting.</>, <>An AI that can use connectors, also called MCP servers. Claude's free plan has room for one you add yourself.</>, <>A browser. Your apps build in it, so you open a link while the AI works.</>]} />
+      <List items={[<>A {NAME} account, which is free. You can make one while connecting.</>, <>An AI that can use connectors, also called MCP servers.</>, <>A browser. Your apps build in it, so you open a link while the AI works.</>]} />
 
       <H>Connect it to Claude</H>
       <List
         items={[
-          <>In Claude, open <b>Customize</b>, then <b>Connectors</b>, and find {NAME}. If it isn't in the list, choose <b>Add custom connector</b>, name it {NAME} and give it this address: <C>{`${origin}/mcp`}</C></>,
-          <>Press <b>Connect</b>. A {NAME} page opens. Sign in, check what Claude will be able to do, and press <b>Allow</b>.</>,
+          <>Open <a href={claudeListing} target="_blank" rel="noreferrer" className="font-semibold text-brand hover:underline">{NAME} in Claude's directory</a> and add it. If that page doesn't open, go to <b>Customize</b>, then <b>Connectors</b>, choose <b>Add custom connector</b>, name it {NAME} and give it this address: <C>{`${origin}/mcp`}</C></>,
+          <>Connect it. A {NAME} page opens. Sign in, check what Claude will be able to do, and press <b>Allow</b>.</>,
           <>Start a chat and ask for something.</>,
         ]}
       />
