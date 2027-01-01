@@ -36,7 +36,7 @@ export const isMine = (doc: Doc<unknown>) => doc.ownerId === lineform.user.id;
 
 /** Totals across everyone, from the app's server (server/index.ts). Refreshes when `version` changes. */
 export function useStats(version: unknown) {
-  const [stats, setStats] = useState<{ notes: number; board: number } | null>(null);
+  const [stats, setStats] = useState<{ board: number } | null>(null);
   useEffect(() => {
     lineform.server.fetch("/stats").then((r) => (r.ok ? r.json() : null)).then(setStats, () => setStats(null));
   }, [version]);

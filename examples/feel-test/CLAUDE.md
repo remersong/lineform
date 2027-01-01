@@ -20,7 +20,7 @@ node lineform.mjs preview                # http://localhost:4321: the app with t
 node lineform.mjs save "Add reminders"   # save a draft. Prints a link to try it
 node lineform.mjs live                   # make the newest draft live
 ```
-There's no package.json, and nothing to install: don't run npm. Types for the SDK, the kit, React and the app's npm packages, and every icon's name, are
+There's nothing to install: don't run `npm install` or add a dependency to a package.json. Types for the SDK, the kit, React and the app's npm packages, and every icon's name, are
 in `.lineform/types`.
 
 The folder is the person's own copy of the app. They can move it anywhere, and the commands still work from there.

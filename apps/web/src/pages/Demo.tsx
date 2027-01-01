@@ -161,13 +161,13 @@ function Start() {
     <section className={`${wrap} grid items-center gap-x-16 gap-y-10 pt-24 pb-24 lg:grid-cols-[4fr_7fr] lg:pt-44 lg:pb-36`}>
       <div>
         <h2 className={title}>Make your first one</h2>
-        <p className={text}>Say what you want and which AI you have, and follow the steps until your app is running. {NAME} costs $0.</p>
+        <p className={text}>Say what you want, and an AI makes it. This is Codex making a packing list, with the waiting sped up. {NAME} costs $0.</p>
         <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
           <a href="/start" className={button}>Get an app running</a>
           <a href="/landing" className={link}>What {NAME} does</a>
         </div>
       </div>
-      <Film name="web-start" size={WIDE} label="Saying what to make, picking an AI, and the steps for it" className={windowFrame} />
+      <Film name="codex-packing" size={[1280, 820]} label="Asking Codex for a packing list app, and the app opening" className={windowFrame} />
     </section>
   );
 }

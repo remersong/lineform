@@ -66,4 +66,16 @@ run apps
 run open "Turns: ours" --in "$dir/Again"
 cd "$dir/Again/Turns ours"
 [ -f src/App.tsx ] && [ -f AGENTS.md ] || fail "open"
+# A folder downloaded from /start: it builds as it is, and gets its app the first time it has to have one.
+mkdir "$dir/my-app" && cd "$dir/my-app"
+curl -sf "$base/v1/template" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const fs=require('fs'),p=require('path');for(const[f,t]of Object.entries(JSON.parse(s).files)){fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,t)}})" || fail "the template, signed out"
+cp "$dir/lineform.mjs" .
+LINEFORM_HOME="$other" run check || fail "check in a downloaded folder"
+[ ! -e .lineform ] || fail "checking shouldn't make an app"
+run apps | grep -q "My App" && fail "nothing should be made yet"
+run save "From a folder" > out.txt || { cat out.txt; fail "save from a downloaded folder"; }
+grep -q 'This folder is now the app "My App"' out.txt && grep -q "Saved version 1" out.txt || { cat out.txt; fail "it should say what it made"; }
+[ -f .lineform/types/node_modules/@lineform/sdk/index.d.ts ] || fail "types for the editor"
+run save "Again" | grep -q "Nothing changed" || fail "the folder should stay linked"
+[ "$(run apps | grep -c "My App")" = 1 ] || fail "one app, not two"
 echo PASS

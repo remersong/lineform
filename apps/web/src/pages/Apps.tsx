@@ -6,7 +6,8 @@ import type { App } from "../api";
 import { CardGrid } from "../cards";
 import { Notice, Spinner } from "../components";
 import { Invitations } from "../invitations";
-import { useAllApps, useWorkspace, Workspace } from "../shell";
+import { isUntouched, useAllApps, useWorkspace, Workspace } from "../shell";
+import { Link } from "../router";
 import { openedLabel } from "./Home";
 import { NeedsRating } from "./WhatsInIt";
 
@@ -18,6 +19,7 @@ export function Apps() {
   const shown = all
     .filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => (byName ? a.name.localeCompare(b.name) : 0));
+  const untouched = apps?.owned.filter(isUntouched) ?? [];
   const sections: [string, App[]][] = [
     ["Yours", shown.filter((a) => a.role === "owner")],
     ["Shared with you", shown.filter((a) => a.role !== "owner")],
@@ -50,6 +52,16 @@ export function Apps() {
               <CardGrid apps={list} min={210} maxCols={6} meta={openedLabel} />
             </section>
           ) : null,
+        )}
+        {untouched.length > 0 && !query.trim() && (
+          <details className="mt-9 text-[14.5px]">
+            <summary className="cursor-pointer font-semibold text-muted hover:text-ink">Started, with nothing in {untouched.length === 1 ? "it" : "them"} yet ({untouched.length})</summary>
+            <ul className="mt-2 max-w-[520px]">
+              {untouched.map((a) => (
+                <li key={a.id}><Link to={`/apps/${a.id}/manage`} className="block rounded-[9px] px-2 py-1.5 font-medium hover:bg-surface">{a.name}</Link></li>
+              ))}
+            </ul>
+          </details>
         )}
         {apps && all.length > 0 && shown.length === 0 && <p className="mt-8 text-sm text-muted">No app called "{query.trim()}".</p>}
       </div>

@@ -27,15 +27,20 @@ import { Link, match, navigate } from "./router";
 const CodeEditor = lazy(() => import("./pages/CodeEditor"));
 const LivePage = lazy(() => import("./pages/LivePage"));
 
+/** /start/<ai> is /start with that AI open. Only copy and paste is a page of its own. */
+const pageKey = (path: string) => (path.startsWith("/start/") && path !== "/start/paste" ? "/start" : path);
+
 export default function Site({ path, account, setAccount, loadAccount }: { path: string; account: AccountType | null; setAccount: (a: AccountType | null) => void; loadAccount: () => void }) {
   const start = path === "/start" ? {} : match("/start/:ai", path);
   if (account === null && start)
     return (
-      <div className="h-full overflow-y-auto bg-canvas">
-        <div className="mx-auto max-w-[720px] px-5 pt-6 sm:px-8">
-          <Mark size={24} />
+      <div className="h-full overflow-x-hidden overflow-y-auto bg-canvas">
+        <div className="mx-auto flex h-[68px] max-w-[1200px] items-center gap-6 px-5 text-[15px] font-semibold sm:px-9">
+          <span className="mr-auto"><Mark size={26} /></span>
+          <Link to="/docs" className="hover:underline max-sm:hidden">Docs</Link>
+          <Link to="/signin" className="hover:underline">Sign in</Link>
         </div>
-        <Start key={path} ai={(start as { ai?: string }).ai} account={null} onSignedIn={loadAccount} />
+        <Start key={pageKey(path)} ai={(start as { ai?: string }).ai} account={null} onSignedIn={loadAccount} />
       </div>
     );
   if (account === null && (path === "/docs" || path.startsWith("/docs/")))
@@ -54,7 +59,7 @@ export default function Site({ path, account, setAccount, loadAccount }: { path:
   return (
     <WorkspaceProvider account={account} setAccount={setAccount}>
       {/* Keyed by path: a page that crashed recovers as soon as you go somewhere else. */}
-      <PageBoundary key={path}>
+      <PageBoundary key={pageKey(path)}>
         <Routes path={path} account={account} onSignedOut={() => {
           setAccount(null);
           navigate("/", { replace: true });

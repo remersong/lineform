@@ -1,290 +1,264 @@
-// The walkthrough (ADR-040): from no app to a live one, with the AI someone has. /start asks what they want and which AI they have, and
-// suggests one way (start/Begin.tsx). Each AI's steps are at /start/<ai>, and /start/compare has them all side by side. Works before signing in, and New app opens it too.
-import { ChevronDown, ChevronLeft } from "lucide-react";
+// How making an app works, and how to start, as one page to read (ADR-060). Nothing here is asked or needed first, and nothing is made by looking. The order says what
+// we'd suggest: the base every app stands on, changing it by hand, with the Mac app, with an AI, what the AI does, then which AI. /start/paste is its own page.
+import { Download, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { renderSVG } from "uqr";
-import type { Account } from "../api";
+import { api, type Account, type App } from "../api";
 import { NAME } from "../brand";
-import { AppIcon } from "../components";
-import { Link, navigate } from "../router";
-import { CopyButton, primary, secondary } from "../start/parts";
-import { Begin } from "../start/Begin";
-import { HowToDecide } from "../start/HowToDecide";
-import { isPath, useProgress, useSaved, type Saved } from "../start/progress";
-import { add, CLAUDE_PRICE, onMac, onPhone, PATHS, stepsFor, type Step } from "../start/steps";
+import { downloadTemplate } from "../code-transfer";
+import { Notice } from "../components";
+import { navigate, useSearch } from "../router";
+import { Ais, isAi } from "../start/ais";
+import { Arrival, useArrivals } from "../start/Arrivals";
+import { onPhone } from "../start/device";
+import { projectMessage } from "../start/messages";
+import { Paste } from "../start/Paste";
+import { CopyButton, primary, secondary, under } from "../start/parts";
+import "../start/start.css";
+import { Starter, type Use } from "../start/Starter";
+import { Talk } from "../start/talk";
+import { InTheFolder, TheMacApp, Way } from "../start/ways";
+import { still } from "./film";
+import { SignIn } from "./Login";
 
-export function Start({ ai, account, onSignedIn, onUpload }: { /** The AI in the address; without one, the comparison. */ ai?: string; account: Account | null; onSignedIn: () => void; onUpload?: () => void }) {
-  const { saved, update, reset } = useSaved(isPath(ai) ? ai : null);
-  const chosen = isPath(ai) ? PATHS.find((p) => p.id === ai)! : null;
-  const progress = useProgress(account, saved, update);
-  const { app } = progress;
-  const comparing = ai === "compare";
-  const steps = chosen ? stepsFor(chosen.id, { account, onSignedIn, saved, update, progress }) : [];
-  // Something that ticks itself also ticks what came before it: an app that exists means the connecting worked.
-  const reached = steps.reduce((last, s, i) => (s.auto && s.isDone && s.id !== "sign-in" ? i : last), -1);
-  const isDone = (s: Step, i: number) => s.isDone || (i < reached && s.id !== "sign-in" && s.id !== "try" && s.id !== "change");
-  const current = steps.findIndex((s, i) => !isDone(s, i));
-  const [open, setOpen] = useState<string | null>(null);
-  const currentId = steps[current]?.id;
-  useEffect(() => setOpen(null), [currentId, saved.path]); // moving on closes a step opened by hand
+type StartProps = { /** The last part of the address: an AI to open, "mac", or "paste". */ ai?: string; account: Account | null; onSignedIn: () => void; /** Opens the upload window. Only when signed in. */ onUpload?: () => void };
 
-  // Setting up is once; the rest is for every app, so its numbers start again at 1.
-  const once = steps.filter((s) => s.once);
-  const each = steps.filter((s) => !s.once);
-  const setUp = once.length > 0 && steps.every((s, i) => !s.once || isDone(s, i));
-  const [showSetup, setShowSetup] = useState(false);
+/** /start?app=<id> is about changing that app, so the messages name it. */
+function useAsked(account: Account | null) {
+  const id = new URLSearchParams(useSearch()).get("app");
+  const [app, setApp] = useState<App | null>(null);
   useEffect(() => {
-    if (setUp && saved.path && saved.path !== "paste" && saved.path !== "grok" && !saved.setUp.includes(saved.path)) update({ setUp: [...saved.setUp, saved.path] });
-  }, [setUp, saved.path, saved.setUp, update]);
+    setApp(null);
+    if (id && account) api.app(id).then(setApp, () => {});
+  }, [id, account?.id]);
+  return app && app.id === id ? app : null;
+}
 
-  const finished = steps.length > 0 && (current === -1 || steps.at(-1)!.isDone);
+/** People who sign in on the way to connecting an AI do it in another tab. Notice when they come back. */
+function useSignedInElsewhere(account: Account | null, onSignedIn: () => void) {
   useEffect(() => {
-    if (finished && !saved.finished) update({ finished: true });
-  }, [finished, saved.finished, update]);
-  // Back at the first question with an app that's done: this is another one. Before they type, so nothing they write is lost.
+    if (account) return;
+    const back = () => document.visibilityState === "visible" && void api.me().then(onSignedIn, () => {});
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [account, onSignedIn]);
+}
+
+const h2 = "max-w-[20ch] text-[clamp(31px,4.3cqi,46px)] leading-[1.06] font-bold tracking-[-0.038em] text-balance";
+const lead = "text-[18px] leading-[1.5] text-pretty @4xl:text-[20px]";
+
+const Jump = ({ to, className, children }: { to: string; className: string; children: ReactNode }) => (
+  <a href={`#${to}`} className={className} onClick={(e) => (e.preventDefault(), document.getElementById(to)?.scrollIntoView({ behavior: still() ? "auto" : "smooth" }))}>{children}</a>
+);
+
+export function Start(props: StartProps) {
+  const app = useAsked(props.account);
+  useSignedInElsewhere(props.account, props.onSignedIn);
+  if (props.ai === "paste") return <Paste account={props.account} app={app} onSignedIn={props.onSignedIn} />;
+  return <Page {...props} app={app} />;
+}
+
+function Page({ ai, account, onSignedIn, onUpload, app }: StartProps & { app: App | null }) {
+  const search = useSearch();
+  const { connected, app: arrived } = useArrivals(!!account);
+  const [error, setError] = useState<string | null>(null);
+  const uploading = new URLSearchParams(search).has("upload");
   useEffect(() => {
-    if (!ai && saved.finished) reset();
-  }, [ai, saved.finished, reset]);
-  const top = useRef<HTMLDivElement>(null);
-  const wasFinished = useRef(finished);
+    if (ai === "mac" || ai === "compare" || (app && !isAi(ai))) document.getElementById(ai === "mac" ? "mac" : "ais")?.scrollIntoView();
+  }, [app?.id]); // eslint-disable-line -- when the page opens, and once the app is known
+  // Upload was pressed before signing in, and now they have.
   useEffect(() => {
-    if (finished && !wasFinished.current) top.current?.scrollIntoView();
-    wasFinished.current = finished;
-  }, [finished]);
-  const list = (some: Step[]) => (
-    <ol className="mt-2 border-t border-line">
-      {some.map((s, n) => {
-        const i = steps.indexOf(s);
-        return (
-          <StepRow
-            key={s.id}
-            n={n + 1}
-            step={s}
-            done={isDone(s, i)}
-            current={i === current}
-            open={open === s.id || (open === null && i === current)}
-            onToggle={() => setOpen(open === s.id ? null : s.id)}
-            onDone={() => update({ done: add(saved.done, s.id) })}
-            blocked={s.id === "idea" && !saved.idea.trim()}
-          />
-        );
-      })}
-    </ol>
+    if (uploading && onUpload) (navigate("/start", { replace: true }), onUpload());
+  }, [uploading, onUpload]);
+
+  const folder = (main = false) => (
+    <button onClick={() => (setError(null), downloadTemplate().catch((e: Error) => setError(e.message)))} className={main ? primary : secondary}><Download aria-hidden className="size-4" /> Download the folder</button>
   );
   return (
-    <div ref={top} className="mx-auto max-w-[720px] px-5 pt-9 pb-24 sm:px-8">
-      {(chosen || comparing) && (
-        <Link to="/start" className="mb-3 -ml-1 inline-flex items-center gap-0.5 text-[15px] font-semibold text-muted hover:text-ink">
-          <ChevronLeft className="size-4" /> {comparing ? "Back" : "Use a different AI"}
-        </Link>
-      )}
-      {(chosen || comparing) && (
-        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
-          {comparing ? "Compare the AIs" : `${saved.existing ? `Change ${app?.name ?? "your app"}` : "Make an app"} with ${chosen!.id === "paste" ? "any chatbot" : chosen!.name}`}
-        </h1>
-      )}
-      {comparing ? (
-        <>
-          <p className="mt-2 max-w-[560px] text-[16px]"><b>You only need the AI to make or change your app.</b> If you stop paying for one, your app keeps running, and {NAME} is free.</p>
-          <Choose saved={saved} />
-        </>
-      ) : !chosen ? (
-        <>
-          <Unfinished saved={saved} name={app?.name} onReset={reset} />
-          <Begin saved={saved} update={update} name={app?.name} />
-        </>
-      ) : (
-        <>
-          {!finished && <p className="mt-2 border-b border-line pb-5 text-[15.5px] leading-relaxed text-muted">{chosen.about.replace("Start here. ", "")} <span className="font-semibold text-ink">{chosen.cost}{chosen.costNote && `, ${chosen.costNote}`}.</span>{chosen.tip && !setUp && ` ${chosen.tip}`}{chosen.level === 4 && " If you cancel, your app keeps running."}</p>}
-          {!finished && onPhone && chosen.onComputer && (
-            <div className="mt-5 rounded-[14px] bg-surface px-4 py-3.5 text-[15px] leading-snug ring-1 ring-line">
-              <p><b>{chosen.name} needs a {chosen.id === "mac" ? "Mac" : "computer"}.</b> Open this page on one.{chosen.id !== "mac" && ` The ${chosen.id === "codex" ? "ChatGPT" : "Claude"} app on a phone can't do these steps.`}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link to={`/start/paste${saved.existing && saved.appId ? `?app=${saved.appId}` : ""}`} className={primary}>Use any chatbot here instead</Link>
-                <Link to="/start/compare" className={secondary}>See the others</Link>
-              </div>
+    <div className="@container/start mx-auto max-w-[1200px] px-5 pb-24 text-[17px] leading-[1.5] sm:px-9">
+      <div className="@container">
+        <header className="pt-7 @4xl:pt-11">
+          <h1 className="text-[clamp(39px,6.1cqi,68px)] leading-[1] font-bold tracking-[-0.046em] text-balance">Half of your app is already built</h1>
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-x-10 gap-y-5 @4xl:mt-5">
+            <p className={`${lead} max-w-[58ch]`}>Every app here starts as the small one on the left, and it already works. You, or an AI, change what's on top until it's yours.</p>
+            <div className="flex flex-wrap gap-2.5">
+              <Jump to="ais" className={primary}>Make one with an AI</Jump>
+              <Jump to="hand" className={secondary}>Do it yourself</Jump>
             </div>
-          )}
-          {finished && app && <Finished app={app} onAgain={() => (reset(), top.current?.scrollIntoView())} onStepUp={chosen.id === "claude-code" ? undefined : () => navigate(`/start/claude-code?app=${app.id}`)} />}
-          {!finished && (
-            <>
-              {!setUp && <h2 className="mt-7 text-[18px] font-bold">Set up, just this once</h2>}
-              {setUp && chosen.id !== "paste" && chosen.id !== "grok" && (
-                <button onClick={() => setShowSetup(!showSetup)} aria-expanded={showSetup} className="mt-6 text-[15px] text-muted hover:text-ink">
-                  {chosen.name} is set up. <span className="font-semibold">{showSetup ? "Hide those steps" : "Show those steps"}</span>
-                </button>
-              )}
-              {(!setUp || showSetup) && list(once)}
-              <h2 className="mt-8 text-[18px] font-bold">{saved.existing ? "Make the change" : app ? `Your app: ${app.name}` : "Make your app"}</h2>
-              {list(each)}
-            </>
-          )}
-        </>
-      )}
-
-      <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
-        {chosen && !finished && (app || saved.idea) && <button onClick={() => (reset(), top.current?.scrollIntoView())} className="font-semibold text-muted hover:text-ink">Start a different app</button>}
-        {onUpload && <button onClick={onUpload} className="font-semibold text-muted hover:text-ink">Upload an app's folder instead</button>}
-        {(chosen || comparing) && <a href="/start.md" target="_blank" rel="noreferrer" className="font-semibold text-muted hover:text-ink">See what your AI reads</a>}
-      </div>
-    </div>
-  );
-}
-
-/** Four steps, the way signal strength is drawn. */
-function Level({ level, label }: { level: number; label: string }) {
-  return (
-    <span className="mt-1.5 flex items-center gap-2">
-      <span className="flex items-end gap-[3px]" aria-hidden>
-        {[8, 12, 16, 20].map((h, i) => (
-          <span key={h} style={{ height: h }} className={`w-[8px] rounded-[2px] ${i < level ? "bg-brand dark:bg-blue-400" : "bg-ink/12"}`} />
-        ))}
-      </span>
-      <span className={`text-[13.5px] leading-tight ${level === 4 ? "font-bold text-brand dark:text-blue-400" : "text-muted"}`}>{label}</span>
-    </span>
-  );
-}
-
-/** The way back to an app they were partway through. */
-function Unfinished({ saved, name, onReset }: { saved: Saved; name?: string; onReset: () => void }) {
-  // Only what they came back to: not something they've just started typing.
-  const [startedAt] = useState(saved.finished || !saved.path || !(saved.idea.trim() || saved.appId) ? null : saved.startedAt);
-  if (startedAt !== saved.startedAt || !(saved.idea.trim() || (name && !saved.existing))) return null;
-  return (
-    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[14px] bg-surface px-4 py-3.5 ring-1 ring-line">
-      <p className="min-w-[200px] flex-1 text-[15px] leading-snug">You're partway through {saved.existing ? `changing ${name ?? "your app"}` : (name ?? "an app")} with {saved.path === "paste" ? "a chatbot" : PATHS.find((p) => p.id === saved.path)?.name}.</p>
-      <Link to={`/start/${saved.path}`} className={primary}>Carry on</Link>
-      <button onClick={onReset} className="text-[14px] font-semibold text-muted hover:text-ink">Start a different app</button>
-    </div>
-  );
-}
-
-/** Every AI side by side. */
-function Choose({ saved }: { saved: Saved }) {
-  const [why, setWhy] = useState(false);
-  const rows = (onComputer: boolean) => (
-    <ul className="border-t border-line">
-      {PATHS.filter((p) => p.onComputer === onComputer && (p.id !== "mac" || onMac || onPhone)).map((p) => (
-        <li key={p.id} className="border-b border-line">
-          <Link to={`/start/${p.id}${saved.finished ? "?new" : ""}`} className="grid w-full grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-left transition hover:bg-ink/[0.03] sm:grid-cols-[156px_1fr_126px]">
-            <span>
-              <span className="block text-[18px] leading-snug font-bold">{p.name}</span>
-              {p.level ? <Level level={p.level} label={p.expect} /> : <span className="mt-1.5 block text-[13.5px] leading-tight text-muted">{p.expect}</span>}
-            </span>
-            <span className="text-right text-[15px] leading-[25px] font-semibold sm:order-last">{p.cost}{p.costNote && <span className="block text-[13.5px] leading-tight font-normal text-muted">{p.costNote}</span>}</span>
-            <span className="col-span-2 text-[15px] leading-snug sm:col-span-1">
-              {onPhone ? p.about.replace("Start here. ", "") : p.about}
-              <span className="mt-1 block text-muted">{saved.setUp.includes(p.id) ? "You've already set this up." : `You need: ${p.needs[0]!.toLowerCase() + p.needs.slice(1)}`}</span>
-              {p.tip && !saved.setUp.includes(p.id) && <span className="mt-1 block">{p.tip}</span>}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div>
-      <button onClick={() => setWhy(!why)} aria-expanded={why} aria-controls="how-to-decide" className="mt-2 inline-flex items-center gap-1 text-[16px] font-semibold text-brand hover:underline dark:text-blue-400">
-        How to decide <ChevronDown className={`size-4 transition ${why ? "rotate-180" : ""}`} />
-      </button>
-      {why && <HowToDecide />}
-      <div className="mt-6" />
-      {/* On a phone, what works there comes first. */}
-      {onPhone ? (
-        <>
-          <h2 className="mb-3 text-[18px] font-bold">Works on this device</h2>
-          {rows(false)}
-          <h2 className="mt-9 mb-3 text-[18px] font-bold">Needs a computer</h2>
-          {rows(true)}
-        </>
-      ) : (
-        <>
-          {rows(true)}
-          <h2 className="mt-9 mb-3 text-[18px] font-bold">Nothing to install</h2>
-          {rows(false)}
-        </>
-      )}
-      <p className="mt-4 text-[14.5px] text-muted">What an AI costs goes to the company that makes it, and prices are for the US. You can switch at any point: they all work on the same app.</p>
-    </div>
-  );
-}
-
-function StepRow({ n, step, done, current, open, onToggle, onDone, blocked }: { n: number; step: Step; done: boolean; current: boolean; open: boolean; onToggle: () => void; onDone: () => void; blocked: boolean }) {
-  const row = useRef<HTMLLIElement>(null);
-  const first = useRef(true);
-  // Bring the next step into view when this one finishes, but not on the first look at the page.
-  useEffect(() => {
-    if (first.current) return void (first.current = false);
-    if (current) row.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
-  }, [current]);
-  return (
-    <li ref={row} aria-current={current ? "step" : undefined} className="grid scroll-mt-6 grid-cols-[30px_minmax(0,1fr)] gap-x-3 border-b border-line py-4 sm:grid-cols-[38px_minmax(0,1fr)]">
-      <span className={`pt-px text-[17px] font-extrabold ${current ? "text-brand dark:text-blue-400" : "text-muted/60"}`}>{n}</span>
-      <div className="min-w-0">
-        <button onClick={onToggle} aria-expanded={open} className={`w-full text-left text-[17px] leading-snug font-bold ${open || current ? "" : "text-ink/60 hover:text-ink"}`}>{step.title}{done && <span className="sr-only"> (done)</span>}</button>
-        {open && (
-          <div className="mt-2.5 text-[15.5px] leading-relaxed">
-            {step.body}
-            {step.see && <p className="mt-3 text-[14.5px] text-muted"><b>You'll see:</b> {step.see}</p>}
-            {step.note && <p className="mt-3 border-l-[3px] border-line pl-3 text-[14.5px] leading-relaxed"><b>{step.note.title}.</b> {step.note.text}</p>}
-            {!done && !step.auto && step.id !== "try" && <button onClick={onDone} disabled={blocked} className={`${secondary} mt-4`}>Next</button>}
-            {current && step.auto && <p className="mt-3 text-[14.5px] text-muted">This moves on by itself once it's done.</p>}
-            <Help step={step} onSkip={!done && step.auto && step.id === "change" ? onDone : undefined} />
           </div>
-        )}
-      </div>
-    </li>
-  );
-}
+        </header>
 
-function Help({ step, onSkip }: { step: Step; onSkip?: () => void }) {
-  return (
-    <div className="mt-4 text-[14.5px]">
-      <details className="group">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-semibold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-          This isn't what I see <ChevronDown className="size-4 transition group-open:rotate-180" />
-        </summary>
-        <ul className="mt-2 list-disc space-y-1 pl-5">{step.help.map((h: ReactNode, i) => <li key={i}>{h}</li>)}</ul>
-        {step.ask && (
-          <div className="mt-3 space-y-2">
-            <p>Or send your AI this: <span className="text-muted">{step.ask}</span></p>
-            <CopyButton text={step.ask}>Copy</CopyButton>
-          </div>
-        )}
-      </details>
-      {onSkip && <button onClick={onSkip} className="mt-2 font-semibold text-muted hover:text-ink">Skip this step</button>}
-    </div>
-  );
-}
+        <Stage />
 
-function Finished({ app, onAgain, onStepUp }: { app: Parameters<typeof AppIcon>[0]["app"] & { id: string; name: string }; onAgain: () => void; /** Carry on with this app in Claude Code. */ onStepUp?: () => void }) {
-  const url = `${location.origin}/apps/${app.id}`;
-  const local = location.hostname === "localhost";
-  return (
-    <section className="flex flex-col gap-6 border-b border-line py-7 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-3">
-          <AppIcon app={app} size={52} />
-          <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{app.name} is live</h2>
-        </div>
-        <p className="mt-3 text-[15.5px]">
-          {local ? "On your computer it's at the address below." : "Scan the code to open it on your phone."} To let other people use it, invite them from its page.
-        </p>
-        <p className="mt-1 text-[13.5px] break-all text-muted select-text">{url}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link to={`/apps/${app.id}`} className={primary}>Open {app.name}</Link>
-          <Link to={`/apps/${app.id}/manage`} className={secondary}>Share or change it</Link>
-          <button onClick={onAgain} className={secondary}>Make another</button>
-        </div>
-        {onStepUp && (
-          <p className="mt-6 max-w-[520px] text-[15px] leading-relaxed">
-            <b>Want {app.name} to be better?</b> Claude Code can carry on with the same app, and the steps are much like these. It's what we'd use to turn a first version into something you open every day. It needs Claude Pro, {CLAUDE_PRICE}.{" "}
-            <button onClick={onStepUp} className="font-semibold text-brand hover:underline dark:text-blue-400">Continue {app.name} in Claude Code</button>
+        <section id="ways" className="scroll-mt-6 pt-24 @4xl:pt-32">
+          <h2 className={h2}>Three ways to change it</h2>
+          <p className="mt-4 mb-8 flex flex-wrap gap-x-7 gap-y-1.5">
+            <span className="flex items-center gap-2.5"><span aria-hidden className="size-4 rounded-full bg-[#e0560b]" /> You do it</span>
+            <span className="flex items-center gap-2.5"><span aria-hidden className="size-4 rounded-full ring-[2.5px] ring-ink/25 ring-inset" /> It's done for you</span>
           </p>
-        )}
+          <Way
+            id="hand"
+            title="By hand"
+            about="An app is a folder of files. Download it, change it in any editor, and upload it again. You don't need an account until you upload."
+            buttons={<>{folder()}<button onClick={() => (onUpload ? onUpload() : navigate("/start?upload", { replace: true }))} className={secondary}><Upload aria-hidden className="size-4" /> Upload it</button></>}
+            who={[{ you: true, by: "You download it" }, { you: true, by: "You edit the files" }, { you: true, by: "You upload it" }]}
+          >
+            {error && <div className="mt-5"><Notice tone="error">{error}</Notice></div>}
+            <InTheFolder />
+          </Way>
+          <Way
+            id="mac"
+            title="With our Mac app"
+            about="It keeps the folder on your Mac, and sends it back when you press a button. You do the middle, and watch the app change as you save. Claude Code or Codex can do that part too."
+            buttons={<a href="/download/mac" className={secondary}>Get the Mac app</a>}
+            who={[{ by: "The Mac app" }, { you: true, by: "You edit the files" }, { by: "The Mac app" }]}
+          >
+            <TheMacApp />
+          </Way>
+          <Way
+            id="with-ai"
+            title="With your AI"
+            about={`An AI like ChatGPT or Claude connects to ${NAME} and does all three. You say what you want, try what it makes, and say what to change.`}
+            buttons={<><Jump to="ais" className={primary}>Pick an AI</Jump><Jump to="talk" className={secondary}>See how it goes</Jump></>}
+            ask="Make me a Lineform app for what's in our freezer"
+            who={[{ by: "Your AI" }, { by: "Your AI" }, { by: "Your AI" }]}
+          />
+        </section>
+
+        <section id="talk" className="scroll-mt-6 pt-20 @4xl:pt-28">
+          <h2 className={h2}>Your AI and {NAME} talk to each other</h2>
+          <p className={`${lead} mt-4 max-w-[60ch]`}>You only see the chat. Here's what {NAME} was doing while Codex made somebody a packing list.</p>
+          <Talk />
+        </section>
+
+        <section id="ais" className="scroll-mt-6 pt-24 @4xl:pt-32">
+          <h2 className={h2}>{app ? `Which AI should change ${app.name}?` : "Which AI should you use?"}</h2>
+          {app && <p className={`${lead} mt-4`}>The messages below name it. <button onClick={() => navigate("/start")} className={under}>Make a new app instead</button></p>}
+          <div className="mt-6 grid gap-x-12 gap-y-5 @4xl:grid-cols-3 [&_b]:block [&_b]:text-[21px] [&_b]:leading-tight [&_b]:tracking-[-0.02em]">
+            <p className="text-pretty"><b className="mb-1">Start with Codex.</b> It comes with ChatGPT, it's free to try, and it makes good apps.</p>
+            <p className="text-pretty"><b className="mb-1">Already pay for Claude?</b> Use Claude Code. It looks at the app while it works, so its apps come out best.</p>
+            <p className="text-pretty"><b className="mb-1">{onPhone ? "On this phone?" : "Only have a phone?"}</b> Use Claude chat. It's free, and there's nothing to install.</p>
+          </div>
+          <Ais first={ai} app={app} connected={connected} />
+          <p className="mt-4 text-[15px] text-pretty text-muted">How good their apps are is our own opinion, from using them. You can switch at any point, and the new one carries on with the same app.</p>
+        </section>
+
+        <Questions />
       </div>
-      {/* The code must be dark on white to scan, whatever the theme. */}
-      {!local && <div role="img" aria-label={`A code that opens ${app.name}`} className="w-[150px] shrink-0 rounded-[14px] bg-white p-2.5 ring-1 ring-line [&_svg]:block [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: renderSVG(url, { border: 0 }) }} />}
+      {arrived && <Arrival app={arrived} />}
+      {uploading && !account && <SignInFirst onSignedIn={onSignedIn} />}
+    </div>
+  );
+}
+
+// --- The starter app, running, next to three that were made from it, all standing on what Lineform does for them ---
+
+const OTHERS: [string, string, string][] = [
+  ["Freezer", "What's in it, and how old", "freezer"],
+  ["Pedalboard", "Settings for every song", "pedalboard"],
+  ["Window Seat", "Which side to sit on", "window-seat"],
+];
+const phone = "h-[290px] overflow-hidden rounded-t-[30px] border-[6px] border-b-0 border-[#16161a] bg-white @4xl:h-[min(34cqi,390px)] @4xl:rounded-t-[38px] @4xl:border-[7px] @4xl:border-b-0 dark:border-[#45454d]";
+
+function Stage() {
+  const [use, setUse] = useState<{ u: Use; n: number } | null>(null);
+  const kept = use && "kept" in use.u ? use.u.kept : null;
+  const everyone = !!use && "everyone" in use.u;
+  const parts: [string, ReactNode, boolean][] = [
+    ["Sign-in", "It knows who each person is", false],
+    ["Memory", kept !== null ? <>It just kept “{kept.length > 32 ? `${kept.slice(0, 30)}…` : kept}”</> : "What people put in is saved", kept !== null],
+    ["Sharing", everyone ? "You're on the side everyone sees" : "People can use it together", everyone],
+    ["Phones", "It opens with a tap, no app store needed", false],
+  ];
+  return (
+    <section aria-label={`What ${NAME} gives you, and what you add`} className="mt-9 @4xl:mt-10">
+      <div className="flex items-end gap-4 @max-4xl:-mx-5 @max-4xl:overflow-x-auto @max-4xl:px-5 @max-4xl:[scrollbar-width:none] @4xl:grid @4xl:grid-cols-[1.34fr_1fr_1fr_1fr] @4xl:gap-[3.4cqi] @4xl:px-[3.4cqi]">
+        <figure className="w-[232px] shrink-0 @4xl:w-auto">
+          <figcaption className="mb-3 text-center leading-snug"><b className="block">Your start</b><span className="text-[15px] text-muted">It really runs. Try it.</span></figcaption>
+          <div className={phone}><Starter onUse={(u) => setUse((was) => ({ u, n: (was?.n ?? 0) + 1 }))} /></div>
+        </figure>
+        {OTHERS.map(([name, what, file]) => (
+          <figure key={file} className="w-[172px] shrink-0 @4xl:w-auto">
+            <figcaption className="mb-3 text-center leading-snug"><b className="block">{name}</b><span className="text-[15px] text-muted">{what}</span></figcaption>
+            <div className={phone}>{file === "freezer" ? <FreezerClip /> : <img src={`/start/${file}.jpg`} alt={`${name}, an app made on ${NAME}`} className="w-full" />}</div>
+          </figure>
+        ))}
+      </div>
+      <div className="relative grid gap-x-10 gap-y-5 rounded-t-[6px] rounded-b-[26px] bg-[#1d4ed8] px-5 py-6 text-white @4xl:grid-cols-[minmax(0,200px)_1fr] @4xl:items-center @4xl:px-9 @4xl:py-7">
+        <h2 className="text-[23px] leading-[1.14] font-bold tracking-[-0.025em]">Already there, under every app</h2>
+        <ul aria-live="polite" className="grid grid-cols-2 items-start gap-x-6 gap-y-3 @4xl:grid-cols-4">
+          {parts.map(([name, what, used]) => (
+            <li key={used ? `${name}${use!.n}` : name} className={`-mx-2 rounded-[12px] px-2 py-1.5 text-[15px] leading-[1.35] text-pretty ${used ? "st-used bg-white/15 text-white" : "text-[#d6e0ff]"}`}>
+              <b className="block text-[16.5px] text-white">{name}</b>{what}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className={`${lead} mt-7 max-w-[72ch] @4xl:mt-9`}><b className="font-semibold">Everything above the blue is yours to change:</b> what it does, how it looks, what it remembers. The blue is ours to look after, so you never set up a server, a database or a sign-in.</p>
     </section>
+  );
+}
+
+/** Soup goes in, then ice cream arrives from someone else's phone. Once when it's first seen, and again when pointed at. */
+function FreezerClip() {
+  const video = useRef<HTMLVideoElement>(null);
+  const play = () => {
+    const v = video.current!;
+    if (!v.paused) return;
+    if (v.ended) v.currentTime = 0;
+    v.play().catch(() => {}); // refused, as in low power mode: the picture stays
+  };
+  useEffect(() => {
+    if (still()) return;
+    let wait = 0;
+    const seen = new IntersectionObserver(([e]) => e!.isIntersecting && ((wait = window.setTimeout(play, 1500)), seen.disconnect()), { threshold: 0.6 });
+    seen.observe(video.current!);
+    return () => (clearTimeout(wait), seen.disconnect());
+  }, []);
+  return <video ref={video} src="/films/start-freezer.mp4" poster="/start/freezer.jpg" width={480} height={1044} muted playsInline preload="none" onPointerEnter={play} onClick={play} aria-label="Freezer, an app made on Lineform: soup goes in, and ice cream arrives from someone else's phone" className="block h-auto w-full" />;
+}
+
+// --- What people ask ---
+
+function Questions() {
+  const all: [string, ReactNode][] = [
+    ["Do I need to know how to code?", "Not with an AI. It writes the code, and you say what's wrong with what you see. Being particular about what you want helps more than knowing how it's made."],
+    ["What does it cost?", `${NAME} is free. Some AIs cost money, and that goes to the company that makes them. If you stop paying, your app keeps running. You only need the AI to change it.`],
+    ["Who can see my app?", "Only you, until you make it live and invite someone. Inside it, each thing can be private to one person or shared, and the app's page says which."],
+    ["How do other people get it?", "You send them a link. They sign in, and it opens in the browser on a phone or a computer."],
+    ["What if a change goes wrong?", "Every version is kept. A new one is a draft that only you see until you make it live, and you can always go back to an old one."],
+    ["I already have a project", <>Open it in the AI you use for code, and send this. It makes an app from it in a new folder, and leaves your project as it is.<span className="mt-3 block"><CopyButton text={projectMessage}>Copy the message</CopyButton></span></>],
+    ["What is it built with?", <>React, TypeScript and Tailwind, with a database, and a server if you want one. You can import npm packages. <a href="/developers" className={under}>The details for developers</a></>],
+    ["What is it not for?", "Public websites, shops, or apps that have to be in the App Store. It's for apps that you and people you know use."],
+  ];
+  return (
+    <section id="questions" className="scroll-mt-6 pt-24 @4xl:pt-32">
+      <h2 className={h2}>Good to know</h2>
+      <dl className="mt-8 grid gap-x-16 gap-y-8 @4xl:grid-cols-2">
+        {all.map(([q, a]) => (
+          <div key={q}>
+            <dt className="text-[19px] leading-snug font-bold tracking-[-0.015em]">{q}</dt>
+            <dd className="mt-1 max-w-[56ch] text-pretty">{a}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-12 border-t border-line pt-6"><a href="/support" className={under}>Ask us something</a>, or <a href="/docs" className={under}>read the docs</a>.</p>
+    </section>
+  );
+}
+
+/** Uploading needs an account. Signing in comes back to this address, and then the upload window opens. */
+function SignInFirst({ onSignedIn }: { onSignedIn: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => box.current?.showModal(), []);
+  const close = () => navigate("/start", { replace: true });
+  return (
+    <dialog ref={box} onClose={close} onClick={(e) => e.target === box.current && box.current?.close()} className="m-auto w-[min(400px,92vw)] rounded-[22px] bg-menu text-ink shadow-2xl backdrop:bg-black/40">
+      <div className="p-6">
+        <h2 className="text-[21px] font-bold tracking-tight">Sign in to upload</h2>
+        <p className="mt-1.5 mb-6 text-pretty text-muted">So there's somewhere to keep your app. Only you can see it.</p>
+        <SignIn onSignedIn={onSignedIn} />
+        <button onClick={() => box.current?.close()} className={`mt-5 text-[15px] ${under}`}>Not now</button>
+      </div>
+    </dialog>
   );
 }

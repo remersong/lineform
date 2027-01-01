@@ -6,7 +6,7 @@ import { api, type App, type Deployment } from "../api";
 import { NAME } from "../brand";
 import { subtleButtonClass } from "../components";
 import { Link } from "../router";
-import { claudeCodeLink, codexMessage, computerMessage, connectorMessage } from "../start/messages";
+import { claudeCodeLink, codexMessage, computerMessage, connectorMessage, toFinish } from "../start/messages";
 import { CopyButton } from "../start/parts";
 
 export function AppMap({ app, deployments }: { app: App; deployments: Deployment[] }) {
@@ -55,10 +55,10 @@ export function AppMap({ app, deployments }: { app: App; deployments: Deployment
         <h3 className="text-sm font-semibold">Change it with AI</h3>
         <p className="text-sm text-muted">Copy a message, add what you want to change, and send it. It works in a new chat, and with a different AI than before.</p>
         <div className="flex flex-wrap gap-2">
-          <CopyButton text={`${codexMessage("", app)}\n\nWhat I want to change:\n`}>For Codex</CopyButton>
-          <CopyButton text={`${computerMessage("", app)}\n\nWhat I want to change:\n`}>For Claude Code</CopyButton>
-          <a href={claudeCodeLink(`${computerMessage("", app)}\n\nWhat I want to change:\n`)} className={`${subtleButtonClass} max-sm:hidden`}>Open in Claude Code</a>
-          <CopyButton text={`${connectorMessage("", app)} What I want to change:\n`}>For Claude chat</CopyButton>
+          <CopyButton text={toFinish(codexMessage(app), app)}>For Codex</CopyButton>
+          <CopyButton text={toFinish(computerMessage(app), app)}>For Claude Code</CopyButton>
+          <a href={claudeCodeLink(toFinish(computerMessage(app), app))} className={`${subtleButtonClass} max-sm:hidden`}>Open in Claude Code</a>
+          <CopyButton text={toFinish(connectorMessage(app), app)}>For Claude chat</CopyButton>
           <Link to={`/start?app=${app.id}`} className={subtleButtonClass}>Show me the steps</Link>
         </div>
       </div>

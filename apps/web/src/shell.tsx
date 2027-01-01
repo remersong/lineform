@@ -36,7 +36,7 @@ export type WorkspaceData = {
   members: Record<string, Member[]>;
   /** Each app's library card (ADR-029), by app id, once loaded. */
   cards: Record<string, LoadedCard>;
-  /** Goes to the walkthrough (from the nav or ⌘K). */
+  /** Goes to the page about making one (from the nav or ⌘K). */
   newApp: () => void;
   /** Opens the dialog that makes an app from an uploaded folder or zip. */
   uploadApp: () => void;
@@ -92,7 +92,7 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
   }, []);
 
   return (
-    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, invitations, setAccount, members, cards, reload, newApp: () => navigate("/start?new"), uploadApp: () => setUploading(true) }}>
+    <Ctx.Provider value={{ account, apps, error, errors, versions, requests, reports, friends, invitations, setAccount, members, cards, reload, newApp: () => navigate("/start"), uploadApp: () => setUploading(true) }}>
       {children}
       <CommandPalette />
       {uploading && <NewAppDialog onClose={() => setUploading(false)} />}
@@ -103,15 +103,20 @@ export function WorkspaceProvider({ account, setAccount, children }: { account: 
 /** Drafts waiting for you: new versions of apps you manage that you haven't tried or made live. */
 export function useDrafts() {
   const { apps } = useWorkspace();
-  return (apps ? apps.owned.concat(apps.shared) : []).filter((a) => isAdmin(a.role) && a.pendingDeployment);
+  return (apps ? apps.owned.concat(apps.shared) : []).filter((a) => isAdmin(a.role) && a.pendingDeployment && !isUntouched(a));
 }
 
-/** Every app you're in, most recently opened first (then by name). */
+/** What an app's first version is called when it's the template as it came (create_app in apps/api/src/mcp.ts). */
+export const STARTED_AS = "Template";
+/** Made, but never changed: still the template, or nothing saved at all. It stays out of the library until there's something in it. */
+export const isUntouched = (a: App) => a.role === "owner" && !a.takenDown && !a.liveDeploymentId && (!a.pendingDeployment || a.pendingDeployment.message === STARTED_AS);
+
+/** Every app you're in, most recently opened first (then by name), without the ones that are still the template. */
 export function useAllApps() {
   const { apps } = useWorkspace();
   return useMemo(() => {
     const opened = lastOpened();
-    return (apps ? apps.owned.concat(apps.shared) : []).sort((a, b) => (opened[b.id] ?? 0) - (opened[a.id] ?? 0) || a.name.localeCompare(b.name));
+    return (apps ? apps.owned.concat(apps.shared) : []).filter((a) => !isUntouched(a)).sort((a, b) => (opened[b.id] ?? 0) - (opened[a.id] ?? 0) || a.name.localeCompare(b.name));
   }, [apps]);
 }
 

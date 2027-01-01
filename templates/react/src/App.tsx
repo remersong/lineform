@@ -27,7 +27,7 @@ export function App() {
     <Screen className="mx-auto max-w-md gap-4 p-4 text-slate-900">
       <div>
         <h1 className="text-[28px] font-bold tracking-tight">{lineform.app.name}</h1>
-        {stats && <p className="text-sm text-slate-500">{stats.notes + stats.board === 1 ? "1 note" : `${stats.notes + stats.board} notes`} from everyone so far</p>}
+        {!!stats?.board && <p className="text-sm text-slate-500">{stats.board === 1 ? "1 note" : `${stats.board} notes`} shared so far</p>}
       </div>
       <Segmented
         label="Whose notes"

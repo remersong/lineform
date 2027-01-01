@@ -31,6 +31,6 @@ review cases, `.mcp.json` the server and how it signs people in. OpenAI's rules:
 None is open-world: they only reach the person's Lineform account.
 
 ## After it's published
-- Change the Codex steps in `apps/web/src/start/steps.tsx`: the message can start with the plugin, and Codex offers to install it. Then nobody has to open Settings.
+- Change the Codex steps in `apps/web/src/start/ais.tsx`: the message can start with the plugin, and Codex offers to install it. Then nobody has to open Settings.
 - New texts or icons: raise `version`, pack and upload again. New or changed tools are picked up from the server, usually within a day.
 - Try the package without submitting it: put it in a local marketplace and run `codex plugin marketplace add <folder>`, then `codex plugin add lineform@<its name>`.

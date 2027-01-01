@@ -805,7 +805,7 @@ It works from any folder, and there's no setup page to read. It needs no review 
 project with scripts. Plugins from our site don't update by themselves unless the person turns that on, so old helpers will be around: each app's folder still says when there's a newer one.
 Claude still asks before the first file change, and to delete a file.
 
-### ADR-059: The walkthrough asks before it offers
+### ADR-059: The walkthrough asks before it offers (`/start` replaced by ADR-060)
 **Context.** `/start` opened with five AIs side by side, each with a price, a rating and what it needs. People who only knew they wanted an app had to choose between things they'd
 never heard of first, and found it confusing and intimidating.
 **Decision.** Two questions, one at a time: what do you want to make, and which AI do you have. Then *one* way to do it, with its cost and what will happen in four lines, and at
@@ -814,4 +814,16 @@ suggest. The Mac app has a box for what you want that opens the folder in Claude
 Mac app's, so it has nothing to install or ask permission for. On a phone, a way that needs a computer gives a link to send there, with the idea in it (after the `#`, so it isn't sent to us). The comparison is at `/start/compare`
 for those who want it. The iPhone app has a page that explains how apps are made and leads to the website. It doesn't make them: the hub hosts mini apps and isn't an app builder
 (`docs/app-store.md`).
-**Consequences.** We pick for people, so the picks have to stay right: they're in `apps/web/src/start/Begin.tsx`. No provider is preferred beyond that (ADR-040): the answer follows from what someone has.
+**Consequences.** We pick for people, so the picks have to stay right: they were in `apps/web/src/start/Begin.tsx`. No provider is preferred beyond that (ADR-040): the answer follows from what someone has.
+
+### ADR-060: `/start` is a page that shows how an app is made
+**Context.** ADR-059's questions were still a form to get through before anything happened, and people would rather tell the AI what they want than tell us. A version that had you edit the
+template in the page was a tour, and left an app in your library for looking. Neither showed what making an app is: taking one that works, changing it, and sending it back. Or that Lineform
+is the base, and you build on top of it.
+**Decision.** One page to read, with nothing to answer and nothing to finish. It opens on the template, really running (built with the site, its data kept in the page), beside three apps made from it, all
+standing on what Lineform does for every app. Then the same three steps three times: by hand, with the Mac app, and with an AI, where orange marks what you do yourself. There's less orange each time, and
+we don't say why. Then a real conversation, with what Lineform was doing beside it, and every AI in one table with what it makes, costs and needs. We say which to start with. That's our own judgment, and the page says so.
+*Looking makes nothing.* The folder downloads without an account (`GET /v1/template` is public) with the helper in it, and becomes an app the first time it's previewed or saved. An AI makes its own app when it starts.
+*Apps with nothing in them are out of the way.* An app whose only version is the template is left out of Home and search, and folded away at the end of Apps. It's hidden, not deleted.
+**Consequences.** The pictures, the conversation and the table go stale: check `apps/web/src/start/ais.tsx` when a provider changes its prices or menus. The AI table is a judgment to keep honest (ADR-040).
+We've moved a small React project over by following the page's message. We haven't tried every coding AI, and the page says which ones we have.

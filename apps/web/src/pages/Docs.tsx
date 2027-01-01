@@ -86,7 +86,7 @@ function Start() {
       <P>A {NAME} app is a small React app, with an optional backend. {NAME} runs both, signs people in, stores the data and keeps it in sync, so there's nothing to host.</P>
       <P>The examples on these pages build one app, <b>Turns</b>: a household's chores and whose turn it is. Chores are shared, the app reminds you when it's your turn, the card shows tonight's chores, and when someone taps Done it disappears from everyone's list.</P>
       <H>Make one with an AI</H>
-      <P><A to="/start">Make an app</A> has the steps for each of these, and shows when each one worked.</P>
+      <P><A to="/start">Make an app</A> has the steps for each of these, and shows how they differ.</P>
       <Table
         head={["With", "How it works"]}
         rows={[

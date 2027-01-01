@@ -148,7 +148,7 @@ export function PasteAnswer({ app, onSaved, message }: { app: App | null; onSave
           {outcome.reply && <Message text={outcome.reply}>{outcome.keep && <button onClick={outcome.keep} className={secondary}>Save it anyway</button>}</Message>}
         </div>
       )}
-      {size > LARGE && <Notice>This app is getting large for copy and paste: chatbots start to forget parts of it. Codex and Claude Code can work on the same app. Switch at the top of this page.</Notice>}
+      {size > LARGE && <Notice>This app is getting large for copy and paste: chatbots start to forget parts of it. Codex and Claude Code can carry on with the same app. They're at the top of this page.</Notice>}
     </div>
   );
 }

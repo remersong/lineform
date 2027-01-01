@@ -49,7 +49,7 @@ allows only the shell origins in config.
 |---|---|
 | `GET /v1/apps` | → `{ owned: App[], shared: App[] }`. `App` includes `iconDesign` (the icon maker's design, ADR-030, or null), `hasCard` (the live version has a library card, ADR-029), `liveNote` (`{ message, since }`: the live version's message, when it isn't the first version and has one; for What's new), `ownerName` (the owning person's name, or null for an org; "From Alex"), `liveDeploymentNumber` and, for admins, `pendingDeployment`: the newest never-live version that's newer than every version that was ever live (so rolled-back versions aren't offered again) |
 | `POST /v1/apps` | `{ name, slug?, icon?, color?, orgId? }` → `App` |
-| `GET /v1/template` | → `{ files }`: the template a new app starts from (`templates/react`'s source) plus the guides AI tools read: `AGENTS.md` and `CLAUDE.md` (the same text) and `EXAMPLES.md`. For the helper and the web's "Download the template" |
+| `GET /v1/template` | No sign-in. → `{ files }`: the template a new app starts from (`templates/react`'s source) plus the guides AI tools read: `AGENTS.md` and `CLAUDE.md` (the same text) and `EXAMPLES.md`. For the helper and "Download the folder" on `/start` |
 | `GET /start.md`, `GET /lineform.mjs` | No sign-in. Setup steps for an AI coding tool, and the helper it downloads (`cli-mcp.md`), with this site's address in them |
 | `GET /films/:file` | No sign-in. The recordings on the landing page and `/demo`. Answers `Range` requests, which Safari needs to play a video |
 | `GET /v1/apps/:appId` | → `App & { liveDeployment?, role }` |

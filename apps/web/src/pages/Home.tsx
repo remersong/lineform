@@ -8,7 +8,7 @@ import { Notice, Spinner } from "../components";
 import { AppIcon } from "../icon";
 import { Invitations } from "../invitations";
 import { Link } from "../router";
-import { useAllApps, useWorkspace, Workspace } from "../shell";
+import { isUntouched, useAllApps, useWorkspace, Workspace } from "../shell";
 import { lastOpened, relativeTime } from "../versions";
 
 export function openedLabel(app: App) {
@@ -172,7 +172,7 @@ function Activity() {
     for (const app of apps ? apps.owned.concat(apps.shared) : []) {
       const d = app.pendingDeployment;
       // A version that still needs building gets built when you try it (the runner offers "Build and try").
-      if (d) out.push({ at: d.createdAt, app, text: <><b>{app.name}</b> version {d.number} is ready to try</>, to: d.status === "ready" ? `/apps/${app.id}/preview/${d.id}` : `/apps/${app.id}` });
+      if (d && !isUntouched(app)) out.push({ at: d.createdAt, app, text: <><b>{app.name}</b> version {d.number} is ready to try</>, to: d.status === "ready" ? `/apps/${app.id}/preview/${d.id}` : `/apps/${app.id}` });
       if (app.liveNote && localStorage.getItem("lineform.whatsNew") !== "off") out.push({ at: app.liveNote.since, app, text: <><b>{app.name}</b>: {app.liveNote.message}</>, to: `/apps/${app.id}` });
       const errs = errors[app.id] ?? [];
       if (errs.length) {

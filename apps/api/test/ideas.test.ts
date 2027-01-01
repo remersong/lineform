@@ -31,6 +31,6 @@ describe("ideas", () => {
     const me = await signIn("starter");
     const { files } = (await call("GET", "/v1/template", { token: me.token })).json;
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["lineform.json", "index.html", "src/App.tsx", "CLAUDE.md"]));
-    expect((await call("GET", "/v1/template")).status).toBe(401);
+    expect((await call("GET", "/v1/template")).json.files).toEqual(files); // the folder can be downloaded before signing in
   });
 });

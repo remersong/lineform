@@ -90,8 +90,8 @@ app.route("/v1/friends", friendRoutes);
 app.route("/v1/invitations", invitationRoutes);
 
 // The template a new app starts from, plus the guides AI tools read: the same one under the two names they look for, and the
-// examples. For the helper, and "Download the template" on the web.
-app.get("/v1/template", requireAccount, (c) => c.json({ files: { ...TEMPLATE_FILES, "AGENTS.md": AGENT_GUIDE, "CLAUDE.md": AGENT_GUIDE, "EXAMPLES.md": EXAMPLES } }));
+// examples. For the helper, and "Download the folder" on /start, which works before signing in: it's all in the public repo anyway.
+app.get("/v1/template", (c) => c.json({ files: { ...TEMPLATE_FILES, "AGENTS.md": AGENT_GUIDE, "CLAUDE.md": AGENT_GUIDE, "EXAMPLES.md": EXAMPLES } }));
 
 app.route("/", startRoutes);
 app.route("/", macRoutes);

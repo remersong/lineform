@@ -23,6 +23,7 @@ import {
   pull,
   push,
   Remote,
+  saveProject,
   signInMethods,
   VIA,
   writeTypeDefinitions,
@@ -121,6 +122,35 @@ function here() {
   }
   const a = api(project.config.apiUrl);
   return { project, api: a, remote: new Remote(a, project.config.appId), page: `${project.config.apiUrl}/apps/${project.config.appId}` };
+}
+
+/** The folder that holds an app, if it isn't linked to one on Lineform yet: downloaded from /start or an app's page, or written here. */
+function unlinked() {
+  const dir = [process.cwd(), path.dirname(SELF)].find((d) => existsSync(path.join(d, "lineform.json")));
+  return dir && !existsSync(path.join(dir, ".lineform", "project.json")) ? dir : undefined;
+}
+
+/** As here(). A folder that isn't linked yet gets its app now: the one it was downloaded from, or a new one. */
+async function hereOrNew() {
+  const dir = unlinked();
+  if (!dir) return here();
+  const a = api();
+  const from = path.join(dir, ".lineform", "download.json");
+  if (existsSync(from)) {
+    const { appId, deploymentId, number } = JSON.parse(readFileSync(from, "utf8")) as { appId: string; deploymentId: string; number: number };
+    saveProject(dir, { appId, apiUrl: a.baseUrl, baseDeploymentId: deploymentId, baseNumber: number });
+  } else {
+    let name = "";
+    try {
+      name = String((JSON.parse(readFileSync(path.join(dir, "lineform.json"), "utf8")) as { name?: string }).name ?? "").trim();
+    } catch {}
+    if (!name || name.length > 40) throw new LocalError('lineform.json needs a "name" of up to 40 characters.');
+    const app = await a.post<App>("/v1/apps", { name });
+    saveProject(dir, { appId: app.id, apiUrl: a.baseUrl });
+    console.log(`This folder is now the app "${app.name}" on Lineform. Only you can see it.`);
+  }
+  await equip(dir);
+  return here();
 }
 
 const openBrowser = (url: string) => (process.platform === "win32" ? start("rundll32", "url.dll,FileProtocolHandler", url) : openPath(url));
@@ -270,8 +300,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   },
 
   async check() {
-    const { project } = here();
-    const { files, result } = await buildFolder(project.dir);
+    const { files, result } = await buildFolder(unlinked() ?? here().project.dir); // no account needed for a folder that has no app yet
     if (!result.ok) throw new BuildFailedError(result.errors);
     const problems = await typeProblems(files);
     if (problems.length) throw new LocalError(`It builds, but these are likely to break when it runs:\n${[...problems, ...result.warnings].map((p) => `  ${p}`).join("\n")}`);
@@ -283,7 +312,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
 
   async preview(args) {
     const { values } = parseArgs({ args, options: { port: { type: "string" } } });
-    const { project, api: a } = here();
+    const { project, api: a } = await hereOrNew();
     const asked = values.port ?? process.env.PORT;
     const p = await startPreview({ project, api: a, port: Number(asked ?? 4321), portFixed: !!asked });
     console.log(`Preview: ${p.url}\nIt updates when a file changes. Anything the app logs shows up here. Ctrl+C stops it.`);
@@ -294,7 +323,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   async look(args) {
     const { values, tokens } = parseArgs({ args, tokens: true, options: { tap: { type: "string", multiple: true }, type: { type: "string", multiple: true }, dark: { type: "boolean" }, out: { type: "string" } } });
     const actions = tokens.flatMap((t): Action[] => (t.kind === "option" && (t.name === "tap" || t.name === "type") ? [{ do: t.name, text: t.value ?? "" }] : []));
-    const { project, api: a } = here();
+    const { project, api: a } = await hereOrNew();
     const logs: string[] = [];
     const p = await startPreview({ project, api: a, port: 0, portFixed: true, watching: false, print: (l) => void (/^\[(app|server)/.test(l) && logs.push(l)) });
     try {
@@ -314,7 +343,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { force: { type: "boolean" }, message: { type: "string", short: "m" } } });
     const message = (values.message ?? positionals.join(" ")).trim().slice(0, 200);
     if (!message) throw new LocalError(`Say what changed: ${RUN} save "Add reminders"`);
-    const { project, remote, page } = here();
+    const { project, remote, page } = await hereOrNew();
     try {
       const r = await push(project, remote, { message, force: values.force });
       if (!r.pushed) return console.log(`Nothing changed since version ${r.base.number}.`);

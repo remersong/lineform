@@ -77,13 +77,13 @@ export function NewAppDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <section>
-          <p className="text-[14.5px] text-muted">For an app you wrote yourself. The template is a working one to start from.</p>
+          <p className="text-[14.5px] text-muted">For an app you changed on your computer. No folder yet? Start with this one.</p>
           <button
             onClick={() => downloadTemplate().catch((e: Error) => setError(e.message))}
             className="mt-2.5 flex h-10 items-center gap-2 rounded-[12px] bg-surface px-4 text-[14px] font-semibold ring-1 ring-line transition hover:ring-brand"
           >
             <Download className="size-4" />
-            Download the template
+            Download the folder
           </button>
 
           {!prepared ? (

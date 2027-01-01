@@ -1,7 +1,7 @@
 # The helper, the CLI and MCP
 
 All three are thin clients over the HTTP API (`api.md`). None has privileges the API doesn't already grant. How they fit
-together, and what we tell AI tools, is ADR-040. The walkthrough at `/start` leads people through them.
+together, and what we tell AI tools, is ADR-040. `/start` shows people how they differ.
 
 ## The helper: `lineform.mjs`
 One file that AI coding tools (Codex, Claude Code) download from the site and run with Node 18 or newer. It's the CLI's
@@ -23,12 +23,14 @@ that need this repo: the builder (esbuild's wasm), the libraries, the types and 
 | `versions`, `pull [--force]`, `update` | Lists versions; replaces the folder's files with the newest; gets the newest helper |
 
 - `GET /start.md` has the setup steps an AI follows, starting with whether it can run commands at all. A normal chat can't, so it's told to send
-  the person to `/start/paste` instead of asking for permission or handing them commands. `/start` on a phone lists what works there first.
+  the person to `/start/paste` instead of asking for permission or handing them commands. The messages `/start`
+  (ADR-060) gives for a new app name no app, so the AI makes one; from an app's own page they name it.
 - The site also serves `GET /lineform.mjs`, the helper with the site's address written in, and
   `/helper.json` the hashes of the files it fetches, which it keeps in `~/.lineform/cache`. npm packages apps use (ADR-042) are kept there too, in `npm/`, until they go unused for 60 days.
 - The app's folder is the person's to keep, so it's always somewhere they can find: the folder they opened the AI in if that's
   empty, else a new one inside it with the app's name. If the AI was opened in a temporary or hidden folder, or inside another app, it
   goes in `Documents/Lineform`. It can be moved: the link to the app and the helper are inside it.
+- A folder downloaded from `/start` has the helper in it and no app yet. `check` works without an account; the first `preview`, `look` or `save` makes the app and links the folder.
 - The preview's page never gets the account's token: it asks the helper for short-lived preview tokens. The helper answers only
   on `localhost`, and only to requests with its own header.
 - Unlike in the real shells, the preview's frame isn't sandboxed: AI tools' browsers show nothing in a sandboxed one.

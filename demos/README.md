@@ -16,13 +16,15 @@ Lineform's landing page.
 `food.mjs` puts the food back between takes. `ios-share` is two simulators filmed at once (`i-sa.txt` and `i-sb.txt`, with `U`, `O` and `WHO` set for
 the second), side by side in the frames `frame.mjs` draws. `$DEMO_WORK` in the steps has to be filled in, because the tapping tool doesn't.
 
+Two are cut for `/start`: `start-freezer` from `ios-freezer` (2.8 to 17.1 seconds, with 4.2 to 9.4 at 2.2 times the speed), and `codex-packing` from `review` (27.4 to 81.6).
+
 ## Filming again
 
 The scripts were written for one Mac and aren't a finished tool. They read and write a work folder named by `DEMO_WORK`, and expect scripts in `$DEMO_WORK/rec` and films in `$DEMO_WORK/film`.
 
 1. Run a separate copy of the API with its own data, so nobody's real data is touched: `wrangler dev --port 8798 --persist-to $DEMO_WORK/rec/state`, after applying the D1 migrations there.
 2. `seed.mjs` makes the accounts, apps, versions and data. **It deletes every app Mike has on that server first.** It reads the made-up data from Rob's site (`src/lineform/data.js`). `dates.py` then spreads the dates out.
-3. `web1.mjs`, `web2.mjs` and `duo.mjs` film the website, `start.mjs` the way in to making an app, `term.mjs` the helper, and `mac.mjs` the Mac app.
+3. `web1.mjs`, `web2.mjs` and `duo.mjs` film the website, `term.mjs` the helper, and `mac.mjs` the Mac app.
 4. `ifilm.sh <name> <steps file>` films the iPhone app in the Simulator. The simulator's id is written in the script. `hungry.py` undoes meals logged while filming, so the dog is hungry again. `taps/` is the small test project that does the tapping.
 
 Marquee's `server/starter.json` is a real person's list. Film it only from a copy with that file emptied, as `seed.mjs` does.

@@ -1,0 +1,37 @@
+/* /start's moving parts: the folder going from step to step, and the lines between the chat and Lineform. Sizes come from the track's own variables, so
+   it's the same on a phone. Everything is readable before, during and after, and nothing moves for people who asked for less motion. */
+.st-track { --m: 50px; --s: 46px; --f: 24px; --top: 21px; }
+@container start (min-width: 56rem) { .st-track { --m: 80px; --s: 66px; --f: 32px; --top: 34px; } }
+
+.st-folder { left: var(--m); opacity: 0; }
+.st-go .st-folder { animation: st-travel 4.2s .15s ease-in-out both; }
+.st-go .st-dot:not(.st-late) { animation: st-arrive .5s both; }
+.st-go .st-after { animation: st-appear .55s 4s both; }
+.st-go .st-end { animation: st-arrive .5s 4s both; }
+
+/* A third of the way between the phones is one step: 100% less both phones, then a sixth, a half and five sixths of it. */
+@keyframes st-travel {
+  0% { left: calc(var(--m) - var(--f)); opacity: 0; }
+  6% { opacity: 1; }
+  22%, 32% { left: calc(var(--m) + (100% - 2 * var(--m)) / 6 - var(--f) / 2); }
+  47%, 60% { left: calc(50% - var(--f) / 2); }
+  74%, 82% { left: calc(100% - var(--m) - (100% - 2 * var(--m)) / 6 - var(--f) / 2); }
+  95% { opacity: 1; }
+  100% { left: calc(100% - var(--m)); opacity: 0; }
+}
+@keyframes st-arrive { 45% { transform: scale(1.12); } }
+@keyframes st-appear { from { opacity: 0; } }
+
+.st-wire { transform: scaleX(0); transform-origin: left; transition: transform .45s ease-out; }
+.st-on .st-wire { transform: none; }
+.st-does { opacity: .45; transition: opacity .45s .25s; }
+.st-on .st-does { opacity: 1; }
+
+/* A part of the base that was just used. */
+.st-used { animation: st-used 1.6s ease-out; }
+@keyframes st-used { 0%, 45% { background: #ffffff66; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-go .st-folder, .st-go .st-dot, .st-go .st-after, .st-go .st-end, .st-used { animation: none !important; }
+  .st-wire, .st-does { transform: none; opacity: 1; transition: none; }
+}

@@ -49,7 +49,7 @@ function Mac() {
         Apple hasn't checked this app yet, so macOS would block an ordinary download of it. You can <a href="/mac.sh" className={link}>read what the line runs</a> first. To remove the app, drag it to the Trash. Your apps' folders stay.
       </p>
       <p className="mt-10 max-w-[58ch] text-pretty">
-        <a href="/start/mac" className={link}>Make an app with it, step by step</a>. You don't need it to make one: <a href="/start" className={link}>there are other ways</a>, or you can edit the code in your browser.
+        You don't need it to make an app. <a href="/start" className={link}>See the other ways</a>, or edit the code in your browser.
       </p>
       <p className="mt-6"><a href="/" className={link}>Back</a></p>
     </Page>
