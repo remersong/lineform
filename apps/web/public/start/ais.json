@@ -1,0 +1,78 @@
+{
+  "about": "What each AI is like and how to start, for /start and the iPhone app's Make an app page (ADR-061). The app has a copy inside and gets the newest from the site, so a changed price or menu here reaches phones without an update. Our judgment of the apps they make comes from using them (ADR-040). US prices, checked December 2026: claude.com/pricing and chatgpt.com/pricing. {site}, {name}, {app}, {appId}, {slug}, {message}, {query} and {for} (which app or idea the page is for) are filled in by whoever shows it.",
+  "version": 1,
+  "ais": [
+    {
+      "id": "codex", "name": "Codex", "also": "Comes with ChatGPT", "makes": "Good apps", "cost": "Free to try, with a limit", "on": "Computer",
+      "there": [
+        "Get the ChatGPT app for your computer. Codex is part of it, but not of the phone app.",
+        "Connect it to {name}, in its settings. The page shows what to fill in.",
+        "Say what you want, then open the link it sends you to try it."
+      ]
+    },
+    {
+      "id": "claude-code", "name": "Claude Code", "also": "Comes with Claude Pro", "makes": "The best apps", "cost": "$20 a month", "on": "Computer",
+      "there": [
+        "Get the Claude app for your computer. Claude Code is part of it, once you have Claude Pro.",
+        "Say what you want. The first time, it sets itself up and asks before it runs things.",
+        "It builds the app, looks at it and fixes mistakes, then sends you a link to try it."
+      ]
+    },
+    {
+      "id": "mcp", "name": "Claude chat", "also": "Claude's app or website", "makes": "Small apps", "cost": "Free", "on": "Computer or phone",
+      "message": "Use {name} to make me an app.",
+      "change": "Use {name} to change my app \"{app}\" (its id is {appId}).",
+      "here": [
+        {
+          "title": "Add {name} to Claude, just once",
+          "text": "This opens our page in Claude's directory. Add it there and press Connect. Then sign in to {name}, and press Allow.",
+          "buttons": [{ "label": "Open {name} in Claude", "open": "https://claude.ai/directory/lineform" }]
+        },
+        {
+          "title": "Say what you want",
+          "text": "This opens a chat with the start of a message. Finish it in your own words and send it. When Claude asks to use {name}, allow it.",
+          "withIdea": "This opens a chat with your idea already in the message. Add anything you like, and send it. When Claude asks to use {name}, allow it.",
+          "buttons": [{ "label": "Open a chat", "open": "https://claude.ai/new?q={query}" }, { "label": "Copy the message", "copy": "{message}" }]
+        },
+        {
+          "title": "Open the link it sends you",
+          "text": "{name} builds the app on that page, and you try it right there. The first time, you sign in there too. Claude can't see the app from a chat, so tell it what looks wrong."
+        },
+        { "title": "Say “make it live”", "text": "Then it's in your library here." }
+      ]
+    },
+    {
+      "id": "grok", "name": "Grok", "also": "New here, so expect surprises", "makes": "Small apps", "cost": "A paid plan", "on": "Computer or phone",
+      "message": "Use the terminal on your own computer to make me an app with {name}.\nThe instructions are at {site}/start.md\nTo sign in, run `node lineform.mjs login --link` and send me the link it prints. I'll open it myself: don't sign in for me.\nSend me the link to each draft you save.",
+      "change": "Use the terminal on your own computer to change my {name} app \"{app}\" (its short name is {slug}).\nThe instructions are at {site}/start.md\nTo sign in, run `node lineform.mjs login --link` and send me the link it prints. I'll open it myself: don't sign in for me.\nSend me the link to each draft you save.",
+      "here": [
+        {
+          "title": "Send Grok our message",
+          "text": "Add what you want at the end, in your own words. Grok works on a computer of its own, so there's nothing to install.",
+          "withIdea": "Your idea is already at the end. Grok works on a computer of its own, so there's nothing to install.",
+          "buttons": [{ "label": "Copy the message", "copy": "{message}" }, { "label": "Open Grok", "open": "https://grok.com" }]
+        },
+        { "title": "Open the first link it sends you", "text": "Sign in to {name} there and press Allow. Then tell Grok you've done it. The link works for 15 minutes." },
+        { "title": "Open the link to your app", "text": "It sends one each time it saves a version. When you like it, say “make it live”, and it's in your library here." }
+      ]
+    },
+    {
+      "id": "other", "name": "Another coding AI", "also": "Cursor, Copilot, Gemini CLI", "makes": "Depends on the AI", "cost": "What you pay now", "on": "Computer",
+      "there": [
+        "Open it in a new, empty folder on your computer.",
+        "Send it the message on the page, with what you want at the end. We've only tried the others here ourselves.",
+        "If it can run commands or takes MCP servers, it should be able to do the rest."
+      ]
+    },
+    {
+      "id": "paste", "name": "Any other chatbot", "also": "Chats on chatgpt.com, Gemini", "makes": "Very small apps", "cost": "Free", "on": "Computer or phone",
+      "here": [
+        {
+          "title": "You do the carrying",
+          "text": "It can write an app, but it can't reach {name}. So you give it our message, then paste what it writes into a page on the website, which builds it. Fine for something tiny.",
+          "buttons": [{ "label": "Do it on the website", "open": "{site}/start/paste{for}" }]
+        }
+      ]
+    }
+  ]
+}

@@ -1,17 +1,18 @@
-// Every AI someone can use, with what it's like and how to start, each in its own row. Our judgment of the apps they make comes from
-// using them (ADR-040). US prices, checked December 2026: claude.com/pricing and chatgpt.com/pricing.
+// Every AI someone can use, with what it's like and how to start, each in its own row. What it's like is in public/start/ais.json, which the
+// iPhone app reads too (ADR-061). When a step here changes, check the shorter steps there.
+import facts from "../../public/start/ais.json";
 import { Check, ExternalLink, Plus, Share } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { App } from "../api";
 import { NAME } from "../brand";
 import { Link } from "../router";
 import { onPhone } from "./device";
-import { claudeChatLink, claudeCodeLink, claudeConnectorLink, claudeListing, claudePluginCommand, cloudMessage, codexMessage, computerMessage, connectorMessage, toFinish } from "./messages";
+import { claudeChatLink, claudeCodeLink, claudeConnectorLink, claudeListing, claudePluginCommand, cloudMessage, codexMessage, computerMessage, connectorMessage, pickedIdea, toFinish } from "./messages";
 import { CopyButton, Message, More, primary, secondary, under, Value } from "./parts";
 
 export type Connected = { codex: boolean; claude: boolean };
 type Id = "codex" | "claude-code" | "mcp" | "grok" | "other" | "paste";
-type Ai = { id: Id; name: string; also?: string; makes: string; cost: string; on: "Computer" | "Computer or phone"; how: (c: { app: App | null; connected: Connected }) => ReactNode };
+type How = (c: { app: App | null; connected: Connected }) => ReactNode;
 
 const mcp = () => `${location.origin}/mcp`;
 const LinkOut = ({ href, children, main = false }: { href: string; children: ReactNode; main?: boolean }) => (
@@ -44,15 +45,8 @@ const Stuck = ({ items }: { items: ReactNode[] }) => (
 const THEN = `${NAME} builds the app on that page, and you try it right there. Keep asking for changes until you like it, then say “make it live”.`;
 const EXAMPLE = "“a list of what's in our freezer, and how old everything is”";
 
-export const AIS: Ai[] = [
-  {
-    id: "codex",
-    name: "Codex",
-    also: "Comes with ChatGPT",
-    makes: "Good apps",
-    cost: "Free to try, with a limit",
-    on: "Computer",
-    how: ({ app, connected }) => (
+const HOW: Record<Id, How> = {
+  codex: ({ app, connected }) => (
       <>
         <Steps once={<>
           <Step title="Get the ChatGPT app for your computer">
@@ -71,7 +65,7 @@ export const AIS: Ai[] = [
           </Step>
         </>}>
           <Step title="Say what you want">
-            <p>This opens a new chat with the start of a message. Finish it in your own words, like {EXAMPLE}, and send it.</p>
+            <p>{pickedIdea() && !app ? "This opens a new chat with your idea already in the message. Add anything you like, and send it." : <>This opens a new chat with the start of a message. Finish it in your own words, like {EXAMPLE}, and send it.</>}</p>
             <Buttons>
               <a href={`codex://new?prompt=${encodeURIComponent(toFinish(codexMessage(app), app))}`} className={primary}>Open Codex</a>
               <CopyButton text={toFinish(codexMessage(app), app)}>Copy the message</CopyButton>
@@ -91,15 +85,7 @@ export const AIS: Ai[] = [
         />
       </>
     ),
-  },
-  {
-    id: "claude-code",
-    name: "Claude Code",
-    also: "Comes with Claude Pro",
-    makes: "The best apps",
-    cost: "$20 a month",
-    on: "Computer",
-    how: ({ app }) => (
+  "claude-code": ({ app }) => (
       <>
         <Steps once={
           <Step title="Get the Claude app for your computer">
@@ -108,7 +94,7 @@ export const AIS: Ai[] = [
           </Step>
         }>
           <Step title="Say what you want">
-            <p>This opens Claude Code with the start of a message. Choose a new, empty folder for it to work in, finish the message in your own words, like {EXAMPLE}, and send it.</p>
+            <p>This opens Claude Code with the start of a message. Choose a new, empty folder for it to work in. {pickedIdea() && !app ? "Your idea is already in the message: add anything you like, and send it." : <>Then finish the message in your own words, like {EXAMPLE}, and send it.</>}</p>
             <Buttons>
               <a href={claudeCodeLink(toFinish(computerMessage(app), app))} className={primary}>Open Claude Code</a>
               <CopyButton text={toFinish(computerMessage(app), app)}>Copy the message</CopyButton>
@@ -135,15 +121,7 @@ export const AIS: Ai[] = [
         </More>
       </>
     ),
-  },
-  {
-    id: "mcp",
-    name: "Claude chat",
-    also: "Claude's app or website",
-    makes: "Small apps",
-    cost: "Free",
-    on: "Computer or phone",
-    how: ({ app, connected }) => (
+  mcp: ({ app, connected }) => (
       <>
         <Steps once={
           <Step title={`Add ${NAME} to Claude`} done={connected.claude && "Claude is connected"}>
@@ -152,7 +130,7 @@ export const AIS: Ai[] = [
           </Step>
         }>
           <Step title="Say what you want">
-            <p>This opens a chat with the start of a message. Finish it in your own words, like {EXAMPLE}, and send it. When Claude asks to use {NAME}, allow it.</p>
+            <p>{pickedIdea() && !app ? "This opens a chat with your idea already in the message. Add anything you like, and send it." : <>This opens a chat with the start of a message. Finish it in your own words, like {EXAMPLE}, and send it.</>} When Claude asks to use {NAME}, allow it.</p>
             <Buttons>
               <LinkOut href={claudeChatLink(toFinish(connectorMessage(app), app))} main={connected.claude}>Open a chat</LinkOut>
               <CopyButton text={toFinish(connectorMessage(app), app)}>Copy the message</CopyButton>
@@ -168,19 +146,11 @@ export const AIS: Ai[] = [
         />
       </>
     ),
-  },
-  {
-    id: "grok",
-    name: "Grok",
-    also: "New here, so expect surprises",
-    makes: "Small apps",
-    cost: "A paid plan",
-    on: "Computer or phone",
-    how: ({ app }) => (
+  grok: ({ app }) => (
       <>
         <Steps>
           <Step title="Send Grok our message">
-            <p>Add what you want at the end, in your own words. Grok works on a computer of its own, so there's nothing to install.</p>
+            <p>{pickedIdea() && !app ? "Your idea is already at the end." : "Add what you want at the end, in your own words."} Grok works on a computer of its own, so there's nothing to install.</p>
             <Buttons>
               <CopyButton text={toFinish(cloudMessage(app), app)} main>Copy the message</CopyButton>
               <LinkOut href="https://grok.com">Open Grok</LinkOut>
@@ -197,15 +167,7 @@ export const AIS: Ai[] = [
         />
       </>
     ),
-  },
-  {
-    id: "other",
-    name: "Another coding AI",
-    also: "Cursor, Copilot, Gemini CLI",
-    makes: "Depends on the AI",
-    cost: "What you pay now",
-    on: "Computer",
-    how: ({ app }) => (
+  other: ({ app }) => (
       <>
         <p className="max-w-[62ch] text-pretty">If it can run commands on your computer, it should be able to use {NAME}. We've only tried the ones above ourselves. Open it in a new, empty folder and send it this, with what you want at the end:</p>
         <div className="mt-4 max-w-[640px]"><Message text={toFinish(computerMessage(app), app)} /></div>
@@ -213,22 +175,14 @@ export const AIS: Ai[] = [
         <div className="mt-3 max-w-[520px] rounded-[14px] bg-surface px-4 py-1 ring-1 ring-line"><Value name="URL" text={mcp()} /></div>
       </>
     ),
-  },
-  {
-    id: "paste",
-    name: "Any other chatbot",
-    also: "Chats on chatgpt.com, Gemini",
-    makes: "Very small apps",
-    cost: "Free",
-    on: "Computer or phone",
-    how: ({ app }) => (
+  paste: ({ app }) => (
       <>
         <p className="max-w-[62ch] text-pretty">It can write an app, but it can't reach {NAME}, so you do the carrying: you give it our message, then paste what it writes into a page here, which builds it. Fine for something tiny. For anything more, Codex does all of this by itself, and it's free to try.</p>
         <Buttons><Link to={`/start/paste${app ? `?app=${app.id}` : ""}`} className={primary}>Do it this way</Link></Buttons>
       </>
     ),
-  },
-];
+};
+const AIS = facts.ais.map((a) => ({ ...a, id: a.id as Id, how: HOW[a.id as Id] }));
 export const isAi = (id?: string) => AIS.some((a) => a.id === id);
 
 /** On a phone, what works there comes first. */
@@ -247,7 +201,7 @@ export function Ais({ first, app, connected }: { /** The one to open and go to. 
     const next = open === id ? null : id;
     setOpen(next);
     // The address follows, so it can be shared, and coming back after signing in lands here.
-    history.replaceState(null, "", `/start${next && next !== "paste" && next !== "other" ? `/${next}` : ""}${location.search}`);
+    history.replaceState(null, "", `/start${next && next !== "paste" && next !== "other" ? `/${next}` : ""}${location.search}${pickedIdea() ? location.hash : ""}`);
   };
   return (
     <div className="mt-9">

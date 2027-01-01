@@ -113,6 +113,7 @@ function Ideas() {
             <li key={i.id} className="group flex gap-2.5 border-t border-line py-2.5 text-[13.5px]">
               <span className="shrink-0 text-muted">{shortDate(i.createdAt)}</span>
               <span className="min-w-0 flex-1 break-words">{i.text}</span>
+              <a href={`/start/compare#idea=${encodeURIComponent(i.text)}`} className="shrink-0 self-start font-semibold text-brand hover:underline dark:text-[#8ab0ff]">Make it</a>
               <button aria-label="Delete idea" onClick={() => remove(i.id)} className="shrink-0 self-start text-muted opacity-0 transition group-hover:opacity-100 hover:text-ink focus-visible:opacity-100">
                 <X className="size-4" />
               </button>

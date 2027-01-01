@@ -825,5 +825,16 @@ standing on what Lineform does for every app. Then the same three steps three ti
 we don't say why. Then a real conversation, with what Lineform was doing beside it, and every AI in one table with what it makes, costs and needs. We say which to start with. That's our own judgment, and the page says so.
 *Looking makes nothing.* The folder downloads without an account (`GET /v1/template` is public) with the helper in it, and becomes an app the first time it's previewed or saved. An AI makes its own app when it starts.
 *Apps with nothing in them are out of the way.* An app whose only version is the template is left out of Home and search, and folded away at the end of Apps. It's hidden, not deleted.
-**Consequences.** The pictures, the conversation and the table go stale: check `apps/web/src/start/ais.tsx` when a provider changes its prices or menus. The AI table is a judgment to keep honest (ADR-040).
+**Consequences.** The pictures, the conversation and the table go stale: check `apps/web/src/start/ais.tsx` and `apps/web/public/start/ais.json` when a provider changes its prices or menus. The AI table is a judgment to keep honest (ADR-040).
 We've moved a small React project over by following the page's message. We haven't tried every coding AI, and the page says which ones we have.
+
+### ADR-061: The iPhone app shows how apps are made, and hands over to a computer
+**Context.** What the iPhone app said about making apps was a short page, mostly for people with no apps. But everyone with the app has some, and ideas come up on the phone. The best ways to make an app
+need a computer, so the thing that matters most is getting there, and our address is long and hard to remember.
+**Decision.** *Make an app* is one of the hub's pages, always there, and reachable below your apps, from each idea, and from the settings of an app you can change. It's `/start` told for a phone: the template, really
+running; what Lineform does underneath; the three ways; a real conversation; and every AI, split into what works on this phone and what needs a computer. Nothing in it opens Safari unless you ask.
+*Getting to the computer* is one button that stays on the page: email it to yourself, AirDrop or send it, copy it, read the address, or show its code to somebody. On a Mac with the same Apple Account the page is also
+offered by Handoff. The link goes to the right steps, with the idea after the `#`, so it isn't sent to us, or with the app to change.
+*One file for what the AIs are like:* `apps/web/public/start/ais.json`, used by the website and the hub. The hub has a copy inside and gets the newest from the site, so a changed price doesn't need an app update.
+**Consequences.** The hub explains and links, and still doesn't make apps (`docs/app-store.md`). `ais.json` is a contract with hubs already installed: add fields, don't change what's there, and a hub ignores a file whose
+`version` it doesn't know. The hub only opens `https` links from it. Steps for a computer are still written in `apps/web/src/start/ais.tsx`, with a short version in the file for the phone, so check both when one changes.

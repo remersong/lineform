@@ -6,7 +6,7 @@ import { NAME } from "../brand";
 import { Notice } from "../components";
 import { SignIn } from "../pages/Login";
 import { Link } from "../router";
-import { pasteMessage, sameFormat } from "./messages";
+import { pasteMessage, pickedIdea, sameFormat } from "./messages";
 import { CopyButton, primary, secondary, under } from "./parts";
 import { PasteAnswer } from "./PasteAnswer";
 
@@ -47,7 +47,7 @@ export function Paste({ account, app, onSignedIn }: { account: Account | null; a
       <p className="mt-4 mb-9 max-w-[58ch] text-pretty">The chatbot writes the app, and you carry it here. It's best for something very small. <Link to={`/start${app ? `?app=${app.id}` : ""}`} className={under}>Codex and Claude do the carrying themselves</Link>, and both are free to try.</p>
 
       <Part n={1} title="Give the chatbot our message">
-        <p>Paste it into a new chat. It's long, because it has everything the chatbot needs to know. The chatbot asks what you want{app ? " to change" : ""}, so tell it there.</p>
+        <p>Paste it into a new chat. It's long, because it has everything the chatbot needs to know. {!app && pickedIdea() ? <>Your idea is in it: “{pickedIdea()}”</> : <>The chatbot asks what you want{app ? " to change" : ""}, so tell it there.</>}</p>
         <div className="mt-4 flex flex-wrap gap-2.5">
           <CopyButton text={() => message(app)} main>Copy the message</CopyButton>
           <button onClick={download} className={secondary}>Get it as a file</button>

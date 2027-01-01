@@ -32,7 +32,7 @@ cp "$PROFILE" "$INSTALLED/$UUID.mobileprovision"
 # Every upload needs a higher build number than the last, so it's the time (UTC).
 BUILD=$(date -u +%Y%m%d%H%M)
 
-(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null) # they ship in the app
+(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null && node apps/web/scripts/make-starter.mjs >/dev/null) # they ship in the app
 xcodegen generate -q
 xcodebuild archive -project Lineform.xcodeproj -scheme Lineform -configuration "$CONFIG" -destination 'generic/platform=iOS' \
   -archivePath "$OUT/Lineform.xcarchive" -derivedDataPath "$OUT/derived" -quiet \

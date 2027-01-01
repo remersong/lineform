@@ -25,6 +25,18 @@ targets:
       # Typefaces for icon letters (SIL OFL; licenses next to them, included in the third-party notices).
       - path: Fonts
         buildPhase: resources
+      # How to make an app (ADR-061): the pictures, recordings and AI facts of the website's /start, and the starter app, built by
+      # apps/web/scripts/make-starter.mjs.
+      - path: ../web/public/start
+        type: folder
+        buildPhase: resources
+      - path: ../web/public/starter
+        type: folder
+        buildPhase: resources
+      - path: ../../demos/films/start-freezer.mp4
+        buildPhase: resources
+      - path: ../../demos/films/mac.mp4
+        buildPhase: resources
     info:
       path: Sources/Info.plist
       properties:
@@ -45,6 +57,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: invites
             CFBundleURLSchemes: [lineform]
+        # A Mac nearby can offer the page you're reading (Website.swift).
+        NSUserActivityTypes: [dev.lineform.hub.webpage]
         # Reminders top up their week of notifications in the background (docs/ios.md).
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [lineform.reminders.refresh]

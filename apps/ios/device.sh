@@ -45,7 +45,7 @@ if [ "$PAIRING" != "paired" ]; then
 fi
 echo "Phone: ${NAME//_/ }   Team: $TEAM   App id: $BUNDLE_ID   API: $API"
 
-(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
+(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null && node apps/web/scripts/make-starter.mjs >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
 xcodegen generate -q
 xcodebuild -project Lineform.xcodeproj -scheme Lineform -configuration Debug -destination "id=$UDID" -derivedDataPath build-device \
   DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CODE_SIGN_STYLE=Automatic \

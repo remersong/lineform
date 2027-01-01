@@ -4,7 +4,7 @@ import SwiftUI
 // your favorites.
 
 enum HubPageID: String, CaseIterable, Identifiable {
-    case library = "Library", requests = "Requests", people = "People", ideas = "Ideas"
+    case library = "Library", requests = "Requests", people = "People", ideas = "Ideas", make = "Make an app"
     var id: String { rawValue }
 }
 
@@ -330,6 +330,8 @@ struct IdeasPage: View {
     @EnvironmentObject private var session: Session
     /// Goes up when the page is pulled to refresh.
     let refresh: Int
+    /// Goes to how to make an app, with this idea along.
+    let onMake: (Idea) -> Void
     @State private var ideas: [Idea]?
     @State private var text = ""
     @State private var busy = false
@@ -358,6 +360,13 @@ struct IdeasPage: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(idea.text).font(.hub(size: 16, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                                     Text(ago(idea.createdAt)).font(.hub(size: 13)).foregroundStyle(.secondary)
+                                    Button { onMake(idea) } label: {
+                                        Text("Make it").font(.hub(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 34)
+                                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).padding(.top, 6)
+                                    .accessibilityLabel("Make \(idea.text)")
                                 }
                                 Spacer(minLength: 0)
                                 Button { deleting = idea } label: {

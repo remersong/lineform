@@ -1,9 +1,17 @@
 // The messages people give their AI. They say what to do and where to read more, not how to behave (ADR-040: the guide's four
 // rules cover that).
+import facts from "../../public/start/ais.json";
 import { NAME } from "../brand";
 import type { App } from "../api";
 
 const SITE = location.origin;
+
+/** The messages the iPhone app gives too are in the file they share. */
+function shared(id: string, app?: App | null) {
+  const ai = facts.ais.find((a) => a.id === id)!;
+  const fill: Record<string, string> = { name: NAME, site: SITE, app: app?.name ?? "", appId: app?.id ?? "", slug: app?.slug ?? "" };
+  return (app ? ai.change! : ai.message!).replace(/\{(\w+)\}/g, (whole, key: string) => fill[key] ?? whole);
+}
 
 /** Not every chat can do this: a normal ChatGPT chat reads the page, then can't run anything. So it says where to go instead. */
 const REACH = (app?: App | null) =>
@@ -15,11 +23,10 @@ export const computerMessage = (app?: App | null) =>
     : `Set up ${NAME} on this computer so you can make an app for me.\nThe instructions are at ${SITE}/start.md\n${REACH()}`;
 
 /** For AI with a computer of its own (Grok): the person signs in on theirs, from a link (ADR-049). */
-export const cloudMessage = (app?: App | null) =>
-  `Use the terminal on your own computer to ${app ? `change my ${NAME} app "${app.name}" (its short name is ${app.slug})` : `make me an app with ${NAME}`}.\nThe instructions are at ${SITE}/start.md\nTo sign in, run \`node lineform.mjs login --link\` and send me the link it prints. I'll open it myself: don't sign in for me.\nSend me the link to each draft you save.`;
+export const cloudMessage = (app?: App | null) => shared("grok", app);
 
 /** For a chat connected to Lineform (MCP). */
-export const connectorMessage = (app?: App | null) => (app ? `Use ${NAME} to change my app "${app.name}" (its id is ${app.id}).` : `Use ${NAME} to make me an app.`);
+export const connectorMessage = (app?: App | null) => shared("mcp", app);
 
 /** For Codex, connected the same way. If it was sent to a chat that isn't connected, that should end in a link, not in terminal steps. */
 export const codexMessage = (app?: App | null) =>
@@ -31,8 +38,11 @@ Leave this project as it is: download the helper to a temporary folder, and make
 First read how it works: ${SITE}/start.md and then AGENTS.md in the app's folder. If part of this project can't work there, tell me before you start.
 ${REACH()}`;
 
+/** An idea someone wrote down earlier and chose to make, on their phone or on Home: #idea=… After the #, so it's never sent to us. */
+export const pickedIdea = () => new URLSearchParams(location.hash.slice(1)).get("idea")?.trim().slice(0, 1000) ?? "";
+
 /** The start of a message, for the person to finish in their AI. If they send it as it is, the AI asks. */
-export const toFinish = (message: string, app?: App | null) => `${message}\n\nWhat I want${app ? " to change" : ""}: `;
+export const toFinish = (message: string, app?: App | null) => `${message}\n\nWhat I want${app ? " to change" : ""}: ${app ? "" : pickedIdea()}`;
 
 /** Links that open Claude with something already filled in. The person still reads it and sends it, or adds it, themselves. */
 export const claudeCodeLink = (message: string) => `claude://code/new?q=${encodeURIComponent(message)}`;
@@ -70,7 +80,7 @@ export function pasteMessage(template: Record<string, string>, existing?: { name
   const guide = (template["AGENTS.md"] ?? "").replace(/## Four rules[\s\S]*?(?=## Files\n)/, "").replace("`EXAMPLES.md` has three complete small apps, one per way of sharing. Start from whichever is closest.", "");
   const turns = (template["EXAMPLES.md"] ?? "").split(/\n(?=## )/).find((s) => s.startsWith("## Turns")) ?? "";
   const files = existing ? Object.entries(existing.files) : PASTE_BASE.map((p) => [p, template[p] ?? ""] as const);
-  return `${existing ? `Help me change my ${NAME} app "${existing.name}". First ask me what I want to change.` : `Make me a ${NAME} app. First ask me what it should do, in one short question. Write it once I've answered.`}
+  return `${existing ? `Help me change my ${NAME} app "${existing.name}". First ask me what I want to change.` : pickedIdea() ? `Make me a ${NAME} app. What I want: ${pickedIdea()}\nIf something important isn't clear, ask me one short question first. Then write it.` : `Make me a ${NAME} app. First ask me what it should do, in one short question. Write it once I've answered.`}
 
 You can't run anything here, so I'll paste your answer into ${NAME}, which builds it and tells us if something's wrong.
 

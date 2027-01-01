@@ -41,6 +41,10 @@
 	<string>Apps you open in Lineform can take photos when you ask them to.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Apps you open in Lineform can use your location while you're using them, like finding what's nearby.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>dev.lineform.hub.webpage</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

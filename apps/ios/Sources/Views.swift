@@ -467,6 +467,7 @@ struct AccountView: View {
     @State private var inviteLink = ""
     @State private var hexField = ""
     @State private var deleting = testArgument("LineformScreen") == "account:delete"
+    @State private var website = testArgument("LineformScreen") == "account:website"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -515,6 +516,22 @@ struct AccountView: View {
                         .frame(height: 54)
                     }
 
+                    SettingsGroup("The website") {
+                        Button { website = true } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Where apps are made").font(.hub(size: 16, weight: .medium)).foregroundStyle(Color.primary)
+                                    Text(session.serverURL.replacingOccurrences(of: "https://", with: "")).font(.hub(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                GlyphView(name: "share", size: 18, color: .secondary)
+                            }
+                            .frame(height: 62).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("The website, where apps are made. Send or open it")
+                    }
+
                     Button {
                         host.closeAll()
                         Task { await session.signOut() }
@@ -529,7 +546,6 @@ struct AccountView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("To change an app you made, open its page on the website.")
                         if let url = URL(string: session.serverURL + "/third-party-notices.txt") {
                             Link("Open-source notices", destination: url).foregroundStyle(Color.brandText)
                         }
@@ -545,6 +561,7 @@ struct AccountView: View {
         .hubPage()
         .onAppear { hexField = brand.hex }
         .fullScreenCover(isPresented: $deleting) { DeleteAccountPage() }
+        .sheet(isPresented: $website) { WebsiteSheet(page: WebPage(title: "Make an app", path: "/start")) }
     }
 
     /// Try a brand color: paste a hex code or pick one; star the ones you like to come back to them.

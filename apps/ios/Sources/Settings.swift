@@ -64,6 +64,7 @@ struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sharing = false
     @State private var reporting = false
+    @State private var changing = testArgument("LineformScreen")?.hasPrefix("settings:") == true && testArgument("LineformOpen") != nil
     @State private var error: String?
     /// Whether it's on your profile, and allowed on anyone's. Nil until known.
     @State private var profile: ProfileApp?
@@ -152,7 +153,8 @@ struct AppSettingsView: View {
                     if canEdit || host.running[app.id] != nil {
                         SettingsGroup("More") {
                             if canEdit, let url = URL(string: "\(session.serverURL)/apps/\(app.id)/manage") {
-                                MenuRow(glyph: "external-link", label: "App page on the web", first: true) { UIApplication.shared.open(url) }
+                                MenuRow(glyph: "pencil", label: "Change \(app.name)", first: true) { changing = true }
+                                MenuRow(glyph: "external-link", label: "App page on the web") { UIApplication.shared.open(url) }
                             }
                             if let running = host.running[app.id] {
                                 MenuRow(glyph: "rotate-cw", label: "Restart app", first: !canEdit) {
@@ -177,6 +179,7 @@ struct AppSettingsView: View {
         .background(Color.library.ignoresSafeArea())
         .hubPage()
         .sheet(isPresented: $reporting) { ReportAppForm(app: app) }
+        .fullScreenCover(isPresented: $changing) { ChangeAppView(app: app) }
         .task { profile = try? await session.api.profileApps().first { $0.id == app.id } }
     }
 

@@ -10,7 +10,7 @@ BUNDLE_ID=dev.lineform.hub
 SHOTS=${SHOTS:-shots}
 mkdir -p "$SHOTS"
 
-(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
+(cd ../.. && pnpm --filter @lineform/runtime build >/dev/null && pnpm --filter @lineform/glyphs build >/dev/null && node apps/web/scripts/make-starter.mjs >/dev/null) # the shared runtime (ADR-028) and icon glyphs (ADR-030) ship in the app
 xcodegen generate --quiet
 UDID=${UDID:-$(xcrun simctl list devices available -j | node -e '
   const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;

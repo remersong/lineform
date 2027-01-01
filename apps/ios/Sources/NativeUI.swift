@@ -108,6 +108,8 @@ enum NativeUI {
         Task { @MainActor in
             for _ in 0..<60 { // 3 seconds
                 guard let top = topViewController() else { break }
+                // Over a sheet, iOS can take a moment to say it's up. Showing it again, on itself, is a crash.
+                if top === controller || controller.presentingViewController != nil { return shown(true) }
                 let moving = top.isBeingPresented || top.presentedViewController != nil || top.transitionCoordinator != nil
                 if !moving {
                     top.present(controller, animated: true)

@@ -106,7 +106,8 @@ struct LibraryView: View {
     /// Unwrapped, and opened once the wrapping is off the screen.
     @State private var unwrapped: AppSummary?
     @State private var showAccount = false
-    @State private var showMake = false
+    /// An idea picked on the Ideas page, along for the ride on Make an app.
+    @State private var making: String?
     /// The tile being held, with the hub's menu open beside it.
     @State private var held: Held?
     @State private var settingsFor: AppSummary?
@@ -155,7 +156,8 @@ struct LibraryView: View {
                     switch page {
                     case .requests: RequestsPage(apps: all, requests: requests, reload: loadRequests)
                     case .people: PeoplePage(apps: all, refresh: refreshes, waiting: $fromPeople, invitations: invitations, answered: { await load() })
-                    case .ideas: IdeasPage(refresh: refreshes)
+                    case .ideas: IdeasPage(refresh: refreshes) { idea in making = idea.text; page = .make }
+                    case .make: MakeAppPage(idea: $making)
                     case .library: if let apps {
                         InvitationList(invitations: invitations) { await load() }.padding(.bottom, invitations.isEmpty ? 0 : 26)
                         let previews = all.filter { Self.recentPreview($0.devBuild) }
@@ -189,7 +191,10 @@ struct LibraryView: View {
             Color.clear.frame(height: 1).id("bottom")
         }
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: page) { _, _ in proxy.scrollTo("top", anchor: .top) }
+        .onChange(of: page) { _, now in
+            proxy.scrollTo("top", anchor: .top)
+            if now != .make { making = nil }
+        }
         .onChange(of: scrollToBottom) { _, go in if go { withAnimation { proxy.scrollTo("bottom") } } }
         // Once the sheet fills the screen, content dissolves as it scrolls up toward the clock instead of being cut off
         // by a bar. The fade comes in with the docking, so the header isn't touched.
@@ -205,7 +210,7 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         }
-        .modifier(TestScroll(y: testArgument("LineformScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
+        .modifier(TestScroll(y: testArgument("LineformScroll").flatMap(Double.init) ?? testArgument("LineformScreen").flatMap { $0.hasPrefix("scroll:") ? Double($0.dropFirst(7)) : nil }))
         }
         // The brand color behind the header (and when pulling down to refresh), the library's color below.
         .background(VStack(spacing: 0) { topColor; Color.library }.ignoresSafeArea())
@@ -230,6 +235,11 @@ struct LibraryView: View {
             if id == nil { Task { await load() } } else { page = .library; pagesOpen = false }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active && host.presented == nil { Task { await load() } } }
+        // The website is where apps are made, so on this page the way there is always in reach.
+        .overlay(alignment: .bottom) {
+            if page == .make { WebsiteBar(page: makePage).modifier(OffersWebPage(url: makePage.url(session.serverURL))).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(.easeOut(duration: 0.25), value: page == .make)
         .overlay {
             if let held {
                 TileMenu(held: held, wrapped: state.isWrapped(held.app), items: menuItems(held.app)) {
@@ -238,7 +248,6 @@ struct LibraryView: View {
             }
         }
         .fullScreenCover(isPresented: $showAccount) { AccountView() }
-        .fullScreenCover(isPresented: $showMake) { MakeAppView() }
         .fullScreenCover(item: $settingsFor) { app in
             AppSettingsView(app: app) {
                 settingsFor = nil
@@ -301,6 +310,8 @@ struct LibraryView: View {
         }
     }
 
+    private var makePage: WebPage { WebPage(title: "Make an app", path: making == nil ? "/start" : "/start/compare", idea: making) }
+
     // MARK: Pieces
 
     private var header: some View {
@@ -355,7 +366,7 @@ struct LibraryView: View {
                 Text("No apps yet").font(.hub(.title3).bold())
                 Text("You can make your own, without writing code. Apps people share with you show up here too.")
                     .font(.hub(.subheadline)).foregroundStyle(.secondary)
-                Button("How to make an app") { showMake = true }.buttonStyle(BrandButton()).padding(.top, 10)
+                Button("How to make an app") { page = .make }.buttonStyle(BrandButton()).padding(.top, 10)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.tile, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -368,7 +379,7 @@ struct LibraryView: View {
             Text("From others").font(.hub(.subheadline).weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 12)
             grid(shared)
         }
-        if !all.isEmpty { MakeAppRow { showMake = true } }
+        if !all.isEmpty { MakeAppRow { page = .make } }
     }
 
     private func grid(_ list: [AppSummary]) -> some View {
@@ -479,14 +490,14 @@ struct LibraryView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, profile:<person id>, pages, page:<name>, bottom or scroll:<points> (scroll down).
+        // For automated runs (run.sh SCREEN=…): unwrap:<slug>, make[:<an idea>], starter, icon:<slug>[:mark|background|pattern], hold:<slug>, settings:<slug>, favorites[:seed], account, profile:<person id>, pages, page:<name>, bottom or scroll:<points> (scroll down).
         if let screen = testArgument("LineformScreen"), !Self.reopened {
             let parts = screen.split(separator: ":").map(String.init)
             let app = parts.count > 1 ? all.first { $0.slug == parts[1] } : nil
             if parts[0] == "unwrap", let app { unwrapping = app }
             if parts[0] == "icon", let app { editingIcon = app }
             if parts[0] == "bottom" { scrollToBottom = true }
-            if parts[0] == "make" { showMake = true }
+            if parts[0] == "make" || parts[0] == "starter" { page = .make; if parts.count > 1 { making = parts[1] } }
             if parts[0] == "settings", let app { settingsFor = app }
             if parts[0] == "account" { showAccount = true }
             if parts[0] == "pages" { pagesOpen = true }

@@ -10,7 +10,7 @@ import { navigate, useSearch } from "../router";
 import { Ais, isAi } from "../start/ais";
 import { Arrival, useArrivals } from "../start/Arrivals";
 import { onPhone } from "../start/device";
-import { projectMessage } from "../start/messages";
+import { pickedIdea, projectMessage } from "../start/messages";
 import { Paste } from "../start/Paste";
 import { CopyButton, primary, secondary, under } from "../start/parts";
 import "../start/start.css";
@@ -59,6 +59,7 @@ export function Start(props: StartProps) {
 
 function Page({ ai, account, onSignedIn, onUpload, app }: StartProps & { app: App | null }) {
   const search = useSearch();
+  const idea = pickedIdea();
   const { connected, app: arrived } = useArrivals(!!account);
   const [error, setError] = useState<string | null>(null);
   const uploading = new URLSearchParams(search).has("upload");
@@ -133,6 +134,7 @@ function Page({ ai, account, onSignedIn, onUpload, app }: StartProps & { app: Ap
         <section id="ais" className="scroll-mt-6 pt-24 @4xl:pt-32">
           <h2 className={h2}>{app ? `Which AI should change ${app.name}?` : "Which AI should you use?"}</h2>
           {app && <p className={`${lead} mt-4`}>The messages below name it. <button onClick={() => navigate("/start")} className={under}>Make a new app instead</button></p>}
+          {!app && idea && <p className={`${lead} mt-4 max-w-[60ch]`}>Your idea is already in the messages below: “{idea}”</p>}
           <div className="mt-6 grid gap-x-12 gap-y-5 @4xl:grid-cols-3 [&_b]:block [&_b]:text-[21px] [&_b]:leading-tight [&_b]:tracking-[-0.02em]">
             <p className="text-pretty"><b className="mb-1">Start with Codex.</b> It comes with ChatGPT, it's free to try, and it makes good apps.</p>
             <p className="text-pretty"><b className="mb-1">Already pay for Claude?</b> Use Claude Code. It looks at the app while it works, so its apps come out best.</p>
